@@ -58,4 +58,36 @@ describe('cliente BFF', () => {
     );
     fetchMock.mockRestore();
   });
+
+  it('lee el detalle técnico de una instancia por su UUID publicado', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({ connectionId: 'connection-1', item: { ip_addresses: ['192.0.2.8'] } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    await new IacocApiClient().instance('connection-1', 'instance/1');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v2/instances/instance%2F1?connectionId=connection-1',
+      expect.objectContaining({ credentials: 'include' }),
+    );
+    fetchMock.mockRestore();
+  });
+
+  it('lee un job KVM por su identificador publicado', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ connectionId: 'connection-1', item: { job_id: 'job/1' } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    await new IacocApiClient().provisioningJob('connection-1', 'job/1');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v2/jobs/job%2F1?connectionId=connection-1',
+      expect.objectContaining({ credentials: 'include' }),
+    );
+    fetchMock.mockRestore();
+  });
 });

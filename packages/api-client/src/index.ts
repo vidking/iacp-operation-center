@@ -140,6 +140,10 @@ export type BffContract = {
     connectionId: string,
     query?: ResourceQuery,
   ) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
+  instance: (
+    connectionId: string,
+    instanceId: string,
+  ) => Promise<BffResourceItem<Record<string, unknown>>>;
   operations: (
     connectionId: string,
     query?: ResourceQuery,
@@ -390,6 +394,12 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  instance(connectionId: string, instanceId: string) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath('/api/v2/instances/' + encodeURIComponent(instanceId), connectionId),
+    );
+  }
+
   operations(connectionId: string, query?: ResourceQuery) {
     return this.request<BffResourceEnvelope<Record<string, unknown>>>(
       this.resourcePath('/api/v2/operations', connectionId, query),
@@ -399,6 +409,12 @@ export class IacocApiClient implements BffContract {
   operation(connectionId: string, operationId: string) {
     return this.request<BffResourceItem<Record<string, unknown>>>(
       this.resourcePath('/api/v2/operations/' + encodeURIComponent(operationId), connectionId),
+    );
+  }
+
+  provisioningJob(connectionId: string, jobId: string) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath('/api/v2/jobs/' + encodeURIComponent(jobId), connectionId),
     );
   }
 

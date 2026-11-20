@@ -53,6 +53,7 @@ import {
   getServiceResource,
   getInstance,
   getOperation,
+  getProvisioningJob,
   isUpstreamResponseError,
   listEventsPage,
   listIncidents,
@@ -1317,6 +1318,29 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
           config,
           connectionId,
           String((request.params as { operationId: string }).operationId),
+        ),
+      });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get('/api/v2/jobs/:jobId', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      return reply.send({
+        connectionId,
+        item: await getProvisioningJob(
+          database,
+          config,
+          connectionId,
+          String((request.params as { jobId: string }).jobId),
         ),
       });
     } catch (cause) {

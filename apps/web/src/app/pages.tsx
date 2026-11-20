@@ -12,6 +12,7 @@ import {
   LockKeyhole,
   MonitorCog,
   PlugZap,
+  PowerOff,
   RefreshCw,
   Server,
   Settings2,
@@ -29,6 +30,7 @@ import type {
   ConnectionGrant,
   Density,
   FontScale,
+  InstanceDeleteRequest,
   InstanceProvisionRequest,
   Role,
   Theme,
@@ -40,8 +42,10 @@ import {
   useEvents,
   useIncidents,
   useImages,
+  useInstance,
   useInstances,
   useOperation,
+  useProvisioningJob,
   useOperations,
   useOverview,
   useOverviewSourceSnapshots,
@@ -569,6 +573,34 @@ function remoteText(item: Record<string, unknown>, keys: string[], fallback = 'N
   return value === null ? fallback : String(value);
 }
 
+function InstanceIpCell({
+  connectionId,
+  instanceId,
+  item,
+}: {
+  connectionId: string | null;
+  instanceId: string;
+  item: Record<string, unknown>;
+}) {
+  const listedIps = firstRemoteValue(item, ['ip_addresses']);
+  const hasListedIps =
+    (Array.isArray(listedIps) && listedIps.length > 0) ||
+    (typeof listedIps === 'string' && listedIps.trim().length > 0);
+  const detail = useInstance(connectionId, instanceId, !hasListedIps);
+  if (hasListedIps)
+    return <span className="value-cell ip-cell">{remoteText(item, ['ip_addresses'])}</span>;
+  if (!instanceId) return <span className="value-cell ip-cell">Instancia no asociada</span>;
+  if (detail.isPending)
+    return <span className="value-cell ip-cell">Consultando detalle IACP…</span>;
+  if (detail.isError)
+    return <span className="value-cell ip-cell">Detalle de red no disponible</span>;
+  return (
+    <span className="value-cell ip-cell">
+      {remoteText(detail.data?.item ?? {}, ['ip_addresses'], 'IACP no publicó IP')}
+    </span>
+  );
+}
+
 function formatRemoteDate(value: unknown): string {
   if (typeof value !== 'string' || !value) return 'No publicado';
   const date = new Date(value);
@@ -702,6 +734,7 @@ function ActiveConnectionRequired({
 }
 
 export function InstancesPage() {
+  const queryClient = useQueryClient();
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
   const [connectionId, setConnectionId] = useActiveConnectionId(connections.data);
@@ -709,6 +742,10 @@ export function InstancesPage() {
   const [name, setName] = useState('');
   const [offset, setOffset] = useState(0);
   const [serviceOffset, setServiceOffset] = useState(0);
+  const [instanceActionId, setInstanceActionId] = useState<string | null>(null);
+  const [instanceActionMessage, setInstanceActionMessage] = useState<string | null>(null);
+  const [instanceActionError, setInstanceActionError] = useState<string | null>(null);
+  const [selectedInstance, setSelectedInstance] = useState<Record<string, unknown> | null>(null);
   const query = {
     limit: 200,
     offset,
@@ -736,6 +773,102 @@ export function InstancesPage() {
       .toLowerCase()
       .includes(name.trim().toLowerCase());
   });
+  const isAdministrator = session.data?.user?.role === 'Administrador';
+  const csrfToken = session.data?.csrfToken;
+  async function instanceAction(action: 'shutdown' | 'delete', item: Record<string, unknown>) {
+    if (!connectionId || !csrfToken || !isAdministrator) return;
+    const instanceId = String(item.instance_id ?? item.id ?? '');
+    const instanceName = String(item.name ?? item.instance_name ?? instanceId);
+    const powerState = String(item.power_state ?? item.power ?? '').toLowerCase();
+    if (!instanceId) return;
+    if (action === 'delete' && powerState !== 'stopped') {
+      setInstanceActionError(
+        'Apaga la instancia y espera a que IACP confirme el estado Apagada antes de eliminarla.',
+      );
+      return;
+    }
+    const confirmation =
+      action === 'shutdown'
+        ? `Solicitar a IACP el apagado de “${instanceName}” (${instanceId})?`
+        : `Eliminar “${instanceName}” (${instanceId}) de forma permanente? Esta acción no se puede deshacer.`;
+    if (!window.confirm(confirmation)) return;
+    setInstanceActionId(instanceId);
+    setInstanceActionError(null);
+    setInstanceActionMessage(null);
+    try {
+      let deleteRequest: InstanceDeleteRequest = { confirm: true };
+      if (action === 'delete') {
+        const latestOperation =
+          item.latest_operation && typeof item.latest_operation === 'object'
+            ? (item.latest_operation as Record<string, unknown>)
+            : {};
+        const operationId = String(latestOperation.operation_id ?? item.operation_id ?? '');
+        const needsRecoveryCheck = ['uncertain', 'deleting'].includes(
+          String(item.status ?? '').toLowerCase(),
+        );
+        if (operationId && (needsRecoveryCheck || latestOperation.operation_id)) {
+          try {
+            const operation = await apiClient.operation(connectionId, operationId);
+            const deletion = operation.item.deletion;
+            if (deletion && typeof deletion === 'object') {
+              const progress = deletion as Record<string, unknown>;
+              if (progress.recovery_required === true) {
+                const planSha256 = progress.plan_sha256;
+                if (typeof planSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(planSha256)) {
+                  throw new Error(
+                    'IACP requiere recuperar la eliminación, pero no publicó el plan firmado necesario. Se requiere intervención en el contrato/API de IACP.',
+                  );
+                }
+                deleteRequest = { confirm: true, operationId, planSha256 };
+              } else if (needsRecoveryCheck) {
+                throw new Error(
+                  'IACP no publicó una recuperación autorizada para esta operación incierta. No se inició otro borrado.',
+                );
+              }
+            } else if (needsRecoveryCheck) {
+              throw new Error(
+                'IACP no publicó el progreso de borrado de esta operación incierta. No se inició otro borrado.',
+              );
+            }
+          } catch (cause) {
+            if (cause instanceof Error && cause.message.startsWith('IACP ')) {
+              throw cause;
+            }
+            if (needsRecoveryCheck) {
+              throw new Error(
+                'No se pudo leer la operación incierta en IACP; se detuvo la eliminación para no iniciar un lifecycle duplicado.',
+              );
+            }
+          }
+        } else if (needsRecoveryCheck) {
+          throw new Error(
+            'La instancia tiene estado incierto, pero IACP no publicó el identificador de operación para recuperarla.',
+          );
+        }
+      }
+      const result =
+        action === 'shutdown'
+          ? await apiClient.shutdownInstance(connectionId, instanceId, csrfToken)
+          : await apiClient.deleteInstance(connectionId, instanceId, deleteRequest, csrfToken);
+      setInstanceActionMessage(
+        `${instanceName}: IACP respondió HTTP ${result.status}; el inventario se actualizará con el estado publicado.`,
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['instances', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['operations', connectionId] }),
+      ]);
+    } catch (cause) {
+      setInstanceActionError(
+        cause instanceof ApiError
+          ? `${instanceName}: ${cause.message} · ${cause.code}`
+          : cause instanceof Error
+            ? `${instanceName}: ${cause.message}`
+            : `${instanceName}: no se pudo completar la acción.`,
+      );
+    } finally {
+      setInstanceActionId(null);
+    }
+  }
   const visibleInstances =
     instances.data?.items.filter((item) => {
       const remoteStatus = String(item.status ?? '').toLowerCase();
@@ -797,6 +930,16 @@ export function InstancesPage() {
             <Activity size={14} /> Evidencia IACP · {visibleInstances.length} registros
           </span>
         </div>
+        {instanceActionMessage ? (
+          <p className="muted-copy" role="status">
+            {instanceActionMessage}
+          </p>
+        ) : null}
+        {instanceActionError ? (
+          <p className="form-error" role="alert">
+            {instanceActionError}
+          </p>
+        ) : null}
         {instances.isPending ? <p className="muted-copy">Cargando inventario...</p> : null}
         {instances.isError ? (
           <EvidenceState
@@ -824,6 +967,7 @@ export function InstancesPage() {
             <span>VMID</span>
             <span>IP publicada</span>
             <span>Última ejecución</span>
+            <span>Acciones</span>
           </div>
           {visibleInstances.map((item, index) => {
             const latest = item.latest_operation;
@@ -837,9 +981,13 @@ export function InstancesPage() {
                 key={String(item.instance_id ?? index)}
               >
                 <div className="primary-cell">
-                  <strong>
+                  <button
+                    className="instance-detail-trigger"
+                    type="button"
+                    onClick={() => setSelectedInstance(item)}
+                  >
                     {remoteText(item, ['name', 'instance_name'], 'Instancia sin nombre')}
-                  </strong>
+                  </button>
                   <span>{remoteText(item, ['instance_id'], 'UUID no publicado')}</span>
                   <small>{remoteText(item, ['image', 'image_id'], 'Imagen no publicada')}</small>
                 </div>
@@ -851,9 +999,11 @@ export function InstancesPage() {
                 </span>
                 <span className="value-cell">{remoteText(item, ['node', 'target_node'])}</span>
                 <span className="value-cell">{remoteText(item, ['vmid'], 'No publicado')}</span>
-                <span className="value-cell ip-cell">
-                  {remoteText(item, ['ip_addresses', 'ips', 'ip'])}
-                </span>
+                <InstanceIpCell
+                  connectionId={connectionId}
+                  instanceId={String(item.instance_id ?? '')}
+                  item={item}
+                />
                 <div className="primary-cell operation-cell">
                   <strong>{operationTitle(latestRecord)}</strong>
                   <span>
@@ -861,6 +1011,36 @@ export function InstancesPage() {
                       firstRemoteValue(latestRecord, ['updated_at', 'finished_at', 'created_at']),
                     )}
                   </span>
+                </div>
+                <div className="instance-actions">
+                  {isAdministrator ? (
+                    <>
+                      <button
+                        className="button button-small"
+                        disabled={
+                          instanceActionId !== null ||
+                          firstRemoteValue(item, ['power_state', 'power']) === 'stopped' ||
+                          instanceStatus === 'deleted'
+                        }
+                        onClick={() => void instanceAction('shutdown', item)}
+                        type="button"
+                      >
+                        <PowerOff aria-hidden="true" size={14} /> Apagar
+                      </button>
+                      <button
+                        className="button button-small button-danger"
+                        disabled={
+                          instanceActionId !== null ||
+                          firstRemoteValue(item, ['power_state', 'power']) !== 'stopped' ||
+                          instanceStatus === 'deleted'
+                        }
+                        onClick={() => void instanceAction('delete', item)}
+                        type="button"
+                      >
+                        <Trash2 aria-hidden="true" size={14} /> Eliminar
+                      </button>
+                    </>
+                  ) : null}
                 </div>
               </div>
             );
@@ -905,7 +1085,7 @@ export function InstancesPage() {
                 <span>Nodo</span>
                 <span>VMID</span>
                 <span>IP publicada</span>
-                <span>Identificador</span>
+                <span>Trabajo / ejecución</span>
               </div>
               {serviceItems.map((item, index) => (
                 <div
@@ -925,10 +1105,16 @@ export function InstancesPage() {
                   <span className="value-cell">
                     {statusLabel(remoteText(item, ['infrastructure_status']))}
                   </span>
-                  <span className="value-cell">No publicado</span>
+                  <span className="value-cell">{remoteText(item, ['node', 'target_node'])}</span>
                   <span className="value-cell">{remoteText(item, ['vmid'])}</span>
-                  <span className="value-cell">No publicado</span>
-                  <span className="value-cell">{remoteText(item, ['service_id'])}</span>
+                  <InstanceIpCell
+                    connectionId={connectionId}
+                    instanceId={String(item.instance_id ?? '')}
+                    item={item}
+                  />
+                  <span className="value-cell">
+                    {remoteText(item, ['job_id'], remoteText(item, ['service_id']))}
+                  </span>
                 </div>
               ))}
             </div>
@@ -981,7 +1167,342 @@ export function InstancesPage() {
           </button>
         </div>
       </GlassSurface>
+      {selectedInstance ? (
+        <InstanceDetailModal
+          item={selectedInstance}
+          connectionId={connectionId}
+          onClose={() => setSelectedInstance(null)}
+        />
+      ) : null}
     </PageFrame>
+  );
+}
+
+function InstanceDetailModal({
+  item,
+  connectionId,
+  onClose,
+}: {
+  item: Record<string, unknown>;
+  connectionId: string | null;
+  onClose: () => void;
+}) {
+  const instanceId = String(item.instance_id ?? item.id ?? '');
+  const detail = useInstance(connectionId, instanceId, true);
+  const jobId = String(item.job_id ?? '');
+  const job = useProvisioningJob(connectionId, jobId || null, Boolean(jobId));
+  const workers = useWorkers(connectionId, Boolean(connectionId));
+  const [operationOffset, setOperationOffset] = useState(0);
+  const operations = useOperations(connectionId, Boolean(connectionId), {
+    instance_id: instanceId,
+    limit: 100,
+    offset: operationOffset,
+  });
+  const current = detail.data?.item ?? item;
+  const ips = firstRemoteValue(current, ['ip_addresses']);
+  const ipList = Array.isArray(ips) ? ips.filter((ip): ip is string => typeof ip === 'string') : [];
+  const access =
+    current.access && typeof current.access === 'object'
+      ? (current.access as Record<string, unknown>)
+      : {};
+  const network =
+    current.network_observation && typeof current.network_observation === 'object'
+      ? (current.network_observation as Record<string, unknown>)
+      : {};
+  const operationItems = newestFirst(operations.data?.items ?? []);
+  const workerId = String(operationItems[0]?.worker_id ?? operationItems[0]?.worker ?? '');
+  const correlatedWorker = workers.data?.items.find(
+    (worker) => String(worker.worker_id ?? worker.name ?? '') === workerId,
+  );
+  const sshPort =
+    firstRemoteValue(current, ['ssh_port']) ?? firstRemoteValue(network, ['ssh_port']);
+  const sshUser = firstRemoteValue(access, ['username']);
+  const address = ipList[0];
+  const sshCommand =
+    address && typeof sshUser === 'string' && sshPort
+      ? `ssh -p ${String(sshPort)} ${sshUser}@${address}`
+      : null;
+  return (
+    <DetailModal
+      open
+      title={remoteText(current, ['name', 'instance_name'], 'Instancia')}
+      subtitle="Inventario, acceso publicado y ciclo de vida comunicado por ControlPlane."
+      onClose={onClose}
+      className="record-detail-modal"
+    >
+      <div className="detail-status-line">
+        <span className={['state-chip', statusClass(current.status)].join(' ')}>
+          {statusLabel(current.status)}
+        </span>
+        <FreshnessIndicator
+          updatedAt={detail.dataUpdatedAt}
+          fetching={detail.isFetching}
+          label="instancia"
+        />
+      </div>
+      <section className="detail-section">
+        <div className="detail-section-heading">
+          <span className="eyebrow">INSTANCIA</span>
+          <strong>Identidad e infraestructura</strong>
+        </div>
+        <div className="detail-fact-grid">
+          <DetailFact label="ID técnico" value={remoteText(current, ['instance_id'])} />
+          <DetailFact label="VMID" value={remoteText(current, ['vmid'])} />
+          <DetailFact label="Nodo" value={remoteText(current, ['node', 'target_node'])} />
+          <DetailFact label="Imagen" value={remoteText(current, ['image', 'image_id'])} />
+          <DetailFact
+            label="Tipo de infraestructura"
+            value={remoteText(current, ['infrastructure_kind'])}
+          />
+          <DetailFact label="Plan" value={remoteText(current, ['plan_id', 'plan'])} />
+          <DetailFact label="vCPU" value={remoteText(current, ['vcpus'])} />
+          <DetailFact
+            label="Memoria"
+            value={current.memory_mb ? `${String(current.memory_mb)} MB` : 'No publicada'}
+          />
+          <DetailFact
+            label="Disco"
+            value={current.disk_gb ? `${String(current.disk_gb)} GB` : 'No publicado'}
+          />
+          <DetailFact
+            label="Energía"
+            value={energyLabel(firstRemoteValue(current, ['power_state', 'power']))}
+          />
+          <DetailFact
+            label="Creada"
+            value={formatRemoteDate(firstRemoteValue(current, ['created_at']))}
+          />
+          <DetailFact
+            label="Actualizada"
+            value={formatRemoteDate(firstRemoteValue(current, ['updated_at']))}
+          />
+        </div>
+      </section>
+      <section className="detail-section">
+        <div className="detail-section-heading">
+          <span className="eyebrow">CONECTIVIDAD</span>
+          <strong>Red y acceso</strong>
+        </div>
+        <div className="detail-fact-grid">
+          <DetailFact
+            label="IP publicada"
+            value={
+              ipList.join(', ') ||
+              (detail.isError ? 'Detalle de red no disponible' : 'No publicada por IACP')
+            }
+          />
+          <DetailFact
+            label="Modo de red"
+            value={remoteText(current, ['network_mode', 'network_profile'])}
+          />
+          <DetailFact
+            label="Verificación de acceso"
+            value={remoteText(access, ['status'], 'No publicada')}
+          />
+          <DetailFact
+            label="SSH autenticado"
+            value={
+              access.ssh_authenticated === true
+                ? 'Sí'
+                : access.ssh_authenticated === false
+                  ? 'No'
+                  : 'Sin evidencia'
+            }
+          />
+          <DetailFact label="Usuario SSH" value={remoteText(access, ['username'])} />
+          <DetailFact label="Puerto SSH" value={sshPort ? String(sshPort) : 'No publicado'} />
+          <DetailFact
+            label="Verificado"
+            value={formatRemoteDate(firstRemoteValue(access, ['observed_at']))}
+          />
+          <DetailFact
+            label="Estado cloud-init"
+            value={
+              access.cloud_init_complete === true
+                ? 'Completado'
+                : access.cloud_init_complete === false
+                  ? 'Pendiente'
+                  : 'Sin evidencia'
+            }
+          />
+        </div>
+        {sshCommand ? (
+          <div className="detail-callout">
+            <span className="eyebrow">COMANDO DE ACCESO PUBLICADO</span>
+            <code>{sshCommand}</code>
+            <small>
+              La contraseña inicial y las llaves privadas no se muestran ni se conservan en esta
+              vista.
+            </small>
+          </div>
+        ) : (
+          <EvidenceState
+            title="Acceso SSH incompleto"
+            reason="Se requiere que IACP publique IP, usuario y puerto para formar un comando de acceso verificable."
+          />
+        )}
+      </section>
+      <section className="detail-section">
+        <div className="detail-section-heading">
+          <span className="eyebrow">CICLO DE VIDA</span>
+          <strong>Operaciones recientes · {operationItems.length}</strong>
+        </div>
+        {job.data?.item ? (
+          <div className="detail-callout">
+            <span className="eyebrow">
+              JOB DE APROVISIONAMIENTO · {remoteText(job.data.item, ['job_id'], jobId)}
+            </span>
+            <p>
+              {statusLabel(remoteText(job.data.item, ['status']))} ·{' '}
+              {remoteText(job.data.item, ['operation'])}
+            </p>
+            {job.data.item.message ? <small>{String(job.data.item.message)}</small> : null}
+            <small>
+              Actualizado {formatRemoteDate(firstRemoteValue(job.data.item, ['updated_at']))}
+            </small>
+          </div>
+        ) : null}
+        {job.isError ? (
+          <EvidenceState
+            title="Detalle del job no disponible"
+            tone="warning"
+            reason="IACP no respondió al endpoint documentado del job; se conserva la evidencia de instancia y operación."
+          />
+        ) : null}
+        {correlatedWorker ? (
+          <div className="detail-callout">
+            <span className="eyebrow">WORKER CORRELACIONADO · {workerId}</span>
+            <p>
+              {statusLabel(remoteText(correlatedWorker, ['status', 'liveness']))} · nodo{' '}
+              {remoteText(correlatedWorker, ['node'])}
+            </p>
+            <small>
+              Último heartbeat publicado:{' '}
+              {formatRemoteDate(
+                firstRemoteValue(correlatedWorker, ['last_heartbeat', 'heartbeat_at']),
+              )}
+              {correlatedWorker.heartbeat_age_seconds != null
+                ? ` · antigüedad ${String(correlatedWorker.heartbeat_age_seconds)} s`
+                : ''}
+            </small>
+            <small>
+              Trabajo actual: {remoteText(correlatedWorker, ['current_job_id', 'job_id'])}
+            </small>
+          </div>
+        ) : workerId ? (
+          <EvidenceState
+            title="Worker sin telemetría correlacionada"
+            reason={
+              workers.isError
+                ? 'La consulta de workers no respondió.'
+                : `No hay un worker publicado con identificador ${workerId}.`
+            }
+          />
+        ) : null}
+        {operationItems.length ? (
+          <div className="detail-timeline">
+            {operationItems.map((operation, index) => (
+              <div className="detail-timeline-row" key={String(operation.operation_id ?? index)}>
+                <span className="timeline-dot">
+                  <CheckCircle2 size={14} />
+                </span>
+                <div>
+                  <strong>{operationTitle(operation)}</strong>
+                  <span>
+                    {statusLabel(normalizedStatus(operation))} · {remoteText(operation, ['kind'])} ·{' '}
+                    {remoteText(operation, ['operation_id'])}
+                  </span>
+                  <small>
+                    Worker: {remoteText(operation, ['worker_id', 'worker'])} · Job:{' '}
+                    {remoteText(operation, ['job_id'])}
+                  </small>
+                  {Array.isArray(operation.events) && operation.events.length > 0 ? (
+                    <details className="operation-event-details">
+                      <summary>{operation.events.length} eventos de lifecycle</summary>
+                      <div className="operation-event-list">
+                        {operation.events.map((event, eventIndex) => {
+                          const eventItem =
+                            event && typeof event === 'object'
+                              ? (event as Record<string, unknown>)
+                              : {};
+                          return (
+                            <div key={String(eventItem.id ?? eventItem.event_id ?? eventIndex)}>
+                              <strong>
+                                {humanize(firstRemoteValue(eventItem, ['code', 'kind', 'status']))}
+                              </strong>
+                              <span>
+                                {remoteText(
+                                  eventItem,
+                                  ['detail', 'actor', 'service'],
+                                  'Evento publicado',
+                                )}
+                              </span>
+                              <time>
+                                {formatRemoteDate(
+                                  firstRemoteValue(eventItem, ['created_at', 'occurred_at']),
+                                )}
+                              </time>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  ) : null}
+                  {operation.error_message ? (
+                    <small>{String(operation.error_message)}</small>
+                  ) : null}
+                </div>
+                <time>
+                  {formatRemoteDate(firstRemoteValue(operation, ['updated_at', 'created_at']))}
+                </time>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <EvidenceState
+            title={operations.isError ? 'Historial no disponible' : 'Sin operaciones publicadas'}
+            reason={
+              operations.isError
+                ? 'No se pudo leer el historial para esta instancia.'
+                : 'ControlPlane no publicó operaciones asociadas en la consulta actual.'
+            }
+          />
+        )}
+        <div className="module-toolbar">
+          <span className="muted-copy">
+            {operations.data?.page?.total ?? 'Total no publicado'} operaciones · desde{' '}
+            {operations.data?.page?.offset ?? operationOffset}
+          </span>
+          <button
+            className="button button-secondary button-small"
+            type="button"
+            disabled={operationOffset === 0 || operations.isFetching}
+            onClick={() =>
+              setOperationOffset(
+                Math.max(0, operationOffset - (operations.data?.page?.limit ?? 100)),
+              )
+            }
+          >
+            Anterior
+          </button>
+          <button
+            className="button button-secondary button-small"
+            type="button"
+            disabled={operations.data?.page?.nextOffset == null || operations.isFetching}
+            onClick={() => setOperationOffset(operations.data?.page?.nextOffset ?? operationOffset)}
+          >
+            Siguiente
+          </button>
+        </div>
+      </section>
+      {detail.isError ? (
+        <EvidenceState
+          title="Detalle ampliado no disponible"
+          tone="warning"
+          reason="Se mantienen los datos publicados en el inventario; el endpoint de detalle no respondió."
+        />
+      ) : null}
+    </DetailModal>
   );
 }
 
@@ -1822,13 +2343,156 @@ export function ApplicationsPage() {
         <DetailModal
           open
           title={remoteText(selectedService, ['name', 'service_id'], 'Instancia de servicio')}
-          subtitle="Detalle publicado por IACP; los campos sensibles se eliminan en el BFF."
+          subtitle="Estado del servicio y acceso publicados por IACP; los secretos se omiten."
           onClose={() => setSelectedService(null)}
+          className="record-detail-modal"
         >
-          <pre className="result-block">{JSON.stringify(selectedService, null, 2)}</pre>
+          <ServiceDetailContent service={selectedService} connectionId={connectionId} />
         </DetailModal>
       ) : null}
     </PageFrame>
+  );
+}
+
+function ServiceDetailContent({
+  service,
+  connectionId,
+}: {
+  service: Record<string, unknown>;
+  connectionId: string | null;
+}) {
+  const instanceId = String(service.instance_id ?? '');
+  const instance = useInstance(connectionId, instanceId, Boolean(instanceId));
+  const infra = instance.data?.item ?? {};
+  const latestJob =
+    service.latest_job && typeof service.latest_job === 'object'
+      ? (service.latest_job as Record<string, unknown>)
+      : service.job && typeof service.job === 'object'
+        ? (service.job as Record<string, unknown>)
+        : {};
+  const publishedUrls = ['access_url', 'application_url', 'public_url', 'url']
+    .map((key) => ({ key, value: service[key] }))
+    .filter((entry): entry is { key: string; value: string } => {
+      if (typeof entry.value !== 'string') return false;
+      try {
+        return new URL(entry.value).protocol === 'https:';
+      } catch {
+        return false;
+      }
+    });
+  const ips = Array.isArray(infra.ip_addresses)
+    ? infra.ip_addresses.filter((value): value is string => typeof value === 'string')
+    : [];
+  const access =
+    infra.access && typeof infra.access === 'object'
+      ? (infra.access as Record<string, unknown>)
+      : {};
+  return (
+    <>
+      <div className="detail-status-line">
+        <span className={['state-chip', statusClass(service.status)].join(' ')}>
+          {statusLabel(service.status)}
+        </span>
+        <span className="muted-copy">
+          Servicio · {remoteText(service, ['application_id', 'application'])}
+        </span>
+      </div>
+      <section className="detail-section">
+        <div className="detail-section-heading">
+          <span className="eyebrow">APLICACIÓN</span>
+          <strong>Instancia de servicio</strong>
+        </div>
+        <div className="detail-fact-grid">
+          <DetailFact label="ID de servicio" value={remoteText(service, ['service_id', 'id'])} />
+          <DetailFact
+            label="Aplicación"
+            value={remoteText(service, ['application_id', 'application'])}
+          />
+          <DetailFact label="ID de instancia" value={remoteText(service, ['instance_id'])} />
+          <DetailFact
+            label="Estado de infraestructura"
+            value={remoteText(service, ['infrastructure_status'])}
+          />
+          <DetailFact
+            label="Trabajo"
+            value={remoteText(latestJob, ['job_id'], remoteText(service, ['job_id']))}
+          />
+          <DetailFact
+            label="Estado del trabajo"
+            value={remoteText(
+              latestJob,
+              ['status', 'normalized_status'],
+              remoteText(service, ['job_status']),
+            )}
+          />
+          <DetailFact
+            label="Creada"
+            value={formatRemoteDate(firstRemoteValue(service, ['created_at']))}
+          />
+          <DetailFact
+            label="Actualizada"
+            value={formatRemoteDate(firstRemoteValue(service, ['updated_at']))}
+          />
+        </div>
+        {latestJob.error_message ? (
+          <div className="detail-callout">
+            <span className="eyebrow">ÚLTIMO ERROR PUBLICADO</span>
+            <p>{String(latestJob.error_message)}</p>
+          </div>
+        ) : null}
+      </section>
+      <section className="detail-section">
+        <div className="detail-section-heading">
+          <span className="eyebrow">ACCESO</span>
+          <strong>Aplicación y conexión</strong>
+        </div>
+        <div className="detail-fact-grid">
+          <DetailFact
+            label="IP publicada"
+            value={ips.join(', ') || (instance.isError ? 'Detalle no disponible' : 'No publicada')}
+          />
+          <DetailFact
+            label="VMID"
+            value={remoteText(infra, ['vmid'], remoteText(service, ['vmid']))}
+          />
+          <DetailFact
+            label="Nodo"
+            value={remoteText(infra, ['node', 'target_node'], remoteText(service, ['node']))}
+          />
+          <DetailFact
+            label="SSH"
+            value={
+              access.ssh_authenticated === true
+                ? `Autenticación verificada (${remoteText(access, ['username'])})`
+                : 'Sin verificación publicada'
+            }
+          />
+        </div>
+        {publishedUrls.length ? (
+          <div className="published-link-list">
+            {publishedUrls.map(({ key, value }) => (
+              <a key={key} href={value} target="_blank" rel="noreferrer noopener">
+                <span>{key.replaceAll('_', ' ')}</span>
+                <strong>{value}</strong>
+                <ArrowUpRight size={15} />
+              </a>
+            ))}
+          </div>
+        ) : (
+          <EvidenceState
+            title="URL de aplicación no publicada"
+            reason="IACP no incluyó una URL HTTPS de acceso en el registro de servicio."
+          />
+        )}
+        {instance.isError ? (
+          <EvidenceState
+            title="Detalle KVM no disponible"
+            tone="warning"
+            reason="No se pudo correlacionar la instancia de servicio con su inventario técnico."
+          />
+        ) : null}
+      </section>
+    </>
   );
 }
 

@@ -8,8 +8,11 @@ import { activateConnection, createConnection, validateConnection } from './conn
 import { openDatabase } from './db';
 import {
   createServiceInstance,
+  getInstance,
+  getProvisioningJob,
   listApplications,
   listImages,
+  listInstances,
   listPlans,
   listServiceInstances,
   listServiceWorkers,
@@ -58,6 +61,91 @@ afterEach(() => {
 });
 
 describe('adaptador técnico ControlPlaneV2', () => {
+  it('lee el detalle de job documentado y elimina cualquier campo secreto', async () => {
+    const database = openDatabase(':memory:');
+    const keyring = keyringFile();
+    const serverConfig = config(keyring);
+    const connection = createConnection(database, keyring, {
+      name: 'job-detail-fixture',
+      endpoint: 'https://fixture.invalid',
+      bearer: 'fixture-token',
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path === '/health/live') return new Response(JSON.stringify({ status: 'live' }));
+      if (path === '/health/ready') return new Response(JSON.stringify({ status: 'ready' }));
+      if (path === '/v1/observability')
+        return new Response(JSON.stringify({ tenant_id: 'tenant', dependencies: {} }));
+      if (path === '/v1/jobs/job-1')
+        return new Response(
+          JSON.stringify({ job_id: 'job-1', status: 'completed', root_password: 'redact-me' }),
+        );
+      return new Response('{}', { status: 404 });
+    });
+    const validation = await validateConnection(database, serverConfig, connection.id);
+    expect(validation.ok).toBe(true);
+    activateConnection(
+      database,
+      connection.id,
+      { action: 'activate', confirmSingleTenant: true },
+      true,
+    );
+    await expect(
+      getProvisioningJob(database, serverConfig, connection.id, 'job-1'),
+    ).resolves.toEqual({ job_id: 'job-1', status: 'completed' });
+    database.close();
+  });
+
+  it('conserva las IPs publicadas en lista y detalle de instancias', async () => {
+    const database = openDatabase(':memory:');
+    const keyring = keyringFile();
+    const serverConfig = config(keyring);
+    const connection = createConnection(database, keyring, {
+      name: 'instance-ips-fixture',
+      endpoint: 'https://fixture.invalid',
+      bearer: 'fixture-token',
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/health/live') return new Response(JSON.stringify({ status: 'live' }));
+      if (url.pathname === '/health/ready')
+        return new Response(JSON.stringify({ status: 'ready' }));
+      if (url.pathname === '/v1/observability')
+        return new Response(JSON.stringify({ tenant_id: 'tenant', dependencies: {} }));
+      if (url.pathname === '/v1/instances')
+        return new Response(
+          JSON.stringify([
+            { instance_id: 'instance-1', ip_addresses: ['192.0.2.8'], root_password: 'redact-me' },
+          ]),
+        );
+      if (url.pathname === '/v1/instances/instance-1')
+        return new Response(
+          JSON.stringify({
+            instance_id: 'instance-1',
+            ip_addresses: ['192.0.2.8'],
+            network_observation: { observed_at: '2026-11-20T09:00:00Z' },
+            root_password: 'redact-me',
+          }),
+        );
+      return new Response('{}', { status: 404 });
+    });
+    const validation = await validateConnection(database, serverConfig, connection.id);
+    expect(validation.ok).toBe(true);
+    activateConnection(
+      database,
+      connection.id,
+      { action: 'activate', confirmSingleTenant: true },
+      true,
+    );
+
+    const list = await listInstances(database, serverConfig, connection.id, '?limit=20&offset=0');
+    const detail = await getInstance(database, serverConfig, connection.id, 'instance-1');
+    expect(list.items[0]).toMatchObject({ ip_addresses: ['192.0.2.8'] });
+    expect(detail).toMatchObject({ ip_addresses: ['192.0.2.8'] });
+    expect(JSON.stringify({ list, detail })).not.toContain('redact-me');
+    database.close();
+  });
+
   it('consume catálogo y recursos de aplicaciones, y elimina secretos de respuestas', async () => {
     const database = openDatabase(':memory:');
     const keyring = keyringFile();

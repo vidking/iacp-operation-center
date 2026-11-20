@@ -355,6 +355,18 @@ export async function getOperation(
   ) as RemoteOperation;
 }
 
+export async function getProvisioningJob(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  jobId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  return withoutRemoteSecrets(
+    await fetchIacp(config, connection.endpoint, '/v1/jobs/' + encodeURIComponent(jobId), bearer),
+  ) as Record<string, unknown>;
+}
+
 export async function listEvents(
   database: Database,
   config: ServerConfig,

@@ -128,6 +128,16 @@ export function useInstances(
   });
 }
 
+export function useInstance(connectionId: string | null, instanceId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['instance', connectionId, instanceId],
+    queryFn: () => apiClient.instance(connectionId as string, instanceId),
+    enabled: enabled && Boolean(connectionId) && Boolean(instanceId),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
 export function useOperations(
   connectionId: string | null,
   enabled: boolean,
@@ -179,6 +189,21 @@ export function useOperation(
     queryFn: () => apiClient.operation(connectionId as string, operationId as string),
     enabled: enabled && Boolean(connectionId) && Boolean(operationId),
     staleTime: 10_000,
+    retry: false,
+  });
+}
+
+export function useProvisioningJob(
+  connectionId: string | null,
+  jobId: string | null,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ['provisioning-job', connectionId, jobId],
+    queryFn: () => apiClient.provisioningJob(connectionId as string, jobId as string),
+    enabled: enabled && Boolean(connectionId) && Boolean(jobId),
+    staleTime: 5_000,
+    refetchInterval: enabled && connectionId && jobId ? 5_000 : false,
     retry: false,
   });
 }

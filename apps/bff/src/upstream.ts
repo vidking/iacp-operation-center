@@ -134,6 +134,7 @@ const documentedIacpPathPatterns: readonly (string | RegExp)[] = [
   /^\/v1\/instances\/[^/]+\/power$/,
   /^\/v1\/instances\/[^/]+\/power\/(reboot|shutdown|start)$/,
   /^\/v1\/operations\/[^/]+$/,
+  /^\/v1\/jobs\/[^/]+$/,
   /^\/v1\/service-instances\/[^/]+$/,
   /^\/v1\/service-instances\/[^/]+\/deliver$/,
   /^\/v1\/service-jobs\/[^/]+$/,

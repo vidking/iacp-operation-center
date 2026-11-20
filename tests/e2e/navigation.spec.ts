@@ -83,6 +83,116 @@ test('captura el shell responsive con datos de prueba identificados', async ({
   await page.screenshot({ path: testInfo.outputPath('overview-fixture.png'), fullPage: true });
 });
 
+test('abre el ciclo de vida de una instancia con IP y acceso publicados', async ({
+  page,
+}, testInfo) => {
+  const connection = {
+    id: 'controlplane-detail-test',
+    name: 'ControlPlane detail fixture',
+    endpoint: 'https://fixture.invalid',
+    kind: 'controlplane-v2',
+    status: 'active-partial',
+    scopeConfirmed: true,
+    mode: 'LIVE',
+    active: true,
+    tenantId: 'fixture-tenant',
+    tenantPublished: true,
+    dependencies: 'not-published',
+    lastValidationAt: '2026-11-20T10:00:00.000Z',
+    evidenceAt: '2026-11-20T10:00:00.000Z',
+    credentialVersion: 1,
+    contractFingerprint: 'fixture-contract',
+  };
+  const instance = {
+    instance_id: 'fixture-instance-1',
+    job_id: 'fixture-job-1',
+    name: 'qa-instance-one',
+    status: 'ready',
+    power_state: 'running',
+    vmid: 42001,
+    node: 'mng01',
+    image: 'ubuntu-2404',
+    plan_id: 'kvm-2',
+    infrastructure_kind: 'kvm',
+    ip_addresses: ['192.0.2.24'],
+    network_mode: 'static',
+    created_at: '2026-11-20T09:00:00.000Z',
+    updated_at: '2026-11-20T09:30:00.000Z',
+    access: {
+      status: 'completed',
+      username: 'root',
+      ssh_authenticated: true,
+      cloud_init_complete: true,
+      observed_at: '2026-11-20T09:30:00.000Z',
+      root_password: 'fixture-password-never-display',
+    },
+  };
+  await page.unroute('**/api/v2/connections');
+  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
+  await page.route('**/api/v2/instances/*', (route) => route.fulfill({ json: { item: instance } }));
+  await page.route('**/api/v2/instances?**', (route) =>
+    route.fulfill({
+      json: {
+        items: [instance],
+        page: { total: 1, limit: 200, offset: 0, nextOffset: null },
+      },
+    }),
+  );
+  await page.route('**/api/v2/workers?**', (route) =>
+    route.fulfill({
+      json: { items: [], observability: {}, evidence: { state: 'published' } },
+    }),
+  );
+  await page.route('**/api/v2/operations?**', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            operation_id: 'fixture-operation-1',
+            instance_id: 'fixture-instance-1',
+            kind: 'provision',
+            status: 'completed',
+            normalized_status: 'completed',
+            requested_by: 'qa.operator',
+            created_at: '2026-11-20T09:00:00.000Z',
+            updated_at: '2026-11-20T09:25:00.000Z',
+            events: [],
+          },
+        ],
+        page: { total: 1, limit: 100, offset: 0, nextOffset: null },
+      },
+    }),
+  );
+  await page.route('**/api/v2/jobs/**', (route) =>
+    route.fulfill({
+      json: {
+        item: {
+          job_id: 'fixture-job-1',
+          status: 'completed',
+          operation: 'provision',
+          message: 'Guest provisioning complete',
+          updated_at: '2026-11-20T09:25:00.000Z',
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v2/service-instances?**', (route) =>
+    route.fulfill({
+      json: { items: [], page: { total: 0, limit: 100, offset: 0, nextOffset: null } },
+    }),
+  );
+  await page.goto('/app/instances');
+  await page.getByRole('button', { name: 'qa-instance-one' }).click();
+  const detail = page.getByRole('dialog');
+  await expect(detail.getByText('192.0.2.24')).toBeVisible();
+  await expect(detail.getByText('42001')).toBeVisible();
+  await expect(detail.getByText('fixture-operation-1')).toBeVisible();
+  await expect(detail.getByText('fixture-job-1')).toBeVisible();
+  await expect(detail.getByText('ssh -p')).toHaveCount(0);
+  await expect(detail.getByText('fixture-password-never-display')).toHaveCount(0);
+  await detail.screenshot({ path: testInfo.outputPath('instance-detail.png') });
+});
+
 test('muestra una sola confirmación y no reinicia el alcance pendiente', async ({ page }) => {
   await page.unroute('**/api/v2/connections');
   const connection = {
