@@ -5,6 +5,10 @@ Consume las superficies KVM y Applications de IACP mediante una conexión LIVE
 cifrada en backend; su GUI adopta el lenguaje visual de una consola de
 operaciones compacta inspirado por MikroDash.
 
+La Stack de Portainer resuelve la imagen con `IACOC_IMAGE`. El tag debe existir
+en el Docker endpoint antes de redeplegar la Stack; Portainer conserva este
+valor en su `stack.env`.
+
 ## Desarrollo local
 
 El entorno local está aislado de producción y no contiene credenciales

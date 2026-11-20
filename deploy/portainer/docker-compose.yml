@@ -1,7 +1,7 @@
 # Docker Standalone. No ejecutar hasta revisar los valores del entorno empresarial.
 services:
   iacoc-web:
-    image: scm.cyberfuel.com/cyberfuel/iacp-operation-center@sha256:${IACOC_IMAGE_DIGEST:?Provide the published immutable image digest}
+    image: ${IACOC_IMAGE:?Set an image reference available to the Portainer Docker endpoint}
     user: "1000:1000"
     environment:
       NODE_ENV: production
