@@ -132,6 +132,7 @@ export type BffContract = {
     request?: ActivationRequest,
   ) => Promise<Connection & { message: string }>;
   deactivateConnection: (id: string, csrfToken: string) => Promise<Connection>;
+  deleteConnection: (id: string, csrfToken: string) => Promise<{ ok: true }>;
   plans: (connectionId: string) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
   images: (connectionId: string) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
   networkProfiles: (connectionId: string) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
@@ -348,6 +349,13 @@ export class IacocApiClient implements BffContract {
         body: '{}',
       },
     );
+  }
+
+  deleteConnection(id: string, csrfToken: string) {
+    return this.request<{ ok: true }>('/api/v2/connections/' + encodeURIComponent(id), {
+      method: 'DELETE',
+      headers: { 'x-csrf-token': csrfToken },
+    });
   }
 
   private resourcePath(path: string, connectionId: string, query: ResourceQuery = {}) {

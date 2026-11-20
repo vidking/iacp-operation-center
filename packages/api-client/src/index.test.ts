@@ -40,4 +40,22 @@ describe('cliente BFF', () => {
     );
     fetchMock.mockRestore();
   });
+
+  it('elimina una conexión con método DELETE y protección CSRF', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    await new IacocApiClient().deleteConnection('connection/1', 'csrf-token');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v2/connections/connection%2F1',
+      expect.objectContaining({
+        method: 'DELETE',
+        headers: expect.objectContaining({ 'x-csrf-token': 'csrf-token' }),
+      }),
+    );
+    fetchMock.mockRestore();
+  });
 });

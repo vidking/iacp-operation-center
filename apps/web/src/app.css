@@ -962,6 +962,27 @@ kbd {
   white-space: nowrap;
 }
 
+.connector-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.connector-actions .button-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+
+.connector-actions .button-danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
 .status-chip {
   gap: 5px;
   margin-left: auto;
@@ -1183,6 +1204,15 @@ kbd {
   .overview-layout,
   .connector-layout {
     grid-template-columns: 1fr;
+  }
+
+  .connector-row {
+    flex-wrap: wrap;
+  }
+
+  .connector-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
 
   .remote-row {

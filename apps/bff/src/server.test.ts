@@ -135,6 +135,89 @@ describe('BFF V2', () => {
     database.close();
   });
 
+  it('elimina conexiones solo como Administrator y audita la acción', async () => {
+    const database = openDatabase(':memory:');
+    const adminId = await createUser(
+      database,
+      'administrator.delete',
+      'admin-password-long',
+      'Administrador',
+      'tenant-test',
+    );
+    const viewerId = await createUser(
+      database,
+      'viewer.delete',
+      'viewer-password-long',
+      'Lector',
+      'tenant-test',
+    );
+    const connectionId = insertTestConnection(database, { active: true });
+    database
+      .prepare(
+        'INSERT INTO connection_grants (connection_id, user_id, can_read, can_operate, created_at) VALUES (?, ?, 1, 0, ?)',
+      )
+      .run(connectionId, viewerId, new Date().toISOString());
+    const app = await createApp({ database });
+
+    const viewerLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/login',
+      payload: { username: 'viewer.delete', password: 'viewer-password-long' },
+      headers: { origin: 'http://localhost:5174' },
+    });
+    const viewerCookies = viewerLogin.cookies
+      .map((item) => item.name + '=' + item.value)
+      .join('; ');
+    const denied = await app.inject({
+      method: 'DELETE',
+      url: '/api/v2/connections/' + connectionId,
+      headers: {
+        cookie: viewerCookies,
+        origin: 'http://localhost:5174',
+        'x-csrf-token': viewerLogin.json().csrfToken,
+      },
+    });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
+
+    const adminLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/login',
+      payload: { username: 'administrator.delete', password: 'admin-password-long' },
+      headers: { origin: 'http://localhost:5174' },
+    });
+    const adminCookies = adminLogin.cookies.map((item) => item.name + '=' + item.value).join('; ');
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: '/api/v2/connections/' + connectionId,
+      headers: {
+        cookie: adminCookies,
+        origin: 'http://localhost:5174',
+        'x-csrf-token': adminLogin.json().csrfToken,
+      },
+    });
+    expect(deleted.statusCode).toBe(200);
+    expect(deleted.json()).toEqual({ ok: true });
+    expect(database.prepare('SELECT COUNT(*) AS count FROM connections').get()).toMatchObject({
+      count: 0,
+    });
+    expect(database.prepare('SELECT COUNT(*) AS count FROM connection_grants').get()).toMatchObject(
+      { count: 0 },
+    );
+    expect(
+      database
+        .prepare('SELECT action, resource, actor_id FROM audit_events ORDER BY created_at DESC')
+        .get(),
+    ).toMatchObject({
+      action: 'delete',
+      resource: 'connection:' + connectionId,
+      actor_id: adminId,
+    });
+
+    await app.close();
+    database.close();
+  });
+
   it('bloquea solicitudes de aplicación para Viewer y Operator antes de tocar IACP', async () => {
     const database = openDatabase(':memory:');
     await createUser(database, 'viewer.service', 'viewer-password-long', 'Lector', 'tenant-test');

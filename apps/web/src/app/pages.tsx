@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Server,
   Settings2,
+  Trash2,
   UserRoundPlus,
   Layers3,
 } from 'lucide-react';
@@ -3219,6 +3220,33 @@ export function ConnectorsPage() {
     }
   }
 
+  async function removeConnection(connection: Connection) {
+    if (!csrfToken) return;
+    const confirmed = window.confirm(
+      `¿Eliminar la conexión “${connection.name}” (${connection.endpoint})? Se borrará su credencial cifrada y los permisos asignados en Operation Center. No se modifican recursos en IACP.`,
+    );
+    if (!confirmed) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await apiClient.deleteConnection(connection.id, csrfToken);
+      if (selectedId === connection.id) {
+        setSelectedId(null);
+        setConfirmSingleTenant(false);
+      }
+      await Promise.all([
+        connections.refetch(),
+        queryClient.invalidateQueries({ queryKey: ['overview'] }),
+      ]);
+      setMessage(`Se eliminó la conexión “${connection.name}”.`);
+    } catch (cause) {
+      showError(cause);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <PageFrame
       eyebrow="ADMINISTRATION"
@@ -3236,10 +3264,11 @@ export function ConnectorsPage() {
               <div className="card-icon">
                 <PlugZap size={20} />
               </div>
-              <h2>Registrar ControlPlaneV2</h2>
+              <h2>Agregar conexión manualmente</h2>
               <p>
-                El endpoint se valida con el contrato técnico actual. La credencial se cifra en el
-                backend y nunca vuelve al navegador.
+                Registra cada origen IACP con su nombre, endpoint HTTPS y Bearer. Una conexión
+                permite usar las APIs KVM y de servicios que publique ese origen. La credencial se
+                cifra en el backend y nunca vuelve al navegador.
               </p>
               <form className="form-stack connector-form" onSubmit={handleSubmit(addConnection)}>
                 <label>
@@ -3308,32 +3337,47 @@ export function ConnectorsPage() {
                   </div>
                   <span className="status-chip">{connection.status}</span>
                   {isAdmin ? (
-                    <button
-                      className="button button-secondary button-small"
-                      disabled={busy}
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        if (
-                          connection.status === 'pending-confirmation' &&
-                          connection.lastValidationAt
-                        ) {
-                          focusConfirmation(connection);
-                        } else if (connection.active || connection.scopeConfirmed) {
-                          void toggleActive(connection);
-                        } else {
-                          void validateSelected(connection);
-                        }
-                      }}
-                    >
-                      {connection.status === 'pending-confirmation'
-                        ? 'Conectar'
-                        : connection.active
-                          ? 'Desconectar'
-                          : connection.scopeConfirmed
-                            ? 'Activar'
-                            : 'Probar conexión'}
-                    </button>
+                    <div className="connector-actions">
+                      <button
+                        className="button button-secondary button-small"
+                        disabled={busy}
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (
+                            connection.status === 'pending-confirmation' &&
+                            connection.lastValidationAt
+                          ) {
+                            focusConfirmation(connection);
+                          } else if (connection.active || connection.scopeConfirmed) {
+                            void toggleActive(connection);
+                          } else {
+                            void validateSelected(connection);
+                          }
+                        }}
+                      >
+                        {connection.status === 'pending-confirmation'
+                          ? 'Conectar'
+                          : connection.active
+                            ? 'Desconectar'
+                            : connection.scopeConfirmed
+                              ? 'Activar'
+                              : 'Probar conexión'}
+                      </button>
+                      <button
+                        aria-label={`Eliminar ${connection.name}`}
+                        className="button button-danger button-small"
+                        disabled={busy}
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void removeConnection(connection);
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" size={14} />
+                        Eliminar
+                      </button>
+                    </div>
                   ) : null}
                 </div>
               ))

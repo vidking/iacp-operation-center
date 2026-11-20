@@ -38,6 +38,7 @@ import {
   activateConnection,
   createConnection,
   deactivateConnection,
+  getConnection,
   listConnections,
   hasConnectionAccess,
   updateConnection,
@@ -720,6 +721,49 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         new Date().toISOString(),
       );
     return reply.send(connection);
+  });
+
+  app.delete('/api/v2/connections/:id', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database)) {
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    }
+
+    const id = String((request.params as { id: string }).id);
+    database.exec('BEGIN IMMEDIATE');
+    try {
+      const connection = getConnection(database, id);
+      if (!connection) {
+        database.exec('ROLLBACK');
+        return error(reply, 404, 'CONNECTION_NOT_FOUND', 'La conexión no existe.', request);
+      }
+      database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'delete',
+          'connection:' + connection.id,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      database.prepare('DELETE FROM connections WHERE id = ?').run(id);
+      database.exec('COMMIT');
+      return reply.send({ ok: true });
+    } catch {
+      database.exec('ROLLBACK');
+      return error(reply, 500, 'STATE_ERROR', 'No fue posible eliminar la conexión.', request);
+    }
   });
 
   app.get('/api/v2/plans', async (request, reply) => {
