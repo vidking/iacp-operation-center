@@ -134,4 +134,46 @@ describe('BFF V2', () => {
     await app.close();
     database.close();
   });
+
+  it('bloquea solicitudes de aplicación para Viewer y Operator antes de tocar IACP', async () => {
+    const database = openDatabase(':memory:');
+    await createUser(database, 'viewer.service', 'viewer-password-long', 'Lector', 'tenant-test');
+    const app = await createApp({
+      database,
+      config: readServerConfig({ NODE_ENV: 'test', LIVE_ENABLED: 'true' }),
+    });
+    const login = await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/login',
+      payload: { username: 'viewer.service', password: 'viewer-password-long' },
+      headers: { origin: 'http://localhost:5174' },
+    });
+    const cookies = login.cookies.map((item) => item.name + '=' + item.value).join('; ');
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v2/service-instances',
+      payload: {},
+      headers: {
+        cookie: cookies,
+        origin: 'http://localhost:5174',
+        'x-csrf-token': login.json().csrfToken,
+      },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
+    const kvmResponse = await app.inject({
+      method: 'POST',
+      url: '/api/v2/instances',
+      payload: {},
+      headers: {
+        cookie: cookies,
+        origin: 'http://localhost:5174',
+        'x-csrf-token': login.json().csrfToken,
+      },
+    });
+    expect(kvmResponse.statusCode).toBe(403);
+    expect(kvmResponse.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
+    await app.close();
+    database.close();
+  });
 });

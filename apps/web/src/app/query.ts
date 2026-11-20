@@ -71,6 +71,48 @@ export function useImages(connectionId: string | null, enabled: boolean) {
   });
 }
 
+export function useNetworkProfiles(connectionId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['network-profiles', connectionId],
+    queryFn: () => apiClient.networkProfiles(connectionId as string),
+    enabled: enabled && Boolean(connectionId),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useApplications(connectionId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['applications', connectionId],
+    queryFn: () => apiClient.applications(connectionId as string),
+    enabled: enabled && Boolean(connectionId),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useServiceInstances(connectionId: string | null, enabled: boolean, offset = 0) {
+  return useQuery({
+    queryKey: ['service-instances', connectionId, offset],
+    queryFn: () => apiClient.serviceInstances(connectionId as string, { limit: 100, offset }),
+    enabled: enabled && Boolean(connectionId),
+    staleTime: 5_000,
+    refetchInterval: enabled && connectionId ? 5_000 : false,
+    retry: false,
+  });
+}
+
+export function useServiceWorkers(connectionId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['service-workers', connectionId],
+    queryFn: () => apiClient.serviceWorkers(connectionId as string),
+    enabled: enabled && Boolean(connectionId),
+    staleTime: 2_000,
+    refetchInterval: enabled && connectionId ? 5_000 : false,
+    retry: false,
+  });
+}
+
 export function useInstances(
   connectionId: string | null,
   enabled: boolean,

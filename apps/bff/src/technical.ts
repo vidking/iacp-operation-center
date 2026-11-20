@@ -15,6 +15,8 @@ export type RemotePlan = {
 
 export type RemoteImage = {
   image_id: string;
+  distribution: string | null;
+  version: string | null;
   operating_system: string | null;
   status: string | null;
   compatible_plans: string[];
@@ -31,7 +33,8 @@ export type RemoteIncident = {
   item: Record<string, unknown>;
 };
 
-const sensitiveResponseKey = /(password|token|bearer|secret|private[_-]?key|credential)/i;
+const sensitiveResponseKey =
+  /(password|token|bearer|secret|private[_-]?key|api[_-]?key|credential)/i;
 
 function withoutRemoteSecrets(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutRemoteSecrets);
@@ -100,7 +103,9 @@ function normalizeImage(value: unknown): RemoteImage | null {
   if (!imageId) return null;
   return {
     image_id: imageId,
-    operating_system: stringValue(item.operating_system),
+    distribution: stringValue(item.distribution),
+    version: stringValue(item.version),
+    operating_system: stringValue(item.operating_system ?? item.distribution),
     status: stringValue(item.status),
     compatible_plans: Array.isArray(item.compatible_plans)
       ? item.compatible_plans.filter((entry): entry is string => typeof entry === 'string')
@@ -108,6 +113,19 @@ function normalizeImage(value: unknown): RemoteImage | null {
     authorized: typeof item.authorized === 'boolean' ? item.authorized : null,
     availability: item.availability ?? null,
   };
+}
+
+export async function listNetworkProfiles(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const body = await fetchIacp(config, connection.endpoint, '/v1/network-profiles', bearer);
+  return withoutRemoteSecrets(listFromBody(body, ['network_profiles', 'profiles'])) as Record<
+    string,
+    unknown
+  >[];
 }
 
 export async function listPlans(database: Database, config: ServerConfig, connectionId: string) {
@@ -126,6 +144,146 @@ export async function listImages(database: Database, config: ServerConfig, conne
     .filter((item): item is RemoteImage => item !== null);
 }
 
+export async function listApplications(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const body = await fetchIacp(config, connection.endpoint, '/v1/applications', bearer);
+  return withoutRemoteSecrets(listFromBody(body, ['applications'])) as Record<string, unknown>[];
+}
+
+export async function listServiceInstances(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  query: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const body = await fetchIacp(
+    config,
+    connection.endpoint,
+    '/v1/service-instances' + query,
+    bearer,
+  );
+  const items = withoutRemoteSecrets(
+    listFromBody(body, ['service_instances', 'services', 'items']),
+  ) as Record<string, unknown>[];
+  return { items, page: paginationFor(body, query, items.length) };
+}
+
+function paginationFor(body: unknown, query: string, count: number) {
+  const params = new URLSearchParams(query.startsWith('?') ? query.slice(1) : query);
+  const source = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  const parsedLimit = Number(source.limit ?? params.get('limit') ?? 100);
+  const parsedOffset = Number(source.offset ?? params.get('offset') ?? 0);
+  const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 100;
+  const offset = Number.isFinite(parsedOffset) && parsedOffset >= 0 ? parsedOffset : 0;
+  const parsedTotal = Number(source.total);
+  const total = source.total !== undefined && Number.isFinite(parsedTotal) ? parsedTotal : null;
+  const hasNext = total === null ? count >= limit : offset + count < total;
+  return { total, limit, offset, nextOffset: hasNext ? offset + limit : null };
+}
+
+export async function getServiceResource(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  resource: 'service-instances' | 'service-jobs',
+  resourceId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  return withoutRemoteSecrets(
+    await fetchIacp(
+      config,
+      connection.endpoint,
+      '/v1/' + resource + '/' + encodeURIComponent(resourceId),
+      bearer,
+    ),
+  ) as Record<string, unknown>;
+}
+
+export async function listServiceWorkers(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const body = await fetchIacp(config, connection.endpoint, '/v1/service-workers', bearer);
+  if (!body || typeof body !== 'object' || Array.isArray(body))
+    return { workers: [], max_concurrent: null };
+  const value = body as Record<string, unknown>;
+  return withoutRemoteSecrets({
+    ...value,
+    workers: listFromBody(value, ['workers']),
+    max_concurrent: numberValue(value.max_concurrent),
+  }) as { workers: unknown[]; max_concurrent: number | null };
+}
+
+async function serviceMutation(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  path: string,
+  method: 'POST' | 'DELETE',
+  body?: unknown,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const idempotencyKey = randomUUID();
+  const response = await requestIacpJson(config, connection.endpoint, path, bearer, {
+    method,
+    idempotencyKey,
+    ...(body === undefined ? {} : { body }),
+  });
+  return { status: response.status, idempotencyKey, result: withoutRemoteSecrets(response.body) };
+}
+
+export async function createServiceInstance(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  input: Record<string, unknown>,
+) {
+  return serviceMutation(database, config, connectionId, '/v1/service-instances', 'POST', input);
+}
+
+export async function mutateServiceJob(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  jobId: string,
+  action: 'retry' | 'cancel',
+  previousExecutionStopped: boolean,
+) {
+  return serviceMutation(
+    database,
+    config,
+    connectionId,
+    '/v1/service-jobs/' + encodeURIComponent(jobId) + '/' + action,
+    'POST',
+    { previous_execution_stopped: previousExecutionStopped },
+  );
+}
+
+export async function mutateServiceInstance(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  action: 'deliver' | 'delete',
+) {
+  return serviceMutation(
+    database,
+    config,
+    connectionId,
+    '/v1/service-instances/' +
+      encodeURIComponent(serviceId) +
+      (action === 'deliver' ? '/deliver' : ''),
+    action === 'delete' ? 'DELETE' : 'POST',
+  );
+}
+
 export async function listInstances(
   database: Database,
   config: ServerConfig,
@@ -134,7 +292,8 @@ export async function listInstances(
 ) {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   const body = await fetchIacp(config, connection.endpoint, '/v1/instances' + query, bearer);
-  return withoutRemoteSecrets(listFromBody(body, ['instances'])) as RemoteInstance[];
+  const items = withoutRemoteSecrets(listFromBody(body, ['instances'])) as RemoteInstance[];
+  return { items, page: paginationFor(body, query, items.length) };
 }
 
 export async function getInstance(
@@ -165,6 +324,20 @@ export async function listOperations(
   return withoutRemoteSecrets(listFromBody(body, ['operations', 'items'])) as RemoteOperation[];
 }
 
+export async function listOperationsPage(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  query: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const body = await fetchIacp(config, connection.endpoint, '/v1/operations' + query, bearer);
+  const items = withoutRemoteSecrets(
+    listFromBody(body, ['operations', 'items']),
+  ) as RemoteOperation[];
+  return { items, page: paginationFor(body, query, items.length) };
+}
+
 export async function getOperation(
   database: Database,
   config: ServerConfig,
@@ -191,6 +364,18 @@ export async function listEvents(
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   const body = await fetchIacp(config, connection.endpoint, '/v1/events' + query, bearer);
   return withoutRemoteSecrets(listFromBody(body, ['events', 'items'])) as RemoteEvent[];
+}
+
+export async function listEventsPage(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  query: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const body = await fetchIacp(config, connection.endpoint, '/v1/events' + query, bearer);
+  const items = withoutRemoteSecrets(listFromBody(body, ['events', 'items'])) as RemoteEvent[];
+  return { items, page: paginationFor(body, query, items.length) };
 }
 
 export async function getObservability(
@@ -321,7 +506,7 @@ export async function provisionInstance(
     name: string;
     planId: string;
     imageId: string;
-    networkProfile: 'lab-dhcp' | 'wan-static';
+    networkProfile: 'lab_dhcp' | 'prod_static';
     startOnCreate: boolean;
   },
 ) {
@@ -335,8 +520,9 @@ export async function provisionInstance(
       name: input.name,
       plan_id: input.planId,
       image_id: input.imageId,
+      environment: 'lab',
       access: { root_password: ephemeralRootPassword, ssh_public_keys: [] },
-      network: { profile_id: input.networkProfile },
+      network_profile: input.networkProfile,
       start_on_create: input.startOnCreate,
     },
   });

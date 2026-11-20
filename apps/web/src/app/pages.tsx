@@ -1,11 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  AppWindow,
   ArrowUpRight,
   Check,
   CheckCircle2,
   CircleOff,
   Clock3,
+  Cpu,
   Filter,
   LockKeyhole,
   MonitorCog,
@@ -14,12 +16,13 @@ import {
   Server,
   Settings2,
   UserRoundPlus,
+  Layers3,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from '@tanstack/react-router';
 import { GlassSurface } from '@iacoc/ui';
-import { ApiError, apiClient } from '@iacoc/api-client';
+import { ApiError, apiClient, type ServiceCreateInput } from '@iacoc/api-client';
 import type {
   Connection,
   ConnectionGrant,
@@ -32,6 +35,7 @@ import type {
 } from '@iacoc/contracts';
 import {
   useConnections,
+  useApplications,
   useEvents,
   useIncidents,
   useImages,
@@ -40,8 +44,11 @@ import {
   useOperations,
   useOverview,
   useOverviewSourceSnapshots,
+  useNetworkProfiles,
   usePlans,
   useSession,
+  useServiceInstances,
+  useServiceWorkers,
   useSettings,
   useUsers,
   useWorkers,
@@ -677,11 +684,17 @@ export function InstancesPage() {
   const [connectionId, setConnectionId] = useActiveConnectionId(connections.data);
   const [status, setStatus] = useState('active');
   const [name, setName] = useState('');
+  const [offset, setOffset] = useState(0);
   const query = {
     limit: 200,
-    ...(status !== 'active' && status !== 'all' && status !== 'stopped' ? { status } : {}),
+    offset,
+    include_deleted: status === 'deleted' || status === 'all',
+    ...(status !== 'active' && status !== 'all' && status !== 'stopped' && status !== 'deleted'
+      ? { status }
+      : {}),
     ...(name.trim() ? { name: name.trim() } : {}),
   };
+  useEffect(() => setOffset(0), [connectionId, status, name]);
   const instances = useInstances(connectionId, Boolean(session.data?.authenticated), query);
   const visibleInstances =
     instances.data?.items.filter((item) => {
@@ -809,6 +822,28 @@ export function InstancesPage() {
             );
           })}
         </div>
+        <div className="module-toolbar">
+          <span className="muted-copy">
+            {instances.data?.page?.total ?? 'Total no publicado'} · página desde{' '}
+            {instances.data?.page?.offset ?? offset}
+          </span>
+          <button
+            className="button button-secondary button-small"
+            disabled={offset === 0 || instances.isFetching}
+            onClick={() => setOffset(Math.max(0, offset - (instances.data?.page?.limit ?? 200)))}
+            type="button"
+          >
+            Anterior
+          </button>
+          <button
+            className="button button-secondary button-small"
+            disabled={instances.data?.page?.nextOffset == null || instances.isFetching}
+            onClick={() => setOffset(instances.data?.page?.nextOffset ?? offset)}
+            type="button"
+          >
+            Siguiente
+          </button>
+        </div>
       </GlassSurface>
     </PageFrame>
   );
@@ -820,20 +855,24 @@ export function ProvisioningPage() {
   const [connectionId, setConnectionId] = useActiveConnectionId(connections.data);
   const plans = usePlans(connectionId, Boolean(session.data?.authenticated));
   const images = useImages(connectionId, Boolean(session.data?.authenticated));
+  const networkProfiles = useNetworkProfiles(connectionId, Boolean(session.data?.authenticated));
   const [result, setResult] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const isAdministrator = session.data?.user?.role === 'Administrador';
   const csrfToken = session.data?.csrfToken;
   const { register, handleSubmit } = useForm<{
     name: string;
-    planId: 'kvm-1' | 'kvm-2' | 'kvm-3' | 'kvm-4';
+    planId: string;
     imageId: string;
-  }>({ defaultValues: { planId: 'kvm-1', imageId: 'ubuntu-2404' } });
+    networkProfile: 'lab_dhcp' | 'prod_static';
+  }>({ defaultValues: { planId: '', imageId: '', networkProfile: 'lab_dhcp' } });
 
   async function submit(values: {
     name: string;
-    planId: 'kvm-1' | 'kvm-2' | 'kvm-3' | 'kvm-4';
+    planId: string;
     imageId: string;
+    networkProfile: 'lab_dhcp' | 'prod_static';
   }) {
     if (!connectionId || !csrfToken) return;
     setBusy(true);
@@ -843,7 +882,7 @@ export function ProvisioningPage() {
       const input: InstanceProvisionRequest = {
         ...values,
         connectionId,
-        networkProfile: 'lab-dhcp',
+        networkProfile: values.networkProfile,
         startOnCreate: true,
         accessMode: 'managed-ssh',
       };
@@ -890,33 +929,70 @@ export function ProvisioningPage() {
               <input {...register('name', { required: true })} placeholder="iacoc-v2-smoke" />
             </label>
             <label>
-              Plan
-              <select {...register('planId')}>
-                <option value="kvm-1">kvm-1</option>
-                <option value="kvm-2">kvm-2</option>
-                <option value="kvm-3">kvm-3</option>
-                <option value="kvm-4">kvm-4</option>
+              Plan publicado
+              <select {...register('planId', { required: true })} required>
+                <option value="">Selecciona un plan</option>
+                {(plans.data?.items ?? []).map((plan, index) => (
+                  <option key={String(plan.plan_id ?? index)} value={String(plan.plan_id ?? '')}>
+                    {remoteText(plan, ['plan_id'])} · {remoteText(plan, ['vcpus'], '—')} vCPU ·{' '}
+                    {remoteText(plan, ['memory_mb'], '—')} MB
+                  </option>
+                ))}
               </select>
             </label>
             <label>
-              Imagen
-              <select {...register('imageId')}>
-                <option value="ubuntu-2404">ubuntu-2404</option>
-                <option value="ubuntu-2604">ubuntu-2604</option>
-                <option value="almalinux-9">almalinux-9</option>
-                <option value="almalinux-10">almalinux-10</option>
+              Imagen publicada
+              <select {...register('imageId', { required: true })} required>
+                <option value="">Selecciona una imagen</option>
+                {(images.data?.items ?? []).map((image, index) => (
+                  <option
+                    key={String(image.image_id ?? index)}
+                    value={String(image.image_id ?? '')}
+                  >
+                    {remoteText(image, ['image_id'])} ·{' '}
+                    {remoteText(
+                      image,
+                      ['distribution', 'operating_system', 'version'],
+                      'sin metadata',
+                    )}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Perfil de red publicado
+              <select {...register('networkProfile')}>
+                {(networkProfiles.data?.items ?? []).map((profile, index) => (
+                  <option
+                    key={String(profile.profile_id ?? index)}
+                    value={String(profile.profile_id ?? 'lab_dhcp')}
+                    disabled={profile.enabled === false}
+                  >
+                    {remoteText(profile, ['label', 'profile_id'])}
+                    {profile.enabled === false ? ' · deshabilitado' : ''}
+                  </option>
+                ))}
               </select>
             </label>
             <button
               className="button button-primary"
-              disabled={busy || !connectionId || session.data?.user?.role === 'Lector'}
+              disabled={
+                busy ||
+                !connectionId ||
+                !isAdministrator ||
+                !plans.data?.items.length ||
+                !images.data?.items.length ||
+                !networkProfiles.data?.items.some(
+                  (profile) => profile.profile_id === 'lab_dhcp' && profile.enabled !== false,
+                )
+              }
               type="submit"
             >
               {busy ? 'Solicitando...' : 'Solicitar KVM'}
             </button>
           </form>
           {plans.data ? (
-            <p className="muted-copy">{plans.data.items.length} planes publicados por la fuente.</p>
+            <p className="muted-copy">{plans.data.items.length} planes publicados por IACP.</p>
           ) : null}
           {images.data ? (
             <p className="muted-copy">
@@ -927,6 +1003,616 @@ export function ProvisioningPage() {
           {result ? <pre className="result-block">{JSON.stringify(result, null, 2)}</pre> : null}
         </GlassSurface>
       </div>
+    </PageFrame>
+  );
+}
+
+export function ApplicationsPage() {
+  const session = useSession();
+  const connections = useConnections(Boolean(session.data?.authenticated));
+  const [connectionId, setConnectionId] = useActiveConnectionId(connections.data);
+  const applications = useApplications(connectionId, Boolean(session.data?.authenticated));
+  const [serviceOffset, setServiceOffset] = useState(0);
+  const services = useServiceInstances(
+    connectionId,
+    Boolean(session.data?.authenticated),
+    serviceOffset,
+  );
+  useEffect(() => setServiceOffset(0), [connectionId]);
+  const workers = useServiceWorkers(connectionId, Boolean(session.data?.authenticated));
+  const plans = usePlans(connectionId, Boolean(session.data?.authenticated));
+  const images = useImages(connectionId, Boolean(session.data?.authenticated));
+  const networkProfiles = useNetworkProfiles(connectionId, Boolean(session.data?.authenticated));
+  const queryClient = useQueryClient();
+  const csrfToken = session.data?.csrfToken;
+  const isAdmin = session.data?.user?.role === 'Administrador';
+  const [applicationId, setApplicationId] = useState('nextcloud');
+  const [name, setName] = useState('');
+  const [planId, setPlanId] = useState('');
+  const [imageId, setImageId] = useState('');
+  const [networkProfile, setNetworkProfile] = useState<'lab_dhcp' | 'prod_static'>('lab_dhcp');
+  const [rootPassword, setRootPassword] = useState('');
+  const [sshKey, setSshKey] = useState('');
+  const [domain, setDomain] = useState('');
+  const [accessMode, setAccessMode] = useState<'domain' | 'ip'>('domain');
+  const [agentMode, setAgentMode] = useState<'connected' | 'local'>('connected');
+  const [model, setModel] = useState('');
+  const [providerKey, setProviderKey] = useState('');
+  const [telegramToken, setTelegramToken] = useState('');
+  const [telegramUsers, setTelegramUsers] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedService, setSelectedService] = useState<Record<string, unknown> | null>(null);
+  const selectedApplication = applications.data?.items.find(
+    (item) => item.application_id === applicationId,
+  );
+  const isAgent = applicationId === 'hermes' || applicationId === 'openclaw';
+  const needsDomain = !isAgent && accessMode === 'domain';
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!connectionId || !csrfToken) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const configuration: Record<string, unknown> = {
+        access_mode: accessMode,
+        agent_mode: agentMode,
+        admin_user: 'admin',
+        telegram_allowed_users: telegramUsers
+          .split(',')
+          .map((value) => Number(value.trim()))
+          .filter(Number.isInteger),
+      };
+      if (domain.trim()) configuration.domain = domain.trim();
+      if (model.trim()) configuration.model = model.trim();
+      const secrets: Record<string, string> = {};
+      if (providerKey) secrets.provider_api_key = providerKey;
+      if (telegramToken) secrets.telegram_bot_token = telegramToken;
+      const input: ServiceCreateInput = {
+        application_id: applicationId,
+        instance: {
+          name,
+          plan_id: planId,
+          image_id: imageId,
+          environment: 'lab',
+          access: {
+            ...(rootPassword ? { root_password: rootPassword } : {}),
+            ssh_public_keys: sshKey.trim() ? [sshKey.trim()] : [],
+          },
+          network_profile: networkProfile,
+          tags: [],
+          start_on_create: true,
+        },
+        configuration,
+        secrets,
+      };
+      const result = await apiClient.createServiceInstance(connectionId, input, csrfToken);
+      setNotice(JSON.stringify(result.result, null, 2));
+      setRootPassword('');
+      setProviderKey('');
+      setTelegramToken('');
+      setName('');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['service-workers', connectionId] }),
+      ]);
+    } catch (cause) {
+      setError(
+        cause instanceof ApiError ? cause.message : 'La solicitud del servicio no pudo iniciarse.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function serviceAction(
+    action: 'retry' | 'cancel' | 'deliver' | 'delete',
+    item: Record<string, unknown>,
+  ) {
+    if (!connectionId || !csrfToken) return;
+    const serviceId = String(item.service_id ?? item.id ?? '');
+    const job = (item.latest_job ?? item.job ?? item) as Record<string, unknown>;
+    const jobId = String(job.job_id ?? item.job_id ?? '');
+    const uncertain = String(job.status ?? '').toLowerCase() === 'uncertain';
+    const prompt =
+      action === 'delete'
+        ? 'Eliminar este servicio y solicitar el lifecycle a IACP?'
+        : action === 'deliver'
+          ? 'Confirmar que el servicio está configurado y solicitar su entrega?'
+          : action === 'retry'
+            ? `Solicitar reintento de trabajo ${jobId}?`
+            : `Cancelar trabajo ${jobId}? Si está incierto, confirma solo después de verificar que su ejecución terminó.`;
+    if (!window.confirm(prompt)) return;
+    setError(null);
+    setNotice(null);
+    try {
+      let result;
+      if (action === 'retry')
+        result = await apiClient.retryServiceJob(connectionId, jobId, uncertain, csrfToken);
+      else if (action === 'cancel')
+        result = await apiClient.cancelServiceJob(connectionId, jobId, uncertain, csrfToken);
+      else if (action === 'deliver')
+        result = await apiClient.deliverService(connectionId, serviceId, csrfToken);
+      else result = await apiClient.deleteServiceInstance(connectionId, serviceId, csrfToken);
+      setNotice(JSON.stringify(result.result, null, 2));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['service-workers', connectionId] }),
+      ]);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'La acción no pudo completarse.');
+    }
+  }
+
+  if (!session.data?.authenticated && !session.isPending)
+    return (
+      <PageFrame
+        eyebrow="SERVICES"
+        title="Applications"
+        description="Servicios y agentes gestionados por IACP."
+      >
+        <LoginRequired />
+      </PageFrame>
+    );
+
+  const serviceItems = services.data?.items ?? [];
+  const workerItems = workers.data?.items ?? [];
+  return (
+    <PageFrame
+      eyebrow="SERVICES"
+      title="Applications"
+      description="Catálogo, aprovisionamientos, trabajos y workers de aplicaciones con estado publicado por IACP."
+    >
+      <div className="operation-summary-strip">
+        <div>
+          <span>APLICACIONES</span>
+          <strong>{applications.data?.items.length ?? '—'}</strong>
+        </div>
+        <div>
+          <span>INSTANCIAS</span>
+          <strong>{serviceItems.length}</strong>
+        </div>
+        <div>
+          <span>WORKERS</span>
+          <strong>{workerItems.length || '—'}</strong>
+        </div>
+        <div>
+          <span>CONCURRENCIA</span>
+          <strong>{workers.data?.max_concurrent ?? 'No publicada'}</strong>
+        </div>
+      </div>
+      <GlassSurface className="module-surface">
+        <ActiveConnectionRequired
+          connections={connections.data ?? []}
+          connectionId={connectionId}
+          onChange={setConnectionId}
+        />
+        <div className="module-toolbar">
+          <span className="live-caption">
+            <Activity size={14} /> Actualización periódica desde la API de aplicaciones
+          </span>
+          <FreshnessIndicator
+            updatedAt={
+              Math.max(applications.dataUpdatedAt, services.dataUpdatedAt, workers.dataUpdatedAt) ||
+              undefined
+            }
+            fetching={applications.isFetching || services.isFetching || workers.isFetching}
+            label="servicios"
+          />
+          <button
+            className="button button-secondary button-small"
+            type="button"
+            onClick={() => {
+              void applications.refetch();
+              void services.refetch();
+              void workers.refetch();
+            }}
+          >
+            <RefreshCw size={13} /> Actualizar
+          </button>
+        </div>
+        {applications.isError || services.isError || workers.isError ? (
+          <EvidenceState
+            title="Evidencia de aplicaciones incompleta"
+            tone="error"
+            reason="Una o más lecturas LIVE de catálogo, instancias o workers fallaron. No se reemplazan con fixtures."
+          />
+        ) : null}
+        <div className="application-catalog-grid">
+          {(applications.data?.items ?? []).map((item, index) => (
+            <button
+              className={[
+                'application-catalog-card',
+                applicationId === item.application_id ? 'application-selected' : '',
+              ].join(' ')}
+              key={String(item.application_id ?? index)}
+              type="button"
+              onClick={() => setApplicationId(String(item.application_id ?? 'nextcloud'))}
+            >
+              <span className="application-icon">
+                <AppWindow size={16} />
+              </span>
+              <strong>{remoteText(item, ['label', 'application_id'])}</strong>
+              <span>{remoteText(item, ['version', 'recipe_version'], 'Versión no publicada')}</span>
+              <small>
+                {Array.isArray(item.components)
+                  ? item.components.join(' · ')
+                  : 'Componentes no publicados'}
+              </small>
+              <em>{item.enabled === false ? 'DESHABILITADA EN IACP' : 'PUBLICADA'}</em>
+            </button>
+          ))}
+        </div>
+        <div className="module-toolbar">
+          <span className="muted-copy">
+            {services.data?.page?.total ?? 'Total no publicado'} servicios · desde{' '}
+            {services.data?.page?.offset ?? serviceOffset}
+          </span>
+          <button
+            className="button button-secondary button-small"
+            disabled={serviceOffset === 0 || services.isFetching}
+            onClick={() =>
+              setServiceOffset(Math.max(0, serviceOffset - (services.data?.page?.limit ?? 100)))
+            }
+            type="button"
+          >
+            Anterior
+          </button>
+          <button
+            className="button button-secondary button-small"
+            disabled={services.data?.page?.nextOffset == null || services.isFetching}
+            onClick={() => setServiceOffset(services.data?.page?.nextOffset ?? serviceOffset)}
+            type="button"
+          >
+            Siguiente
+          </button>
+        </div>
+        <section className="application-provision-form">
+          <div className="panel-heading">
+            <div>
+              <span className="eyebrow">NUEVA INTENCIÓN</span>
+              <h3>Provisionar desde el catálogo</h3>
+            </div>
+            <Layers3 size={18} />
+          </div>
+          {!isAdmin ? (
+            <EvidenceState
+              title="Solo Administrador puede solicitar operaciones"
+              reason="Viewer y Operator mantienen acceso de observación. IACP decide admisión y capacidad."
+            />
+          ) : null}
+          {selectedApplication?.enabled === false ? (
+            <EvidenceState
+              title="Servicios deshabilitados en IACP"
+              reason="El catálogo se muestra, pero el servidor no admite aprovisionamientos de aplicaciones en este momento."
+            />
+          ) : null}
+          <form className="form-grid" onSubmit={submit}>
+            <label>
+              Aplicación
+              <select
+                value={applicationId}
+                onChange={(event) => setApplicationId(event.target.value)}
+                required
+              >
+                {(applications.data?.items ?? []).map((item) => (
+                  <option key={String(item.application_id)} value={String(item.application_id)}>
+                    {remoteText(item, ['label', 'application_id'])}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Nombre de instancia
+              <input
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?"
+                maxLength={63}
+                required
+              />
+            </label>
+            <label>
+              Plan IACP
+              <select value={planId} onChange={(event) => setPlanId(event.target.value)} required>
+                <option value="">Selecciona plan</option>
+                {(plans.data?.items ?? []).map((item) => (
+                  <option key={String(item.plan_id)} value={String(item.plan_id)}>
+                    {remoteText(item, ['plan_id'])} · {remoteText(item, ['vcpus'], '—')} vCPU
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Imagen IACP
+              <select value={imageId} onChange={(event) => setImageId(event.target.value)} required>
+                <option value="">Selecciona imagen</option>
+                {(images.data?.items ?? []).map((item) => (
+                  <option key={String(item.image_id)} value={String(item.image_id)}>
+                    {remoteText(item, ['image_id'])} ·{' '}
+                    {remoteText(
+                      item,
+                      ['distribution', 'operating_system', 'version'],
+                      'sin metadata',
+                    )}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Perfil de red
+              <select
+                value={networkProfile}
+                onChange={(event) =>
+                  setNetworkProfile(event.target.value as 'lab_dhcp' | 'prod_static')
+                }
+              >
+                {(networkProfiles.data?.items ?? []).map((profile, index) => (
+                  <option
+                    key={String(profile.profile_id ?? index)}
+                    value={String(profile.profile_id ?? 'lab_dhcp')}
+                    disabled={profile.enabled === false}
+                  >
+                    {remoteText(profile, ['label', 'profile_id'])}
+                    {profile.enabled === false ? ' · deshabilitado' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!isAgent ? (
+              <label>
+                Acceso
+                <select
+                  value={accessMode}
+                  onChange={(event) => setAccessMode(event.target.value as 'domain' | 'ip')}
+                >
+                  <option value="domain">Dominio</option>
+                  <option value="ip">IP</option>
+                </select>
+              </label>
+            ) : (
+              <label>
+                Modo de agente
+                <select
+                  value={agentMode}
+                  onChange={(event) => setAgentMode(event.target.value as 'connected' | 'local')}
+                >
+                  <option value="connected">Con proveedor</option>
+                  <option value="local">Local</option>
+                </select>
+              </label>
+            )}
+            {needsDomain ? (
+              <label>
+                Dominio FQDN
+                <input
+                  value={domain}
+                  onChange={(event) => setDomain(event.target.value)}
+                  placeholder="servicio.ejemplo.com"
+                  required
+                />
+              </label>
+            ) : null}
+            {isAgent && agentMode === 'connected' ? (
+              <>
+                <label>
+                  Modelo
+                  <input
+                    value={model}
+                    onChange={(event) => setModel(event.target.value)}
+                    placeholder="proveedor/modelo"
+                    required
+                  />
+                </label>
+                <label>
+                  Clave de proveedor
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={providerKey}
+                    onChange={(event) => setProviderKey(event.target.value)}
+                    required
+                  />
+                </label>
+              </>
+            ) : null}
+            {applicationId === 'hermes' ? (
+              <>
+                <label>
+                  Token de bot Telegram (opcional)
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={telegramToken}
+                    onChange={(event) => setTelegramToken(event.target.value)}
+                  />
+                </label>
+                <label>
+                  Usuarios Telegram permitidos
+                  <input
+                    value={telegramUsers}
+                    onChange={(event) => setTelegramUsers(event.target.value)}
+                    placeholder="12345, 67890"
+                  />
+                </label>
+              </>
+            ) : null}
+            <label>
+              Contraseña root inicial
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={rootPassword}
+                onChange={(event) => setRootPassword(event.target.value)}
+              />
+            </label>
+            <label>
+              Clave SSH pública
+              <input
+                value={sshKey}
+                onChange={(event) => setSshKey(event.target.value)}
+                placeholder="ssh-ed25519 …"
+              />
+            </label>
+            <div className="form-wide muted-copy">
+              Las imágenes y planes se cargan del catálogo completo. IACP valida compatibilidad. Los
+              secretos solo se envían a la API en esta solicitud y se borran del formulario al
+              recibir respuesta.
+            </div>
+            {error ? <p className="form-error form-wide">{error}</p> : null}
+            <button
+              className="button button-primary form-wide"
+              disabled={
+                !isAdmin ||
+                busy ||
+                !connectionId ||
+                selectedApplication?.enabled === false ||
+                !planId ||
+                !imageId ||
+                (!rootPassword && !sshKey)
+              }
+              type="submit"
+            >
+              {busy ? 'Solicitando a IACP…' : 'Solicitar aplicación'}
+            </button>
+          </form>
+          {notice ? <pre className="result-block">{notice}</pre> : null}
+        </section>
+        <section className="service-worker-section">
+          <div className="panel-heading">
+            <div>
+              <span className="eyebrow">EJECUCIÓN</span>
+              <h3>Workers de servicios</h3>
+            </div>
+            <Cpu size={18} />
+          </div>
+          <div className="service-worker-grid">
+            {workerItems.map((worker, index) => (
+              <div className="service-worker-row" key={String(worker.worker_id ?? index)}>
+                <span className={['state-dot-small', statusClass(worker.status)].join(' ')} />
+                <strong>{remoteText(worker, ['worker_id', 'name'])}</strong>
+                <span className={['state-chip', statusClass(worker.status)].join(' ')}>
+                  {statusLabel(worker.status)}
+                </span>
+                <span>
+                  {remoteText(worker, ['current_job_id', 'job_id'], 'Sin trabajo publicado')}
+                </span>
+                <time>
+                  {formatRemoteDate(firstRemoteValue(worker, ['last_heartbeat', 'heartbeat_at']))}
+                </time>
+              </div>
+            ))}
+          </div>
+          {workers.data?.evidence?.reason ? (
+            <p className="muted-copy">{workers.data.evidence.reason}</p>
+          ) : null}
+        </section>
+        <section className="service-instances-section">
+          <div className="panel-heading">
+            <div>
+              <span className="eyebrow">FLOTA</span>
+              <h3>Instancias y trabajos</h3>
+            </div>
+            <span className="count-badge">{serviceItems.length}</span>
+          </div>
+          <div className="service-instance-list">
+            {serviceItems.map((item, index) => {
+              const job = (item.latest_job ?? item.job ?? {}) as Record<string, unknown>;
+              const jobStatus = String(job.status ?? item.job_status ?? '').toLowerCase();
+              const serviceId = String(item.service_id ?? item.id ?? index);
+              return (
+                <article className="service-instance-row" key={serviceId}>
+                  <button
+                    className="service-instance-main"
+                    type="button"
+                    onClick={() => setSelectedService(item)}
+                  >
+                    <span className="service-instance-icon">
+                      <AppWindow size={16} />
+                    </span>
+                    <span>
+                      <strong>{remoteText(item, ['name', 'service_id', 'id'])}</strong>
+                      <small>
+                        {remoteText(item, ['application_id', 'application'])} ·{' '}
+                        {remoteText(item, ['instance_id'])}
+                      </small>
+                    </span>
+                    <span className={['state-chip', statusClass(item.status)].join(' ')}>
+                      {statusLabel(item.status)}
+                    </span>
+                    <span className={['state-chip', statusClass(jobStatus)].join(' ')}>
+                      {jobStatus ? statusLabel(jobStatus) : 'Sin trabajo'}
+                    </span>
+                    <small>{remoteText(job, ['job_id'], 'ID de trabajo no publicado')}</small>
+                  </button>
+                  <div className="service-row-actions">
+                    {['failed', 'blocked', 'uncertain'].includes(jobStatus) ? (
+                      <button
+                        className="button button-small"
+                        disabled={!isAdmin}
+                        onClick={() => void serviceAction('retry', item)}
+                        type="button"
+                      >
+                        Reintentar
+                      </button>
+                    ) : null}
+                    {['queued', 'blocked', 'uncertain'].includes(jobStatus) ? (
+                      <button
+                        className="button button-small"
+                        disabled={!isAdmin}
+                        onClick={() => void serviceAction('cancel', item)}
+                        type="button"
+                      >
+                        Cancelar
+                      </button>
+                    ) : null}
+                    {item.status === 'awaiting_customer' ? (
+                      <button
+                        className="button button-small"
+                        disabled={!isAdmin}
+                        onClick={() => void serviceAction('deliver', item)}
+                        type="button"
+                      >
+                        Entregar
+                      </button>
+                    ) : null}
+                    <button
+                      className="button button-small button-danger"
+                      disabled={!isAdmin}
+                      onClick={() => void serviceAction('delete', item)}
+                      type="button"
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          {services.isPending ? (
+            <p className="muted-copy">Consultando instancias de servicio…</p>
+          ) : null}
+          {!services.isPending && serviceItems.length === 0 ? (
+            <EvidenceState
+              title="Sin instancias de aplicación"
+              reason="La API no publica instancias en esta página."
+            />
+          ) : null}
+        </section>
+      </GlassSurface>
+      {selectedService ? (
+        <DetailModal
+          open
+          title={remoteText(selectedService, ['name', 'service_id'], 'Instancia de servicio')}
+          subtitle="Detalle publicado por IACP; los campos sensibles se eliminan en el BFF."
+          onClose={() => setSelectedService(null)}
+        >
+          <pre className="result-block">{JSON.stringify(selectedService, null, 2)}</pre>
+        </DetailModal>
+      ) : null}
     </PageFrame>
   );
 }
@@ -967,8 +1653,14 @@ function RemoteModulePage({
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
   const [connectionId, setConnectionId] = useActiveConnectionId(connections.data);
-  const operations = useOperations(connectionId, Boolean(session.data?.authenticated));
-  const events = useEvents(connectionId, Boolean(session.data?.authenticated));
+  const [offset, setOffset] = useState(0);
+  const historyQuery = { limit: 100, offset };
+  const operations = useOperations(
+    connectionId,
+    Boolean(session.data?.authenticated),
+    historyQuery,
+  );
+  const events = useEvents(connectionId, Boolean(session.data?.authenticated), historyQuery);
   const remote = kind === 'operations' ? operations : events;
   const [instanceFilter, setInstanceFilter] = useState('');
   const [recordLimit, setRecordLimit] = useState(18);
@@ -986,6 +1678,7 @@ function RemoteModulePage({
   const selectedConnection = connections.data?.find((connection) => connection.id === connectionId);
   useEffect(() => {
     setRecordLimit(18);
+    setOffset(0);
     setSelectedRecord(null);
   }, [connectionId, instanceFilter, kind]);
   if (!session.data?.authenticated && !session.isPending)
@@ -1066,6 +1759,28 @@ function RemoteModulePage({
             Cargar más evidencia
           </button>
         ) : null}
+        <div className="module-toolbar">
+          <span className="muted-copy">
+            {remote.data?.page?.total ?? 'Total no publicado'} · desde{' '}
+            {remote.data?.page?.offset ?? offset}
+          </span>
+          <button
+            className="button button-secondary button-small"
+            disabled={offset === 0 || remote.isFetching}
+            onClick={() => setOffset(Math.max(0, offset - (remote.data?.page?.limit ?? 100)))}
+            type="button"
+          >
+            Anterior
+          </button>
+          <button
+            className="button button-secondary button-small"
+            disabled={remote.data?.page?.nextOffset == null || remote.isFetching}
+            onClick={() => setOffset(remote.data?.page?.nextOffset ?? offset)}
+            type="button"
+          >
+            Siguiente
+          </button>
+        </div>
       </GlassSurface>
       {selectedRecord ? (
         <RemoteRecordModal

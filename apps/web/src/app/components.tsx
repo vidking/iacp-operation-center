@@ -86,10 +86,13 @@ function PreferenceApplier() {
 function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: () => void }) {
   const navigate = useNavigate();
   const grouped = useMemo(
-    () => ({
-      Workspace: navigationItems.filter((item) => item.section === 'Workspace'),
-      Administration: navigationItems.filter((item) => item.section === 'Administration'),
-    }),
+    () =>
+      ['Overview', 'Infrastructure', 'Services', 'Operations', 'Administration']
+        .map((section) => ({
+          section,
+          items: navigationItems.filter((item) => item.section === section),
+        }))
+        .filter((group) => group.items.length > 0),
     [],
   );
   return (
@@ -109,7 +112,7 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
         </div>
         <span className="eyebrow">V2</span>
       </div>
-      {Object.entries(grouped).map(([section, items]) => (
+      {grouped.map(({ section, items }) => (
         <nav className="nav-group" aria-label={section} key={section}>
           <span className="nav-label">{section}</span>
           {items.map((item) => {

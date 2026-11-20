@@ -4,6 +4,7 @@ import {
   connectionSchema,
   displayDependencyState,
   displayPublishedValue,
+  instanceProvisionRequestSchema,
 } from './index';
 
 describe('contratos de datos publicados', () => {
@@ -20,5 +21,15 @@ describe('contratos de datos publicados', () => {
   it('solo acepta conexiones del contrato ControlPlaneV2', () => {
     expect(connectionKindSchema.safeParse('controlplane-v1').success).toBe(false);
     expect(connectionKindSchema.parse('controlplane-v2')).toBe('controlplane-v2');
+  });
+
+  it('acepta identificadores de plan publicados dinámicamente por IACP', () => {
+    const parsed = instanceProvisionRequestSchema.safeParse({
+      connectionId: '037c4e5d-65d8-489c-a80e-10a553d3fa2d',
+      name: 'matrix-case-01',
+      planId: 'plan-added-by-catalog',
+      imageId: 'debian-13',
+    });
+    expect(parsed.success).toBe(true);
   });
 });

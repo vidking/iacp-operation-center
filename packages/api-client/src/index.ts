@@ -70,6 +70,7 @@ export type BffResourceEnvelope<T> = {
   connectionId: string;
   items: T[];
   evidence?: BffEvidence;
+  page?: { total: number | null; limit: number; offset: number; nextOffset: number | null };
 };
 
 export type BffResourceItem<T> = {
@@ -94,6 +95,18 @@ export type BffIncidentsEnvelope = {
   source: string;
   items: Record<string, unknown>[];
   evidence?: BffEvidence;
+};
+
+export type BffApplicationsEnvelope = BffResourceEnvelope<Record<string, unknown>>;
+export type BffServiceWorkersEnvelope = Omit<BffWorkersEnvelope, 'source'> & {
+  source: 'workers';
+  max_concurrent?: number | null;
+};
+export type ServiceCreateInput = {
+  application_id: string;
+  instance: Record<string, unknown>;
+  configuration: Record<string, unknown>;
+  secrets: Record<string, string>;
 };
 
 export type BffContract = {
@@ -121,6 +134,7 @@ export type BffContract = {
   deactivateConnection: (id: string, csrfToken: string) => Promise<Connection>;
   plans: (connectionId: string) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
   images: (connectionId: string) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
+  networkProfiles: (connectionId: string) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
   instances: (
     connectionId: string,
     query?: ResourceQuery,
@@ -154,6 +168,47 @@ export type BffContract = {
     input: InstanceDeleteRequest,
     csrfToken: string,
   ) => Promise<{ status: number; result: unknown }>;
+  applications: (connectionId: string) => Promise<BffApplicationsEnvelope>;
+  serviceInstances: (
+    connectionId: string,
+    query?: ResourceQuery,
+  ) => Promise<BffApplicationsEnvelope>;
+  serviceInstance: (
+    connectionId: string,
+    serviceId: string,
+  ) => Promise<BffResourceItem<Record<string, unknown>>>;
+  serviceJob: (
+    connectionId: string,
+    jobId: string,
+  ) => Promise<BffResourceItem<Record<string, unknown>>>;
+  serviceWorkers: (connectionId: string) => Promise<BffServiceWorkersEnvelope>;
+  createServiceInstance: (
+    connectionId: string,
+    input: ServiceCreateInput,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  retryServiceJob: (
+    connectionId: string,
+    jobId: string,
+    previousExecutionStopped: boolean,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  cancelServiceJob: (
+    connectionId: string,
+    jobId: string,
+    previousExecutionStopped: boolean,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  deliverService: (
+    connectionId: string,
+    serviceId: string,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  deleteServiceInstance: (
+    connectionId: string,
+    serviceId: string,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
 };
 
 export class ApiError extends Error {
@@ -315,6 +370,12 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  networkProfiles(connectionId: string) {
+    return this.request<BffResourceEnvelope<Record<string, unknown>>>(
+      this.resourcePath('/api/v2/network-profiles', connectionId),
+    );
+  }
+
   instances(connectionId: string, query?: ResourceQuery) {
     return this.request<BffResourceEnvelope<Record<string, unknown>>>(
       this.resourcePath('/api/v2/instances', connectionId, query),
@@ -386,6 +447,104 @@ export class IacocApiClient implements BffContract {
         method: 'DELETE',
         headers: { 'x-csrf-token': csrfToken },
         body: JSON.stringify(input),
+      },
+    );
+  }
+
+  applications(connectionId: string) {
+    return this.request<BffApplicationsEnvelope>(
+      this.resourcePath('/api/v2/applications', connectionId),
+    );
+  }
+
+  serviceInstances(connectionId: string, query: ResourceQuery = {}) {
+    return this.request<BffApplicationsEnvelope>(
+      this.resourcePath('/api/v2/service-instances', connectionId, query),
+    );
+  }
+
+  serviceInstance(connectionId: string, serviceId: string) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath('/api/v2/service-instances/' + encodeURIComponent(serviceId), connectionId),
+    );
+  }
+
+  serviceJob(connectionId: string, jobId: string) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath('/api/v2/service-jobs/' + encodeURIComponent(jobId), connectionId),
+    );
+  }
+
+  serviceWorkers(connectionId: string) {
+    return this.request<BffServiceWorkersEnvelope>(
+      this.resourcePath('/api/v2/service-workers', connectionId),
+    );
+  }
+
+  createServiceInstance(connectionId: string, input: ServiceCreateInput, csrfToken: string) {
+    return this.request<{ status: number; idempotencyKey: string; result: unknown }>(
+      '/api/v2/service-instances',
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ connectionId, ...input }),
+      },
+    );
+  }
+
+  private serviceMutation(path: string, connectionId: string, csrfToken: string, body?: unknown) {
+    return this.request<{ status: number; idempotencyKey: string; result: unknown }>(
+      this.resourcePath(path, connectionId),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      },
+    );
+  }
+
+  retryServiceJob(
+    connectionId: string,
+    jobId: string,
+    previousExecutionStopped: boolean,
+    csrfToken: string,
+  ) {
+    return this.serviceMutation(
+      '/api/v2/service-jobs/' + encodeURIComponent(jobId) + '/retry',
+      connectionId,
+      csrfToken,
+      { previous_execution_stopped: previousExecutionStopped },
+    );
+  }
+
+  cancelServiceJob(
+    connectionId: string,
+    jobId: string,
+    previousExecutionStopped: boolean,
+    csrfToken: string,
+  ) {
+    return this.serviceMutation(
+      '/api/v2/service-jobs/' + encodeURIComponent(jobId) + '/cancel',
+      connectionId,
+      csrfToken,
+      { previous_execution_stopped: previousExecutionStopped },
+    );
+  }
+
+  deliverService(connectionId: string, serviceId: string, csrfToken: string) {
+    return this.serviceMutation(
+      '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/deliver',
+      connectionId,
+      csrfToken,
+    );
+  }
+
+  deleteServiceInstance(connectionId: string, serviceId: string, csrfToken: string) {
+    return this.request<{ status: number; idempotencyKey: string; result: unknown }>(
+      this.resourcePath('/api/v2/service-instances/' + encodeURIComponent(serviceId), connectionId),
+      {
+        method: 'DELETE',
+        headers: { 'x-csrf-token': csrfToken },
       },
     );
   }

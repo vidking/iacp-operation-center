@@ -11,6 +11,7 @@ import {
   OperationsPage,
   OverviewPage,
   ProvisioningPage,
+  ApplicationsPage,
   SettingsPage,
   UsersPage,
   WorkersPage,
@@ -47,6 +48,11 @@ const provisioningRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'provisioning',
   component: ProvisioningPage,
+});
+const applicationsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'applications',
+  component: ApplicationsPage,
 });
 const operationsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -91,6 +97,7 @@ const routeTree = rootRoute.addChildren([
     overviewRoute,
     instancesRoute,
     provisioningRoute,
+    applicationsRoute,
     operationsRoute,
     eventsRoute,
     workersRoute,

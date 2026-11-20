@@ -115,9 +115,13 @@ export const documentedIacpPaths = [
   '/v1/events',
   '/v1/images',
   '/v1/instances',
+  '/v1/applications',
+  '/v1/network-profiles',
   '/v1/observability',
   '/v1/operations',
   '/v1/plans',
+  '/v1/service-instances',
+  '/v1/service-workers',
 ] as const;
 
 const documentedIacpPathPatterns: readonly (string | RegExp)[] = [
@@ -130,4 +134,8 @@ const documentedIacpPathPatterns: readonly (string | RegExp)[] = [
   /^\/v1\/instances\/[^/]+\/power$/,
   /^\/v1\/instances\/[^/]+\/power\/(reboot|shutdown|start)$/,
   /^\/v1\/operations\/[^/]+$/,
+  /^\/v1\/service-instances\/[^/]+$/,
+  /^\/v1\/service-instances\/[^/]+\/deliver$/,
+  /^\/v1\/service-jobs\/[^/]+$/,
+  /^\/v1\/service-jobs\/[^/]+\/(retry|cancel)$/,
 ];

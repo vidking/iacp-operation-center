@@ -13,6 +13,8 @@ import {
   connectionUpdateRequestSchema,
   instanceDeleteRequestSchema,
   instanceProvisionRequestSchema,
+  serviceCreateRequestSchema,
+  serviceRecoveryRequestSchema,
   settingsUpdateRequestSchema,
   userCreateRequestSchema,
   userUpdateRequestSchema,
@@ -46,19 +48,27 @@ import { validateEndpoint, UpstreamPolicyError } from './upstream';
 import {
   ConnectionUnavailableError,
   deleteInstance,
+  createServiceInstance,
+  getServiceResource,
   getInstance,
   getOperation,
   isUpstreamResponseError,
-  listEvents,
+  listEventsPage,
   listIncidents,
   listImages,
+  listNetworkProfiles,
+  listApplications,
+  listServiceInstances,
+  listServiceWorkers,
   listInstances,
-  listOperations,
+  listOperationsPage,
   listPlans,
   listWorkers,
   getObservability,
   provisionInstance,
   shutdownInstance,
+  mutateServiceJob,
+  mutateServiceInstance,
   verifyInstanceAccess,
 } from './technical';
 
@@ -236,7 +246,17 @@ function connectionIdFromQuery(request: FastifyRequest): string | null {
 function upstreamQuery(request: FastifyRequest): string {
   const url = new URL(request.url, 'http://iacoc.local');
   url.searchParams.delete('connectionId');
-  const allowed = new Set(['limit', 'offset', 'status', 'name', 'instance_id', 'after']);
+  const allowed = new Set([
+    'limit',
+    'offset',
+    'status',
+    'name',
+    'instance_id',
+    'after',
+    'include_deleted',
+    'sort',
+    'operation_id',
+  ]);
   for (const key of [...url.searchParams.keys()]) {
     if (!allowed.has(key)) url.searchParams.delete(key);
   }
@@ -734,6 +754,294 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     }
   });
 
+  app.get('/api/v2/network-profiles', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      const items = await listNetworkProfiles(database, config, connectionId);
+      return reply.send({ connectionId, items, evidence: publishedEvidence(items.length) });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get('/api/v2/applications', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      const items = await listApplications(database, config, connectionId);
+      return reply.send({ connectionId, items, evidence: publishedEvidence(items.length) });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get('/api/v2/service-instances', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      const result = await listServiceInstances(
+        database,
+        config,
+        connectionId,
+        upstreamQuery(request),
+      );
+      return reply.send({
+        connectionId,
+        ...result,
+        evidence: publishedEvidence(result.items.length),
+      });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get('/api/v2/service-instances/:serviceId', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      const { serviceId } = request.params as { serviceId: string };
+      return reply.send({
+        connectionId,
+        item: await getServiceResource(
+          database,
+          config,
+          connectionId,
+          'service-instances',
+          serviceId,
+        ),
+      });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get('/api/v2/service-jobs/:jobId', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      const { jobId } = request.params as { jobId: string };
+      return reply.send({
+        connectionId,
+        item: await getServiceResource(database, config, connectionId, 'service-jobs', jobId),
+      });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get('/api/v2/service-workers', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      const result = await listServiceWorkers(database, config, connectionId);
+      return reply.send({
+        connectionId,
+        items: result.workers,
+        available: true,
+        source: 'workers',
+        max_concurrent: result.max_concurrent,
+        observability: {},
+        evidence: publishedEvidence(result.workers.length),
+      });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.post('/api/v2/service-instances', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const parsed = serviceCreateRequestSchema.safeParse(request.body);
+    if (!parsed.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'La intención de servicio no cumple el contrato.',
+        request,
+      );
+    const { connectionId, ...input } = parsed.data;
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+    try {
+      const result = await createServiceInstance(database, config, connectionId, input);
+      await database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'provision-service',
+          'connection:' + connectionId,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      return reply.code(result.status === 202 ? 202 : 200).send(result);
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  for (const action of ['retry', 'cancel'] as const) {
+    app.post('/api/v2/service-jobs/:jobId/' + action, async (request, reply) => {
+      const appRequest = request as AppRequest;
+      await requireSession(appRequest, reply, database);
+      if (reply.sent) return;
+      if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+        return error(
+          reply,
+          403,
+          'CSRF_REJECTED',
+          'La protección CSRF rechazó la solicitud.',
+          request,
+        );
+      await requireAdministrator(appRequest, reply, database);
+      if (reply.sent) return;
+      const parsed = serviceRecoveryRequestSchema.safeParse({
+        ...((request.body as object) ?? {}),
+        ...((request.query as object) ?? {}),
+      });
+      if (!parsed.success)
+        return error(
+          reply,
+          400,
+          'INVALID_REQUEST',
+          'La recuperación no cumple el contrato.',
+          request,
+        );
+      if (
+        !(await requireConnectionAccess(
+          appRequest,
+          reply,
+          database,
+          parsed.data.connectionId,
+          true,
+        ))
+      )
+        return;
+      try {
+        const { jobId } = request.params as { jobId: string };
+        const result = await mutateServiceJob(
+          database,
+          config,
+          parsed.data.connectionId,
+          jobId,
+          action,
+          parsed.data.previous_execution_stopped,
+        );
+        await database
+          .prepare(
+            'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .run(
+            randomUUID(),
+            appRequest.sessionUser?.id ?? null,
+            action + '-service-job',
+            'job:' + jobId,
+            correlationId(request),
+            new Date().toISOString(),
+          );
+        return reply.code(result.status === 202 ? 202 : 200).send(result);
+      } catch (cause) {
+        return remoteError(reply, request, cause);
+      }
+    });
+  }
+
+  for (const action of ['deliver', 'delete'] as const) {
+    const method = action === 'delete' ? app.delete.bind(app) : app.post.bind(app);
+    method(
+      '/api/v2/service-instances/:serviceId' + (action === 'deliver' ? '/deliver' : ''),
+      async (request, reply) => {
+        const appRequest = request as AppRequest;
+        await requireSession(appRequest, reply, database);
+        if (reply.sent) return;
+        if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+          return error(
+            reply,
+            403,
+            'CSRF_REJECTED',
+            'La protección CSRF rechazó la solicitud.',
+            request,
+          );
+        await requireAdministrator(appRequest, reply, database);
+        if (reply.sent) return;
+        const connectionId = connectionIdFromQuery(request);
+        if (!connectionId)
+          return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+        if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true)))
+          return;
+        try {
+          const { serviceId } = request.params as { serviceId: string };
+          const result = await mutateServiceInstance(
+            database,
+            config,
+            connectionId,
+            serviceId,
+            action,
+          );
+          await database
+            .prepare(
+              'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            )
+            .run(
+              randomUUID(),
+              appRequest.sessionUser?.id ?? null,
+              action + '-service-instance',
+              'service:' + serviceId,
+              correlationId(request),
+              new Date().toISOString(),
+            );
+          return reply.code(result.status === 202 ? 202 : 200).send(result);
+        } catch (cause) {
+          return remoteError(reply, request, cause);
+        }
+      },
+    );
+  }
+
   app.get('/api/v2/instances', async (request, reply) => {
     const appRequest = request as AppRequest;
     await requireSession(appRequest, reply, database);
@@ -743,11 +1051,11 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
-      const items = await listInstances(database, config, connectionId, upstreamQuery(request));
+      const result = await listInstances(database, config, connectionId, upstreamQuery(request));
       return reply.send({
         connectionId,
-        items,
-        evidence: publishedEvidence(items.length),
+        ...result,
+        evidence: publishedEvidence(result.items.length),
       });
     } catch (cause) {
       return remoteError(reply, request, cause);
@@ -790,6 +1098,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         request,
       );
     }
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
     const parsed = instanceProvisionRequestSchema.safeParse(request.body);
     if (!parsed.success)
       return error(
@@ -836,6 +1146,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         request,
       );
     }
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
     const connectionId = connectionIdFromQuery(request);
     if (!connectionId)
       return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
@@ -866,6 +1178,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         request,
       );
     }
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
     const connectionId = connectionIdFromQuery(request);
     if (!connectionId)
       return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
@@ -896,6 +1210,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         request,
       );
     }
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
     const connectionId = connectionIdFromQuery(request);
     if (!connectionId)
       return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
@@ -925,11 +1241,16 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
-      const items = await listOperations(database, config, connectionId, upstreamQuery(request));
+      const result = await listOperationsPage(
+        database,
+        config,
+        connectionId,
+        upstreamQuery(request),
+      );
       return reply.send({
         connectionId,
-        items,
-        evidence: publishedEvidence(items.length),
+        ...result,
+        evidence: publishedEvidence(result.items.length),
       });
     } catch (cause) {
       return remoteError(reply, request, cause);
@@ -968,11 +1289,11 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
-      const items = await listEvents(database, config, connectionId, upstreamQuery(request));
+      const result = await listEventsPage(database, config, connectionId, upstreamQuery(request));
       return reply.send({
         connectionId,
-        items,
-        evidence: publishedEvidence(items.length),
+        ...result,
+        evidence: publishedEvidence(result.items.length),
       });
     } catch (cause) {
       return remoteError(reply, request, cause);

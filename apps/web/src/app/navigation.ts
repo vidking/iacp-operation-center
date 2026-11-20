@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   Activity,
   AlertTriangle,
+  AppWindow,
   Boxes,
   Cpu,
   LayoutDashboard,
@@ -16,21 +17,22 @@ export type NavigationItem = {
   label: string;
   to: string;
   icon: LucideIcon;
-  section: 'Workspace' | 'Administration';
+  section: 'Overview' | 'Infrastructure' | 'Services' | 'Operations' | 'Administration';
 };
 
 export const navigationItems: NavigationItem[] = [
-  { label: 'Overview', to: '/app/overview', icon: LayoutDashboard, section: 'Workspace' },
-  { label: 'Instances', to: '/app/instances', icon: Boxes, section: 'Workspace' },
-  { label: 'Provisioning', to: '/app/provisioning', icon: Workflow, section: 'Workspace' },
-  { label: 'Operations', to: '/app/operations', icon: Activity, section: 'Workspace' },
-  { label: 'Events', to: '/app/events', icon: Radio, section: 'Workspace' },
-  { label: 'Workers & Queues', to: '/app/workers', icon: Cpu, section: 'Workspace' },
+  { label: 'Dashboard', to: '/app/overview', icon: LayoutDashboard, section: 'Overview' },
+  { label: 'Instances', to: '/app/instances', icon: Boxes, section: 'Infrastructure' },
+  { label: 'Provisioning', to: '/app/provisioning', icon: Workflow, section: 'Infrastructure' },
+  { label: 'Applications', to: '/app/applications', icon: AppWindow, section: 'Services' },
+  { label: 'Workers', to: '/app/workers', icon: Cpu, section: 'Operations' },
+  { label: 'Operations', to: '/app/operations', icon: Activity, section: 'Operations' },
+  { label: 'Events', to: '/app/events', icon: Radio, section: 'Operations' },
   {
     label: 'Incidents & Recovery',
     to: '/app/incidents',
     icon: AlertTriangle,
-    section: 'Workspace',
+    section: 'Operations',
   },
   { label: 'Connectors', to: '/app/connectors', icon: PlugZap, section: 'Administration' },
   { label: 'Users & Access', to: '/app/users', icon: Users, section: 'Administration' },

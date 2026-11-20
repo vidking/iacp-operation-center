@@ -1,8 +1,10 @@
 # Design system Glass V2
 
-Definimos una identidad original con superficies translúcidas, bordes
-discretos, profundidad suave y navegación flotante. Conservamos el nombre
-Infrastructure as Code Operation Center y el isotipo IACP.
+La consola adopta el lenguaje visual oscuro y denso de MikroDash: navegación
+compacta que se expande, datos monoespaciados, tarjetas translúcidas, tablas
+técnicas y estados en pills. Los módulos y datos siguen siendo propios de IaCoC.
+MikroDash es un proyecto independiente (MIT); IaCoC no incorpora su código ni
+sus assets y no implica afiliación.
 
 Graphite Glass usa grafito profundo y acentos eléctricos. Glass Light usa una
 base cálida, marfil, grafito, azul y naranja. Ambos temas comparten componentes

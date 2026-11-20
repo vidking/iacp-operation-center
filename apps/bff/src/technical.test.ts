@@ -6,7 +6,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readServerConfig } from '@iacoc/config';
 import { activateConnection, createConnection, validateConnection } from './connections';
 import { openDatabase } from './db';
-import { listImages, listPlans, listWorkers, provisionInstance } from './technical';
+import {
+  createServiceInstance,
+  listApplications,
+  listImages,
+  listPlans,
+  listServiceInstances,
+  listServiceWorkers,
+  listWorkers,
+  provisionInstance,
+} from './technical';
 
 vi.mock('node:dns/promises', () => ({
   lookup: vi.fn(async () => [{ address: '127.0.0.1' }]),
@@ -49,6 +58,87 @@ afterEach(() => {
 });
 
 describe('adaptador técnico ControlPlaneV2', () => {
+  it('consume catálogo y recursos de aplicaciones, y elimina secretos de respuestas', async () => {
+    const database = openDatabase(':memory:');
+    const keyring = keyringFile();
+    const serverConfig = config(keyring);
+    const connection = createConnection(database, keyring, {
+      name: 'services-fixture',
+      endpoint: 'https://fixture.invalid',
+      bearer: 'fixture-token',
+    });
+    const calls: Array<{ path: string; body?: string; headers?: unknown }> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      calls.push({
+        path: url.pathname,
+        body: typeof init?.body === 'string' ? init.body : undefined,
+        headers: init?.headers,
+      });
+      if (url.pathname === '/health/live') return new Response(JSON.stringify({ status: 'live' }));
+      if (url.pathname === '/health/ready')
+        return new Response(JSON.stringify({ status: 'ready' }));
+      if (url.pathname === '/v1/observability')
+        return new Response(JSON.stringify({ tenant_id: 'tenant' }));
+      if (url.pathname === '/v1/applications')
+        return new Response(
+          JSON.stringify([
+            { application_id: 'nextcloud', enabled: true, supported_image_ids: ['ubuntu-2404'] },
+          ]),
+        );
+      if (url.pathname === '/v1/service-instances') {
+        if (init?.method === 'POST')
+          return new Response(
+            JSON.stringify({ service_id: 'service-1', status: 'queued', api_key: 'redact-me' }),
+            { status: 202 },
+          );
+        return new Response(
+          JSON.stringify({ services: [{ service_id: 'service-1', status: 'installing' }] }),
+        );
+      }
+      if (url.pathname === '/v1/service-workers')
+        return new Response(
+          JSON.stringify({
+            max_concurrent: 2,
+            workers: [{ worker_id: 'service-worker-1', status: 'idle' }],
+          }),
+        );
+      return new Response('{}');
+    });
+    const validation = await validateConnection(database, serverConfig, connection.id);
+    expect(validation.ok).toBe(true);
+    activateConnection(
+      database,
+      connection.id,
+      { action: 'activate', confirmSingleTenant: true },
+      true,
+    );
+    expect(await listApplications(database, serverConfig, connection.id)).toMatchObject([
+      { application_id: 'nextcloud' },
+    ]);
+    expect(
+      await listServiceInstances(database, serverConfig, connection.id, '?limit=20&offset=0'),
+    ).toMatchObject({ items: [{ service_id: 'service-1' }], page: { limit: 20, offset: 0 } });
+    expect(await listServiceWorkers(database, serverConfig, connection.id)).toMatchObject({
+      max_concurrent: 2,
+      workers: [{ worker_id: 'service-worker-1' }],
+    });
+    const result = await createServiceInstance(database, serverConfig, connection.id, {
+      application_id: 'nextcloud',
+      instance: { name: 'cloud-test', plan_id: 'kvm-1', image_id: 'ubuntu-2404' },
+      configuration: { domain: 'cloud.example.test' },
+      secrets: { provider_api_key: 'fixture-provider-key' },
+    });
+    expect(result.status).toBe(202);
+    expect(JSON.stringify(result)).not.toContain('redact-me');
+    const post = calls.find((call) => call.path === '/v1/service-instances' && call.body);
+    expect(JSON.parse(post?.body ?? '{}')).toMatchObject({
+      secrets: { provider_api_key: 'fixture-provider-key' },
+    });
+    expect(post?.headers).toMatchObject({ 'Idempotency-Key': expect.any(String) });
+    database.close();
+  });
+
   it('normaliza planes e imágenes con las dos formas publicadas', async () => {
     const database = openDatabase(':memory:');
     const keyring = keyringFile();
@@ -119,6 +209,12 @@ describe('adaptador técnico ControlPlaneV2', () => {
         return new Response(JSON.stringify({ tenant_id: 'tenant', dependencies: {} }));
       expect(path).toBe('/v1/instances');
       const body = JSON.parse(String(init?.body)) as { access: { root_password: string } };
+      expect(body).toMatchObject({
+        environment: 'lab',
+        plan_id: 'kvm-1',
+        image_id: 'ubuntu-2404',
+        network_profile: 'lab_dhcp',
+      });
       expect(body.access.root_password.length).toBeGreaterThan(20);
       expect(init?.headers).toMatchObject({ 'Idempotency-Key': expect.any(String) });
       return new Response(
@@ -146,7 +242,7 @@ describe('adaptador técnico ControlPlaneV2', () => {
       name: 'iacoc-v2-smoke',
       planId: 'kvm-1',
       imageId: 'ubuntu-2404',
-      networkProfile: 'lab-dhcp',
+      networkProfile: 'lab_dhcp',
       startOnCreate: true,
     });
     expect(result.status).toBe(202);

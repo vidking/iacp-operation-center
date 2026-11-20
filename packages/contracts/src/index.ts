@@ -154,18 +154,93 @@ export const instanceProvisionRequestSchema = z.object({
     .min(1)
     .max(63)
     .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/),
-  planId: z.enum(['kvm-1', 'kvm-2', 'kvm-3', 'kvm-4']),
+  planId: z.string().trim().min(1).max(32),
   imageId: z
     .string()
     .trim()
     .min(1)
     .max(63)
     .regex(/^[a-z0-9][a-z0-9._-]*$/),
-  networkProfile: z.enum(['lab-dhcp', 'wan-static']).default('lab-dhcp'),
+  networkProfile: z.enum(['lab_dhcp', 'prod_static']).default('lab_dhcp'),
   startOnCreate: z.boolean().default(true),
   accessMode: z.literal('managed-ssh').default('managed-ssh'),
 });
 export type InstanceProvisionRequest = z.infer<typeof instanceProvisionRequestSchema>;
+
+const serviceInstanceRequestSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(63)
+      .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/),
+    plan_id: z.string().trim().min(1).max(32),
+    image_id: z.string().trim().min(1).max(64),
+    environment: z.literal('lab').default('lab'),
+    access: z
+      .object({
+        root_password: z.string().min(1).max(4096).optional(),
+        ssh_public_keys: z.array(z.string().min(1).max(4096)).default([]),
+      })
+      .strict(),
+    commercial_context: z
+      .object({
+        customer_id: z.string().min(1).max(128),
+        customer_tag: z.string().min(1).max(63),
+        order_id: z.string().min(1).max(128),
+        product_id: z.string().min(1).max(128),
+      })
+      .strict()
+      .optional(),
+    network_profile: z.enum(['lab_dhcp', 'prod_static']).optional(),
+    tags: z.array(z.string().min(1).max(63)).default([]),
+    start_on_create: z.boolean().default(true),
+  })
+  .strict();
+
+export const serviceCreateRequestSchema = z
+  .object({
+    connectionId: z.string().uuid(),
+    application_id: z.enum(['nextcloud', 'n8n', 'hermes', 'openclaw']),
+    instance: serviceInstanceRequestSchema,
+    configuration: z
+      .object({
+        domain: z.string().max(253).optional(),
+        access_mode: z.enum(['domain', 'ip']).default('domain'),
+        agent_mode: z.enum(['connected', 'local']).default('connected'),
+        admin_user: z
+          .string()
+          .regex(/^[a-z][a-z0-9_-]{0,31}$/)
+          .default('admin'),
+        model: z.string().max(128).optional(),
+        telegram_allowed_users: z.array(z.number().int()).max(100).default([]),
+      })
+      .strict()
+      .default({
+        access_mode: 'domain',
+        agent_mode: 'connected',
+        admin_user: 'admin',
+        telegram_allowed_users: [],
+      }),
+    secrets: z
+      .object({
+        provider_api_key: z.string().min(1).max(8192).optional(),
+        telegram_bot_token: z.string().min(1).max(1024).optional(),
+      })
+      .strict()
+      .default({}),
+  })
+  .strict();
+export type ServiceCreateRequest = z.infer<typeof serviceCreateRequestSchema>;
+
+export const serviceRecoveryRequestSchema = z
+  .object({
+    connectionId: z.string().uuid(),
+    previous_execution_stopped: z.boolean().default(false),
+  })
+  .strict();
+export type ServiceRecoveryRequest = z.infer<typeof serviceRecoveryRequestSchema>;
 
 export const instanceDeleteRequestSchema = z
   .object({

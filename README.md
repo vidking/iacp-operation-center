@@ -1,7 +1,9 @@
 # IaCoC Operation Center V2
 
 La V2 es una reconstrucción React independiente de la línea SvelteKit V1.
-main y stable/v1 conservan V1; develop contiene el nuevo runtime.
+Consume las superficies KVM y Applications de IACP mediante una conexión LIVE
+cifrada en backend; su GUI adopta el lenguaje visual de una consola de
+operaciones compacta inspirado por MikroDash.
 
 ## Desarrollo local
 
