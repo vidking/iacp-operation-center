@@ -302,30 +302,21 @@ function overviewVisibleCount(
   resource: SnapshotResource,
 ): string {
   if (snapshots.length === 0) return '0';
-  const queries =
-    resource === 'instances'
-      ? snapshots.flatMap((snapshot) => [snapshot.instances, snapshot.serviceInstances])
-      : snapshots.map((snapshot) => snapshot[resource]);
+  const queries = snapshots.map((snapshot) => snapshot[resource]);
   if (queries.some((query) => query.isPending && !query.data)) return '…';
   if (queries.some((query) => query.isError && !query.data)) return 'No disponible';
-  const items =
-    resource === 'instances'
-      ? snapshots.flatMap((snapshot) => [
-          ...resourceItems(snapshot.instances),
-          ...resourceItems(snapshot.serviceInstances),
-        ])
-      : snapshots.flatMap((snapshot) => resourceItems(snapshot[resource]));
-  if (resource === 'workers' && items.length === 0) return 'No publicado';
   if (resource === 'instances') {
-    const identifiers = new Set<string>();
-    let unkeyed = 0;
-    for (const item of items) {
-      const id = item.instance_id ?? item.instanceId;
-      if (typeof id === 'string' && id) identifiers.add(id);
-      else unkeyed += 1;
-    }
-    return String(identifiers.size + unkeyed);
+    const counts = queries.map((query) => {
+      const page =
+        query.data && typeof query.data === 'object' && !Array.isArray(query.data)
+          ? (query.data as { page?: { total?: unknown } }).page
+          : undefined;
+      return typeof page?.total === 'number' ? page.total : resourceItems(query).length;
+    });
+    return String(counts.reduce((sum, count) => sum + count, 0));
   }
+  const items = snapshots.flatMap((snapshot) => resourceItems(snapshot[resource]));
+  if (resource === 'workers' && items.length === 0) return 'No publicado';
   return String(items.length);
 }
 
@@ -720,10 +711,14 @@ export function InstancesPage() {
   const query = {
     limit: 200,
     offset,
-    include_deleted: true,
-    ...(status !== 'active' && status !== 'all' && status !== 'stopped' && status !== 'deleted'
-      ? { status }
-      : {}),
+    include_deleted: status === 'deleted' || status === 'all',
+    ...(status === 'active' || status === 'all'
+      ? { status: 'all' }
+      : status === 'deleted'
+        ? { status: 'deleted' }
+        : status === 'stopped'
+          ? { status: 'stopped' }
+          : { status }),
     ...(name.trim() ? { name: name.trim() } : {}),
   };
   useEffect(() => setOffset(0), [connectionId, status, name]);

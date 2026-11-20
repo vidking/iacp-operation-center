@@ -231,7 +231,7 @@ export function useOverviewSourceSnapshots(
         {
           ...options,
           queryKey: ['overview-snapshot', 'instances', id],
-          queryFn: () => apiClient.instances(id, { limit: 200, include_deleted: true }),
+          queryFn: () => apiClient.instances(id, { limit: 200, status: 'all' }),
         },
         {
           ...options,
