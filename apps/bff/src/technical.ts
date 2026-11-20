@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { ServerConfig } from '@iacoc/config';
 import type { Database } from './db';
 import { liveConnectionCredential } from './connections';
@@ -507,12 +507,13 @@ export async function provisionInstance(
     planId: string;
     imageId: string;
     networkProfile: 'lab_dhcp' | 'prod_static';
+    rootPassword?: string;
+    sshPublicKey?: string;
     startOnCreate: boolean;
   },
 ) {
   const { connection, bearer } = connectionTarget(database, config, input.connectionId);
   const idempotencyKey = randomUUID();
-  const ephemeralRootPassword = randomBytes(32).toString('base64url');
   const response = await requestIacpJson(config, connection.endpoint, '/v1/instances', bearer, {
     method: 'POST',
     idempotencyKey,
@@ -521,7 +522,10 @@ export async function provisionInstance(
       plan_id: input.planId,
       image_id: input.imageId,
       environment: 'lab',
-      access: { root_password: ephemeralRootPassword, ssh_public_keys: [] },
+      access: {
+        ...(input.rootPassword ? { root_password: input.rootPassword } : {}),
+        ssh_public_keys: input.sshPublicKey?.trim() ? [input.sshPublicKey.trim()] : [],
+      },
       network_profile: input.networkProfile,
       start_on_create: input.startOnCreate,
     },

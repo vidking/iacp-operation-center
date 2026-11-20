@@ -25,16 +25,34 @@ import { useSession, useSettings } from './query';
 
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [mobileOpen]);
   return (
     <div className="app-shell">
       <PreferenceApplier />
       <button
         className="mobile-menu-button"
-        aria-label="Abrir navegación"
+        aria-label={mobileOpen ? 'Cerrar navegación' : 'Abrir navegación'}
+        aria-controls="app-navigation"
+        aria-expanded={mobileOpen}
         onClick={() => setMobileOpen((open) => !open)}
       >
         {mobileOpen ? <X size={18} /> : <Menu size={18} />}
       </button>
+      {mobileOpen ? (
+        <button
+          className="sidebar-backdrop"
+          type="button"
+          aria-label="Cerrar navegación"
+          onClick={() => setMobileOpen(false)}
+        />
+      ) : null}
       <Sidebar mobileOpen={mobileOpen} onNavigate={() => setMobileOpen(false)} />
       <div className="shell-main">
         <Topbar />
@@ -96,7 +114,11 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
     [],
   );
   return (
-    <aside className={['sidebar', mobileOpen ? 'sidebar-open' : ''].join(' ')}>
+    <aside
+      className={['sidebar', mobileOpen ? 'sidebar-open' : ''].join(' ')}
+      id="app-navigation"
+      aria-label="Navegación principal"
+    >
       <div className="brand-block">
         <img src="/branding/iacp-mark.svg" alt="" className="brand-mark" />
         <div>

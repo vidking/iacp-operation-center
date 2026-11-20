@@ -302,10 +302,30 @@ function overviewVisibleCount(
   resource: SnapshotResource,
 ): string {
   if (snapshots.length === 0) return '0';
-  const queries = snapshots.map((snapshot) => snapshot[resource]);
+  const queries =
+    resource === 'instances'
+      ? snapshots.flatMap((snapshot) => [snapshot.instances, snapshot.serviceInstances])
+      : snapshots.map((snapshot) => snapshot[resource]);
   if (queries.some((query) => query.isPending && !query.data)) return '…';
-  const items = snapshots.flatMap((snapshot) => resourceItems(snapshot[resource]));
+  if (queries.some((query) => query.isError && !query.data)) return 'No disponible';
+  const items =
+    resource === 'instances'
+      ? snapshots.flatMap((snapshot) => [
+          ...resourceItems(snapshot.instances),
+          ...resourceItems(snapshot.serviceInstances),
+        ])
+      : snapshots.flatMap((snapshot) => resourceItems(snapshot[resource]));
   if (resource === 'workers' && items.length === 0) return 'No publicado';
+  if (resource === 'instances') {
+    const identifiers = new Set<string>();
+    let unkeyed = 0;
+    for (const item of items) {
+      const id = item.instance_id ?? item.instanceId;
+      if (typeof id === 'string' && id) identifiers.add(id);
+      else unkeyed += 1;
+    }
+    return String(identifiers.size + unkeyed);
+  }
   return String(items.length);
 }
 
@@ -321,6 +341,7 @@ function overviewActiveOperations(snapshots: OverviewSourceSnapshot[]): string {
 function overviewSnapshotUpdatedAt(snapshots: OverviewSourceSnapshot[]): number | undefined {
   const timestamps = snapshots.flatMap((snapshot) => [
     snapshot.instances.dataUpdatedAt,
+    snapshot.serviceInstances.dataUpdatedAt,
     snapshot.operations.dataUpdatedAt,
     snapshot.events.dataUpdatedAt,
     snapshot.workers.dataUpdatedAt,
@@ -333,6 +354,7 @@ function overviewSnapshotFetching(snapshots: OverviewSourceSnapshot[]): boolean 
   return snapshots.some((snapshot) =>
     [
       snapshot.instances,
+      snapshot.serviceInstances,
       snapshot.operations,
       snapshot.events,
       snapshot.workers,
@@ -358,7 +380,8 @@ function OverviewSourceCard({ snapshot }: { snapshot: OverviewSourceSnapshot }) 
         </span>
       </div>
       <div className="overview-source-facts">
-        <EvidenceRow label="Instancias" value={overviewCountText(snapshot.instances)} />
+        <EvidenceRow label="KVM" value={overviewCountText(snapshot.instances)} />
+        <EvidenceRow label="Servicios" value={overviewCountText(snapshot.serviceInstances)} />
         <EvidenceRow label="Operaciones" value={overviewCountText(snapshot.operations)} />
         <EvidenceRow label="Eventos" value={overviewCountText(snapshot.events)} />
         <EvidenceRow label="Workers" value={overviewCountText(snapshot.workers, true)} />
@@ -372,8 +395,16 @@ function OverviewSourceCard({ snapshot }: { snapshot: OverviewSourceSnapshot }) 
   );
 }
 
-function overviewCountText(query: { data?: unknown; isPending: boolean }, workers = false): string {
+function overviewCountText(
+  query: { data?: unknown; isPending: boolean; isError?: boolean },
+  workers = false,
+): string {
   if (query.isPending && !query.data) return '…';
+  if (query.isError && !query.data) return 'No disponible';
+  if (query.data && typeof query.data === 'object' && !Array.isArray(query.data)) {
+    const page = (query.data as { page?: { total?: unknown } }).page;
+    if (typeof page?.total === 'number') return String(page.total);
+  }
   const count = resourceItems(query).length;
   return workers && count === 0 ? 'No publicado' : String(count);
 }
@@ -685,17 +716,30 @@ export function InstancesPage() {
   const [status, setStatus] = useState('active');
   const [name, setName] = useState('');
   const [offset, setOffset] = useState(0);
+  const [serviceOffset, setServiceOffset] = useState(0);
   const query = {
     limit: 200,
     offset,
-    include_deleted: status === 'deleted' || status === 'all',
+    include_deleted: true,
     ...(status !== 'active' && status !== 'all' && status !== 'stopped' && status !== 'deleted'
       ? { status }
       : {}),
     ...(name.trim() ? { name: name.trim() } : {}),
   };
   useEffect(() => setOffset(0), [connectionId, status, name]);
+  useEffect(() => setServiceOffset(0), [connectionId]);
   const instances = useInstances(connectionId, Boolean(session.data?.authenticated), query);
+  const services = useServiceInstances(
+    connectionId,
+    Boolean(session.data?.authenticated),
+    serviceOffset,
+  );
+  const serviceItems = (services.data?.items ?? []).filter((item) => {
+    if (!name.trim()) return true;
+    return String(item.name ?? '')
+      .toLowerCase()
+      .includes(name.trim().toLowerCase());
+  });
   const visibleInstances =
     instances.data?.items.filter((item) => {
       const remoteStatus = String(item.status ?? '').toLowerCase();
@@ -762,7 +806,11 @@ export function InstancesPage() {
           <EvidenceState
             title="Inventario no disponible"
             tone="error"
-            reason="IACP no publicó el inventario para esta fuente."
+            reason={
+              instances.error instanceof ApiError
+                ? `${instances.error.message} · ${instances.error.code}`
+                : 'La lectura de inventario de KVM falló para esta fuente. Revisa el conector y vuelve a actualizar.'
+            }
           />
         ) : null}
         {visibleInstances.length === 0 && !instances.isPending && !instances.isError ? (
@@ -822,6 +870,98 @@ export function InstancesPage() {
             );
           })}
         </div>
+        <section className="instances-service-section" aria-labelledby="service-inventory-heading">
+          <div className="panel-heading">
+            <div>
+              <span className="eyebrow">APLICACIONES</span>
+              <h2 id="service-inventory-heading">Instancias de servicios</h2>
+            </div>
+            <span className="live-caption">
+              <Activity size={14} /> {serviceItems.length} registros de la API de aplicaciones
+            </span>
+          </div>
+          {services.isError ? (
+            <EvidenceState
+              title="Inventario de aplicaciones no disponible"
+              tone="error"
+              reason={
+                services.error instanceof ApiError
+                  ? `${services.error.message} · ${services.error.code}`
+                  : 'La lectura de instancias de aplicaciones falló para esta fuente.'
+              }
+            />
+          ) : null}
+          {services.isPending ? (
+            <p className="muted-copy">Cargando instancias de aplicaciones…</p>
+          ) : null}
+          {!services.isPending && !services.isError && serviceItems.length === 0 ? (
+            <EvidenceState
+              title="Sin instancias de aplicaciones publicadas"
+              reason="La API de aplicaciones respondió correctamente sin registros para esta fuente y filtro."
+            />
+          ) : null}
+          {serviceItems.length > 0 ? (
+            <div className="data-table" role="table" aria-label="Instancias de aplicaciones">
+              <div className="data-table-head instance-grid" role="row">
+                <span>Instancia / aplicación</span>
+                <span>Estado del servicio</span>
+                <span>Estado KVM</span>
+                <span>Nodo</span>
+                <span>VMID</span>
+                <span>IP publicada</span>
+                <span>Identificador</span>
+              </div>
+              {serviceItems.map((item, index) => (
+                <div
+                  className="data-table-row instance-grid"
+                  role="row"
+                  key={String(item.service_id ?? index)}
+                >
+                  <div className="primary-cell">
+                    <strong>{remoteText(item, ['name'], 'Instancia sin nombre')}</strong>
+                    <span>{remoteText(item, ['application_id'], 'Aplicación no publicada')}</span>
+                  </div>
+                  <span
+                    className={['state-chip', statusClass(remoteText(item, ['status']))].join(' ')}
+                  >
+                    {statusLabel(remoteText(item, ['status']))}
+                  </span>
+                  <span className="value-cell">
+                    {statusLabel(remoteText(item, ['infrastructure_status']))}
+                  </span>
+                  <span className="value-cell">No publicado</span>
+                  <span className="value-cell">{remoteText(item, ['vmid'])}</span>
+                  <span className="value-cell">No publicado</span>
+                  <span className="value-cell">{remoteText(item, ['service_id'])}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <div className="module-toolbar">
+            <span className="muted-copy">
+              {services.data?.page?.total ?? 'Total no publicado'} · página desde{' '}
+              {services.data?.page?.offset ?? serviceOffset}
+            </span>
+            <button
+              className="button button-secondary button-small"
+              disabled={serviceOffset === 0 || services.isFetching}
+              onClick={() =>
+                setServiceOffset(Math.max(0, serviceOffset - (services.data?.page?.limit ?? 100)))
+              }
+              type="button"
+            >
+              Anterior
+            </button>
+            <button
+              className="button button-secondary button-small"
+              disabled={services.data?.page?.nextOffset == null || services.isFetching}
+              onClick={() => setServiceOffset(services.data?.page?.nextOffset ?? serviceOffset)}
+              type="button"
+            >
+              Siguiente
+            </button>
+          </div>
+        </section>
         <div className="module-toolbar">
           <span className="muted-copy">
             {instances.data?.page?.total ?? 'Total no publicado'} · página desde{' '}
@@ -859,22 +999,63 @@ export function ProvisioningPage() {
   const [result, setResult] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const isAdministrator = session.data?.user?.role === 'Administrador';
-  const csrfToken = session.data?.csrfToken;
-  const { register, handleSubmit } = useForm<{
+  const {
+    register,
+    handleSubmit,
+    resetField,
+    setError: setFieldError,
+    clearErrors,
+    setValue,
+    watch,
+    formState: { errors: fieldErrors },
+  } = useForm<{
     name: string;
     planId: string;
     imageId: string;
     networkProfile: 'lab_dhcp' | 'prod_static';
-  }>({ defaultValues: { planId: '', imageId: '', networkProfile: 'lab_dhcp' } });
+    rootPassword: string;
+    sshPublicKey: string;
+  }>({
+    defaultValues: {
+      planId: '',
+      imageId: '',
+      networkProfile: 'lab_dhcp',
+      rootPassword: '',
+      sshPublicKey: '',
+    },
+  });
+  const isAdministrator = session.data?.user?.role === 'Administrador';
+  const csrfToken = session.data?.csrfToken;
+  const selectedNetworkProfile = watch('networkProfile');
+
+  useEffect(() => {
+    const firstEnabled = networkProfiles.data?.items.find((profile) => profile.enabled !== false);
+    if (firstEnabled?.profile_id === 'lab_dhcp' || firstEnabled?.profile_id === 'prod_static') {
+      setValue('networkProfile', firstEnabled.profile_id);
+    }
+  }, [networkProfiles.data, setValue]);
 
   async function submit(values: {
     name: string;
     planId: string;
     imageId: string;
     networkProfile: 'lab_dhcp' | 'prod_static';
+    rootPassword: string;
+    sshPublicKey: string;
   }) {
     if (!connectionId || !csrfToken) return;
+    clearErrors();
+    if (!values.rootPassword && !values.sshPublicKey?.trim()) {
+      setFieldError('rootPassword', {
+        type: 'manual',
+        message: 'Indica una contraseña root o una llave SSH pública.',
+      });
+      setFieldError('sshPublicKey', {
+        type: 'manual',
+        message: 'Indica una contraseña root o una llave SSH pública.',
+      });
+      return;
+    }
     setBusy(true);
     setError(null);
     setResult(null);
@@ -883,6 +1064,8 @@ export function ProvisioningPage() {
         ...values,
         connectionId,
         networkProfile: values.networkProfile,
+        ...(values.rootPassword ? { rootPassword: values.rootPassword } : {}),
+        ...(values.sshPublicKey?.trim() ? { sshPublicKey: values.sshPublicKey.trim() } : {}),
         startOnCreate: true,
         accessMode: 'managed-ssh',
       };
@@ -892,6 +1075,8 @@ export function ProvisioningPage() {
         cause instanceof ApiError ? cause.message : 'El aprovisionamiento no pudo iniciarse.',
       );
     } finally {
+      resetField('rootPassword');
+      resetField('sshPublicKey');
       setBusy(false);
     }
   }
@@ -919,10 +1104,6 @@ export function ProvisioningPage() {
             connectionId={connectionId}
             onChange={setConnectionId}
           />
-          <p className="muted-copy">
-            La contraseña de acceso se genera efímeramente en el BFF y nunca se muestra ni se
-            persiste.
-          </p>
           <form className="form-stack" onSubmit={handleSubmit(submit)}>
             <label>
               Nombre técnico
@@ -974,6 +1155,43 @@ export function ProvisioningPage() {
                 ))}
               </select>
             </label>
+            <fieldset className="access-fieldset">
+              <legend>Credenciales iniciales de la KVM</legend>
+              <p>Usa una contraseña root, una llave SSH pública o ambas.</p>
+              <label>
+                Contraseña root
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  {...register('rootPassword')}
+                  aria-describedby="kvm-access-help"
+                />
+              </label>
+              <label>
+                Llave SSH pública
+                <textarea
+                  {...register('sshPublicKey')}
+                  autoComplete="off"
+                  placeholder="ssh-ed25519 AAAA…"
+                  rows={3}
+                  aria-describedby="kvm-access-help"
+                />
+              </label>
+              <span id="kvm-access-help">
+                Se envían una sola vez a IACP en esta solicitud y se limpian al recibir la
+                respuesta.
+              </span>
+              {fieldErrors.rootPassword?.message || fieldErrors.sshPublicKey?.message ? (
+                <span className="form-error" role="alert">
+                  {fieldErrors.rootPassword?.message ?? fieldErrors.sshPublicKey?.message}
+                </span>
+              ) : null}
+            </fieldset>
+            {error ? (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            ) : null}
             <button
               className="button button-primary"
               disabled={
@@ -983,7 +1201,8 @@ export function ProvisioningPage() {
                 !plans.data?.items.length ||
                 !images.data?.items.length ||
                 !networkProfiles.data?.items.some(
-                  (profile) => profile.profile_id === 'lab_dhcp' && profile.enabled !== false,
+                  (profile) =>
+                    profile.profile_id === selectedNetworkProfile && profile.enabled !== false,
                 )
               }
               type="submit"
@@ -999,7 +1218,6 @@ export function ProvisioningPage() {
               {images.data.items.length} imágenes publicadas por la fuente.
             </p>
           ) : null}
-          {error ? <p className="form-error">{error}</p> : null}
           {result ? <pre className="result-block">{JSON.stringify(result, null, 2)}</pre> : null}
         </GlassSurface>
       </div>
@@ -1029,7 +1247,6 @@ export function ApplicationsPage() {
   const [applicationId, setApplicationId] = useState('nextcloud');
   const [name, setName] = useState('');
   const [planId, setPlanId] = useState('');
-  const [imageId, setImageId] = useState('');
   const [networkProfile, setNetworkProfile] = useState<'lab_dhcp' | 'prod_static'>('lab_dhcp');
   const [rootPassword, setRootPassword] = useState('');
   const [sshKey, setSshKey] = useState('');
@@ -1047,8 +1264,19 @@ export function ApplicationsPage() {
   const selectedApplication = applications.data?.items.find(
     (item) => item.application_id === applicationId,
   );
+  const ubuntuImage = images.data?.items.find((item) => item.image_id === 'ubuntu-2404');
+  const supportsUbuntu2404 =
+    Array.isArray(selectedApplication?.supported_image_ids) &&
+    selectedApplication.supported_image_ids.includes('ubuntu-2404');
   const isAgent = applicationId === 'hermes' || applicationId === 'openclaw';
   const needsDomain = !isAgent && accessMode === 'domain';
+
+  useEffect(() => {
+    const firstEnabled = networkProfiles.data?.items.find((profile) => profile.enabled !== false);
+    if (firstEnabled?.profile_id === 'lab_dhcp' || firstEnabled?.profile_id === 'prod_static') {
+      setNetworkProfile(firstEnabled.profile_id);
+    }
+  }, [networkProfiles.data]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1076,7 +1304,7 @@ export function ApplicationsPage() {
         instance: {
           name,
           plan_id: planId,
-          image_id: imageId,
+          image_id: 'ubuntu-2404',
           environment: 'lab',
           access: {
             ...(rootPassword ? { root_password: rootPassword } : {}),
@@ -1104,6 +1332,9 @@ export function ApplicationsPage() {
         cause instanceof ApiError ? cause.message : 'La solicitud del servicio no pudo iniciarse.',
       );
     } finally {
+      setRootPassword('');
+      setProviderKey('');
+      setTelegramToken('');
       setBusy(false);
     }
   }
@@ -1327,20 +1558,8 @@ export function ApplicationsPage() {
               </select>
             </label>
             <label>
-              Imagen IACP
-              <select value={imageId} onChange={(event) => setImageId(event.target.value)} required>
-                <option value="">Selecciona imagen</option>
-                {(images.data?.items ?? []).map((item) => (
-                  <option key={String(item.image_id)} value={String(item.image_id)}>
-                    {remoteText(item, ['image_id'])} ·{' '}
-                    {remoteText(
-                      item,
-                      ['distribution', 'operating_system', 'version'],
-                      'sin metadata',
-                    )}
-                  </option>
-                ))}
-              </select>
+              Sistema operativo
+              <input value="Ubuntu Server 24.04 · ubuntu-2404" readOnly />
             </label>
             <label>
               Perfil de red
@@ -1458,9 +1677,8 @@ export function ApplicationsPage() {
               />
             </label>
             <div className="form-wide muted-copy">
-              Las imágenes y planes se cargan del catálogo completo. IACP valida compatibilidad. Los
-              secretos solo se envían a la API en esta solicitud y se borran del formulario al
-              recibir respuesta.
+              El contrato de servicios admite Ubuntu Server 24.04. IACP valida plan, imagen y
+              compatibilidad; los secretos se limpian al recibir la respuesta.
             </div>
             {error ? <p className="form-error form-wide">{error}</p> : null}
             <button
@@ -1471,7 +1689,8 @@ export function ApplicationsPage() {
                 !connectionId ||
                 selectedApplication?.enabled === false ||
                 !planId ||
-                !imageId ||
+                !ubuntuImage ||
+                !supportsUbuntu2404 ||
                 (!rootPassword && !sshKey)
               }
               type="submit"

@@ -29,7 +29,31 @@ describe('contratos de datos publicados', () => {
       name: 'matrix-case-01',
       planId: 'plan-added-by-catalog',
       imageId: 'debian-13',
+      sshPublicKey: 'ssh-ed25519 AAAATEST qa-key',
     });
     expect(parsed.success).toBe(true);
+  });
+
+  it('requires user-provided KVM access material and accepts a password or SSH key', () => {
+    const base = {
+      connectionId: '037c4e5d-65d8-489c-a80e-10a553d3fa2d',
+      name: 'matrix-case-01',
+      planId: 'kvm-1',
+      imageId: 'ubuntu-2404',
+    };
+    expect(instanceProvisionRequestSchema.safeParse(base).success).toBe(false);
+    expect(
+      instanceProvisionRequestSchema.safeParse({ ...base, rootPassword: 'user-entered-password' })
+        .success,
+    ).toBe(true);
+    expect(
+      instanceProvisionRequestSchema.safeParse({
+        ...base,
+        sshPublicKey: 'ssh-ed25519 AAAATEST qa-key',
+      }).success,
+    ).toBe(true);
+    expect(
+      instanceProvisionRequestSchema.safeParse({ ...base, sshPublicKey: 'not-an-ssh-key' }).success,
+    ).toBe(false);
   });
 });

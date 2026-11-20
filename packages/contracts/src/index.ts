@@ -146,25 +146,44 @@ export const overviewSchema = z.object({
 });
 export type Overview = z.infer<typeof overviewSchema>;
 
-export const instanceProvisionRequestSchema = z.object({
-  connectionId: z.string().uuid(),
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(63)
-    .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/),
-  planId: z.string().trim().min(1).max(32),
-  imageId: z
-    .string()
-    .trim()
-    .min(1)
-    .max(63)
-    .regex(/^[a-z0-9][a-z0-9._-]*$/),
-  networkProfile: z.enum(['lab_dhcp', 'prod_static']).default('lab_dhcp'),
-  startOnCreate: z.boolean().default(true),
-  accessMode: z.literal('managed-ssh').default('managed-ssh'),
-});
+export const instanceProvisionRequestSchema = z
+  .object({
+    connectionId: z.string().uuid(),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(63)
+      .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/),
+    planId: z.string().trim().min(1).max(32),
+    imageId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(63)
+      .regex(/^[a-z0-9][a-z0-9._-]*$/),
+    networkProfile: z.enum(['lab_dhcp', 'prod_static']).default('lab_dhcp'),
+    rootPassword: z.string().min(1).max(4096).optional(),
+    sshPublicKey: z
+      .string()
+      .trim()
+      .max(4096)
+      .refine(
+        (value) =>
+          value === '' ||
+          value.startsWith('ssh-ed25519 ') ||
+          value.startsWith('ssh-rsa ') ||
+          value.startsWith('ecdsa-sha2-'),
+        'La llave debe ser una clave pública OpenSSH válida.',
+      )
+      .optional(),
+    startOnCreate: z.boolean().default(true),
+    accessMode: z.literal('managed-ssh').default('managed-ssh'),
+  })
+  .refine(
+    (value) => Boolean(value.rootPassword || value.sshPublicKey?.trim()),
+    'Indica una contraseña root o una llave SSH pública para conservar el acceso.',
+  );
 export type InstanceProvisionRequest = z.infer<typeof instanceProvisionRequestSchema>;
 
 const serviceInstanceRequestSchema = z

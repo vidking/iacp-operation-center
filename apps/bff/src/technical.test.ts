@@ -192,7 +192,7 @@ describe('adaptador técnico ControlPlaneV2', () => {
     database.close();
   });
 
-  it('envía una contraseña efímera y una idempotency key sin persistirla', async () => {
+  it('envía las credenciales de acceso solicitadas con una idempotency key', async () => {
     const database = openDatabase(':memory:');
     const keyring = keyringFile();
     const serverConfig = config(keyring);
@@ -208,14 +208,19 @@ describe('adaptador técnico ControlPlaneV2', () => {
       if (path === '/v1/observability')
         return new Response(JSON.stringify({ tenant_id: 'tenant', dependencies: {} }));
       expect(path).toBe('/v1/instances');
-      const body = JSON.parse(String(init?.body)) as { access: { root_password: string } };
+      const body = JSON.parse(String(init?.body)) as {
+        access: { root_password: string; ssh_public_keys: string[] };
+      };
       expect(body).toMatchObject({
         environment: 'lab',
         plan_id: 'kvm-1',
         image_id: 'ubuntu-2404',
         network_profile: 'lab_dhcp',
       });
-      expect(body.access.root_password.length).toBeGreaterThan(20);
+      expect(body.access).toEqual({
+        root_password: 'Acceso-Temporal-Seguro',
+        ssh_public_keys: ['ssh-ed25519 AAAATEST clave-operacion'],
+      });
       expect(init?.headers).toMatchObject({ 'Idempotency-Key': expect.any(String) });
       return new Response(
         JSON.stringify({
@@ -243,6 +248,8 @@ describe('adaptador técnico ControlPlaneV2', () => {
       planId: 'kvm-1',
       imageId: 'ubuntu-2404',
       networkProfile: 'lab_dhcp',
+      rootPassword: 'Acceso-Temporal-Seguro',
+      sshPublicKey: 'ssh-ed25519 AAAATEST clave-operacion',
       startOnCreate: true,
     });
     expect(result.status).toBe(202);

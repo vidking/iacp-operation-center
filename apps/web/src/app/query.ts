@@ -205,6 +205,7 @@ type SnapshotQuery = {
 export type OverviewSourceSnapshot = {
   connection: Connection;
   instances: SnapshotQuery;
+  serviceInstances: SnapshotQuery;
   operations: SnapshotQuery;
   events: SnapshotQuery;
   workers: SnapshotQuery;
@@ -230,7 +231,12 @@ export function useOverviewSourceSnapshots(
         {
           ...options,
           queryKey: ['overview-snapshot', 'instances', id],
-          queryFn: () => apiClient.instances(id, { limit: 50 }),
+          queryFn: () => apiClient.instances(id, { limit: 200, include_deleted: true }),
+        },
+        {
+          ...options,
+          queryKey: ['overview-snapshot', 'service-instances', id],
+          queryFn: () => apiClient.serviceInstances(id, { limit: 100, offset: 0 }),
         },
         {
           ...options,
@@ -256,14 +262,15 @@ export function useOverviewSourceSnapshots(
     }),
   });
   return activeConnections.map((connection, index) => {
-    const start = index * 5;
+    const start = index * 6;
     return {
       connection,
       instances: results[start] as SnapshotQuery,
-      operations: results[start + 1] as SnapshotQuery,
-      events: results[start + 2] as SnapshotQuery,
-      workers: results[start + 3] as SnapshotQuery,
-      incidents: results[start + 4] as SnapshotQuery,
+      serviceInstances: results[start + 1] as SnapshotQuery,
+      operations: results[start + 2] as SnapshotQuery,
+      events: results[start + 3] as SnapshotQuery,
+      workers: results[start + 4] as SnapshotQuery,
+      incidents: results[start + 5] as SnapshotQuery,
     };
   });
 }
