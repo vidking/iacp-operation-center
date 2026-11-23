@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import type { ServerConfig } from '@iacoc/config';
+import { Agent } from 'undici';
 
 export class UpstreamPolicyError extends Error {
   constructor(message: string) {
@@ -49,18 +50,43 @@ async function requestIacp(
   bearer: string,
   options: { method?: string; body?: unknown; idempotencyKey?: string } = {},
 ): Promise<{ status: number; body: unknown }> {
+  const method = options.method ?? 'GET';
   const target = allowedTarget(config, endpoint);
   const url = new URL(path, endpoint.endsWith('/') ? endpoint : endpoint + '/');
-  if (!isDocumentedIacpPath(url.pathname)) {
+  if (url.origin !== target.origin || !isDocumentedIacpPath(url.pathname, method)) {
     throw new UpstreamPolicyError('La ruta IACP no está publicada en el contrato permitido.');
   }
-  const addresses = await lookup(url.hostname, { all: true });
-  if (!addresses.some((item) => target.addresses.includes(item.address))) {
-    throw new UpstreamPolicyError('El DNS del endpoint no coincide con la allowlist.');
-  }
+  const dispatcher = new Agent({
+    connect: {
+      lookup(hostname, opts, done) {
+        void lookup(hostname, {
+          all: true,
+          family: opts.family === 4 || opts.family === 6 ? opts.family : 0,
+        }).then(
+          (records) => {
+            const approved = records.filter((item) => target.addresses.includes(item.address));
+            const first = approved[0];
+            if (!first) {
+              done(
+                new UpstreamPolicyError('El DNS del endpoint no coincide con la allowlist.'),
+                '',
+                0,
+              );
+            } else if (opts.all) {
+              done(null, approved);
+            } else {
+              done(null, first.address, first.family);
+            }
+          },
+          (cause: Error) => done(cause, '', 0),
+        );
+      },
+    },
+  });
   const requestBody = options.body === undefined ? undefined : JSON.stringify(options.body);
-  const response = await fetch(url, {
-    method: options.method ?? 'GET',
+  const init = {
+    dispatcher,
+    method,
     headers: {
       Accept: 'application/json',
       Authorization: 'Bearer ' + bearer,
@@ -68,20 +94,43 @@ async function requestIacp(
       ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
     },
     body: requestBody,
-    redirect: 'error',
+    redirect: 'error' as const,
     signal: AbortSignal.timeout(config.timeoutMs),
-  });
-  const contentLength = Number(response.headers.get('content-length') ?? 0);
-  if (contentLength > config.maxResponseBytes) {
-    throw new UpstreamPolicyError('La respuesta IACP excede el límite permitido.');
+  };
+  try {
+    // Node bundles different Undici type definitions than the Agent package.
+    const response = await fetch(url, init as unknown as RequestInit);
+    const tooLarge = () => new UpstreamPolicyError('La respuesta IACP excede el límite permitido.');
+    if (Number(response.headers.get('content-length')) > config.maxResponseBytes) throw tooLarge();
+    const reader = response.body?.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    if (reader) {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        size += chunk.value.byteLength;
+        if (size > config.maxResponseBytes) throw tooLarge();
+        chunks.push(chunk.value);
+      }
+    }
+    const body = Buffer.concat(chunks, size).toString('utf8');
+    let parsed: unknown = null;
+    if (body) {
+      try {
+        parsed = JSON.parse(body);
+      } catch {
+        if (response.ok) throw new UpstreamPolicyError('IACP no devolvió una respuesta JSON.');
+      }
+    }
+    if (!response.ok) throw new UpstreamResponseError(response.status, parsed);
+    return { status: response.status, body: parsed };
+  } catch (cause) {
+    if (cause instanceof Error && cause.cause instanceof UpstreamPolicyError) throw cause.cause;
+    throw cause;
+  } finally {
+    await dispatcher.destroy();
   }
-  const body = await response.text();
-  if (new TextEncoder().encode(body).byteLength > config.maxResponseBytes) {
-    throw new UpstreamPolicyError('La respuesta IACP excede el límite permitido.');
-  }
-  const parsed = body ? (JSON.parse(body) as unknown) : null;
-  if (!response.ok) throw new UpstreamResponseError(response.status, parsed);
-  return { status: response.status, body: parsed };
 }
 
 export async function fetchIacp(
@@ -103,8 +152,8 @@ export async function requestIacpJson(
   return requestIacp(config, endpoint, path, bearer, options);
 }
 
-export function isDocumentedIacpPath(pathname: string): boolean {
-  return documentedIacpPathPatterns.some((pattern) =>
+export function isDocumentedIacpPath(pathname: string, method = 'GET'): boolean {
+  return (documentedIacpPathPatterns[method] ?? []).some((pattern) =>
     typeof pattern === 'string' ? pattern === pathname : pattern.test(pathname),
   );
 }
@@ -124,19 +173,21 @@ export const documentedIacpPaths = [
   '/v1/service-workers',
 ] as const;
 
-const documentedIacpPathPatterns: readonly (string | RegExp)[] = [
-  ...documentedIacpPaths,
-  '/v1/workers',
-  /^\/v1\/instances\/[^/]+$/,
-  /^\/v1\/instances\/[^/]+\/access\/verify$/,
-  /^\/v1\/instances\/[^/]+\/network\/discover$/,
-  /^\/v1\/instances\/[^/]+\/network\/initialize$/,
-  /^\/v1\/instances\/[^/]+\/power$/,
-  /^\/v1\/instances\/[^/]+\/power\/(reboot|shutdown|start)$/,
-  /^\/v1\/operations\/[^/]+$/,
-  /^\/v1\/jobs\/[^/]+$/,
-  /^\/v1\/service-instances\/[^/]+$/,
-  /^\/v1\/service-instances\/[^/]+\/deliver$/,
-  /^\/v1\/service-jobs\/[^/]+$/,
-  /^\/v1\/service-jobs\/[^/]+\/(retry|cancel)$/,
-];
+const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> = {
+  GET: [
+    ...documentedIacpPaths,
+    '/v1/workers',
+    /^\/v1\/instances\/[^/]+(?:\/(power|network))?$/,
+    /^\/v1\/operations\/[^/]+$/,
+    /^\/v1\/service-instances\/[^/]+$/,
+    /^\/v1\/service-jobs\/[^/]+$/,
+  ],
+  POST: [
+    '/v1/instances',
+    '/v1/service-instances',
+    /^\/v1\/instances\/[^/]+\/power\/(reboot|shutdown|start)$/,
+    /^\/v1\/service-instances\/[^/]+\/deliver$/,
+    /^\/v1\/service-jobs\/[^/]+\/(retry|cancel)$/,
+  ],
+  DELETE: [/^\/v1\/instances\/[^/]+$/, /^\/v1\/service-instances\/[^/]+$/],
+};

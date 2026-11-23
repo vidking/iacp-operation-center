@@ -76,16 +76,19 @@ describe('cliente BFF', () => {
     fetchMock.mockRestore();
   });
 
-  it('lee un job KVM por su identificador publicado', async () => {
+  it('lee la red KVM por el identificador de la instancia', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ connectionId: 'connection-1', item: { job_id: 'job/1' } }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      }),
+      new Response(
+        JSON.stringify({ connectionId: 'connection-1', item: { observed_ipv4: ['192.0.2.8'] } }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
     );
-    await new IacocApiClient().provisioningJob('connection-1', 'job/1');
+    await new IacocApiClient().instanceEvidence('connection-1', 'instance/1', 'network');
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v2/jobs/job%2F1?connectionId=connection-1',
+      '/api/v2/instances/instance%2F1/network?connectionId=connection-1',
       expect.objectContaining({ credentials: 'include' }),
     );
     fetchMock.mockRestore();

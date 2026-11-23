@@ -15,7 +15,12 @@ import {
   fingerprintEndpoint,
   scopeNeedsReconfirmation,
 } from './scope';
-import { documentedIacpPaths, fetchIacp, UpstreamPolicyError } from './upstream';
+import {
+  documentedIacpPaths,
+  fetchIacp,
+  UpstreamPolicyError,
+  UpstreamResponseError,
+} from './upstream';
 
 type ConnectionRow = {
   id: string;
@@ -212,7 +217,15 @@ export function liveConnectionCredential(
 ): { connection: Connection; bearer: string } | null {
   const row = database.prepare('SELECT * FROM connections WHERE id = ?').get(id) as
     ConnectionRow | undefined;
-  if (!row || row.active !== 1 || row.scope_confirmed !== 1 || row.mode !== 'LIVE') return null;
+  if (
+    !row ||
+    row.active !== 1 ||
+    row.scope_confirmed !== 1 ||
+    row.mode !== 'LIVE' ||
+    !row.last_validation_at ||
+    row.status === 'error'
+  )
+    return null;
   const encrypted = encryptedCredential(row);
   if (!encrypted) return null;
   return {
@@ -255,6 +268,10 @@ export async function validateConnection(
     if (!isLiveHealthResponse(live) || !isReadyHealthResponse(ready)) {
       throw new Error('ControlPlaneV2 no devolvió el contrato esperado de health.');
     }
+    const plans = await fetchIacp(config, row.endpoint, '/v1/plans', bearer);
+    if (!Array.isArray(plans) && !Array.isArray((plans as { plans?: unknown } | null)?.plans)) {
+      throw new Error('IACP no devolvió un catálogo de planes válido.');
+    }
     let observability: Record<string, unknown> | null = null;
     try {
       const candidate = await fetchIacp(config, row.endpoint, '/v1/observability', bearer);
@@ -262,7 +279,11 @@ export async function validateConnection(
         observability = candidate as Record<string, unknown>;
       }
     } catch (error) {
-      if (error instanceof UpstreamPolicyError) throw error;
+      if (
+        error instanceof UpstreamPolicyError ||
+        (error instanceof UpstreamResponseError && [401, 403].includes(error.status))
+      )
+        throw error;
     }
     const contractFingerprint = fingerprintContract({
       paths: documentedIacpPaths,
@@ -296,10 +317,10 @@ export async function validateConnection(
         ? 'published'
         : 'not-published';
     const evidenceAt =
-      typeof observability?.observed_at === 'string' ? observability.observed_at : now;
-    database
+      typeof observability?.observed_at === 'string' ? observability.observed_at : null;
+    const update = database
       .prepare(
-        'UPDATE connections SET status = ?, scope_confirmed = ?, mode = ?, active = ?, tenant_id = ?, tenant_published = ?, dependencies = ?, last_validation_at = ?, evidence_at = ?, contract_fingerprint = ?, updated_at = ? WHERE id = ?',
+        'UPDATE connections SET status = ?, scope_confirmed = ?, mode = ?, active = ?, tenant_id = ?, tenant_published = ?, dependencies = ?, last_validation_at = ?, evidence_at = ?, contract_fingerprint = ?, updated_at = ? WHERE id = ? AND credential_version = ? AND endpoint_fingerprint = ?',
       )
       .run(
         confirmed ? (active ? 'active-partial' : 'disconnected') : 'pending-confirmation',
@@ -314,7 +335,17 @@ export async function validateConnection(
         contractFingerprint,
         now,
         id,
+        row.credential_version,
+        row.endpoint_fingerprint,
       );
+    if (update.changes === 0) {
+      return {
+        ok: false,
+        connection: getConnection(database, id),
+        code: 'CONNECTION_CHANGED',
+        error: 'El endpoint o la credencial cambió durante la validación.',
+      };
+    }
     const connection = getConnection(database, id);
     if (!connection) throw new Error('La conexión desapareció durante la validación.');
     return { ok: true, connection };
@@ -323,8 +354,10 @@ export async function validateConnection(
       error instanceof UpstreamPolicyError ? 'UPSTREAM_POLICY_REJECTED' : 'VALIDATION_FAILED';
     const message = error instanceof Error ? error.message : 'La validación IACP falló.';
     database
-      .prepare('UPDATE connections SET status = ?, updated_at = ? WHERE id = ?')
-      .run('error', new Date().toISOString(), id);
+      .prepare(
+        "UPDATE connections SET status = 'error', active = 0, mode = 'READ_ONLY', last_validation_at = NULL, evidence_at = NULL, updated_at = ? WHERE id = ? AND credential_version = ? AND endpoint_fingerprint = ?",
+      )
+      .run(new Date().toISOString(), id, row.credential_version, row.endpoint_fingerprint);
     return { ok: false, connection: getConnection(database, id), code, error: message };
   }
 }
@@ -344,7 +377,7 @@ export function activateConnection(
   if (!row) {
     return { error: 'La conexión no existe.', code: 'CONNECTION_NOT_FOUND' };
   }
-  if (!row.last_validation_at) {
+  if (!row.last_validation_at || row.status === 'error') {
     return {
       error: 'La conexión debe tener una validación exitosa antes de pasar a LIVE.',
       code: 'VALIDATION_REQUIRED',

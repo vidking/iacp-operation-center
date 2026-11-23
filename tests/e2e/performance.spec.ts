@@ -11,28 +11,17 @@ const session = {
   csrfToken: 'performance-csrf',
 };
 
-const overview = {
-  connectionState: 'disconnected',
-  source: null,
-  evidence: 'not-published',
-  activeOperations: null,
-  incidents: null,
-  lastEvidenceAt: null,
-  message: 'Fixture de prueba: el runtime productivo no contiene este dato.',
-};
-
 test('cambia de ruta al primer clic con upstream entre 100 ms y 10 s', async ({ page }) => {
   await page.route('**/api/v2/session', (route) => route.fulfill({ json: session }));
   await page.route('**/api/v2/settings**', (route) =>
     route.fulfill({ json: { theme: 'graphite', fontScale: 'normal' } }),
   );
-  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [] }));
 
   for (const delay of [100, 500, 2_000, 10_000]) {
-    await page.unroute('**/api/v2/overview');
-    await page.route('**/api/v2/overview', async (route) => {
+    await page.unroute('**/api/v2/connections');
+    await page.route('**/api/v2/connections', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, delay));
-      await route.fulfill({ json: overview });
+      await route.fulfill({ json: [] });
     });
 
     await page.goto('/app/overview');

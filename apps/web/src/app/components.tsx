@@ -2,21 +2,25 @@ import {
   ArrowUpRight,
   CircleAlert,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   Command,
-  DatabaseZap,
   LogIn,
   LogOut,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   ShieldCheck,
   Sun,
   X,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
-import { Link, Outlet, useNavigate } from '@tanstack/react-router';
+import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { GlassSurface, StatusDot } from '@iacoc/ui';
 import { apiClient } from '@iacoc/api-client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -25,6 +29,13 @@ import { useSession, useSettings } from './query';
 
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [expanded, setExpanded] = useState(
+    () => window.localStorage.getItem('iacoc-nav-expanded') === 'true',
+  );
+  function toggleSidebar() {
+    window.localStorage.setItem('iacoc-nav-expanded', String(!expanded));
+    setExpanded(!expanded);
+  }
   useEffect(() => {
     if (!mobileOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -34,7 +45,7 @@ export function AppShell() {
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [mobileOpen]);
   return (
-    <div className="app-shell">
+    <div className={expanded ? 'app-shell sidebar-expanded' : 'app-shell'}>
       <PreferenceApplier />
       <button
         className="mobile-menu-button"
@@ -55,7 +66,7 @@ export function AppShell() {
       ) : null}
       <Sidebar mobileOpen={mobileOpen} onNavigate={() => setMobileOpen(false)} />
       <div className="shell-main">
-        <Topbar />
+        <Topbar expanded={expanded} onToggle={toggleSidebar} />
         <main className="page-region">
           <Outlet />
         </main>
@@ -126,14 +137,6 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
           <span>Operation Center</span>
         </div>
       </div>
-      <div className="connection-card">
-        <span className="connection-avatar">CF</span>
-        <div>
-          <strong>Cyberfuel</strong>
-          <span>Operation Center</span>
-        </div>
-        <span className="eyebrow">V2</span>
-      </div>
       {grouped.map(({ section, items }) => (
         <nav className="nav-group" aria-label={section} key={section}>
           <span className="nav-label">{section}</span>
@@ -142,6 +145,8 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
             return (
               <Link
                 key={item.to}
+                aria-label={item.label}
+                title={item.label}
                 to={item.to as never}
                 activeProps={{ className: 'nav-item nav-item-active' }}
                 inactiveProps={{ className: 'nav-item' }}
@@ -158,28 +163,37 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
           })}
         </nav>
       ))}
-      <div className="sidebar-footer">
-        <div className="integrity-card">
-          <ShieldCheck size={16} />
-          <div>
-            <strong>Runtime real</strong>
-            <span>Sin fixtures en producción</span>
-          </div>
-        </div>
-        <span className="version-caption">V2 · API-first</span>
+      <div className="sidebar-footer" title="Runtime real">
+        <ShieldCheck size={16} aria-label="Runtime real" />
       </div>
     </aside>
   );
 }
 
-function Topbar() {
+function Topbar({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
   const { data, isPending } = useSession();
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const section = navigationItems.find((entry) => entry.to === pathname)?.label;
   return (
     <header className="topbar">
       <div className="breadcrumbs">
-        <span>Operation Center</span>
-        <span className="breadcrumb-separator">/</span>
-        <strong>Infrastructure as Code</strong>
+        <button
+          className="icon-button desktop-nav-toggle"
+          type="button"
+          aria-label={expanded ? 'Contraer navegación' : 'Expandir navegación'}
+          aria-controls="app-navigation"
+          aria-expanded={expanded}
+          onClick={onToggle}
+        >
+          {expanded ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+        </button>
+        <strong>IaCoC</strong>
+        {section ? (
+          <>
+            <span className="breadcrumb-separator">/</span>
+            <span>{section}</span>
+          </>
+        ) : null}
       </div>
       <div className="topbar-actions">
         <button
@@ -345,16 +359,12 @@ export function PageFrame({
 }: PropsWithChildren<{ eyebrow: string; title: string; description: string }>) {
   return (
     <div className="page-frame">
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">{eyebrow}</span>
-          <h1>{title}</h1>
-          <p>{description}</p>
-        </div>
-        <div className="page-heading-mark">
-          <DatabaseZap size={20} />
-        </div>
-      </div>
+      <header className="page-heading">
+        <h1>{title}</h1>
+        <span className="page-heading-context" title={description}>
+          {eyebrow}
+        </span>
+      </header>
       {children}
     </div>
   );
@@ -375,23 +385,47 @@ export function DetailModal({
   className?: string;
 }>) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
+    const previousFocus = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     closeButtonRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeRef.current();
+      if (event.key !== 'Tab') return;
+      const nodes = Array.from(
+        panelRef.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), a[href], summary, input:not([disabled]), select:not([disabled]), [tabindex="0"]',
+        ) ?? [],
+      ).filter((node) => node.getClientRects().length);
+      const first = nodes[0];
+      const last = nodes.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = previousOverflow;
+      if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
     };
-  }, [onClose, open]);
+  }, [open]);
 
-  return (
+  return createPortal(
     <AnimatePresence>
       {open ? (
         <motion.div
@@ -402,21 +436,21 @@ export function DetailModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18, ease: 'easeOut' }}
+          transition={{ duration: reduceMotion ? 0 : 0.15, ease: 'easeOut' }}
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) onClose();
           }}
         >
           <motion.div
+            ref={panelRef}
             className={['detail-modal', className].filter(Boolean).join(' ')}
-            initial={{ opacity: 0, y: 12, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.985 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
+            initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: reduceMotion ? 0 : 4 }}
+            transition={{ duration: reduceMotion ? 0 : 0.16, ease: 'easeOut' }}
           >
             <div className="detail-modal-header">
               <div>
-                <span className="eyebrow">DETALLE OPERATIVO</span>
                 <h2 id="detail-modal-title">{title}</h2>
                 {subtitle ? <p>{subtitle}</p> : null}
               </div>
@@ -430,11 +464,65 @@ export function DetailModal({
                 <X size={17} />
               </button>
             </div>
-            <div className="detail-modal-body">{children}</div>
+            <div
+              className="detail-modal-body"
+              role="region"
+              aria-label="Contenido del detalle"
+              tabIndex={0}
+            >
+              {children}
+            </div>
           </motion.div>
         </motion.div>
       ) : null}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
+export function Pagination({
+  page,
+  count,
+  label,
+  busy,
+  onPage,
+}: {
+  page?: { total: number | null; limit: number; offset: number; nextOffset: number | null };
+  count: number;
+  label: string;
+  busy: boolean;
+  onPage: (offset: number) => void;
+}) {
+  if (!page || (page.offset === 0 && page.nextOffset === null)) return null;
+  return (
+    <nav className="pagination" aria-label={label}>
+      <span>
+        {count ? `${page.offset + 1}–${page.offset + count}` : 'Sin registros'}
+        {page.total !== null ? ` de ${page.total}` : ''}
+      </span>
+      <div>
+        <button
+          className="icon-button"
+          type="button"
+          aria-label="Página anterior"
+          disabled={busy || page.offset === 0}
+          onClick={() => onPage(Math.max(0, page.offset - page.limit))}
+        >
+          <ChevronLeft size={16} />
+        </button>
+        <button
+          className="icon-button"
+          type="button"
+          aria-label="Página siguiente"
+          disabled={busy || page.nextOffset === null}
+          onClick={() => {
+            if (page.nextOffset !== null) onPage(page.nextOffset);
+          }}
+        >
+          <ChevronRight size={16} />
+        </button>
+      </div>
+    </nav>
   );
 }
 

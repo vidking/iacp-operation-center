@@ -1,67 +1,47 @@
 # Integración API V2
 
-El OpenAPI publicado por IACP es la autoridad para la integración técnica. El
-runtime IACP del repo hermano publica en el mismo servidor dos superficies
-funcionales: infraestructura KVM y catálogo/aprovisionamiento de aplicaciones.
-No son dos conexiones Bearer independientes. V2 no conserva CRM ni contratos
-comerciales del ControlPlane anterior.
+IaCoC mantiene un conector por origen, cada uno con su propio Bearer cifrado,
+alcance confirmado y permisos locales. Una conexión puede exponer KVM y
+aplicaciones a la vez. El 22 de noviembre de 2026 se comprobó que
+`iac.cyberfuel.com` y `dev-iac.cyberfuel.com` publican el mismo OpenAPI
+1.0.0 de 31 rutas. La igualdad del contrato no significa que los dos orígenes
+tengan el mismo inventario, configuración o disponibilidad.
 
-El generador monta ese OpenAPI en modo lectura y produce una vista tipada
-técnica. Mientras ControlPlaneV2 termina de retirar metadata histórica del
-documento publicado, el límite de IaCoC elimina esos campos antes de generar
-tipos; no modifica el repositorio ni el servicio ControlPlaneV2.
+`packages/api-client/src/generated-openapi.ts` se genera desde ese documento.
+Para actualizarlo, descarga de ambos orígenes `/openapi.json`, compara sus
+rutas y esquemas, monta una copia en Docker y ejecuta
+`IACP_OPENAPI_PATH=/ruta/montada/openapi.json npm run generate:api`.
+La allowlist del BFF especifica método y ruta para las operaciones que utiliza.
 
-El cliente no inventa endpoints upstream. KVM consume `/v1/plans`, `/v1/images`,
-`/v1/network-profiles`, `/v1/instances`, `/v1/operations`, `/v1/events`,
-`/v1/workers` y `/v1/observability`. Aplicaciones consume
-`/v1/applications`, `/v1/service-instances`, `/v1/service-jobs/{id}` y
-`/v1/service-workers`, además de las acciones retry, cancel, deliver y delete
-publicadas por esa API. Las respuestas conservan status,
-normalized_status, códigos, correlation_id, fechas de evidencia y estados
-uncertain/stale/unknown. tenant_id, dependencies, worker_liveness y cualquier
-capacidad ausente se representan como no publicados o desconocidos; su ausencia
-no convierte una conexión sana en caída.
+| Uso | Fuente publicada |
+| --- | --- |
+| Validar conexión | Health y lectura autenticada del catálogo de planes. Observabilidad aporta alcance cuando lo publica. |
+| Aprovisionar KVM | Planes, imágenes y perfiles de red de la fuente. La solicitud estándar usa `POST /v1/instances` con `environment: lab` e idempotencia. |
+| Observar KVM | Inventario y detalle. El detalle consulta energía y red por separado. Una asignación IP no acredita conectividad. |
+| Operar KVM | Encender, apagar, reiniciar y eliminar mediante sus rutas dedicadas. El borrado exige confirmación local y el contrato vigente no define cuerpo upstream. Las eliminaciones inciertas se investigan mediante su operación original. |
+| Auditar | Operaciones y eventos independientes y paginados. El detalle correlaciona eventos con `operation_id`. |
+| Workers | Lista publicada y telemetría opcional de observabilidad. Los registros históricos no acreditan un worker activo. |
+| Aplicaciones | El catálogo se muestra completo. IaCoC admite solicitudes de Nextcloud y n8n cuando el catálogo las habilita para la imagen elegida. Hermes y OpenClaw quedan en consulta, incluso si el catálogo los enumera con `enabled: true`. |
+| Trabajos de aplicaciones | El detalle del servicio publica `jobs`. El detalle de cada trabajo publica su historial de eventos. Las acciones manuales conservan autorización, confirmación y los estados que exige IACP. |
 
-IaCoC mantiene una fuente local por endpoint. Varias fuentes ControlPlaneV2
-pueden estar activas al mismo tiempo y cada lectura técnica exige el
-`connectionId` explícito de la fuente seleccionada. La activación single-tenant
-usa exactamente `{ action: "activate", confirmSingleTenant: true }`, persiste el
-alcance confirmado y es idempotente mientras no cambien endpoint, credencial o
-contrato detectado.
+Los endpoints de registro de credenciales, diagnóstico que pueda iniciar
+recursos y planificación de bajo nivel quedan fuera de la interfaz actual.
+El reclamo de credenciales de un servicio usa el canal autorizado de IACP.
+IaCoC conserva únicamente el indicador booleano de disponibilidad y muestra
+la entrega cuando el cliente ya reclamó las credenciales.
 
-La pantalla de Connectors muestra una sola confirmación para la fuente
-validada. Si ya existe una confirmación pendiente, otro clic en Conectar solo
-enfoca esa confirmación; no vuelve a validar ni borra el checkbox.
+La vista Incidents deriva señales recientes de operaciones y eventos paginados.
+Para ampliar la investigación se usa el historial y la correlación por
+operación. El estado original, el normalizado y las fechas publicadas se
+mantienen separados. Las métricas son opcionales y el OC no estima heartbeat,
+profundidad, capacidad, cupos ni disponibilidad del sistema invitado.
 
-Workers y la consola de ejecución usan los campos publicados por
-`/v1/workers`, `/v1/observability`, `/v1/operations` y `/v1/events`. Los títulos
-de la interfaz son etiquetas de presentación de `kind`, `command`, `action` y
-`code`; no alteran el estado remoto. Incidents es una vista derivada de fallos
-e incertidumbres ya publicados y no un endpoint inventado. Las respuestas del
-BFF añaden evidencia (`source`, disponibilidad, cantidad y motivo) de forma
-aditiva para que la UI distinga una colección vacía, una capacidad no publicada
-y un error upstream.
+## Recuperación futura
 
-El aprovisionamiento KVM usa `POST /v1/instances` con environment `lab`,
-`plan_id`, `image_id`, `network_profile`, acceso y `start_on_create` de la
-API actual. Los planes, imágenes y perfiles se obtienen del catálogo LIVE; no
-se codifican identificadores ni se filtran combinaciones en IaCoC. IaCoC envía
-una contraseña root efímera generada en memoria, no la persiste ni la devuelve
-al navegador, incluye una Idempotency-Key nueva y devuelve el estado que IACP
-haya aceptado. Un timeout no crea otra instancia:
-la intención existente debe consultarse mediante operaciones antes de decidir
-el siguiente paso.
-
-El aprovisionamiento de aplicaciones usa `POST /v1/service-instances` con
-application_id, instancia, configuración y secretos transitorios. El BFF
-genera una Idempotency-Key nueva, no persiste payloads ni secretos y elimina
-de las respuestas los campos sensibles, incluidos api_key. La UI muestra el
-catálogo publicado aunque los servicios estén deshabilitados y refleja el
-rechazo de IACP. Viewer y Operator observan; solo Administrator puede solicitar
-mutaciones desde el servidor IaCoC.
-
-La eliminación exige confirmación administrativa en IaCoC. Si la versión
-publicada del OpenAPI devuelve un `operation_id` y `plan_sha256` para un plan
-revisado, IaCoC los reenvía; si el contrato vivo acepta el cuerpo vacío, solo
-envía la intención confirmada y deja ownership, estado y locks a IACP. IaCoC
-nunca inventa un digest, VMID o permiso.
+Un flujo de recuperación puede empezar con el identificador de operación, sus
+eventos, el estado físico publicado y la acción que admite la API. La
+reconciliación KVM del contrato actual puede encender una VM detenida, por lo
+que requiere un flujo explícito de autorización y verificación antes de
+incorporarse. Las reparaciones de host, migraciones y scripts de matrices
+requieren contratos dedicados de diagnóstico, admisión y auditoría en IACP
+antes de ofrecerse en el OC.

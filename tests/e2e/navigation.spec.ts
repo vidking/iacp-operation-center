@@ -79,7 +79,7 @@ test('captura el shell responsive con datos de prueba identificados', async ({
   page,
 }, testInfo) => {
   await page.goto('/app/overview');
-  await expect(page.getByText(/Fixture de prueba/)).toBeVisible();
+  await expect(page.getByText('Sin fuentes activas', { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('overview-fixture.png'), fullPage: true });
 });
 
@@ -105,7 +105,6 @@ test('abre el ciclo de vida de una instancia con IP y acceso publicados', async 
   };
   const instance = {
     instance_id: 'fixture-instance-1',
-    job_id: 'fixture-job-1',
     name: 'qa-instance-one',
     status: 'ready',
     power_state: 'running',
@@ -114,7 +113,7 @@ test('abre el ciclo de vida de una instancia con IP y acceso publicados', async 
     image: 'ubuntu-2404',
     plan_id: 'kvm-2',
     infrastructure_kind: 'kvm',
-    ip_addresses: ['192.0.2.24'],
+    spec: { vcpus: 2, memory_mb: 4096, disk_gb: 100 },
     network_mode: 'static',
     created_at: '2026-11-20T09:00:00.000Z',
     updated_at: '2026-11-20T09:30:00.000Z',
@@ -129,7 +128,18 @@ test('abre el ciclo de vida de una instancia con IP y acceso publicados', async 
   };
   await page.unroute('**/api/v2/connections');
   await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
-  await page.route('**/api/v2/instances/*', (route) => route.fulfill({ json: { item: instance } }));
+  let deletion: unknown = null;
+  await page.route('**/api/v2/instances/fixture-instance-1?**', (route) => {
+    if (route.request().method() === 'DELETE') {
+      deletion = route.request().postDataJSON();
+      return route.fulfill({ status: 202, json: { status: 202, result: {} } });
+    }
+    return route.fulfill({ json: { item: instance } });
+  });
+  await page.route('**/api/v2/instances/*/power/shutdown?**', (route) => {
+    instance.power_state = 'stopped';
+    return route.fulfill({ status: 202, json: { status: 202, result: {} } });
+  });
   await page.route('**/api/v2/instances?**', (route) =>
     route.fulfill({
       json: {
@@ -163,15 +173,18 @@ test('abre el ciclo de vida de una instancia con IP y acceso publicados', async 
       },
     }),
   );
-  await page.route('**/api/v2/jobs/**', (route) =>
+  await page.route('**/api/v2/instances/*/power?**', (route) =>
+    route.fulfill({
+      json: { item: { power_state: instance.power_state, mutations_available: true } },
+    }),
+  );
+  await page.route('**/api/v2/instances/*/network?**', (route) =>
     route.fulfill({
       json: {
         item: {
-          job_id: 'fixture-job-1',
-          status: 'completed',
-          operation: 'provision',
-          message: 'Guest provisioning complete',
-          updated_at: '2026-11-20T09:25:00.000Z',
+          observed_ipv4: ['192.0.2.24'],
+          source: 'guest_agent',
+          observed_at: '2026-11-20T09:30:00.000Z',
         },
       },
     }),
@@ -182,15 +195,34 @@ test('abre el ciclo de vida de una instancia con IP y acceso publicados', async 
     }),
   );
   await page.goto('/app/instances');
-  await page.getByRole('button', { name: 'qa-instance-one' }).click();
+  const fleet = page.getByRole('table', { name: 'Inventario de instancias' });
+  await expect(fleet.getByText('192.0.2.24')).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Páginas de instancias' })).toHaveCount(0);
+  await fleet.getByRole('button', { name: 'Administrar qa-instance-one' }).click();
   const detail = page.getByRole('dialog');
   await expect(detail.getByText('192.0.2.24')).toBeVisible();
-  await expect(detail.getByText('42001')).toBeVisible();
+  await expect(detail.getByText(/VMID 42001/)).toBeVisible();
+  await expect(detail.getByText('4096 MiB')).toBeVisible();
+  await expect(detail.getByText('100 GB')).toBeVisible();
+  await expect(detail.getByRole('button', { name: 'Apagar' })).toBeEnabled();
+  await expect(detail.getByRole('button', { name: 'Reiniciar' })).toBeEnabled();
+  await expect(detail.getByRole('button', { name: 'Encender' })).toBeDisabled();
+  await expect(detail.getByRole('button', { name: 'Eliminar' })).toBeDisabled();
+  const scrollRegion = detail.getByRole('region', { name: 'Contenido del detalle' });
+  await expect(scrollRegion).toHaveCSS('overflow-y', 'auto');
   await expect(detail.getByText('fixture-operation-1')).toBeVisible();
-  await expect(detail.getByText('fixture-job-1')).toBeVisible();
+  await expect(detail.getByText('guest_agent')).toBeVisible();
   await expect(detail.getByText('ssh -p')).toHaveCount(0);
   await expect(detail.getByText('fixture-password-never-display')).toHaveCount(0);
   await detail.screenshot({ path: testInfo.outputPath('instance-detail.png') });
+  page.on('dialog', async (confirmation) => {
+    expect(confirmation.message()).toContain(instance.instance_id);
+    await confirmation.accept();
+  });
+  await detail.getByRole('button', { name: 'Apagar' }).click();
+  await expect(detail.getByRole('button', { name: 'Encender' })).toBeEnabled();
+  await detail.getByRole('button', { name: 'Eliminar' }).click();
+  await expect.poll(() => deletion).toEqual({ confirm: true });
 });
 
 test('muestra una sola confirmación y no reinicia el alcance pendiente', async ({ page }) => {
@@ -212,16 +244,28 @@ test('muestra una sola confirmación y no reinicia el alcance pendiente', async 
     credentialVersion: 1,
     contractFingerprint: 'fixture-contract',
   };
+  const existing = {
+    ...connection,
+    id: 'existing-source',
+    name: 'Conector existente',
+    endpoint: 'https://existing.fixture.invalid',
+    status: 'active-partial',
+    scopeConfirmed: true,
+    mode: 'LIVE',
+    active: true,
+  };
   let current = { ...connection };
+  let registered = false;
   let activationBody: unknown = null;
   let validationCalls = 0;
   await page.route('**/api/v2/connections', async (route) => {
     if (route.request().method() === 'POST') {
       current = { ...connection };
+      registered = true;
       await route.fulfill({ status: 201, json: current });
       return;
     }
-    await route.fulfill({ json: [current] });
+    await route.fulfill({ json: registered ? [existing, current] : [existing] });
   });
   await page.route('**/api/v2/connections/*/validate', async (route) => {
     validationCalls += 1;
@@ -245,6 +289,7 @@ test('muestra una sola confirmación y no reinicia el alcance pendiente', async 
   });
 
   await page.goto('/app/connectors');
+  await expect(page.getByText('Conector existente')).toBeVisible();
   await page.getByLabel('Nombre').fill('ControlPlaneV2 fixture');
   await page.getByLabel('Endpoint HTTPS permitido').fill('https://fixture.invalid');
   await page.getByLabel('Bearer temporal').fill('fixture-token');
@@ -347,7 +392,9 @@ test('muestra los seis workers en una grilla uniforme y abre su detalle', async 
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
-test('presenta Operations como tarjetas y abre el detalle correlacionado', async ({ page }) => {
+test('presenta Operations como historial compacto y abre el detalle correlacionado', async ({
+  page,
+}) => {
   await page.unroute('**/api/v2/connections');
   const connection = {
     id: 'controlplane-v2-operations-test',
@@ -376,14 +423,13 @@ test('presenta Operations como tarjetas y abre el detalle correlacionado', async
     requested_by: 'operator.test',
     created_at: '2026-10-31T00:00:00.000Z',
     updated_at: '2026-10-31T00:02:00.000Z',
-    events: [
-      {
-        id: 1,
-        code: 'instance.created',
-        status: 'completed',
-        created_at: '2026-10-31T00:01:00.000Z',
-      },
-    ],
+  };
+  const linkedEvent = {
+    event_id: 1,
+    operation_id: operation.operation_id,
+    kind: 'instance.created',
+    status: 'completed',
+    occurred_at: '2026-10-31T00:01:00.000Z',
   };
   await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
   await page.route('**/api/v2/operations**', (route) =>
@@ -398,15 +444,24 @@ test('presenta Operations como tarjetas y abre el detalle correlacionado', async
   await page.route('**/api/v2/operations/*', (route) =>
     route.fulfill({ json: { connectionId: connection.id, item: operation } }),
   );
-  await page.route('**/api/v2/events**', (route) =>
-    route.fulfill({
+  await page.route('**/api/v2/events?**', (route) => {
+    const id = new URL(route.request().url()).searchParams.get('operation_id');
+    return route.fulfill({
       json: {
         connectionId: connection.id,
-        items: [],
-        evidence: { source: 'published', available: true, count: 0, reason: null },
+        items:
+          id === operation.operation_id
+            ? Array.from({ length: 24 }, (_, i) => ({ ...linkedEvent, event_id: i + 1 }))
+            : [],
+        page: {
+          total: id === operation.operation_id ? 24 : 0,
+          limit: 50,
+          offset: 0,
+          nextOffset: null,
+        },
       },
-    }),
-  );
+    });
+  });
 
   await page.goto('/app/operations');
   await expect(page.locator('.remote-record-card')).toHaveCount(1);
@@ -414,7 +469,15 @@ test('presenta Operations como tarjetas y abre el detalle correlacionado', async
   const operationDialog = page.getByRole('dialog');
   await expect(operationDialog).toBeVisible();
   await expect(
-    operationDialog.getByRole('heading', { name: 'Aprovisionando instancia' }),
+    operationDialog.getByRole('heading', { name: 'Aprovisionamiento de instancia' }),
   ).toBeVisible();
   await expect(operationDialog.getByText('Pasos publicados')).toBeVisible();
+  const content = operationDialog.getByRole('region', { name: 'Contenido del detalle' });
+  await expect
+    .poll(() => content.evaluate((node) => node.scrollHeight > node.clientHeight))
+    .toBe(true);
+  await content.evaluate((node) => {
+    node.scrollTop = node.scrollHeight;
+  });
+  await expect.poll(() => content.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
 });

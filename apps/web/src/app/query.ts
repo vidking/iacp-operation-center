@@ -96,6 +96,8 @@ export function useServiceInstances(connectionId: string | null, enabled: boolea
     queryKey: ['service-instances', connectionId, offset],
     queryFn: () => apiClient.serviceInstances(connectionId as string, { limit: 100, offset }),
     enabled: enabled && Boolean(connectionId),
+    placeholderData: (data, previous) =>
+      previous?.queryKey[1] === connectionId ? data : undefined,
     staleTime: 5_000,
     refetchInterval: enabled && connectionId ? 5_000 : false,
     retry: false,
@@ -122,18 +124,26 @@ export function useInstances(
     queryKey: ['instances', connectionId, query],
     queryFn: () => apiClient.instances(connectionId as string, query),
     enabled: enabled && Boolean(connectionId),
+    placeholderData: (data, previous) =>
+      previous?.queryKey[1] === connectionId ? data : undefined,
     staleTime: 5_000,
     refetchInterval: enabled && connectionId ? 5_000 : false,
     retry: false,
   });
 }
 
-export function useInstance(connectionId: string | null, instanceId: string, enabled: boolean) {
+export function useInstance(
+  connectionId: string | null,
+  instanceId: string,
+  enabled: boolean,
+  track = false,
+) {
   return useQuery({
     queryKey: ['instance', connectionId, instanceId],
     queryFn: () => apiClient.instance(connectionId as string, instanceId),
     enabled: enabled && Boolean(connectionId) && Boolean(instanceId),
     staleTime: 30_000,
+    refetchInterval: track && enabled && connectionId && instanceId ? 8_000 : false,
     retry: false,
   });
 }
@@ -147,6 +157,8 @@ export function useOperations(
     queryKey: ['operations', connectionId, query],
     queryFn: () => apiClient.operations(connectionId as string, query),
     enabled: enabled && Boolean(connectionId),
+    placeholderData: (data, previous) =>
+      previous?.queryKey[1] === connectionId ? data : undefined,
     staleTime: 5_000,
     refetchInterval: enabled && connectionId ? 5_000 : false,
     retry: false,
@@ -162,6 +174,8 @@ export function useEvents(
     queryKey: ['events', connectionId, query],
     queryFn: () => apiClient.events(connectionId as string, query),
     enabled: enabled && Boolean(connectionId),
+    placeholderData: (data, previous) =>
+      previous?.queryKey[1] === connectionId ? data : undefined,
     staleTime: 5_000,
     refetchInterval: enabled && connectionId ? 5_000 : false,
     retry: false,
@@ -193,17 +207,37 @@ export function useOperation(
   });
 }
 
-export function useProvisioningJob(
+export function useInstanceEvidence(
   connectionId: string | null,
-  jobId: string | null,
+  instanceId: string,
+  resource: 'power' | 'network',
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: ['provisioning-job', connectionId, jobId],
-    queryFn: () => apiClient.provisioningJob(connectionId as string, jobId as string),
-    enabled: enabled && Boolean(connectionId) && Boolean(jobId),
-    staleTime: 5_000,
-    refetchInterval: enabled && connectionId && jobId ? 5_000 : false,
+    queryKey: ['instance-evidence', connectionId, instanceId, resource],
+    queryFn: () => apiClient.instanceEvidence(connectionId as string, instanceId, resource),
+    enabled: enabled && Boolean(connectionId) && Boolean(instanceId),
+    staleTime: resource === 'network' ? 90_000 : 30_000,
+    retry: false,
+  });
+}
+
+export function useServiceDetail(connectionId: string | null, serviceId: string) {
+  return useQuery({
+    queryKey: ['service-detail', connectionId, serviceId],
+    queryFn: () => apiClient.serviceInstance(connectionId as string, serviceId),
+    enabled: Boolean(connectionId && serviceId),
+    refetchInterval: 10_000,
+    retry: false,
+  });
+}
+
+export function useServiceJob(connectionId: string | null, jobId: string) {
+  return useQuery({
+    queryKey: ['service-job', connectionId, jobId],
+    queryFn: () => apiClient.serviceJob(connectionId as string, jobId),
+    enabled: Boolean(connectionId && jobId),
+    refetchInterval: 10_000,
     retry: false,
   });
 }

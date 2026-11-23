@@ -54,7 +54,9 @@ describe('validación técnica ControlPlaneV2', () => {
           ? { status: 'alive' }
           : path === '/health/ready'
             ? { status: 'ready' }
-            : { observed_at: '2026-10-31T00:00:00.000Z', worker_liveness: 'unknown' };
+            : path === '/v1/plans'
+              ? { plans: [] }
+              : { observed_at: '2026-10-31T00:00:00.000Z', worker_liveness: 'unknown' };
       return new Response(JSON.stringify(body), { status: 200 });
     });
     const created = createConnection(database, keyring, {
@@ -71,11 +73,40 @@ describe('validación técnica ControlPlaneV2', () => {
     expect(result.connection.tenantId).toBeNull();
     expect(result.connection.dependencies).toBe('not-published');
     expect(result.connection.lastValidationAt).not.toBeNull();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
     const stored = database
       .prepare('SELECT credential_ciphertext FROM connections WHERE id = ?')
       .get(created.id) as { credential_ciphertext: string };
     expect(stored.credential_ciphertext).not.toContain('fixture-token');
+    database.close();
+  });
+
+  it('rechaza un Bearer revocado aunque el health público esté sano', async () => {
+    const database = openDatabase(':memory:');
+    const keyring = keyringFile();
+    const config = readServerConfig({
+      NODE_ENV: 'test',
+      LIVE_ENABLED: 'true',
+      IACOC_KEYRING_FILE: keyring,
+      IACP_ALLOWED_TARGETS: JSON.stringify([
+        { origin: 'https://fixture.invalid', addresses: ['127.0.0.1'] },
+      ]),
+    });
+    const created = createConnection(database, keyring, {
+      name: 'revoked-fixture',
+      endpoint: 'https://fixture.invalid',
+      bearer: 'fixture-token',
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path === '/health/live') return Response.json({ status: 'alive' });
+      if (path === '/health/ready') return Response.json({ status: 'ready' });
+      return Response.json({ detail: 'invalid token' }, { status: 401 });
+    });
+    expect(await validateConnection(database, config, created.id)).toMatchObject({
+      ok: false,
+      connection: { status: 'error', active: false, lastValidationAt: null },
+    });
     database.close();
   });
 

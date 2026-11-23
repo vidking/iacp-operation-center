@@ -203,52 +203,49 @@ const serviceInstanceRequestSchema = z
         ssh_public_keys: z.array(z.string().min(1).max(4096)).default([]),
       })
       .strict(),
-    commercial_context: z
-      .object({
-        customer_id: z.string().min(1).max(128),
-        customer_tag: z.string().min(1).max(63),
-        order_id: z.string().min(1).max(128),
-        product_id: z.string().min(1).max(128),
-      })
-      .strict()
-      .optional(),
     network_profile: z.enum(['lab_dhcp', 'prod_static']).optional(),
     tags: z.array(z.string().min(1).max(63)).default([]),
     start_on_create: z.boolean().default(true),
   })
   .strict();
 
+export function isWebApplication(id: unknown): id is 'nextcloud' | 'n8n' {
+  return id === 'nextcloud' || id === 'n8n';
+}
+
+export function applicationProvisioningImages(application?: Record<string, unknown>): string[] {
+  if (
+    !application ||
+    !isWebApplication(application.application_id) ||
+    application.enabled !== true ||
+    !Array.isArray(application.supported_image_ids)
+  )
+    return [];
+  return application.supported_image_ids.filter(
+    (id): id is string => typeof id === 'string' && id.length > 0,
+  );
+}
+
 export const serviceCreateRequestSchema = z
   .object({
     connectionId: z.string().uuid(),
     application_id: z.enum(['nextcloud', 'n8n', 'hermes', 'openclaw']),
-    instance: serviceInstanceRequestSchema,
+    instance: serviceInstanceRequestSchema.refine(
+      (instance) =>
+        instance.start_on_create &&
+        Boolean(instance.access.root_password || instance.access.ssh_public_keys.length),
+      'Se requiere arranque y una credencial SSH inicial.',
+    ),
     configuration: z
       .object({
-        domain: z.string().max(253).optional(),
-        access_mode: z.enum(['domain', 'ip']).default('domain'),
-        agent_mode: z.enum(['connected', 'local']).default('connected'),
-        admin_user: z
-          .string()
-          .regex(/^[a-z][a-z0-9_-]{0,31}$/)
-          .default('admin'),
-        model: z.string().max(128).optional(),
-        telegram_allowed_users: z.array(z.number().int()).max(100).default([]),
+        domain: z.string().trim().max(253).optional(),
+        access_mode: z.enum(['domain', 'ip']),
       })
       .strict()
-      .default({
-        access_mode: 'domain',
-        agent_mode: 'connected',
-        admin_user: 'admin',
-        telegram_allowed_users: [],
-      }),
-    secrets: z
-      .object({
-        provider_api_key: z.string().min(1).max(8192).optional(),
-        telegram_bot_token: z.string().min(1).max(1024).optional(),
-      })
-      .strict()
-      .default({}),
+      .refine(
+        ({ access_mode, domain }) => (access_mode === 'domain' ? Boolean(domain) : !domain),
+        'El dominio solo se indica cuando el acceso es por dominio.',
+      ),
   })
   .strict();
 export type ServiceCreateRequest = z.infer<typeof serviceCreateRequestSchema>;
@@ -261,24 +258,7 @@ export const serviceRecoveryRequestSchema = z
   .strict();
 export type ServiceRecoveryRequest = z.infer<typeof serviceRecoveryRequestSchema>;
 
-export const instanceDeleteRequestSchema = z
-  .object({
-    confirm: z.literal(true),
-    operationId: z.string().uuid().optional(),
-    planSha256: z
-      .string()
-      .regex(/^[a-f0-9]{64}$/)
-      .optional(),
-  })
-  .superRefine((value, context) => {
-    if (Boolean(value.operationId) !== Boolean(value.planSha256)) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'operationId y planSha256 deben enviarse juntos.',
-        path: ['operationId'],
-      });
-    }
-  });
+export const instanceDeleteRequestSchema = z.object({ confirm: z.literal(true) }).strict();
 export type InstanceDeleteRequest = z.infer<typeof instanceDeleteRequestSchema>;
 
 export const connectionResourceQuerySchema = z.object({

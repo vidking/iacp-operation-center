@@ -9,7 +9,8 @@ import { openDatabase } from './db';
 import {
   createServiceInstance,
   getInstance,
-  getProvisioningJob,
+  getOperation,
+  changeInstancePower,
   listApplications,
   listImages,
   listInstances,
@@ -61,7 +62,7 @@ afterEach(() => {
 });
 
 describe('adaptador técnico ControlPlaneV2', () => {
-  it('lee el detalle de job documentado y elimina cualquier campo secreto', async () => {
+  it('lee el detalle de operación documentado y elimina cualquier campo secreto', async () => {
     const database = openDatabase(':memory:');
     const keyring = keyringFile();
     const serverConfig = config(keyring);
@@ -74,9 +75,11 @@ describe('adaptador técnico ControlPlaneV2', () => {
       const path = new URL(String(input)).pathname;
       if (path === '/health/live') return new Response(JSON.stringify({ status: 'live' }));
       if (path === '/health/ready') return new Response(JSON.stringify({ status: 'ready' }));
+      if (path === '/v1/plans')
+        return new Response(JSON.stringify({ plans: [{ plan_id: 'kvm-1', vcpus: 1 }] }));
       if (path === '/v1/observability')
         return new Response(JSON.stringify({ tenant_id: 'tenant', dependencies: {} }));
-      if (path === '/v1/jobs/job-1')
+      if (path === '/v1/operations/op-1')
         return new Response(
           JSON.stringify({ job_id: 'job-1', status: 'completed', root_password: 'redact-me' }),
         );
@@ -90,9 +93,10 @@ describe('adaptador técnico ControlPlaneV2', () => {
       { action: 'activate', confirmSingleTenant: true },
       true,
     );
-    await expect(
-      getProvisioningJob(database, serverConfig, connection.id, 'job-1'),
-    ).resolves.toEqual({ job_id: 'job-1', status: 'completed' });
+    await expect(getOperation(database, serverConfig, connection.id, 'op-1')).resolves.toEqual({
+      job_id: 'job-1',
+      status: 'completed',
+    });
     database.close();
   });
 
@@ -110,6 +114,7 @@ describe('adaptador técnico ControlPlaneV2', () => {
       if (url.pathname === '/health/live') return new Response(JSON.stringify({ status: 'live' }));
       if (url.pathname === '/health/ready')
         return new Response(JSON.stringify({ status: 'ready' }));
+      if (url.pathname === '/v1/plans') return Response.json({ plans: [] });
       if (url.pathname === '/v1/observability')
         return new Response(JSON.stringify({ tenant_id: 'tenant', dependencies: {} }));
       if (url.pathname === '/v1/instances')
@@ -166,6 +171,7 @@ describe('adaptador técnico ControlPlaneV2', () => {
       if (url.pathname === '/health/live') return new Response(JSON.stringify({ status: 'live' }));
       if (url.pathname === '/health/ready')
         return new Response(JSON.stringify({ status: 'ready' }));
+      if (url.pathname === '/v1/plans') return Response.json({ plans: [] });
       if (url.pathname === '/v1/observability')
         return new Response(JSON.stringify({ tenant_id: 'tenant' }));
       if (url.pathname === '/v1/applications')
@@ -211,18 +217,38 @@ describe('adaptador técnico ControlPlaneV2', () => {
       max_concurrent: 2,
       workers: [{ worker_id: 'service-worker-1' }],
     });
-    const result = await createServiceInstance(database, serverConfig, connection.id, {
-      application_id: 'nextcloud',
-      instance: { name: 'cloud-test', plan_id: 'kvm-1', image_id: 'ubuntu-2404' },
-      configuration: { domain: 'cloud.example.test' },
-      secrets: { provider_api_key: 'fixture-provider-key' },
-    });
+    const input = {
+      application_id: 'nextcloud' as const,
+      instance: {
+        name: 'cloud-test',
+        plan_id: 'kvm-1',
+        image_id: 'ubuntu-2404',
+        environment: 'lab' as const,
+        access: { ssh_public_keys: ['ssh-ed25519 fixture'] },
+        tags: [],
+        start_on_create: true,
+      },
+      configuration: { access_mode: 'domain' as const, domain: 'cloud.example.test' },
+    };
+    for (const application_id of ['hermes', 'openclaw'] as const) {
+      await expect(
+        createServiceInstance(database, serverConfig, connection.id, { ...input, application_id }),
+      ).rejects.toThrow('solo está disponible para consulta');
+    }
+    await expect(
+      createServiceInstance(database, serverConfig, connection.id, {
+        ...input,
+        instance: { ...input.instance, image_id: 'retired-image' },
+      }),
+    ).rejects.toThrow('imagen elegida');
+    expect(calls.filter((call) => call.path === '/v1/service-instances' && call.body)).toHaveLength(
+      0,
+    );
+    const result = await createServiceInstance(database, serverConfig, connection.id, input);
     expect(result.status).toBe(202);
     expect(JSON.stringify(result)).not.toContain('redact-me');
     const post = calls.find((call) => call.path === '/v1/service-instances' && call.body);
-    expect(JSON.parse(post?.body ?? '{}')).toMatchObject({
-      secrets: { provider_api_key: 'fixture-provider-key' },
-    });
+    expect(JSON.parse(post?.body ?? '{}')).toEqual(input);
     expect(post?.headers).toMatchObject({ 'Idempotency-Key': expect.any(String) });
     database.close();
   });
@@ -293,6 +319,8 @@ describe('adaptador técnico ControlPlaneV2', () => {
       const path = new URL(String(input)).pathname;
       if (path === '/health/live') return new Response(JSON.stringify({ status: 'live' }));
       if (path === '/health/ready') return new Response(JSON.stringify({ status: 'ready' }));
+      if (path === '/v1/plans')
+        return new Response(JSON.stringify({ plans: [{ plan_id: 'kvm-1', vcpus: 1 }] }));
       if (path === '/v1/observability')
         return new Response(JSON.stringify({ tenant_id: 'tenant', dependencies: {} }));
       expect(path).toBe('/v1/instances');
@@ -353,6 +381,57 @@ describe('adaptador técnico ControlPlaneV2', () => {
     database.close();
   });
 
+  it('envía cada acción de energía publicada con idempotencia y sin cuerpo', async () => {
+    const database = openDatabase(':memory:');
+    const keyring = keyringFile();
+    const serverConfig = config(keyring);
+    const connection = createConnection(database, keyring, {
+      name: 'energy-fixture',
+      endpoint: 'https://fixture.invalid',
+      bearer: 'fixture-token',
+    });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const path = new URL(String(url)).pathname;
+      const response =
+        path === '/health/live'
+          ? { status: 'alive' }
+          : path === '/health/ready'
+            ? { status: 'ready' }
+            : path === '/v1/plans'
+              ? { plans: [] }
+              : {};
+      return new Response(JSON.stringify(response), {
+        status: path.includes('/power/') ? 202 : 200,
+      });
+    });
+    expect((await validateConnection(database, serverConfig, connection.id)).ok).toBe(true);
+    activateConnection(
+      database,
+      connection.id,
+      { action: 'activate', confirmSingleTenant: true },
+      true,
+    );
+    for (const action of ['start', 'shutdown', 'reboot'] as const) {
+      const result = await changeInstancePower(
+        database,
+        serverConfig,
+        connection.id,
+        'instance',
+        action,
+      );
+      expect(result.status).toBe(202);
+      expect(fetchMock).toHaveBeenLastCalledWith(
+        new URL('https://fixture.invalid/v1/instances/instance/power/' + action),
+        expect.objectContaining({
+          method: 'POST',
+          body: undefined,
+          headers: expect.objectContaining({ 'Idempotency-Key': result.idempotencyKey }),
+        }),
+      );
+    }
+    database.close();
+  });
+
   it('expone los workers publicados y no los convierte en métricas inventadas', async () => {
     const database = openDatabase(':memory:');
     const keyring = keyringFile();
@@ -372,6 +451,8 @@ describe('adaptador técnico ControlPlaneV2', () => {
       const path = new URL(String(input)).pathname;
       if (path === '/health/live') return new Response(JSON.stringify({ status: 'live' }));
       if (path === '/health/ready') return new Response(JSON.stringify({ status: 'ready' }));
+      if (path === '/v1/plans')
+        return new Response(JSON.stringify({ plans: [{ plan_id: 'kvm-1', vcpus: 1 }] }));
       if (path === '/v1/observability')
         return new Response(JSON.stringify({ active_operations: 0, queue_depth: 0 }));
       if (path === '/v1/workers') return new Response(JSON.stringify({ workers }));
@@ -392,7 +473,7 @@ describe('adaptador técnico ControlPlaneV2', () => {
     database.close();
   });
 
-  it('conserva el historial de worker cuando la fuente no publica workers individuales', async () => {
+  it('no convierte operaciones históricas en workers publicados', async () => {
     const database = openDatabase(':memory:');
     const keyring = keyringFile();
     const serverConfig = config(keyring);
@@ -405,6 +486,8 @@ describe('adaptador técnico ControlPlaneV2', () => {
       const path = new URL(String(input)).pathname;
       if (path === '/health/live') return new Response(JSON.stringify({ status: 'live' }));
       if (path === '/health/ready') return new Response(JSON.stringify({ status: 'ready' }));
+      if (path === '/v1/plans')
+        return new Response(JSON.stringify({ plans: [{ plan_id: 'kvm-1', vcpus: 1 }] }));
       if (path === '/v1/observability')
         return new Response(JSON.stringify({ active_operations: 0, queue_depth: 0 }));
       if (path === '/v1/workers')
@@ -433,15 +516,7 @@ describe('adaptador técnico ControlPlaneV2', () => {
       true,
     );
     const result = await listWorkers(database, serverConfig, connection.id);
-    expect(result.source).toBe('operation-history');
-    expect(result.items).toEqual([
-      expect.objectContaining({
-        worker_id: 'worker-observed',
-        liveness: 'unknown',
-        last_heartbeat: null,
-        evidence: 'operation-history',
-      }),
-    ]);
+    expect(result).toMatchObject({ source: 'not-published', available: false, items: [] });
     database.close();
   });
 });

@@ -1,8 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import {
+  applicationProvisioningImages,
+  isWebApplication,
+  type ServiceCreateRequest,
+} from '@iacoc/contracts';
 import type { ServerConfig } from '@iacoc/config';
 import type { Database } from './db';
 import { liveConnectionCredential } from './connections';
-import { requestIacpJson, fetchIacp, UpstreamResponseError } from './upstream';
+import { requestIacpJson, fetchIacp, UpstreamPolicyError, UpstreamResponseError } from './upstream';
 
 export type RemotePlan = {
   plan_id: string;
@@ -19,6 +24,10 @@ export type RemoteImage = {
   version: string | null;
   operating_system: string | null;
   status: string | null;
+  tag: string | null;
+  minimum_disk_gb: number | null;
+  minimum_memory_mb: number | null;
+  minimum_vcpus: number | null;
   compatible_plans: string[];
   authorized: boolean | null;
   availability: unknown;
@@ -41,10 +50,16 @@ function withoutRemoteSecrets(value: unknown): unknown {
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>)
-      .filter(([key]) => !sensitiveResponseKey.test(key))
+      .filter(
+        ([key, field]) =>
+          (key === 'credentials_available' && typeof field === 'boolean') ||
+          (!sensitiveResponseKey.test(key) && key !== 'commercial_context'),
+      )
       .map(([key, nested]) => [key, withoutRemoteSecrets(nested)]),
   );
 }
+
+export class ApplicationProvisioningUnavailable extends Error {}
 
 export class ConnectionUnavailableError extends Error {
   constructor() {
@@ -54,6 +69,7 @@ export class ConnectionUnavailableError extends Error {
 }
 
 function connectionTarget(database: Database, config: ServerConfig, id: string) {
+  if (!config.liveEnabled) throw new ConnectionUnavailableError();
   const target = liveConnectionCredential(database, config.keyringFile, id);
   if (!target) throw new ConnectionUnavailableError();
   return target;
@@ -61,12 +77,13 @@ function connectionTarget(database: Database, config: ServerConfig, id: string) 
 
 function listFromBody(body: unknown, keys: string[]): unknown[] {
   if (Array.isArray(body)) return body;
-  if (!body || typeof body !== 'object') return [];
-  for (const key of [...keys, 'data', 'results', 'records']) {
-    const value = (body as Record<string, unknown>)[key];
-    if (Array.isArray(value)) return value;
+  if (body && typeof body === 'object') {
+    for (const key of keys) {
+      const value = (body as Record<string, unknown>)[key];
+      if (Array.isArray(value)) return value;
+    }
   }
-  return [];
+  throw new UpstreamPolicyError('IACP no devolvió la colección esperada.');
 }
 
 function publishedStatus(value: unknown): string {
@@ -107,6 +124,10 @@ function normalizeImage(value: unknown): RemoteImage | null {
     version: stringValue(item.version),
     operating_system: stringValue(item.operating_system ?? item.distribution),
     status: stringValue(item.status),
+    tag: stringValue(item.tag),
+    minimum_disk_gb: numberValue(item.minimum_disk_gb),
+    minimum_memory_mb: numberValue(item.minimum_memory_mb),
+    minimum_vcpus: numberValue(item.minimum_vcpus),
     compatible_plans: Array.isArray(item.compatible_plans)
       ? item.compatible_plans.filter((entry): entry is string => typeof entry === 'string')
       : [],
@@ -212,7 +233,7 @@ export async function listServiceWorkers(
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   const body = await fetchIacp(config, connection.endpoint, '/v1/service-workers', bearer);
   if (!body || typeof body !== 'object' || Array.isArray(body))
-    return { workers: [], max_concurrent: null };
+    throw new UpstreamPolicyError('IACP no devolvió una lista de workers de aplicaciones válida.');
   const value = body as Record<string, unknown>;
   return withoutRemoteSecrets({
     ...value,
@@ -243,9 +264,42 @@ export async function createServiceInstance(
   database: Database,
   config: ServerConfig,
   connectionId: string,
-  input: Record<string, unknown>,
+  input: Omit<ServiceCreateRequest, 'connectionId'>,
 ) {
+  if (!isWebApplication(input.application_id)) {
+    throw new ApplicationProvisioningUnavailable(
+      'La aplicación solo está disponible para consulta en IaCoC.',
+    );
+  }
+  const catalog = await listApplications(database, config, connectionId);
+  const application = catalog.find((item) => item.application_id === input.application_id);
+  if (!applicationProvisioningImages(application).includes(input.instance.image_id)) {
+    throw new ApplicationProvisioningUnavailable(
+      'IACP no publica esta aplicación habilitada para la imagen elegida.',
+    );
+  }
   return serviceMutation(database, config, connectionId, '/v1/service-instances', 'POST', input);
+}
+
+async function requireOperableService(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+) {
+  const service = await getServiceResource(
+    database,
+    config,
+    connectionId,
+    'service-instances',
+    serviceId,
+  );
+  if (!isWebApplication(service.application_id)) {
+    throw new ApplicationProvisioningUnavailable(
+      'La instancia de aplicación se conserva en modo de consulta.',
+    );
+  }
+  return service;
 }
 
 export async function mutateServiceJob(
@@ -256,6 +310,11 @@ export async function mutateServiceJob(
   action: 'retry' | 'cancel',
   previousExecutionStopped: boolean,
 ) {
+  const job = await getServiceResource(database, config, connectionId, 'service-jobs', jobId);
+  if (typeof job.service_id !== 'string' || !job.service_id) {
+    throw new UpstreamPolicyError('IACP no publicó el servicio asociado al trabajo.');
+  }
+  await requireOperableService(database, config, connectionId, job.service_id);
   return serviceMutation(
     database,
     config,
@@ -273,6 +332,15 @@ export async function mutateServiceInstance(
   serviceId: string,
   action: 'deliver' | 'delete',
 ) {
+  const service = await requireOperableService(database, config, connectionId, serviceId);
+  if (
+    action === 'deliver' &&
+    (service.status !== 'awaiting_customer' || service.credentials_available !== false)
+  ) {
+    throw new ApplicationProvisioningUnavailable(
+      'La entrega requiere que el cliente previamente reclame las credenciales mediante IACP.',
+    );
+  }
   return serviceMutation(
     database,
     config,
@@ -355,18 +423,6 @@ export async function getOperation(
   ) as RemoteOperation;
 }
 
-export async function getProvisioningJob(
-  database: Database,
-  config: ServerConfig,
-  connectionId: string,
-  jobId: string,
-) {
-  const { connection, bearer } = connectionTarget(database, config, connectionId);
-  return withoutRemoteSecrets(
-    await fetchIacp(config, connection.endpoint, '/v1/jobs/' + encodeURIComponent(jobId), bearer),
-  ) as Record<string, unknown>;
-}
-
 export async function listEvents(
   database: Database,
   config: ServerConfig,
@@ -387,7 +443,14 @@ export async function listEventsPage(
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   const body = await fetchIacp(config, connection.endpoint, '/v1/events' + query, bearer);
   const items = withoutRemoteSecrets(listFromBody(body, ['events', 'items'])) as RemoteEvent[];
-  return { items, page: paginationFor(body, query, items.length) };
+  const cursor = (body as { next_after?: unknown }).next_after;
+  return {
+    items,
+    page: {
+      ...paginationFor(body, query, items.length),
+      nextAfter: typeof cursor === 'number' ? cursor : null,
+    },
+  };
 }
 
 export async function getObservability(
@@ -407,68 +470,41 @@ export async function listWorkers(
   connectionId: string,
 ): Promise<{
   available: boolean;
-  source: 'workers' | 'observability' | 'operation-history' | 'not-published';
+  source: 'workers' | 'observability' | 'not-published';
   items: unknown[];
   observability: Record<string, unknown>;
 }> {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
-  let workerBody: unknown = null;
-  try {
-    workerBody = await fetchIacp(config, connection.endpoint, '/v1/workers', bearer);
-  } catch (cause) {
-    if (!(cause instanceof UpstreamResponseError) || ![404, 405, 501].includes(cause.status))
+  const [workerResponse, observation] = await Promise.all([
+    fetchIacp(config, connection.endpoint, '/v1/workers', bearer).catch((cause: unknown) => {
+      if (cause instanceof UpstreamResponseError && [404, 405, 501].includes(cause.status))
+        return null;
       throw cause;
-  }
-  const workerItems = listFromBody(workerBody, ['workers', 'items']);
-  if (workerItems.length > 0) {
-    const observability = await getObservability(database, config, connectionId).catch(() => ({}));
-    return {
-      available: true,
-      source: 'workers',
-      items: withoutRemoteSecrets(workerItems) as unknown[],
-      observability,
-    };
-  }
-  const observability = await getObservability(database, config, connectionId);
-  const publishedWorkers = listFromBody(observability, ['workers', 'items']);
-  if (publishedWorkers.length === 0) {
-    // ControlPlaneV2 production caps the documented page size below 200. Keep
-    // this fallback bounded and let the regular Operations view paginate the
-    // complete history instead of making worker discovery fail with 422.
-    const operations = await listOperations(database, config, connectionId, '?limit=100');
-    const byWorker = new Map<string, Record<string, unknown>>();
-    for (const operation of operations) {
-      const record = operation as Record<string, unknown>;
-      const workerId = stringValue(record.worker_id);
-      if (!workerId || byWorker.has(workerId)) continue;
-      byWorker.set(workerId, {
-        worker_id: workerId,
-        status: 'unknown',
-        liveness: 'unknown',
-        heartbeat_stale: null,
-        last_heartbeat: null,
-        heartbeat_age_seconds: null,
-        current_operation_id: null,
-        current_operation: null,
-        last_operation: record,
-        evidence: 'operation-history',
-      });
-    }
-    const historicalWorkers = [...byWorker.values()];
-    if (historicalWorkers.length > 0) {
-      return {
-        available: true,
-        source: 'operation-history',
-        items: withoutRemoteSecrets(historicalWorkers) as unknown[],
-        observability,
-      };
-    }
-  }
+    }),
+    getObservability(database, config, connectionId).catch((cause: unknown) => {
+      if (cause instanceof UpstreamResponseError && [401, 403].includes(cause.status)) throw cause;
+      return {};
+    }),
+  ]);
+  const raw = workerResponse as { workers?: unknown } | null;
+  const hasWorkerCollection = Array.isArray(workerResponse) || Array.isArray(raw?.workers);
+  const observedWorkers = (observation as Record<string, unknown>).workers;
+  const source = hasWorkerCollection
+    ? 'workers'
+    : Array.isArray(observedWorkers)
+      ? 'observability'
+      : 'not-published';
   return {
-    available: publishedWorkers.length > 0,
-    source: publishedWorkers.length > 0 ? 'observability' : 'not-published',
-    items: withoutRemoteSecrets(publishedWorkers) as unknown[],
-    observability,
+    available: source !== 'not-published',
+    source,
+    items: withoutRemoteSecrets(
+      hasWorkerCollection
+        ? listFromBody(workerResponse, ['workers'])
+        : Array.isArray(observedWorkers)
+          ? observedWorkers
+          : [],
+    ) as unknown[],
+    observability: observation,
   };
 }
 
@@ -549,38 +585,39 @@ export async function provisionInstance(
   };
 }
 
-export async function verifyInstanceAccess(
+export async function getInstanceEvidence(
   database: Database,
   config: ServerConfig,
   connectionId: string,
   instanceId: string,
+  resource: 'power' | 'network',
 ) {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
-  const idempotencyKey = randomUUID();
-  const response = await requestIacpJson(
-    config,
-    connection.endpoint,
-    '/v1/instances/' + encodeURIComponent(instanceId) + '/access/verify',
-    bearer,
-    { method: 'POST', idempotencyKey, body: {} },
-  );
-  return { status: response.status, result: withoutRemoteSecrets(response.body) };
+  return withoutRemoteSecrets(
+    await fetchIacp(
+      config,
+      connection.endpoint,
+      '/v1/instances/' + encodeURIComponent(instanceId) + '/' + resource,
+      bearer,
+    ),
+  ) as Record<string, unknown>;
 }
 
-export async function shutdownInstance(
+export async function changeInstancePower(
   database: Database,
   config: ServerConfig,
   connectionId: string,
   instanceId: string,
+  action: 'start' | 'shutdown' | 'reboot',
 ) {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   const idempotencyKey = randomUUID();
   const response = await requestIacpJson(
     config,
     connection.endpoint,
-    '/v1/instances/' + encodeURIComponent(instanceId) + '/power/shutdown',
+    '/v1/instances/' + encodeURIComponent(instanceId) + '/power/' + action,
     bearer,
-    { method: 'POST', idempotencyKey, body: {} },
+    { method: 'POST', idempotencyKey },
   );
   return {
     status: response.status,
@@ -595,8 +632,6 @@ export async function deleteInstance(
   input: {
     connectionId: string;
     instanceId: string;
-    operationId?: string;
-    planSha256?: string;
   },
 ) {
   const { connection, bearer } = connectionTarget(database, config, input.connectionId);
@@ -609,9 +644,6 @@ export async function deleteInstance(
     {
       method: 'DELETE',
       idempotencyKey,
-      ...(input.operationId && input.planSha256
-        ? { body: { operation_id: input.operationId, plan_sha256: input.planSha256 } }
-        : {}),
     },
   );
   return { status: response.status, result: withoutRemoteSecrets(response.body) };

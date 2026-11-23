@@ -47,13 +47,14 @@ import {
 import { openDatabase, type Database } from './db';
 import { validateEndpoint, UpstreamPolicyError } from './upstream';
 import {
+  ApplicationProvisioningUnavailable,
   ConnectionUnavailableError,
   deleteInstance,
   createServiceInstance,
   getServiceResource,
   getInstance,
   getOperation,
-  getProvisioningJob,
+  getInstanceEvidence,
   isUpstreamResponseError,
   listEventsPage,
   listIncidents,
@@ -68,10 +69,9 @@ import {
   listWorkers,
   getObservability,
   provisionInstance,
-  shutdownInstance,
+  changeInstancePower,
   mutateServiceJob,
   mutateServiceInstance,
-  verifyInstanceAccess,
 } from './technical';
 
 type AppRequest = FastifyRequest & {
@@ -267,6 +267,9 @@ function upstreamQuery(request: FastifyRequest): string {
 }
 
 function remoteError(reply: FastifyReply, request: FastifyRequest, cause: unknown) {
+  if (cause instanceof ApplicationProvisioningUnavailable) {
+    return error(reply, 422, 'APPLICATION_NOT_PROVISIONABLE', cause.message, request);
+  }
   if (cause instanceof ConnectionUnavailableError) {
     return error(reply, 409, 'CONNECTION_NOT_ACTIVE', cause.message, request);
   }
@@ -275,16 +278,21 @@ function remoteError(reply: FastifyReply, request: FastifyRequest, cause: unknow
   }
   if (isUpstreamResponseError(cause)) {
     const body = cause.body as { detail?: unknown; message?: unknown } | null;
+    const detail = typeof body?.detail === 'string' ? body.detail : body?.message;
+    const code =
+      typeof detail === 'string' && /^[A-Z][A-Z0-9_]{2,95}$/.test(detail)
+        ? detail
+        : 'IACP_REJECTED';
     const message =
-      typeof body?.detail === 'string'
-        ? body.detail
-        : typeof body?.message === 'string'
-          ? body.message
+      typeof detail === 'string' && detail.length <= 512
+        ? detail
+        : Array.isArray(body?.detail)
+          ? 'IACP rechazó los campos de la solicitud. Revisa los datos y el catálogo de esta fuente.'
           : 'IACP rechazó la solicitud.';
     return error(
       reply,
       cause.status >= 400 && cause.status < 500 ? cause.status : 502,
-      'IACP_REJECTED',
+      code,
       message,
       request,
     );
@@ -1058,6 +1066,14 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
           return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
         if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true)))
           return;
+        if (action === 'delete' && !instanceDeleteRequestSchema.safeParse(request.body).success)
+          return error(
+            reply,
+            400,
+            'CONFIRMATION_REQUIRED',
+            'Confirma la eliminación del servicio.',
+            request,
+          );
         try {
           const { serviceId } = request.params as { serviceId: string };
           const result = await mutateServiceInstance(
@@ -1178,69 +1194,59 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     }
   });
 
-  app.post('/api/v2/instances/:instanceId/access/verify', async (request, reply) => {
-    const appRequest = request as AppRequest;
-    await requireSession(appRequest, reply, database);
-    if (reply.sent) return;
-    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database)) {
-      return error(
-        reply,
-        403,
-        'CSRF_REJECTED',
-        'La protección CSRF rechazó la solicitud.',
-        request,
-      );
-    }
-    await requireAdministrator(appRequest, reply, database);
-    if (reply.sent) return;
-    const connectionId = connectionIdFromQuery(request);
-    if (!connectionId)
-      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
-    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
-    try {
-      const result = await verifyInstanceAccess(
-        database,
-        config,
-        connectionId,
-        String((request.params as { instanceId: string }).instanceId),
-      );
-      return reply.code(result.status === 202 ? 202 : 200).send(result);
-    } catch (cause) {
-      return remoteError(reply, request, cause);
-    }
-  });
+  for (const resource of ['power', 'network'] as const) {
+    app.get('/api/v2/instances/:instanceId/' + resource, async (request, reply) => {
+      const connectionId = connectionIdFromQuery(request);
+      if (!connectionId)
+        return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+      if (!(await requireConnectionAccess(request as AppRequest, reply, database, connectionId)))
+        return;
+      const { instanceId } = request.params as { instanceId: string };
+      try {
+        return reply.send({
+          connectionId,
+          item: await getInstanceEvidence(database, config, connectionId, instanceId, resource),
+        });
+      } catch (cause) {
+        return remoteError(reply, request, cause);
+      }
+    });
+  }
 
-  app.post('/api/v2/instances/:instanceId/power/shutdown', async (request, reply) => {
-    const appRequest = request as AppRequest;
-    await requireSession(appRequest, reply, database);
-    if (reply.sent) return;
-    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database)) {
-      return error(
-        reply,
-        403,
-        'CSRF_REJECTED',
-        'La protección CSRF rechazó la solicitud.',
-        request,
-      );
-    }
-    await requireAdministrator(appRequest, reply, database);
-    if (reply.sent) return;
-    const connectionId = connectionIdFromQuery(request);
-    if (!connectionId)
-      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
-    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
-    try {
-      const result = await shutdownInstance(
-        database,
-        config,
-        connectionId,
-        String((request.params as { instanceId: string }).instanceId),
-      );
-      return reply.code(result.status === 202 ? 202 : 200).send(result);
-    } catch (cause) {
-      return remoteError(reply, request, cause);
-    }
-  });
+  for (const action of ['start', 'shutdown', 'reboot'] as const) {
+    app.post('/api/v2/instances/:instanceId/power/' + action, async (request, reply) => {
+      const appRequest = request as AppRequest;
+      await requireSession(appRequest, reply, database);
+      if (reply.sent) return;
+      if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database)) {
+        return error(
+          reply,
+          403,
+          'CSRF_REJECTED',
+          'La protección CSRF rechazó la solicitud.',
+          request,
+        );
+      }
+      await requireAdministrator(appRequest, reply, database);
+      if (reply.sent) return;
+      const connectionId = connectionIdFromQuery(request);
+      if (!connectionId)
+        return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+      if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+      try {
+        const result = await changeInstancePower(
+          database,
+          config,
+          connectionId,
+          String((request.params as { instanceId: string }).instanceId),
+          action,
+        );
+        return reply.code(result.status === 202 ? 202 : 200).send(result);
+      } catch (cause) {
+        return remoteError(reply, request, cause);
+      }
+    });
+  }
 
   app.delete('/api/v2/instances/:instanceId', async (request, reply) => {
     const appRequest = request as AppRequest;
@@ -1268,8 +1274,6 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       const result = await deleteInstance(database, config, {
         connectionId,
         instanceId: String((request.params as { instanceId: string }).instanceId),
-        operationId: parsed.data.operationId,
-        planSha256: parsed.data.planSha256,
       });
       return reply.code(result.status === 202 ? 202 : 200).send(result);
     } catch (cause) {
@@ -1325,29 +1329,6 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     }
   });
 
-  app.get('/api/v2/jobs/:jobId', async (request, reply) => {
-    const appRequest = request as AppRequest;
-    await requireSession(appRequest, reply, database);
-    if (reply.sent) return;
-    const connectionId = connectionIdFromQuery(request);
-    if (!connectionId)
-      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
-    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
-    try {
-      return reply.send({
-        connectionId,
-        item: await getProvisioningJob(
-          database,
-          config,
-          connectionId,
-          String((request.params as { jobId: string }).jobId),
-        ),
-      });
-    } catch (cause) {
-      return remoteError(reply, request, cause);
-    }
-  });
-
   app.get('/api/v2/events', async (request, reply) => {
     const appRequest = request as AppRequest;
     await requireSession(appRequest, reply, database);
@@ -1396,12 +1377,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
       const workers = await listWorkers(database, config, connectionId);
-      const evidenceSource =
-        workers.source === 'operation-history'
-          ? 'operation-history'
-          : workers.source === 'not-published'
-            ? 'not-published'
-            : 'published';
+      const evidenceSource = workers.source === 'not-published' ? 'not-published' : 'published';
       return reply.send({
         connectionId,
         ...workers,

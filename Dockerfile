@@ -35,6 +35,9 @@ FROM dependencies AS build
 COPY . .
 RUN npm run build
 
+FROM dependencies AS runtime-dependencies
+RUN npm ci --omit=dev --ignore-scripts --workspace @iacoc/bff
+
 FROM ${NODE_IMAGE} AS production
 ARG APP_VERSION=1.0.0-v2.0.0-dev
 ARG VCS_REF=local
@@ -43,7 +46,7 @@ LABEL org.opencontainers.image.title="Infrastructure as Code Operation Center V2
   org.opencontainers.image.revision="${VCS_REF}"
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4100
-COPY --from=dependencies /workspace/node_modules ./node_modules
+COPY --from=runtime-dependencies /workspace/node_modules ./node_modules
 COPY --from=build /workspace/package.json ./package.json
 COPY --from=build /workspace/apps/bff ./apps/bff
 COPY --from=build /workspace/packages ./packages

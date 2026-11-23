@@ -5,13 +5,14 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
+  ChevronRight,
   CircleOff,
-  Clock3,
   Cpu,
   Filter,
   LockKeyhole,
   MonitorCog,
   PlugZap,
+  Power,
   PowerOff,
   RefreshCw,
   Server,
@@ -25,12 +26,12 @@ import { useForm } from 'react-hook-form';
 import { useNavigate } from '@tanstack/react-router';
 import { GlassSurface } from '@iacoc/ui';
 import { ApiError, apiClient, type ServiceCreateInput } from '@iacoc/api-client';
+import { applicationProvisioningImages, isWebApplication } from '@iacoc/contracts';
 import type {
   Connection,
   ConnectionGrant,
   Density,
   FontScale,
-  InstanceDeleteRequest,
   InstanceProvisionRequest,
   Role,
   Theme,
@@ -45,9 +46,10 @@ import {
   useInstance,
   useInstances,
   useOperation,
-  useProvisioningJob,
+  useInstanceEvidence,
+  useServiceDetail,
+  useServiceJob,
   useOperations,
-  useOverview,
   useOverviewSourceSnapshots,
   useNetworkProfiles,
   usePlans,
@@ -65,6 +67,7 @@ import {
   FreshnessIndicator,
   LoginRequired,
   PageFrame,
+  Pagination,
   UnavailableState,
 } from './components';
 
@@ -142,7 +145,6 @@ function useStateMessage() {
 
 export function OverviewPage() {
   const session = useSession();
-  const overview = useOverview(Boolean(session.data?.authenticated));
   const connections = useConnections(Boolean(session.data?.authenticated));
   const snapshots = useOverviewSourceSnapshots(
     connections.data ?? [],
@@ -173,8 +175,6 @@ export function OverviewPage() {
       </PageFrame>
     );
   const activeConnections = connections.data?.filter((connection) => connection.active) ?? [];
-  const connected = activeConnections.length > 0;
-  const operationalData = overview.data ?? null;
   return (
     <PageFrame
       eyebrow="COMMAND CENTER"
@@ -182,31 +182,6 @@ export function OverviewPage() {
       description="Centro de mando consolidado con evidencia real de cada fuente autorizada."
     >
       <div className="overview-dashboard">
-        <GlassSurface className="overview-hero">
-          <div className="hero-copy">
-            <div className="overview-kicker">
-              <span className="eyebrow">Estado del workspace</span>
-              <FreshnessIndicator
-                updatedAt={overview.dataUpdatedAt}
-                fetching={overview.isFetching || connections.isFetching}
-                label="workspace"
-              />
-            </div>
-            <h2>{connected ? 'Operación IACP en marcha' : 'Workspace desconectado'}</h2>
-            <p>
-              {operationalData?.message ??
-                'Cargando el alcance autorizado y las primeras observaciones publicadas.'}
-            </p>
-          </div>
-          <div className={['hero-status-card', connected ? 'hero-status-live' : ''].join(' ')}>
-            {connected ? <CheckCircle2 size={28} /> : <CircleOff size={28} />}
-            <strong>
-              {connected ? `${activeConnections.length} fuentes activas` : 'Sin alcance remoto'}
-            </strong>
-            <span>{connected ? 'Lectura autorizada' : 'Conecta una fuente para observarla'}</span>
-          </div>
-        </GlassSurface>
-
         <div className="overview-kpi-grid">
           <MetricCard
             icon={<Server size={18} />}
@@ -235,11 +210,12 @@ export function OverviewPage() {
           />
         </div>
 
+        <EventActivity snapshots={snapshots} />
         <GlassSurface className="overview-sources-panel">
           <div className="panel-heading">
             <div>
               <span className="eyebrow">FUENTES AUTORIZADAS</span>
-              <h3>Salud por ControlPlaneV2</h3>
+              <h3>Fuentes IACP</h3>
             </div>
             <ArrowUpRight size={18} />
           </div>
@@ -277,6 +253,55 @@ export function OverviewPage() {
         </GlassSurface>
       </div>
     </PageFrame>
+  );
+}
+
+function EventActivity({ snapshots }: { snapshots: OverviewSourceSnapshot[] }) {
+  const published = snapshots
+    .flatMap(({ events }) => (events.isError ? [] : resourceItems(events)))
+    .map((item) => ({ timestamp: evidenceTimestamp(item), status: normalizedStatus(item) }))
+    .filter(({ timestamp }) => timestamp > 0);
+  if (!published.length) return null;
+  const end = Math.max(...published.map(({ timestamp }) => timestamp));
+  const start = Math.min(...published.map(({ timestamp }) => timestamp));
+  const bins = Array.from({ length: 18 }, () => ({ count: 0, failures: 0 }));
+  const width = Math.max(1, (end - start) / bins.length);
+  for (const event of published) {
+    const bin = bins[Math.min(bins.length - 1, Math.floor((event.timestamp - start) / width))];
+    if (!bin) continue;
+    bin.count++;
+    if (['failed', 'uncertain', 'stale'].includes(event.status)) bin.failures++;
+  }
+  const peak = Math.max(1, ...bins.map((bin) => bin.count));
+  return (
+    <GlassSurface className="event-activity-panel">
+      <div className="panel-heading">
+        <h3>Actividad de eventos</h3>
+        <span className="muted-copy">{published.length} eventos de las páginas recientes</span>
+      </div>
+      <div
+        className="event-activity-chart"
+        role="img"
+        aria-label={`${published.length} eventos entre ${formatRemoteDate(new Date(start).toISOString())} y ${formatRemoteDate(new Date(end).toISOString())}`}
+      >
+        {bins.map((bin, index) => (
+          <div
+            className="event-activity-column"
+            key={index}
+            title={`${bin.count} eventos · ${bin.failures} con incidencias`}
+          >
+            <div style={{ height: `${(bin.count / peak) * 100}%` }}>
+              <span style={{ height: `${bin.count ? (bin.failures / bin.count) * 100 : 0}%` }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="event-activity-axis">
+        <time>{formatRemoteDate(new Date(start).toISOString())}</time>
+        <span>CST</span>
+        <time>{formatRemoteDate(new Date(end).toISOString())}</time>
+      </div>
+    </GlassSurface>
   );
 }
 
@@ -365,14 +390,11 @@ function OverviewSourceCard({ snapshot }: { snapshot: OverviewSourceSnapshot }) 
     <div className="overview-source-card">
       <div className="overview-source-heading">
         <div>
-          <span className="source-badge">
-            {connection.name.includes('production') ? 'PROD' : 'DEV'}
-          </span>
           <h4>{connection.name}</h4>
           <small>{connection.endpoint}</small>
         </div>
         <span className={['state-chip', statusClass(connection.status)].join(' ')}>
-          {statusLabel(connection.status)}
+          {connection.active ? connection.mode : statusLabel(connection.status)}
         </span>
       </div>
       <div className="overview-source-facts">
@@ -425,7 +447,7 @@ function OverviewActivity({ snapshots }: { snapshots: OverviewSourceSnapshot[] }
       {records.map(({ item, kind, snapshot }, index) => (
         <div
           className="overview-activity-row"
-          key={String(firstRemoteValue(item, ['operation_id', 'event_id', 'id']) ?? index)}
+          key={`${snapshot.connection.id}-${kind}-${String((kind === 'event' ? item.event_id : item.operation_id) ?? index)}`}
         >
           <span
             className={[
@@ -436,7 +458,11 @@ function OverviewActivity({ snapshots }: { snapshots: OverviewSourceSnapshot[] }
             {kind === 'operation' ? 'OP' : 'EV'}
           </span>
           <div className="primary-cell">
-            <strong>{operationTitle(item)}</strong>
+            <strong>
+              {kind === 'event'
+                ? humanize(firstRemoteValue(item, ['kind', 'code']))
+                : operationTitle(item)}
+            </strong>
             <span>
               {remoteText(item, ['instance_name', 'instance_id'], 'Instancia no publicada')}
             </span>
@@ -573,38 +599,82 @@ function remoteText(item: Record<string, unknown>, keys: string[], fallback = 'N
   return value === null ? fallback : String(value);
 }
 
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function addressList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string' && item.length > 0)
+    : [];
+}
+
 function InstanceIpCell({
-  connectionId,
-  instanceId,
   item,
+  connectionId,
 }: {
-  connectionId: string | null;
-  instanceId: string;
   item: Record<string, unknown>;
+  connectionId: string | null;
 }) {
-  const listedIps = firstRemoteValue(item, ['ip_addresses']);
-  const hasListedIps =
-    (Array.isArray(listedIps) && listedIps.length > 0) ||
-    (typeof listedIps === 'string' && listedIps.trim().length > 0);
-  const detail = useInstance(connectionId, instanceId, !hasListedIps);
-  if (hasListedIps)
-    return <span className="value-cell ip-cell">{remoteText(item, ['ip_addresses'])}</span>;
-  if (!instanceId) return <span className="value-cell ip-cell">Instancia no asociada</span>;
-  if (detail.isPending)
-    return <span className="value-cell ip-cell">Consultando detalle IACP…</span>;
-  if (detail.isError)
-    return <span className="value-cell ip-cell">Detalle de red no disponible</span>;
+  const cell = useRef<HTMLSpanElement>(null);
+  const instanceId = String(item.instance_id ?? '');
+  const [visibleId, setVisibleId] = useState('');
+  const published = addressList(item.ip_addresses);
+  const canObserve =
+    item.power_state === 'running' && item.status !== 'deleted' && !published.length;
+  useEffect(() => {
+    if (!canObserve || !cell.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      setVisibleId(entries.some((entry) => entry.isIntersecting) ? instanceId : '');
+    });
+    observer.observe(cell.current);
+    return () => observer.disconnect();
+  }, [canObserve, instanceId]);
+  const evidence = useInstanceEvidence(
+    connectionId,
+    instanceId,
+    'network',
+    canObserve && visibleId === instanceId,
+  );
+  const observed = addressList(evidence.isError ? null : evidence.data?.item.observed_ipv4);
+  const ips = observed.length ? observed : published;
+  const allocated = record(item.network_allocation).address;
   return (
-    <span className="value-cell ip-cell">
-      {remoteText(detail.data?.item ?? {}, ['ip_addresses'], 'IACP no publicó IP')}
+    <span ref={cell} className="value-cell instance-ip">
+      {ips.length ? (
+        <span className="ip-address">{ips.join(', ')}</span>
+      ) : typeof allocated === 'string' ? (
+        <span title="Asignación de red publicada; conectividad no observada">
+          {allocated} <small>asignada</small>
+        </span>
+      ) : evidence.isFetching ? (
+        'Consultando…'
+      ) : evidence.isError ? (
+        'No disponible'
+      ) : (
+        'Sin IP observada'
+      )}
     </span>
   );
 }
 
+const operationalDate = new Intl.DateTimeFormat('es-CR', {
+  timeZone: 'America/Costa_Rica',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
 function formatRemoteDate(value: unknown): string {
   if (typeof value !== 'string' || !value) return 'No publicado';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('es-CR');
+  return Number.isNaN(date.getTime()) ? value : operationalDate.format(date);
 }
 
 function evidenceTimestamp(item: Record<string, unknown>): number {
@@ -635,29 +705,30 @@ function operationTitle(item: Record<string, unknown>): string {
       ? (item.payload as Record<string, unknown>)
       : null;
   const kind = String(
-    firstRemoteValue(item, ['kind', 'operation', 'command', 'power_action', 'action']) ??
-      firstRemoteValue(payload ?? {}, ['command', 'power_action', 'action']) ??
+    firstRemoteValue(item, ['kind', 'operation', 'power_action', 'command', 'action']) ??
+      firstRemoteValue(payload ?? {}, ['power_action', 'command', 'action']) ??
       '',
   );
   const code = String(firstRemoteValue(item, ['code', 'phase']) ?? '');
-  const key = `${kind} ${code}`.toLowerCase();
+  const key =
+    `${kind} ${code} ${String(payload?.power_action ?? item.power_action ?? '')}`.toLowerCase();
   if (key.includes('network') && (key.includes('discover') || key.includes('query'))) {
-    return 'Consultando red';
+    return 'Consulta de red';
   }
-  if (key.includes('network') && key.includes('initialize')) return 'Inicializando red';
+  if (key.includes('network') && key.includes('initialize')) return 'Inicialización de red';
   if (key.includes('power') && (key.includes('shutdown') || key.includes('stop'))) {
-    return 'Apagando instancia';
+    return 'Apagado de instancia';
   }
-  if (key.includes('power') && key.includes('start')) return 'Encendiendo instancia';
-  if (key.includes('power') && key.includes('reboot')) return 'Reiniciando instancia';
+  if (key.includes('power') && key.includes('start')) return 'Encendido de instancia';
+  if (key.includes('power') && key.includes('reboot')) return 'Reinicio de instancia';
   if (key.includes('delete') || key.includes('destroy') || key.includes('elimin')) {
-    return 'Eliminando instancia';
+    return 'Eliminación de instancia';
   }
   if (key.includes('create') || key.includes('provision') || key.includes('apply')) {
-    return 'Aprovisionando instancia';
+    return 'Aprovisionamiento de instancia';
   }
-  if (key.includes('plan')) return 'Preparando aprovisionamiento';
-  if (key.includes('access') || key.includes('verify')) return 'Verificando acceso';
+  if (key.includes('plan')) return 'Planificación';
+  if (key.includes('access') || key.includes('verify')) return 'Verificación de acceso';
   if (key.includes('wait') || key.includes('pending')) return 'Esperando confirmación';
   if (!kind || ['no publicado', 'not published', 'unknown'].includes(kind.trim().toLowerCase())) {
     return code ? humanize(code) : 'Operación técnica';
@@ -747,7 +818,7 @@ export function InstancesPage() {
   const [instanceActionError, setInstanceActionError] = useState<string | null>(null);
   const [selectedInstance, setSelectedInstance] = useState<Record<string, unknown> | null>(null);
   const query = {
-    limit: 200,
+    limit: 25,
     offset,
     include_deleted: status === 'deleted' || status === 'all',
     ...(status === 'active' || status === 'all'
@@ -775,7 +846,10 @@ export function InstancesPage() {
   });
   const isAdministrator = session.data?.user?.role === 'Administrador';
   const csrfToken = session.data?.csrfToken;
-  async function instanceAction(action: 'shutdown' | 'delete', item: Record<string, unknown>) {
+  async function instanceAction(
+    action: 'start' | 'shutdown' | 'reboot' | 'delete',
+    item: Record<string, unknown>,
+  ) {
     if (!connectionId || !csrfToken || !isAdministrator) return;
     const instanceId = String(item.instance_id ?? item.id ?? '');
     const instanceName = String(item.name ?? item.instance_name ?? instanceId);
@@ -787,73 +861,34 @@ export function InstancesPage() {
       );
       return;
     }
+    const actionLabel = { start: 'encender', shutdown: 'apagar', reboot: 'reiniciar' };
+    if (action === 'delete' && ['uncertain', 'deleting'].includes(normalizedStatus(item))) {
+      setInstanceActionError(
+        'IACP publicó una eliminación en curso o incierta. Revisa su operación antes de volver a solicitarla.',
+      );
+      return;
+    }
     const confirmation =
-      action === 'shutdown'
-        ? `Solicitar a IACP el apagado de “${instanceName}” (${instanceId})?`
-        : `Eliminar “${instanceName}” (${instanceId}) de forma permanente? Esta acción no se puede deshacer.`;
+      action === 'delete'
+        ? `¿Eliminar “${instanceName}” (${instanceId}) de forma permanente?`
+        : `¿Solicitar a IACP ${actionLabel[action]} “${instanceName}” (${instanceId})?`;
     if (!window.confirm(confirmation)) return;
     setInstanceActionId(instanceId);
     setInstanceActionError(null);
     setInstanceActionMessage(null);
     try {
-      let deleteRequest: InstanceDeleteRequest = { confirm: true };
-      if (action === 'delete') {
-        const latestOperation =
-          item.latest_operation && typeof item.latest_operation === 'object'
-            ? (item.latest_operation as Record<string, unknown>)
-            : {};
-        const operationId = String(latestOperation.operation_id ?? item.operation_id ?? '');
-        const needsRecoveryCheck = ['uncertain', 'deleting'].includes(
-          String(item.status ?? '').toLowerCase(),
-        );
-        if (operationId && (needsRecoveryCheck || latestOperation.operation_id)) {
-          try {
-            const operation = await apiClient.operation(connectionId, operationId);
-            const deletion = operation.item.deletion;
-            if (deletion && typeof deletion === 'object') {
-              const progress = deletion as Record<string, unknown>;
-              if (progress.recovery_required === true) {
-                const planSha256 = progress.plan_sha256;
-                if (typeof planSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(planSha256)) {
-                  throw new Error(
-                    'IACP requiere recuperar la eliminación, pero no publicó el plan firmado necesario. Se requiere intervención en el contrato/API de IACP.',
-                  );
-                }
-                deleteRequest = { confirm: true, operationId, planSha256 };
-              } else if (needsRecoveryCheck) {
-                throw new Error(
-                  'IACP no publicó una recuperación autorizada para esta operación incierta. No se inició otro borrado.',
-                );
-              }
-            } else if (needsRecoveryCheck) {
-              throw new Error(
-                'IACP no publicó el progreso de borrado de esta operación incierta. No se inició otro borrado.',
-              );
-            }
-          } catch (cause) {
-            if (cause instanceof Error && cause.message.startsWith('IACP ')) {
-              throw cause;
-            }
-            if (needsRecoveryCheck) {
-              throw new Error(
-                'No se pudo leer la operación incierta en IACP; se detuvo la eliminación para no iniciar un lifecycle duplicado.',
-              );
-            }
-          }
-        } else if (needsRecoveryCheck) {
-          throw new Error(
-            'La instancia tiene estado incierto, pero IACP no publicó el identificador de operación para recuperarla.',
-          );
-        }
-      }
       const result =
-        action === 'shutdown'
-          ? await apiClient.shutdownInstance(connectionId, instanceId, csrfToken)
-          : await apiClient.deleteInstance(connectionId, instanceId, deleteRequest, csrfToken);
+        action === 'delete'
+          ? await apiClient.deleteInstance(connectionId, instanceId, { confirm: true }, csrfToken)
+          : await apiClient.changeInstancePower(connectionId, instanceId, action, csrfToken);
       setInstanceActionMessage(
         `${instanceName}: IACP respondió HTTP ${result.status}; el inventario se actualizará con el estado publicado.`,
       );
       await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['instance', connectionId, instanceId] }),
+        queryClient.invalidateQueries({
+          queryKey: ['instance-evidence', connectionId, instanceId, 'power'],
+        }),
         queryClient.invalidateQueries({ queryKey: ['instances', connectionId] }),
         queryClient.invalidateQueries({ queryKey: ['operations', connectionId] }),
       ]);
@@ -958,7 +993,7 @@ export function InstancesPage() {
             reason="La fuente respondió correctamente, pero no publicó registros que coincidan."
           />
         ) : null}
-        <div className="data-table" role="table" aria-label="Inventario de instancias">
+        <div className="data-table fleet-table" role="table" aria-label="Inventario de instancias">
           <div className="data-table-head instance-grid" role="row">
             <span>Instancia</span>
             <span>Estado</span>
@@ -967,13 +1002,14 @@ export function InstancesPage() {
             <span>VMID</span>
             <span>IP publicada</span>
             <span>Última ejecución</span>
-            <span>Acciones</span>
+            <span aria-label="Abrir detalle" />
           </div>
           {visibleInstances.map((item, index) => {
             const latest = item.latest_operation;
             const latestRecord =
               latest && typeof latest === 'object' ? (latest as Record<string, unknown>) : item;
             const instanceStatus = remoteText(item, ['status']);
+            const powerState = firstRemoteValue(item, ['power_state']);
             return (
               <div
                 className="data-table-row instance-grid"
@@ -988,64 +1024,53 @@ export function InstancesPage() {
                   >
                     {remoteText(item, ['name', 'instance_name'], 'Instancia sin nombre')}
                   </button>
-                  <span>{remoteText(item, ['instance_id'], 'UUID no publicado')}</span>
-                  <small>{remoteText(item, ['image', 'image_id'], 'Imagen no publicada')}</small>
+                  <small title={remoteText(item, ['instance_id'])}>
+                    {remoteText(item, ['image_id', 'image'], 'Imagen no publicada')}
+                  </small>
                 </div>
                 <span className={['state-chip', statusClass(instanceStatus)].join(' ')}>
                   {statusLabel(instanceStatus)}
                 </span>
-                <span className="value-cell">
-                  {energyLabel(firstRemoteValue(item, ['power_state', 'power']))}
-                </span>
+                <span className="value-cell">{energyLabel(powerState)}</span>
                 <span className="value-cell">{remoteText(item, ['node', 'target_node'])}</span>
                 <span className="value-cell">{remoteText(item, ['vmid'], 'No publicado')}</span>
-                <InstanceIpCell
-                  connectionId={connectionId}
-                  instanceId={String(item.instance_id ?? '')}
-                  item={item}
-                />
+                <InstanceIpCell item={item} connectionId={connectionId} />
                 <div className="primary-cell operation-cell">
-                  <strong>{operationTitle(latestRecord)}</strong>
+                  <strong>
+                    {latest ? operationTitle(latestRecord) : 'Sin ejecución publicada'}
+                  </strong>
                   <span>
-                    {formatRemoteDate(
-                      firstRemoteValue(latestRecord, ['updated_at', 'finished_at', 'created_at']),
-                    )}
+                    {latest ? `${statusLabel(normalizedStatus(latestRecord))} · ` : ''}
+                    {latest
+                      ? formatRemoteDate(
+                          firstRemoteValue(latestRecord, [
+                            'finished_at',
+                            'updated_at',
+                            'created_at',
+                          ]),
+                        )
+                      : ''}
                   </span>
                 </div>
-                <div className="instance-actions">
-                  {isAdministrator ? (
-                    <>
-                      <button
-                        className="button button-small"
-                        disabled={
-                          instanceActionId !== null ||
-                          firstRemoteValue(item, ['power_state', 'power']) === 'stopped' ||
-                          instanceStatus === 'deleted'
-                        }
-                        onClick={() => void instanceAction('shutdown', item)}
-                        type="button"
-                      >
-                        <PowerOff aria-hidden="true" size={14} /> Apagar
-                      </button>
-                      <button
-                        className="button button-small button-danger"
-                        disabled={
-                          instanceActionId !== null ||
-                          firstRemoteValue(item, ['power_state', 'power']) !== 'stopped' ||
-                          instanceStatus === 'deleted'
-                        }
-                        onClick={() => void instanceAction('delete', item)}
-                        type="button"
-                      >
-                        <Trash2 aria-hidden="true" size={14} /> Eliminar
-                      </button>
-                    </>
-                  ) : null}
-                </div>
+                <button
+                  className="icon-button instance-open"
+                  type="button"
+                  aria-label={`Administrar ${remoteText(item, ['name', 'instance_id'])}`}
+                  onClick={() => setSelectedInstance(item)}
+                >
+                  <ChevronRight size={16} />
+                </button>
               </div>
             );
           })}
         </div>
+        <Pagination
+          page={instances.data?.page}
+          count={instances.data?.items.length ?? 0}
+          label="Páginas de instancias"
+          busy={instances.isFetching}
+          onPage={setOffset}
+        />
         <section className="instances-service-section" aria-labelledby="service-inventory-heading">
           <div className="panel-heading">
             <div>
@@ -1107,11 +1132,7 @@ export function InstancesPage() {
                   </span>
                   <span className="value-cell">{remoteText(item, ['node', 'target_node'])}</span>
                   <span className="value-cell">{remoteText(item, ['vmid'])}</span>
-                  <InstanceIpCell
-                    connectionId={connectionId}
-                    instanceId={String(item.instance_id ?? '')}
-                    item={item}
-                  />
+                  <InstanceIpCell item={item} connectionId={connectionId} />
                   <span className="value-cell">
                     {remoteText(item, ['job_id'], remoteText(item, ['service_id']))}
                   </span>
@@ -1119,57 +1140,26 @@ export function InstancesPage() {
               ))}
             </div>
           ) : null}
-          <div className="module-toolbar">
-            <span className="muted-copy">
-              {services.data?.page?.total ?? 'Total no publicado'} · página desde{' '}
-              {services.data?.page?.offset ?? serviceOffset}
-            </span>
-            <button
-              className="button button-secondary button-small"
-              disabled={serviceOffset === 0 || services.isFetching}
-              onClick={() =>
-                setServiceOffset(Math.max(0, serviceOffset - (services.data?.page?.limit ?? 100)))
-              }
-              type="button"
-            >
-              Anterior
-            </button>
-            <button
-              className="button button-secondary button-small"
-              disabled={services.data?.page?.nextOffset == null || services.isFetching}
-              onClick={() => setServiceOffset(services.data?.page?.nextOffset ?? serviceOffset)}
-              type="button"
-            >
-              Siguiente
-            </button>
-          </div>
+          <Pagination
+            page={services.data?.page}
+            count={services.data?.items.length ?? 0}
+            label="Páginas de servicios"
+            busy={services.isFetching}
+            onPage={setServiceOffset}
+          />
         </section>
-        <div className="module-toolbar">
-          <span className="muted-copy">
-            {instances.data?.page?.total ?? 'Total no publicado'} · página desde{' '}
-            {instances.data?.page?.offset ?? offset}
-          </span>
-          <button
-            className="button button-secondary button-small"
-            disabled={offset === 0 || instances.isFetching}
-            onClick={() => setOffset(Math.max(0, offset - (instances.data?.page?.limit ?? 200)))}
-            type="button"
-          >
-            Anterior
-          </button>
-          <button
-            className="button button-secondary button-small"
-            disabled={instances.data?.page?.nextOffset == null || instances.isFetching}
-            onClick={() => setOffset(instances.data?.page?.nextOffset ?? offset)}
-            type="button"
-          >
-            Siguiente
-          </button>
-        </div>
       </GlassSurface>
       {selectedInstance ? (
         <InstanceDetailModal
-          item={selectedInstance}
+          item={
+            visibleInstances.find((item) => item.instance_id === selectedInstance.instance_id) ??
+            selectedInstance
+          }
+          canOperate={isAdministrator}
+          actionPending={instanceActionId !== null}
+          actionError={instanceActionError}
+          actionMessage={instanceActionMessage}
+          onAction={instanceAction}
           connectionId={connectionId}
           onClose={() => setSelectedInstance(null)}
         />
@@ -1181,16 +1171,34 @@ export function InstancesPage() {
 function InstanceDetailModal({
   item,
   connectionId,
+  canOperate,
+  actionPending,
+  actionError,
+  actionMessage,
+  onAction,
   onClose,
 }: {
   item: Record<string, unknown>;
   connectionId: string | null;
+  canOperate: boolean;
+  actionPending: boolean;
+  actionError: string | null;
+  actionMessage: string | null;
+  onAction: (
+    action: 'start' | 'shutdown' | 'reboot' | 'delete',
+    target: Record<string, unknown>,
+  ) => Promise<void>;
   onClose: () => void;
 }) {
   const instanceId = String(item.instance_id ?? item.id ?? '');
-  const detail = useInstance(connectionId, instanceId, true);
-  const jobId = String(item.job_id ?? '');
-  const job = useProvisioningJob(connectionId, jobId || null, Boolean(jobId));
+  const detail = useInstance(connectionId, instanceId, true, true);
+  const power = useInstanceEvidence(connectionId, instanceId, 'power', item.status !== 'deleted');
+  const networkEvidence = useInstanceEvidence(
+    connectionId,
+    instanceId,
+    'network',
+    item.status !== 'deleted',
+  );
   const workers = useWorkers(connectionId, Boolean(connectionId));
   const [operationOffset, setOperationOffset] = useState(0);
   const operations = useOperations(connectionId, Boolean(connectionId), {
@@ -1199,8 +1207,25 @@ function InstanceDetailModal({
     offset: operationOffset,
   });
   const current = detail.data?.item ?? item;
-  const ips = firstRemoteValue(current, ['ip_addresses']);
-  const ipList = Array.isArray(ips) ? ips.filter((ip): ip is string => typeof ip === 'string') : [];
+  const spec = record(current.spec);
+  const inventory = evidenceTimestamp(current) >= evidenceTimestamp(item) ? current : item;
+  const latest = record(inventory.latest_operation);
+  const observedPower = power.isError ? {} : (power.data?.item ?? {});
+  const actualPower =
+    observedPower.power_state && evidenceTimestamp(observedPower) >= evidenceTimestamp(inventory)
+      ? observedPower.power_state
+      : (inventory.power_state ?? observedPower.power_state);
+  const operationInProgress = ['queued', 'running', 'pending', 'uncertain'].includes(
+    normalizedStatus(latest),
+  );
+  const powerBlocked = power.data?.item.mutations_available === false;
+  const actionsDisabled = actionPending || operationInProgress || powerBlocked;
+  const target = { ...current, power_state: actualPower };
+  const ipList = addressList(
+    networkEvidence.isError
+      ? current.ip_addresses
+      : (networkEvidence.data?.item.observed_ipv4 ?? current.ip_addresses),
+  );
   const access =
     current.access && typeof current.access === 'object'
       ? (current.access as Record<string, unknown>)
@@ -1226,7 +1251,7 @@ function InstanceDetailModal({
     <DetailModal
       open
       title={remoteText(current, ['name', 'instance_name'], 'Instancia')}
-      subtitle="Inventario, acceso publicado y ciclo de vida comunicado por ControlPlane."
+      subtitle={`VMID ${remoteText(current, ['vmid'])} · ${remoteText(current, ['node'])} · ${remoteText(current, ['image_id', 'image'])}`}
       onClose={onClose}
       className="record-detail-modal"
     >
@@ -1234,12 +1259,76 @@ function InstanceDetailModal({
         <span className={['state-chip', statusClass(current.status)].join(' ')}>
           {statusLabel(current.status)}
         </span>
+        <span className="detail-power">{energyLabel(actualPower)}</span>
         <FreshnessIndicator
           updatedAt={detail.dataUpdatedAt}
           fetching={detail.isFetching}
-          label="instancia"
+          label="inventario"
         />
       </div>
+      {canOperate && current.status !== 'deleted' ? (
+        <div className="instance-control-panel">
+          <div className="instance-controls" aria-label="Acciones de instancia">
+            <button
+              type="button"
+              className="button button-small"
+              disabled={actionsDisabled || actualPower !== 'stopped'}
+              onClick={() => void onAction('start', target)}
+            >
+              <Power size={14} /> Encender
+            </button>
+            <button
+              type="button"
+              className="button button-small"
+              disabled={actionsDisabled || actualPower !== 'running'}
+              onClick={() => void onAction('shutdown', target)}
+            >
+              <PowerOff size={14} /> Apagar
+            </button>
+            <button
+              type="button"
+              className="button button-small"
+              disabled={actionsDisabled || actualPower !== 'running'}
+              onClick={() => void onAction('reboot', target)}
+            >
+              <RefreshCw size={14} /> Reiniciar
+            </button>
+            <button
+              type="button"
+              className="button button-small button-danger"
+              disabled={actionsDisabled || actualPower !== 'stopped'}
+              onClick={() => void onAction('delete', target)}
+            >
+              <Trash2 size={14} /> Eliminar
+            </button>
+          </div>
+          {powerBlocked ? (
+            <p className="muted-copy">
+              {remoteText(
+                power.data?.item ?? {},
+                ['blocked_reason'],
+                'IACP no permite acciones sobre esta instancia.',
+              )}
+            </p>
+          ) : operationInProgress ? (
+            <p className="muted-copy">
+              Revisa la operación en curso o incierta antes de enviar otra acción.
+            </p>
+          ) : actualPower === 'running' ? (
+            <p className="muted-copy">Apaga la instancia para habilitar la eliminación.</p>
+          ) : null}
+          {actionError ? (
+            <p className="form-error" role="alert">
+              {actionError}
+            </p>
+          ) : null}
+          {actionMessage ? (
+            <p className="form-success" role="status">
+              {actionMessage}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <section className="detail-section">
         <div className="detail-section-heading">
           <span className="eyebrow">INSTANCIA</span>
@@ -1247,34 +1336,36 @@ function InstanceDetailModal({
         </div>
         <div className="detail-fact-grid">
           <DetailFact label="ID técnico" value={remoteText(current, ['instance_id'])} />
-          <DetailFact label="VMID" value={remoteText(current, ['vmid'])} />
-          <DetailFact label="Nodo" value={remoteText(current, ['node', 'target_node'])} />
-          <DetailFact label="Imagen" value={remoteText(current, ['image', 'image_id'])} />
-          <DetailFact
-            label="Tipo de infraestructura"
-            value={remoteText(current, ['infrastructure_kind'])}
-          />
+          <DetailFact label="Entorno" value={remoteText(current, ['environment'])} />
           <DetailFact label="Plan" value={remoteText(current, ['plan_id', 'plan'])} />
-          <DetailFact label="vCPU" value={remoteText(current, ['vcpus'])} />
+          <DetailFact
+            label="vCPU"
+            value={remoteText(spec, ['vcpus'], remoteText(current, ['vcpus']))}
+          />
           <DetailFact
             label="Memoria"
-            value={current.memory_mb ? `${String(current.memory_mb)} MB` : 'No publicada'}
+            value={
+              typeof (spec.memory_mb ?? current.memory_mb) === 'number'
+                ? `${String(spec.memory_mb ?? current.memory_mb)} MiB`
+                : 'No publicada'
+            }
           />
           <DetailFact
             label="Disco"
-            value={current.disk_gb ? `${String(current.disk_gb)} GB` : 'No publicado'}
+            value={
+              typeof (spec.disk_gb ?? current.disk_gb) === 'number'
+                ? `${String(spec.disk_gb ?? current.disk_gb)} GB`
+                : 'No publicado'
+            }
           />
+          <DetailFact label="Creada · CST" value={formatRemoteDate(current.created_at)} />
           <DetailFact
-            label="Energía"
-            value={energyLabel(firstRemoteValue(current, ['power_state', 'power']))}
-          />
-          <DetailFact
-            label="Creada"
-            value={formatRemoteDate(firstRemoteValue(current, ['created_at']))}
-          />
-          <DetailFact
-            label="Actualizada"
-            value={formatRemoteDate(firstRemoteValue(current, ['updated_at']))}
+            label="Energía observada · CST"
+            value={
+              power.isFetching && !power.data
+                ? 'Consultando…'
+                : formatRemoteDate(power.data?.item.observed_at)
+            }
           />
         </div>
       </section>
@@ -1287,18 +1378,19 @@ function InstanceDetailModal({
           <DetailFact
             label="IP publicada"
             value={
-              ipList.join(', ') ||
-              (detail.isError ? 'Detalle de red no disponible' : 'No publicada por IACP')
+              ipList.join(', ') || (networkEvidence.isError ? 'No disponible' : 'Sin IP observada')
             }
           />
           <DetailFact
             label="Modo de red"
-            value={remoteText(current, ['network_mode', 'network_profile'])}
+            value={remoteText(networkEvidence.data?.item ?? current, [
+              'network_profile',
+              'network_mode',
+            ])}
           />
-          <DetailFact
-            label="Verificación de acceso"
-            value={remoteText(access, ['status'], 'No publicada')}
-          />
+          {access.status ? (
+            <DetailFact label="Verificación de acceso" value={String(access.status)} />
+          ) : null}
           <DetailFact
             label="SSH autenticado"
             value={
@@ -1309,12 +1401,28 @@ function InstanceDetailModal({
                   : 'Sin evidencia'
             }
           />
-          <DetailFact label="Usuario SSH" value={remoteText(access, ['username'])} />
-          <DetailFact label="Puerto SSH" value={sshPort ? String(sshPort) : 'No publicado'} />
+          {sshUser ? <DetailFact label="Usuario SSH" value={String(sshUser)} /> : null}
           <DetailFact
-            label="Verificado"
-            value={formatRemoteDate(firstRemoteValue(access, ['observed_at']))}
+            label="Fuente de red"
+            value={remoteText(networkEvidence.data?.item ?? {}, ['source'])}
           />
+          <DetailFact
+            label="Red observada · CST"
+            value={formatRemoteDate(networkEvidence.data?.item.observed_at)}
+          />
+          {networkEvidence.data?.item.reason ? (
+            <DetailFact
+              label="Diagnóstico de red"
+              value={String(networkEvidence.data.item.reason)}
+            />
+          ) : null}
+          {sshPort ? <DetailFact label="Puerto SSH" value={String(sshPort)} /> : null}
+          {access.observed_at ? (
+            <DetailFact
+              label="Acceso verificado · CST"
+              value={formatRemoteDate(access.observed_at)}
+            />
+          ) : null}
           <DetailFact
             label="Estado cloud-init"
             value={
@@ -1335,40 +1443,17 @@ function InstanceDetailModal({
               vista.
             </small>
           </div>
-        ) : (
-          <EvidenceState
-            title="Acceso SSH incompleto"
-            reason="Se requiere que IACP publique IP, usuario y puerto para formar un comando de acceso verificable."
-          />
-        )}
+        ) : null}
       </section>
       <section className="detail-section">
         <div className="detail-section-heading">
           <span className="eyebrow">CICLO DE VIDA</span>
-          <strong>Operaciones recientes · {operationItems.length}</strong>
+          <strong>
+            {operations.isPending
+              ? 'Consultando historial…'
+              : `Operaciones recientes · ${operationItems.length}`}
+          </strong>
         </div>
-        {job.data?.item ? (
-          <div className="detail-callout">
-            <span className="eyebrow">
-              JOB DE APROVISIONAMIENTO · {remoteText(job.data.item, ['job_id'], jobId)}
-            </span>
-            <p>
-              {statusLabel(remoteText(job.data.item, ['status']))} ·{' '}
-              {remoteText(job.data.item, ['operation'])}
-            </p>
-            {job.data.item.message ? <small>{String(job.data.item.message)}</small> : null}
-            <small>
-              Actualizado {formatRemoteDate(firstRemoteValue(job.data.item, ['updated_at']))}
-            </small>
-          </div>
-        ) : null}
-        {job.isError ? (
-          <EvidenceState
-            title="Detalle del job no disponible"
-            tone="warning"
-            reason="IACP no respondió al endpoint documentado del job; se conserva la evidencia de instancia y operación."
-          />
-        ) : null}
         {correlatedWorker ? (
           <div className="detail-callout">
             <span className="eyebrow">WORKER CORRELACIONADO · {workerId}</span>
@@ -1468,32 +1553,13 @@ function InstanceDetailModal({
             }
           />
         )}
-        <div className="module-toolbar">
-          <span className="muted-copy">
-            {operations.data?.page?.total ?? 'Total no publicado'} operaciones · desde{' '}
-            {operations.data?.page?.offset ?? operationOffset}
-          </span>
-          <button
-            className="button button-secondary button-small"
-            type="button"
-            disabled={operationOffset === 0 || operations.isFetching}
-            onClick={() =>
-              setOperationOffset(
-                Math.max(0, operationOffset - (operations.data?.page?.limit ?? 100)),
-              )
-            }
-          >
-            Anterior
-          </button>
-          <button
-            className="button button-secondary button-small"
-            type="button"
-            disabled={operations.data?.page?.nextOffset == null || operations.isFetching}
-            onClick={() => setOperationOffset(operations.data?.page?.nextOffset ?? operationOffset)}
-          >
-            Siguiente
-          </button>
-        </div>
+        <Pagination
+          page={operations.data?.page}
+          count={operationItems.length}
+          label="Páginas del historial"
+          busy={operations.isFetching}
+          onPage={setOperationOffset}
+        />
       </section>
       {detail.isError ? (
         <EvidenceState
@@ -1578,7 +1644,9 @@ export function ProvisioningPage() {
     setResult(null);
     try {
       const input: InstanceProvisionRequest = {
-        ...values,
+        name: values.name,
+        planId: values.planId,
+        imageId: values.imageId,
         connectionId,
         networkProfile: values.networkProfile,
         ...(values.rootPassword ? { rootPassword: values.rootPassword } : {}),
@@ -1761,7 +1829,7 @@ export function ApplicationsPage() {
   const queryClient = useQueryClient();
   const csrfToken = session.data?.csrfToken;
   const isAdmin = session.data?.user?.role === 'Administrador';
-  const [applicationId, setApplicationId] = useState('nextcloud');
+  const [applicationId, setApplicationId] = useState('');
   const [name, setName] = useState('');
   const [planId, setPlanId] = useState('');
   const [networkProfile, setNetworkProfile] = useState<'lab_dhcp' | 'prod_static'>('lab_dhcp');
@@ -1769,11 +1837,7 @@ export function ApplicationsPage() {
   const [sshKey, setSshKey] = useState('');
   const [domain, setDomain] = useState('');
   const [accessMode, setAccessMode] = useState<'domain' | 'ip'>('domain');
-  const [agentMode, setAgentMode] = useState<'connected' | 'local'>('connected');
-  const [model, setModel] = useState('');
-  const [providerKey, setProviderKey] = useState('');
-  const [telegramToken, setTelegramToken] = useState('');
-  const [telegramUsers, setTelegramUsers] = useState('');
+  const [imageId, setImageId] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1781,15 +1845,54 @@ export function ApplicationsPage() {
   const selectedApplication = applications.data?.items.find(
     (item) => item.application_id === applicationId,
   );
-  const ubuntuImage = images.data?.items.find((item) => item.image_id === 'ubuntu-2404');
-  const supportsUbuntu2404 =
-    Array.isArray(selectedApplication?.supported_image_ids) &&
-    selectedApplication.supported_image_ids.includes('ubuntu-2404');
-  const isAgent = applicationId === 'hermes' || applicationId === 'openclaw';
-  const needsDomain = !isAgent && accessMode === 'domain';
+  const supportedImages = applicationProvisioningImages(selectedApplication);
+  const availableImages = (images.data?.items ?? []).filter(
+    (image) => supportedImages.includes(String(image.image_id)) && image.authorized !== false,
+  );
+  const selectedImage =
+    availableImages.find((image) => image.image_id === imageId) ?? availableImages[0];
+  const availableModes = Array.isArray(selectedApplication?.access_modes)
+    ? selectedApplication.access_modes.filter(
+        (mode): mode is 'domain' | 'ip' => mode === 'domain' || mode === 'ip',
+      )
+    : [];
+  const selectedMode = availableModes.includes(accessMode) ? accessMode : availableModes[0];
+  const needsDomain = selectedMode === 'domain';
+  const selectedPlan = plans.data?.items.find((plan) => plan.plan_id === planId);
+  const selectedProfile = networkProfiles.data?.items.find(
+    (profile) => profile.profile_id === networkProfile && profile.enabled === true,
+  );
+  const { service_id: selectedServiceId } = selectedService ?? {};
+  const canProvision = Boolean(
+    isAdmin &&
+    csrfToken &&
+    connectionId &&
+    !busy &&
+    !applications.isError &&
+    !images.isError &&
+    !plans.isError &&
+    !networkProfiles.isError &&
+    selectedImage &&
+    selectedMode &&
+    selectedPlan &&
+    selectedProfile &&
+    (rootPassword || sshKey.trim()),
+  );
 
   useEffect(() => {
-    const firstEnabled = networkProfiles.data?.items.find((profile) => profile.enabled !== false);
+    setApplicationId('');
+    setImageId('');
+    setPlanId('');
+    setSelectedService(null);
+    setRootPassword('');
+    setSshKey('');
+    setDomain('');
+    setNotice(null);
+    setError(null);
+  }, [connectionId]);
+
+  useEffect(() => {
+    const firstEnabled = networkProfiles.data?.items.find((profile) => profile.enabled === true);
     if (firstEnabled?.profile_id === 'lab_dhcp' || firstEnabled?.profile_id === 'prod_static') {
       setNetworkProfile(firstEnabled.profile_id);
     }
@@ -1797,31 +1900,25 @@ export function ApplicationsPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!connectionId || !csrfToken) return;
+    if (
+      !canProvision ||
+      !connectionId ||
+      !csrfToken ||
+      !isWebApplication(applicationId) ||
+      !selectedImage ||
+      !selectedMode
+    )
+      return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const configuration: Record<string, unknown> = {
-        access_mode: accessMode,
-        agent_mode: agentMode,
-        admin_user: 'admin',
-        telegram_allowed_users: telegramUsers
-          .split(',')
-          .map((value) => Number(value.trim()))
-          .filter(Number.isInteger),
-      };
-      if (domain.trim()) configuration.domain = domain.trim();
-      if (model.trim()) configuration.model = model.trim();
-      const secrets: Record<string, string> = {};
-      if (providerKey) secrets.provider_api_key = providerKey;
-      if (telegramToken) secrets.telegram_bot_token = telegramToken;
       const input: ServiceCreateInput = {
         application_id: applicationId,
         instance: {
           name,
           plan_id: planId,
-          image_id: 'ubuntu-2404',
+          image_id: String(selectedImage.image_id),
           environment: 'lab',
           access: {
             ...(rootPassword ? { root_password: rootPassword } : {}),
@@ -1831,18 +1928,20 @@ export function ApplicationsPage() {
           tags: [],
           start_on_create: true,
         },
-        configuration,
-        secrets,
+        configuration: {
+          access_mode: selectedMode,
+          ...(needsDomain ? { domain: domain.trim() } : {}),
+        },
       };
       const result = await apiClient.createServiceInstance(connectionId, input, csrfToken);
       setNotice(JSON.stringify(result.result, null, 2));
       setRootPassword('');
-      setProviderKey('');
-      setTelegramToken('');
       setName('');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] }),
         queryClient.invalidateQueries({ queryKey: ['service-workers', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['service-detail', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['service-job', connectionId] }),
       ]);
     } catch (cause) {
       setError(
@@ -1850,8 +1949,6 @@ export function ApplicationsPage() {
       );
     } finally {
       setRootPassword('');
-      setProviderKey('');
-      setTelegramToken('');
       setBusy(false);
     }
   }
@@ -1860,7 +1957,8 @@ export function ApplicationsPage() {
     action: 'retry' | 'cancel' | 'deliver' | 'delete',
     item: Record<string, unknown>,
   ) {
-    if (!connectionId || !csrfToken) return;
+    if (!connectionId || !csrfToken || !isAdmin || busy || !isWebApplication(item.application_id))
+      return;
     const serviceId = String(item.service_id ?? item.id ?? '');
     const job = (item.latest_job ?? item.job ?? item) as Record<string, unknown>;
     const jobId = String(job.job_id ?? item.job_id ?? '');
@@ -1874,6 +1972,7 @@ export function ApplicationsPage() {
             ? `Solicitar reintento de trabajo ${jobId}?`
             : `Cancelar trabajo ${jobId}? Si está incierto, confirma solo después de verificar que su ejecución terminó.`;
     if (!window.confirm(prompt)) return;
+    setBusy(true);
     setError(null);
     setNotice(null);
     try {
@@ -1889,9 +1988,13 @@ export function ApplicationsPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] }),
         queryClient.invalidateQueries({ queryKey: ['service-workers', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['service-detail', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['service-job', connectionId] }),
       ]);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'La acción no pudo completarse.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -1978,7 +2081,10 @@ export function ApplicationsPage() {
               ].join(' ')}
               key={String(item.application_id ?? index)}
               type="button"
-              onClick={() => setApplicationId(String(item.application_id ?? 'nextcloud'))}
+              onClick={() => {
+                setApplicationId(String(item.application_id ?? ''));
+                setImageId('');
+              }}
             >
               <span className="application-icon">
                 <AppWindow size={16} />
@@ -1990,33 +2096,15 @@ export function ApplicationsPage() {
                   ? item.components.join(' · ')
                   : 'Componentes no publicados'}
               </small>
-              <em>{item.enabled === false ? 'DESHABILITADA EN IACP' : 'PUBLICADA'}</em>
+              <em>
+                {item.enabled === false
+                  ? 'DESHABILITADA EN IACP'
+                  : applicationProvisioningImages(item).length
+                    ? 'PUBLICADA'
+                    : 'SOLO CONSULTA'}
+              </em>
             </button>
           ))}
-        </div>
-        <div className="module-toolbar">
-          <span className="muted-copy">
-            {services.data?.page?.total ?? 'Total no publicado'} servicios · desde{' '}
-            {services.data?.page?.offset ?? serviceOffset}
-          </span>
-          <button
-            className="button button-secondary button-small"
-            disabled={serviceOffset === 0 || services.isFetching}
-            onClick={() =>
-              setServiceOffset(Math.max(0, serviceOffset - (services.data?.page?.limit ?? 100)))
-            }
-            type="button"
-          >
-            Anterior
-          </button>
-          <button
-            className="button button-secondary button-small"
-            disabled={services.data?.page?.nextOffset == null || services.isFetching}
-            onClick={() => setServiceOffset(services.data?.page?.nextOffset ?? serviceOffset)}
-            type="button"
-          >
-            Siguiente
-          </button>
         </div>
         <section className="application-provision-form">
           <div className="panel-heading">
@@ -2032,10 +2120,14 @@ export function ApplicationsPage() {
               reason="Viewer y Operator mantienen acceso de observación. IACP decide admisión y capacidad."
             />
           ) : null}
-          {selectedApplication?.enabled === false ? (
+          {selectedApplication && !supportedImages.length ? (
             <EvidenceState
-              title="Servicios deshabilitados en IACP"
-              reason="El catálogo se muestra, pero el servidor no admite aprovisionamientos de aplicaciones en este momento."
+              title="Aprovisionamiento no disponible"
+              reason={
+                selectedApplication.enabled === false
+                  ? 'IACP publica esta aplicación deshabilitada.'
+                  : 'Esta aplicación se muestra para consulta y seguimiento.'
+              }
             />
           ) : null}
           <form className="form-grid" onSubmit={submit}>
@@ -2043,9 +2135,13 @@ export function ApplicationsPage() {
               Aplicación
               <select
                 value={applicationId}
-                onChange={(event) => setApplicationId(event.target.value)}
+                onChange={(event) => {
+                  setApplicationId(event.target.value);
+                  setImageId('');
+                }}
                 required
               >
+                <option value="">Selecciona aplicación</option>
                 {(applications.data?.items ?? []).map((item) => (
                   <option key={String(item.application_id)} value={String(item.application_id)}>
                     {remoteText(item, ['label', 'application_id'])}
@@ -2076,7 +2172,20 @@ export function ApplicationsPage() {
             </label>
             <label>
               Sistema operativo
-              <input value="Ubuntu Server 24.04 · ubuntu-2404" readOnly />
+              <select
+                value={String(selectedImage?.image_id ?? '')}
+                onChange={(event) => setImageId(event.target.value)}
+                required
+              >
+                {!availableImages.length && (
+                  <option value="">Sin imagen publicada compatible</option>
+                )}
+                {availableImages.map((image) => (
+                  <option key={String(image.image_id)} value={String(image.image_id)}>
+                    {remoteText(image, ['tag', 'image_id'])}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
               Perfil de red
@@ -2098,29 +2207,21 @@ export function ApplicationsPage() {
                 ))}
               </select>
             </label>
-            {!isAgent ? (
-              <label>
-                Acceso
-                <select
-                  value={accessMode}
-                  onChange={(event) => setAccessMode(event.target.value as 'domain' | 'ip')}
-                >
-                  <option value="domain">Dominio</option>
-                  <option value="ip">IP</option>
-                </select>
-              </label>
-            ) : (
-              <label>
-                Modo de agente
-                <select
-                  value={agentMode}
-                  onChange={(event) => setAgentMode(event.target.value as 'connected' | 'local')}
-                >
-                  <option value="connected">Con proveedor</option>
-                  <option value="local">Local</option>
-                </select>
-              </label>
-            )}
+            <label>
+              Acceso
+              <select
+                value={selectedMode ?? ''}
+                onChange={(event) => setAccessMode(event.target.value === 'ip' ? 'ip' : 'domain')}
+                required
+              >
+                {!availableModes.length && <option value="">Sin modo publicado</option>}
+                {availableModes.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {mode === 'ip' ? 'IP' : 'Dominio'}
+                  </option>
+                ))}
+              </select>
+            </label>
             {needsDomain ? (
               <label>
                 Dominio FQDN
@@ -2131,50 +2232,6 @@ export function ApplicationsPage() {
                   required
                 />
               </label>
-            ) : null}
-            {isAgent && agentMode === 'connected' ? (
-              <>
-                <label>
-                  Modelo
-                  <input
-                    value={model}
-                    onChange={(event) => setModel(event.target.value)}
-                    placeholder="proveedor/modelo"
-                    required
-                  />
-                </label>
-                <label>
-                  Clave de proveedor
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    value={providerKey}
-                    onChange={(event) => setProviderKey(event.target.value)}
-                    required
-                  />
-                </label>
-              </>
-            ) : null}
-            {applicationId === 'hermes' ? (
-              <>
-                <label>
-                  Token de bot Telegram (opcional)
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    value={telegramToken}
-                    onChange={(event) => setTelegramToken(event.target.value)}
-                  />
-                </label>
-                <label>
-                  Usuarios Telegram permitidos
-                  <input
-                    value={telegramUsers}
-                    onChange={(event) => setTelegramUsers(event.target.value)}
-                    placeholder="12345, 67890"
-                  />
-                </label>
-              </>
             ) : null}
             <label>
               Contraseña root inicial
@@ -2194,22 +2251,12 @@ export function ApplicationsPage() {
               />
             </label>
             <div className="form-wide muted-copy">
-              El contrato de servicios admite Ubuntu Server 24.04. IACP valida plan, imagen y
-              compatibilidad; los secretos se limpian al recibir la respuesta.
+              Las imágenes y los modos de acceso se cargan del catálogo de la fuente seleccionada.
             </div>
             {error ? <p className="form-error form-wide">{error}</p> : null}
             <button
               className="button button-primary form-wide"
-              disabled={
-                !isAdmin ||
-                busy ||
-                !connectionId ||
-                selectedApplication?.enabled === false ||
-                !planId ||
-                !ubuntuImage ||
-                !supportsUbuntu2404 ||
-                (!rootPassword && !sshKey)
-              }
+              disabled={!canProvision}
               type="submit"
             >
               {busy ? 'Solicitando a IACP…' : 'Solicitar aplicación'}
@@ -2284,46 +2331,9 @@ export function ApplicationsPage() {
                     </span>
                     <small>{remoteText(job, ['job_id'], 'ID de trabajo no publicado')}</small>
                   </button>
-                  <div className="service-row-actions">
-                    {['failed', 'blocked', 'uncertain'].includes(jobStatus) ? (
-                      <button
-                        className="button button-small"
-                        disabled={!isAdmin}
-                        onClick={() => void serviceAction('retry', item)}
-                        type="button"
-                      >
-                        Reintentar
-                      </button>
-                    ) : null}
-                    {['queued', 'blocked', 'uncertain'].includes(jobStatus) ? (
-                      <button
-                        className="button button-small"
-                        disabled={!isAdmin}
-                        onClick={() => void serviceAction('cancel', item)}
-                        type="button"
-                      >
-                        Cancelar
-                      </button>
-                    ) : null}
-                    {item.status === 'awaiting_customer' ? (
-                      <button
-                        className="button button-small"
-                        disabled={!isAdmin}
-                        onClick={() => void serviceAction('deliver', item)}
-                        type="button"
-                      >
-                        Entregar
-                      </button>
-                    ) : null}
-                    <button
-                      className="button button-small button-danger"
-                      disabled={!isAdmin}
-                      onClick={() => void serviceAction('delete', item)}
-                      type="button"
-                    >
-                      Eliminar
-                    </button>
-                  </div>
+                  {!isWebApplication(item.application_id) && (
+                    <span className="muted-copy">Solo consulta</span>
+                  )}
                 </article>
               );
             })}
@@ -2337,6 +2347,13 @@ export function ApplicationsPage() {
               reason="La API no publica instancias en esta página."
             />
           ) : null}
+          <Pagination
+            page={services.data?.page}
+            count={serviceItems.length}
+            label="Páginas de aplicaciones"
+            busy={services.isFetching}
+            onPage={setServiceOffset}
+          />
         </section>
       </GlassSurface>
       {selectedService ? (
@@ -2347,7 +2364,15 @@ export function ApplicationsPage() {
           onClose={() => setSelectedService(null)}
           className="record-detail-modal"
         >
-          <ServiceDetailContent service={selectedService} connectionId={connectionId} />
+          {error ? <p className="form-error">{error}</p> : null}
+          {notice ? <pre className="result-block">{notice}</pre> : null}
+          <ServiceDetailContent
+            service={selectedService}
+            connectionId={connectionId}
+            serviceId={String(selectedServiceId ?? '')}
+            canOperate={Boolean(isAdmin && !busy)}
+            onAction={serviceAction}
+          />
         </DetailModal>
       ) : null}
     </PageFrame>
@@ -2355,21 +2380,44 @@ export function ApplicationsPage() {
 }
 
 function ServiceDetailContent({
-  service,
+  service: summary,
   connectionId,
+  serviceId,
+  canOperate,
+  onAction,
 }: {
   service: Record<string, unknown>;
   connectionId: string | null;
+  serviceId: string;
+  canOperate: boolean;
+  onAction: (
+    action: 'retry' | 'cancel' | 'deliver' | 'delete',
+    item: Record<string, unknown>,
+  ) => Promise<void>;
 }) {
+  const detail = useServiceDetail(connectionId, serviceId);
+  const service = detail.data?.item ?? summary;
   const instanceId = String(service.instance_id ?? '');
   const instance = useInstance(connectionId, instanceId, Boolean(instanceId));
   const infra = instance.data?.item ?? {};
-  const latestJob =
-    service.latest_job && typeof service.latest_job === 'object'
+  const publishedJobs = Array.isArray(service.jobs)
+    ? service.jobs.filter((entry): entry is Record<string, unknown> =>
+        Boolean(entry && typeof entry === 'object'),
+      )
+    : [];
+  const embeddedJob =
+    publishedJobs.at(-1) ??
+    (service.latest_job && typeof service.latest_job === 'object'
       ? (service.latest_job as Record<string, unknown>)
       : service.job && typeof service.job === 'object'
         ? (service.job as Record<string, unknown>)
-        : {};
+        : {});
+  const job = useServiceJob(connectionId, String(embeddedJob.job_id ?? service.job_id ?? ''));
+  const latestJob = job.data?.item ?? embeddedJob;
+  const jobEvents = Array.isArray(latestJob.events)
+    ? (latestJob.events as Record<string, unknown>[])
+    : [];
+  const jobError = latestJob.error ?? latestJob.error_message;
   const publishedUrls = ['access_url', 'application_url', 'public_url', 'url']
     .map((key) => ({ key, value: service[key] }))
     .filter((entry): entry is { key: string; value: string } => {
@@ -2434,10 +2482,79 @@ function ServiceDetailContent({
             value={formatRemoteDate(firstRemoteValue(service, ['updated_at']))}
           />
         </div>
-        {latestJob.error_message ? (
+        {detail.isError || job.isError ? (
+          <EvidenceState
+            title="Detalle de servicio o trabajo no disponible"
+            reason="IACP no devolvió el detalle solicitado."
+            tone="warning"
+          />
+        ) : null}
+        {canOperate &&
+        detail.data &&
+        !detail.isError &&
+        isWebApplication(service.application_id) ? (
+          <div className="service-row-actions">
+            {service.status === 'awaiting_customer' && service.credentials_available === false ? (
+              <button
+                type="button"
+                className="button button-small"
+                onClick={() => void onAction('deliver', service)}
+              >
+                Entregar
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="button button-small button-danger"
+              onClick={() => void onAction('delete', service)}
+            >
+              Eliminar
+            </button>
+            {latestJob.job_id &&
+            !job.isError &&
+            ['failed', 'blocked', 'uncertain'].includes(normalizedStatus(latestJob)) ? (
+              <button
+                type="button"
+                className="button button-small"
+                onClick={() => void onAction('retry', { ...service, latest_job: latestJob })}
+              >
+                Reintentar
+              </button>
+            ) : null}
+            {latestJob.job_id &&
+            !job.isError &&
+            ['queued', 'blocked', 'uncertain'].includes(normalizedStatus(latestJob)) ? (
+              <button
+                type="button"
+                className="button button-small"
+                onClick={() => void onAction('cancel', { ...service, latest_job: latestJob })}
+              >
+                Cancelar
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        {service.status === 'awaiting_customer' && service.credentials_available === true ? (
+          <EvidenceState
+            title="Entrega pendiente"
+            reason="El cliente debe reclamar las credenciales por el canal autorizado de IACP."
+          />
+        ) : null}
+        {typeof jobError === 'string' && jobError ? (
           <div className="detail-callout">
             <span className="eyebrow">ÚLTIMO ERROR PUBLICADO</span>
-            <p>{String(latestJob.error_message)}</p>
+            <p>{jobError}</p>
+          </div>
+        ) : null}
+        {jobEvents.length > 0 ? (
+          <div className="detail-fact-grid">
+            {jobEvents.map((event, index) => (
+              <DetailFact
+                key={String(event.event_id ?? index)}
+                label={remoteText(event, ['event', 'kind', 'status'])}
+                value={formatRemoteDate(firstRemoteValue(event, ['occurred_at', 'created_at']))}
+              />
+            ))}
           </div>
         ) : null}
       </section>
@@ -2513,7 +2630,7 @@ export function EventsPage() {
       kind="events"
       eyebrow="EVENT STREAM"
       title="Events"
-      description="Feed incremental de eventos auditables con correlación."
+      description="Historial paginado de eventos auditables con correlación por operación."
     />
   );
 }
@@ -2533,16 +2650,21 @@ function RemoteModulePage({
   const connections = useConnections(Boolean(session.data?.authenticated));
   const [connectionId, setConnectionId] = useActiveConnectionId(connections.data);
   const [offset, setOffset] = useState(0);
-  const historyQuery = { limit: 100, offset };
+  const [remoteId, setRemoteId] = useState('');
+  const [remoteIdInput, setRemoteIdInput] = useState('');
+  const historyQuery = { limit: 25, offset };
   const operations = useOperations(
     connectionId,
-    Boolean(session.data?.authenticated),
-    historyQuery,
+    Boolean(session.data?.authenticated) && kind === 'operations',
+    { ...historyQuery, instance_id: remoteId.trim() || undefined },
   );
-  const events = useEvents(connectionId, Boolean(session.data?.authenticated), historyQuery);
+  const events = useEvents(
+    connectionId,
+    Boolean(session.data?.authenticated) && kind === 'events',
+    { ...historyQuery, operation_id: remoteId.trim() || undefined },
+  );
   const remote = kind === 'operations' ? operations : events;
   const [instanceFilter, setInstanceFilter] = useState('');
-  const [recordLimit, setRecordLimit] = useState(18);
   const [selectedRecord, setSelectedRecord] = useState<SelectedRemoteRecord | null>(null);
   const filteredItems = newestFirst(
     remote.data?.items.filter((item) => {
@@ -2553,10 +2675,9 @@ function RemoteModulePage({
         .some((value) => String(value).toLowerCase().includes(needle));
     }) ?? [],
   );
-  const remoteItems = filteredItems.slice(0, recordLimit);
+  const remoteItems = filteredItems;
   const selectedConnection = connections.data?.find((connection) => connection.id === connectionId);
   useEffect(() => {
-    setRecordLimit(18);
     setOffset(0);
     setSelectedRecord(null);
   }, [connectionId, instanceFilter, kind]);
@@ -2574,32 +2695,61 @@ function RemoteModulePage({
           connectionId={connectionId}
           onChange={setConnectionId}
         />
-        <div className="module-toolbar">
-          <span className="live-caption">
-            <Activity size={14} /> {filteredItems.length} registros visibles
-          </span>
+        <div className="module-toolbar history-toolbar">
+          <form
+            className="history-correlation"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setRemoteId(remoteIdInput.trim());
+              setOffset(0);
+              setSelectedRecord(null);
+            }}
+          >
+            <input
+              aria-label={
+                kind === 'operations' ? 'ID exacto de instancia' : 'ID exacto de operación'
+              }
+              value={remoteIdInput}
+              maxLength={64}
+              placeholder={kind === 'operations' ? 'ID de instancia' : 'ID de operación'}
+              onChange={(event) => {
+                setRemoteIdInput(event.target.value);
+                if (!event.target.value) {
+                  setRemoteId('');
+                  setOffset(0);
+                }
+              }}
+            />
+            <button className="button button-secondary button-small" type="submit">
+              Filtrar
+            </button>
+          </form>
+          <input
+            className="history-local-search"
+            aria-label="Buscar en esta página"
+            value={instanceFilter}
+            placeholder="Buscar en esta página"
+            onChange={(event) => setInstanceFilter(event.target.value)}
+          />
           <FreshnessIndicator
             updatedAt={remote.dataUpdatedAt}
             fetching={remote.isFetching}
-            label={kind === 'operations' ? 'operaciones' : 'eventos'}
+            label="historial"
           />
-          <label className="filter-search compact-filter">
-            Instancia / VMID
-            <input
-              value={instanceFilter}
-              placeholder="filtrar historial"
-              onChange={(event) => setInstanceFilter(event.target.value)}
-            />
-          </label>
           <button
-            className="button button-secondary button-small"
+            className="icon-button"
+            aria-label="Actualizar historial"
+            title="Actualizar historial"
             type="button"
+            disabled={!connectionId}
             onClick={() => void remote.refetch()}
           >
-            <RefreshCw size={13} /> Actualizar
+            <RefreshCw size={15} />
           </button>
         </div>
-        {remote.isPending ? <p className="muted-copy">Cargando evidencia autorizada...</p> : null}
+        {connectionId && remote.isPending ? (
+          <p className="muted-copy">Cargando evidencia autorizada...</p>
+        ) : null}
         {remote.isError ? (
           <EvidenceState
             title="Evidencia no publicada"
@@ -2616,50 +2766,35 @@ function RemoteModulePage({
             }
           />
         ) : null}
-        <div className="remote-card-grid">
+        <div className="remote-stream">
+          <div className="remote-stream-heading" aria-hidden="true">
+            <span>Hora · CST</span>
+            <span>{kind === 'operations' ? 'Operación' : 'Evento'}</span>
+            <span>Instancia</span>
+            <span>Worker</span>
+            <span>Estado</span>
+            <span />
+          </div>
           {remoteItems.map((item, index) => (
             <RemoteRecordCard
-              key={String(item.operation_id ?? item.event_id ?? item.id ?? index)}
+              key={String(
+                (kind === 'events' ? item.event_id : item.operation_id) ?? item.id ?? index,
+              )}
               kind={kind === 'operations' ? 'operation' : 'event'}
               item={item}
-              source={selectedConnection?.name ?? 'Fuente seleccionada'}
               onOpen={() =>
                 setSelectedRecord({ kind: kind === 'operations' ? 'operation' : 'event', item })
               }
             />
           ))}
         </div>
-        {recordLimit < filteredItems.length ? (
-          <button
-            className="button button-secondary load-more-button"
-            type="button"
-            onClick={() => setRecordLimit((current) => current + 18)}
-          >
-            Cargar más evidencia
-          </button>
-        ) : null}
-        <div className="module-toolbar">
-          <span className="muted-copy">
-            {remote.data?.page?.total ?? 'Total no publicado'} · desde{' '}
-            {remote.data?.page?.offset ?? offset}
-          </span>
-          <button
-            className="button button-secondary button-small"
-            disabled={offset === 0 || remote.isFetching}
-            onClick={() => setOffset(Math.max(0, offset - (remote.data?.page?.limit ?? 100)))}
-            type="button"
-          >
-            Anterior
-          </button>
-          <button
-            className="button button-secondary button-small"
-            disabled={remote.data?.page?.nextOffset == null || remote.isFetching}
-            onClick={() => setOffset(remote.data?.page?.nextOffset ?? offset)}
-            type="button"
-          >
-            Siguiente
-          </button>
-        </div>
+        <Pagination
+          page={remote.data?.page}
+          count={remote.data?.items.length ?? 0}
+          label="Páginas del historial"
+          busy={remote.isFetching}
+          onPage={setOffset}
+        />
       </GlassSurface>
       {selectedRecord ? (
         <RemoteRecordModal
@@ -2683,52 +2818,38 @@ type SelectedRemoteRecord = {
 function RemoteRecordCard({
   kind,
   item,
-  source,
   onOpen,
 }: {
   kind: RemoteRecordKind;
   item: Record<string, unknown>;
-  source: string;
   onOpen: () => void;
 }) {
+  const timestamp = firstRemoteValue(item, [
+    'occurred_at',
+    'finished_at',
+    'updated_at',
+    'created_at',
+  ]);
+  const id = remoteText(item, [kind === 'operation' ? 'operation_id' : 'event_id']);
   return (
-    <button className="remote-record-card" type="button" onClick={onOpen}>
-      <div className="remote-record-card-top">
-        <span className="source-badge">{kind === 'operation' ? 'OPERACIÓN' : 'EVENTO'}</span>
-        <span className={['state-chip', statusClass(normalizedStatus(item))].join(' ')}>
-          {statusLabel(normalizedStatus(item))}
-        </span>
-      </div>
-      <div className="remote-record-title">
-        <h3>{operationTitle(item)}</h3>
-        <span>
-          {remoteText(item, [kind === 'operation' ? 'kind' : 'code'], 'Ejecución técnica')}
-        </span>
-      </div>
-      <div className="remote-record-facts">
-        <EvidenceRow label="Instancia" value={remoteText(item, ['instance_name', 'instance_id'])} />
-        <EvidenceRow label="VMID" value={remoteText(item, ['vmid'])} />
-        <EvidenceRow
-          label={kind === 'operation' ? 'Worker' : 'Actor'}
-          value={remoteText(
-            item,
-            kind === 'operation' ? ['worker_id', 'worker'] : ['actor', 'service'],
-          )}
-        />
-      </div>
-      <div className="remote-record-footer">
-        <span>{source}</span>
-        <span>
-          {remoteText(
-            item,
-            [kind === 'operation' ? 'operation_id' : 'event_id', 'id'],
-            'ID no publicado',
-          )}
-        </span>
-        <time>
-          {formatRemoteDate(firstRemoteValue(item, ['occurred_at', 'updated_at', 'created_at']))}
-        </time>
-      </div>
+    <button className="remote-record-card remote-stream-row" type="button" onClick={onOpen}>
+      <time>{formatRemoteDate(timestamp)}</time>
+      <span className="remote-stream-name">
+        <strong>
+          {kind === 'event'
+            ? humanize(firstRemoteValue(item, ['kind', 'code']))
+            : operationTitle(item)}
+        </strong>
+        <small title={id}>{id}</small>
+      </span>
+      <span className="remote-stream-instance" title={remoteText(item, ['instance_id'])}>
+        {remoteText(item, ['instance_name', 'vmid', 'instance_id'], '—')}
+      </span>
+      <span className="remote-stream-worker">{remoteText(item, ['worker_id', 'actor'], '—')}</span>
+      <span className={['state-chip', statusClass(normalizedStatus(item))].join(' ')}>
+        {statusLabel(normalizedStatus(item))}
+      </span>
+      <ChevronRight size={15} aria-hidden="true" />
     </button>
   );
 }
@@ -2751,15 +2872,22 @@ function RemoteRecordModal({
     selected.kind === 'operation',
   );
   const item = operationDetail.data?.item ?? selected.item;
-  const steps = Array.isArray(item.events)
-    ? item.events.filter((step): step is Record<string, unknown> =>
-        Boolean(step && typeof step === 'object'),
-      )
-    : [];
+  const [eventOffset, setEventOffset] = useState(0);
+  const linkedEvents = useEvents(connectionId, typeof operationId === 'string', {
+    limit: 50,
+    offset: eventOffset,
+    sort: 'asc',
+    operation_id: typeof operationId === 'string' ? operationId : undefined,
+  });
+  const steps = linkedEvents.data?.items ?? [];
   return (
     <DetailModal
       open
-      title={operationTitle(item)}
+      title={
+        selected.kind === 'event'
+          ? humanize(firstRemoteValue(item, ['kind', 'code']))
+          : operationTitle(item)
+      }
       subtitle={`${source} · ${selected.kind === 'operation' ? 'operación técnica' : 'evento auditable'}`}
       onClose={onClose}
       className="record-detail-modal"
@@ -2782,6 +2910,13 @@ function RemoteRecordModal({
             'id',
           ])}
         />
+        {selected.kind === 'event' && operationId ? (
+          <DetailFact label="Operación" value={String(operationId)} />
+        ) : null}
+        {item.correlation_id ? (
+          <DetailFact label="Correlación" value={String(item.correlation_id)} />
+        ) : null}
+        <DetailFact label="Estado original" value={remoteText(item, ['status'])} />
         <DetailFact label="Instancia" value={remoteText(item, ['instance_name', 'instance_id'])} />
         <DetailFact label="VMID" value={remoteText(item, ['vmid'])} />
         <DetailFact
@@ -2802,20 +2937,31 @@ function RemoteRecordModal({
           label="Código"
           value={remoteText(item, ['error_code', 'code'], 'Sin código publicado')}
         />
-        <DetailFact
-          label="Solicitado por"
-          value={remoteText(item, ['requested_by', 'actor'], 'No publicado')}
-        />
+        {item.requested_by ? (
+          <DetailFact label="Solicitado por" value={String(item.requested_by)} />
+        ) : null}
       </div>
-      {selected.kind === 'operation' && steps.length > 0 ? (
-        <OperationTimeline steps={steps} />
-      ) : null}
-      {selected.kind === 'operation' && steps.length === 0 ? (
+      {steps.length ? <OperationTimeline steps={steps} /> : null}
+      {linkedEvents.isError ? (
         <EvidenceState
-          title="Sin pasos publicados"
-          reason="IACP publicó la operación, pero no expuso pasos internos para esta ejecución."
+          title="Eventos correlacionados no disponibles"
+          reason="Falló la consulta de eventos para esta operación."
+          tone="warning"
         />
       ) : null}
+      {typeof operationId === 'string' && linkedEvents.data && steps.length === 0 ? (
+        <EvidenceState
+          title="Sin eventos correlacionados en esta página"
+          reason="IACP devolvió una página vacía."
+        />
+      ) : null}
+      <Pagination
+        page={linkedEvents.data?.page}
+        count={steps.length}
+        label="Páginas de eventos correlacionados"
+        busy={linkedEvents.isFetching}
+        onPage={setEventOffset}
+      />
       {selected.kind === 'event' && item.detail ? (
         <div className="detail-callout">
           <span className="eyebrow">DETALLE PUBLICADO</span>
@@ -2851,8 +2997,15 @@ function OperationTimeline({ steps }: { steps: Record<string, unknown>[] }) {
       </div>
       {steps.map((step, index) => (
         <div className="detail-timeline-row" key={String(step.id ?? step.event_id ?? index)}>
-          <span className="timeline-dot">
-            <CheckCircle2 size={14} />
+          <span
+            className={`timeline-dot ${statusClass(normalizedStatus(step))}`}
+            title={statusLabel(normalizedStatus(step))}
+          >
+            {statusClass(normalizedStatus(step)) === 'state-good' ? (
+              <CheckCircle2 size={13} />
+            ) : (
+              <Activity size={13} />
+            )}
           </span>
           <div>
             <strong>{humanize(firstRemoteValue(step, ['code', 'kind', 'status']))}</strong>
@@ -2907,16 +3060,11 @@ export function WorkersPage() {
           connectionId={connectionId}
           onChange={setConnectionId}
         />
-        {workers.data?.source === 'operation-history' ? (
-          <div className="evidence-banner">
-            <Clock3 size={16} />
-            Esta fuente no publica un endpoint de workers; estas tarjetas se construyen desde{' '}
-            <strong>worker_id</strong> y la última operación publicada. La liveness queda como
-            Desconocida.
-          </div>
-        ) : null}
         <div className="metric-strip">
-          <TelemetryMetric label="Workers observados" value={String(workerItems.length)} />
+          <TelemetryMetric
+            label="Workers publicados"
+            value={workers.data?.available ? String(workerItems.length) : 'No publicado'}
+          />
           <TelemetryMetric
             label="Operaciones activas"
             value={remoteText(observation, ['active_operations'], 'Desconocido')}
@@ -3110,9 +3258,11 @@ function WorkerDetailModal({
     const eventWorker = publishedWorkerId(event);
     if (workerId && eventWorker === workerId) return true;
     const eventOperation = firstRemoteValue(event, ['operation_id', 'operationId']);
-    return history.some(
-      (operation) =>
-        String(firstRemoteValue(operation, ['operation_id', 'id'])) === String(eventOperation),
+    return (
+      eventOperation != null &&
+      history.some(
+        (operation) => firstRemoteValue(operation, ['operation_id', 'id']) === eventOperation,
+      )
     );
   });
   return (
@@ -3138,12 +3288,20 @@ function WorkerDetailModal({
       </div>
       <div className="detail-fact-grid">
         <DetailFact label="Estado" value={statusLabel(item.status)} />
-        <DetailFact label="Nodo" value={remoteText(item, ['node', 'worker_node'])} />
-        <DetailFact label="Cola" value={remoteText(item, ['queue', 'queue_name'])} />
+        {item.node || item.worker_node ? (
+          <DetailFact label="Nodo" value={remoteText(item, ['node', 'worker_node'])} />
+        ) : null}
+        {item.queue || item.queue_name ? (
+          <DetailFact label="Cola" value={remoteText(item, ['queue', 'queue_name'])} />
+        ) : null}
         <DetailFact label="Heartbeat" value={formatRemoteDate(item.last_heartbeat)} />
         <DetailFact
           label="Edad"
-          value={`${remoteText(item, ['heartbeat_age_seconds'], 'Desconocida')} s`}
+          value={
+            typeof item.heartbeat_age_seconds === 'number'
+              ? `${item.heartbeat_age_seconds.toFixed(1)} s`
+              : 'Desconocida'
+          }
         />
         <DetailFact
           label="Ejecución activa"
@@ -3165,7 +3323,7 @@ function WorkerDetailModal({
       <div className="worker-modal-section">
         <div className="detail-section-heading">
           <span className="eyebrow">HISTORIAL DE EJECUCIONES</span>
-          <strong>{history.length} registros publicados</strong>
+          <strong>{history.length} registros de la página consultada</strong>
         </div>
         {history.length > 0 ? (
           <div className="worker-modal-history">
@@ -3178,8 +3336,8 @@ function WorkerDetailModal({
                     String(operationId),
               );
               return (
-                <div className="worker-modal-execution" key={String(operationId ?? index)}>
-                  <div className="worker-modal-execution-heading">
+                <details className="worker-modal-execution" key={String(operationId ?? index)}>
+                  <summary className="worker-modal-execution-heading">
                     <div>
                       <strong>{operationTitle(record)}</strong>
                       <span>
@@ -3192,7 +3350,8 @@ function WorkerDetailModal({
                     >
                       {statusLabel(normalizedStatus(record))}
                     </span>
-                  </div>
+                    <ChevronRight className="worker-history-chevron" size={14} />
+                  </summary>
                   <div className="worker-modal-execution-meta">
                     <span>Inicio: {formatRemoteDate(record.created_at)}</span>
                     <span>
@@ -3201,8 +3360,10 @@ function WorkerDetailModal({
                     </span>
                     <span>Pasos: {steps.length}</span>
                   </div>
-                  {steps.length > 0 ? <OperationTimeline steps={steps} /> : null}
-                </div>
+                  {steps.length > 0 ? (
+                    <OperationTimeline steps={newestFirst(steps).reverse()} />
+                  ) : null}
+                </details>
               );
             })}
           </div>
@@ -3220,7 +3381,7 @@ function WorkerDetailModal({
             <strong>{relatedEvents.length} eventos</strong>
           </div>
           <div className="worker-modal-events">
-            {relatedEvents.slice(0, 12).map((event, index) => (
+            {relatedEvents.map((event, index) => (
               <div className="worker-modal-event" key={String(event.event_id ?? event.id ?? index)}>
                 <span className={['state-dot-small', statusClass(event.status)].join(' ')} />
                 <div>
@@ -3432,7 +3593,7 @@ export function UsersPage() {
     <PageFrame
       eyebrow="ADMINISTRATION"
       title="Users & Access"
-      description="Lector observa, Operador ejecuta acciones autorizadas y Administrador administra el tenant completo."
+      description="Lectura por conector. Las acciones operativas requieren Administrador."
     >
       <div className="admin-grid">
         <GlassSurface className="module-surface">
@@ -3526,13 +3687,19 @@ export function UsersPage() {
                       <Check size={13} /> Guardar
                     </button>
                   </div>
-                  <GrantEditor
-                    grants={draft.grants}
-                    connections={connections.data ?? []}
-                    onChange={(grants) =>
-                      setDrafts((current) => ({ ...current, [user.id]: { ...draft, grants } }))
-                    }
-                  />
+                  {draft.role === 'Administrador' ? (
+                    <p className="muted-copy">
+                      Acceso de administrador a los conectores del workspace.
+                    </p>
+                  ) : (
+                    <GrantEditor
+                      grants={draft.grants}
+                      connections={connections.data ?? []}
+                      onChange={(grants) =>
+                        setDrafts((current) => ({ ...current, [user.id]: { ...draft, grants } }))
+                      }
+                    />
+                  )}
                 </div>
               );
             })}
@@ -3573,17 +3740,9 @@ function GrantEditor({
               <input
                 type="checkbox"
                 checked={grant.canRead}
-                onChange={() => onChange(toggleGrantValue(grants, connection.id, 'canRead'))}
+                onChange={() => onChange(toggleReadGrant(grants, connection.id))}
               />{' '}
               Leer
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={grant.canOperate}
-                onChange={() => onChange(toggleGrantValue(grants, connection.id, 'canOperate'))}
-              />{' '}
-              Operar
             </label>
           </div>
         );
@@ -3592,21 +3751,12 @@ function GrantEditor({
   );
 }
 
-function toggleGrantValue(
-  grants: ConnectionGrant[],
-  connectionId: string,
-  field: 'canRead' | 'canOperate',
-) {
-  const existing = grants.find((grant) => grant.connectionId === connectionId) ?? {
-    connectionId,
-    canRead: false,
-    canOperate: false,
-  };
-  const next = { ...existing, [field]: !existing[field] };
-  if (field === 'canOperate' && next.canOperate) next.canRead = true;
-  return !next.canRead && !next.canOperate
-    ? grants.filter((grant) => grant.connectionId !== connectionId)
-    : [...grants.filter((grant) => grant.connectionId !== connectionId), next];
+function toggleReadGrant(grants: ConnectionGrant[], connectionId: string) {
+  const current = grants.find((grant) => grant.connectionId === connectionId);
+  const others = grants.filter((grant) => grant.connectionId !== connectionId);
+  return current?.canRead
+    ? others
+    : [...others, { connectionId, canRead: true, canOperate: false }];
 }
 
 export function SettingsPage() {
@@ -3766,14 +3916,10 @@ export function ConnectorsPage() {
     bearer: string;
   }>();
 
-  useEffect(() => {
-    if (!selectedId && connections.data?.[0]) setSelectedId(connections.data[0].id);
-    if (selectedId && !connections.data?.some((connection) => connection.id === selectedId)) {
-      setSelectedId(connections.data?.[0]?.id ?? null);
-    }
-  }, [connections.data, selectedId]);
-
-  const selected = connections.data?.find((connection) => connection.id === selectedId) ?? null;
+  const selected =
+    connections.data?.find((connection) => connection.id === selectedId) ??
+    connections.data?.[0] ??
+    null;
   const csrfToken = session.data?.csrfToken;
   const isAdmin = session.data?.user?.role === 'Administrador';
 
@@ -3989,7 +4135,7 @@ export function ConnectorsPage() {
                 <div
                   className={[
                     'connector-row',
-                    selectedId === connection.id ? 'connector-row-selected' : '',
+                    selected?.id === connection.id ? 'connector-row-selected' : '',
                   ].join(' ')}
                   key={connection.id}
                   onClick={() => setSelectedId(connection.id)}

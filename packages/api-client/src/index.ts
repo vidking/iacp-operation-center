@@ -10,6 +10,7 @@ import type {
   Session,
   Settings,
   SettingsUpdateRequest,
+  ServiceCreateRequest,
   User,
   UserCreateRequest,
   UserUpdateRequest,
@@ -70,7 +71,13 @@ export type BffResourceEnvelope<T> = {
   connectionId: string;
   items: T[];
   evidence?: BffEvidence;
-  page?: { total: number | null; limit: number; offset: number; nextOffset: number | null };
+  page?: {
+    total: number | null;
+    limit: number;
+    offset: number;
+    nextOffset: number | null;
+    nextAfter?: number | null;
+  };
 };
 
 export type BffResourceItem<T> = {
@@ -83,7 +90,7 @@ export type ResourceQuery = Record<string, string | number | boolean | undefined
 export type BffWorkersEnvelope = {
   connectionId: string;
   available: boolean;
-  source: 'workers' | 'observability' | 'operation-history' | 'not-published';
+  source: 'workers' | 'observability' | 'not-published';
   items: Record<string, unknown>[];
   observability: Record<string, unknown>;
   evidence?: BffEvidence;
@@ -102,12 +109,7 @@ export type BffServiceWorkersEnvelope = Omit<BffWorkersEnvelope, 'source'> & {
   source: 'workers';
   max_concurrent?: number | null;
 };
-export type ServiceCreateInput = {
-  application_id: string;
-  instance: Record<string, unknown>;
-  configuration: Record<string, unknown>;
-  secrets: Record<string, string>;
-};
+export type ServiceCreateInput = Omit<ServiceCreateRequest, 'connectionId'>;
 
 export type BffContract = {
   session: () => Promise<Session>;
@@ -162,9 +164,10 @@ export type BffContract = {
     input: InstanceProvisionRequest,
     csrfToken: string,
   ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
-  shutdownInstance: (
+  changeInstancePower: (
     connectionId: string,
     instanceId: string,
+    action: 'start' | 'shutdown' | 'reboot',
     csrfToken: string,
   ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
   deleteInstance: (
@@ -412,9 +415,12 @@ export class IacocApiClient implements BffContract {
     );
   }
 
-  provisioningJob(connectionId: string, jobId: string) {
+  instanceEvidence(connectionId: string, instanceId: string, resource: 'power' | 'network') {
     return this.request<BffResourceItem<Record<string, unknown>>>(
-      this.resourcePath('/api/v2/jobs/' + encodeURIComponent(jobId), connectionId),
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/' + resource,
+        connectionId,
+      ),
     );
   }
 
@@ -445,10 +451,15 @@ export class IacocApiClient implements BffContract {
     );
   }
 
-  shutdownInstance(connectionId: string, instanceId: string, csrfToken: string) {
+  changeInstancePower(
+    connectionId: string,
+    instanceId: string,
+    action: 'start' | 'shutdown' | 'reboot',
+    csrfToken: string,
+  ) {
     return this.request<{ status: number; idempotencyKey: string; result: unknown }>(
       this.resourcePath(
-        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/power/shutdown',
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/power/' + action,
         connectionId,
       ),
       {
@@ -569,6 +580,7 @@ export class IacocApiClient implements BffContract {
       {
         method: 'DELETE',
         headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ confirm: true }),
       },
     );
   }

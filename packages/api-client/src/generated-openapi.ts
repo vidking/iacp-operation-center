@@ -7,7 +7,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['healthLive'];
+    get: operations['live_health_live_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -23,7 +23,39 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['healthReady'];
+    get: operations['ready_health_ready_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/applications': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['applications_catalog_v1_applications_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/environments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['listEnvironments'];
     put?: never;
     post?: never;
     delete?: never;
@@ -39,7 +71,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['listAuditEvents'];
+    get: operations['listEvents'];
     put?: never;
     post?: never;
     delete?: never;
@@ -55,7 +87,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['listGoldenImages'];
+    get: operations['listImages'];
     put?: never;
     post?: never;
     delete?: never;
@@ -90,54 +122,22 @@ export interface paths {
     get: operations['getInstance'];
     put?: never;
     post?: never;
-    delete: operations['deleteDisposableInstance'];
+    delete: operations['deleteInstance'];
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  '/v1/instances/{instance_id}/access/verify': {
+  '/v1/instances/{instance_id}/network': {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    get: operations['getInstanceNetwork'];
     put?: never;
-    post: operations['verifyInstanceAccess'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v1/instances/{instance_id}/network/discover': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['discoverInstanceNetwork'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v1/instances/{instance_id}/network/initialize': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations['initializeInstanceNetwork'];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -169,7 +169,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations['rebootInstancePower'];
+    post: operations['rebootInstance'];
     delete?: never;
     options?: never;
     head?: never;
@@ -185,7 +185,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations['shutdownInstancePower'];
+    post: operations['shutdownInstance'];
     delete?: never;
     options?: never;
     head?: never;
@@ -201,30 +201,14 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations['startInstancePower'];
+    post: operations['startInstance'];
     delete?: never;
     options?: never;
     head?: never;
     patch?: never;
     trace?: never;
   };
-  '/v1/jobs/{job_id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations['getJob'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/v1/jobs/smoke': {
+  '/v1/instances/{instance_id}/provision': {
     parameters: {
       query?: never;
       header?: never;
@@ -233,7 +217,39 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations['createSmokeJob'];
+    post: operations['provisionInstance'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/instances/{instance_id}/reconcile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['reconcileInstance'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/network-profiles': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['listNetworkProfiles'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -247,7 +263,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['getTenantDiagnostics'];
+    get: operations['getObservability'];
     put?: never;
     post?: never;
     delete?: never;
@@ -265,7 +281,7 @@ export interface paths {
     };
     get: operations['listOperations'];
     put?: never;
-    post?: never;
+    post: operations['enqueueOperation'];
     delete?: never;
     options?: never;
     head?: never;
@@ -295,7 +311,183 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get: operations['listKVMPlans'];
+    get: operations['listPlans'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['list_service_instances_v1_service_instances_get'];
+    put?: never;
+    post: operations['create_service_instance_v1_service_instances_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['get_service_instance_v1_service_instances__service_id__get'];
+    put?: never;
+    post?: never;
+    delete: operations['delete_service_instance_v1_service_instances__service_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/connections': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['configure_service_connections_v1_service_instances__service_id__connections_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/credentials': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['retrieve_service_credentials_v1_service_instances__service_id__credentials_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/deliver': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['deliver_service_v1_service_instances__service_id__deliver_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/tls-ca': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['service_tls_ca_v1_service_instances__service_id__tls_ca_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-jobs/{job_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['get_service_job_v1_service_jobs__job_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-jobs/{job_id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['cancel_service_job_v1_service_jobs__job_id__cancel_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-jobs/{job_id}/retry': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['retry_service_job_v1_service_jobs__job_id__retry_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-workers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['service_workers_v1_service_workers_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/workers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['listWorkers'];
     put?: never;
     post?: never;
     delete?: never;
@@ -308,618 +500,204 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
-    /** Access */
-    Access: {
-      /**
-       * Root Password
-       * Format: password
-       */
-      root_password: string;
+    /** AccessRequest */
+    AccessRequest: {
+      /** Root Password */
+      root_password?: string | null;
       /** Ssh Public Keys */
       ssh_public_keys?: string[];
     };
-    /** AccessProgress */
-    AccessProgress: {
-      /** Cloud Init Complete */
-      cloud_init_complete?: boolean | null;
-      /** Error Code */
-      error_code?: string | null;
-      /** Observed At */
-      observed_at?: string | null;
-      /** Ssh Authenticated */
-      ssh_authenticated?: boolean | null;
+    /**
+     * Action
+     * @enum {string}
+     */
+    Action: 'provision' | 'destroy' | 'power' | 'reconcile';
+    /** ApplicationConfiguration */
+    ApplicationConfiguration: {
       /**
-       * Status
-       * @default pending
+       * Access Mode
+       * @default domain
        * @enum {string}
        */
-      status: 'pending' | 'verifying' | 'completed' | 'failed' | 'uncertain';
+      access_mode: 'domain' | 'ip';
       /**
-       * Username
-       * @default root
-       * @constant
+       * Admin User
+       * @default admin
        */
-      username: 'root';
-    };
-    /** AuditEnvelope */
-    AuditEnvelope: {
-      /** Actor */
-      actor: string;
-      /** Code */
-      code: string;
-      /** Correlation Id */
-      correlation_id: string;
-      /** Event Id */
-      event_id: number;
-      /** Instance Id */
-      instance_id: string;
-      /** Kind */
-      kind: string;
+      admin_user: string;
       /**
-       * Occurred At
-       * Format: date-time
-       */
-      occurred_at: string;
-      /** Operation Id */
-      operation_id: string;
-      /**
-       * Schema Version
-       * @default iacp.audit.v1
-       * @constant
-       */
-      schema_version: 'iacp.audit.v1';
-      /**
-       * Service
+       * Agent Mode
+       * @default connected
        * @enum {string}
        */
-      service: 'IaC Worker' | 'Lifecycle Worker' | 'IACP Orchestrator';
-      /** Status */
-      status: string;
-      /** Tenant Id */
-      tenant_id: string;
+      agent_mode: 'connected' | 'local';
+      /** Domain */
+      domain?: string | null;
+      /** Model */
+      model?: string | null;
+      /** Owner Email */
+      owner_email?: string | null;
+      /** Owner First Name */
+      owner_first_name?: string | null;
+      /** Owner Last Name */
+      owner_last_name?: string | null;
+      /** Telegram Allowed Users */
+      telegram_allowed_users?: number[];
     };
-    /** Availability */
-    Availability: {
-      /** Available */
-      available: boolean;
-      /** Capacity Verified */
-      capacity_verified: boolean;
-      /** Reasons */
-      reasons: string[];
+    /** ApplicationConnectionRequest */
+    ApplicationConnectionRequest: {
+      secrets: components['schemas']['ApplicationSecrets'];
+      /** Telegram Allowed Users */
+      telegram_allowed_users?: number[] | null;
     };
-    /** DeleteRequest */
-    DeleteRequest: {
-      /** Operation Id */
-      operation_id: string;
-      /** Plan Sha256 */
-      plan_sha256: string;
+    /** ApplicationSecrets */
+    ApplicationSecrets: {
+      /** Admin Password */
+      admin_password?: string | null;
+      /** Owner Password */
+      owner_password?: string | null;
+      /** Provider Api Key */
+      provider_api_key?: string | null;
+      /** Telegram Bot Token */
+      telegram_bot_token?: string | null;
     };
-    /** DeletionAccepted */
-    DeletionAccepted: {
-      /** Instance Id */
-      instance_id: string;
-      /** Job Id */
-      job_id: string;
-      /** Operation Id */
-      operation_id: string;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'queued' | 'running' | 'completed' | 'failed' | 'uncertain';
-    };
-    /** DeletionProgress */
-    DeletionProgress: {
-      /** Approved By */
-      approved_by: string | null;
-      /** Expires At */
-      expires_at: string | null;
-      /** Finished At */
-      finished_at: string | null;
-      /** Phase */
-      phase: string;
-      /** Plan Sha256 */
-      plan_sha256: string | null;
-      /** Recovery Required */
-      recovery_required: boolean;
-      /** Started At */
-      started_at: string | null;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'queued' | 'running' | 'planned' | 'approved' | 'uncertain' | 'completed' | 'failed';
-    };
-    /** DHCPNetwork */
-    DHCPNetwork: {
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      profile_id: 'lab-dhcp';
-    };
-    /** Diagnostics */
-    Diagnostics: {
-      /** Active Operations */
-      active_operations: number;
-      /** Dependencies */
-      dependencies: {
-        [key: string]: string;
-      };
-      /**
-       * Observed At
-       * Format: date-time
-       */
-      observed_at: string;
-      /** Oldest Active Age Seconds */
-      oldest_active_age_seconds: number;
-      /** Queue Depth */
-      queue_depth?: {
-        [key: string]: number;
-      } | null;
-      /**
-       * Queue Scope
-       * @default not-disclosed
-       * @constant
-       */
-      queue_scope: 'not-disclosed';
-      /**
-       * Schema Version
-       * @default iacp.health.v1
-       * @constant
-       */
-      schema_version: 'iacp.health.v1';
-      /** Tenant Id */
-      tenant_id: string;
-      /** Uncertain Operations */
-      uncertain_operations: number;
-      /**
-       * Worker Liveness
-       * @default unknown
-       * @constant
-       */
-      worker_liveness: 'unknown';
-    };
-    /** ErrorResponse */
-    ErrorResponse: {
-      /** Detail */
-      detail: string;
-    };
-    /** EventPage */
-    EventPage: {
-      /**
-       * Delivery
-       * @default replayable-polling
-       * @constant
-       */
-      delivery: 'replayable-polling';
-      /** Events */
-      events: components['schemas']['AuditEnvelope'][];
-      /** Next After */
-      next_after: number;
-    };
-    /** EventResponse */
-    EventResponse: {
-      /** Actor */
-      actor: string;
-      /** Code */
-      code: string;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /** Id */
-      id: number;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'queued' | 'running' | 'completed' | 'failed' | 'uncertain';
-    };
-    /** HealthResponse */
-    HealthResponse: {
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'live' | 'ready';
-    };
+    /**
+     * Command
+     * @enum {string}
+     */
+    Command: 'plan' | 'provision' | 'apply' | 'destroy' | 'power' | 'reconcile';
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
       detail?: components['schemas']['ValidationError'][];
     };
-    /** ImageResponse */
-    ImageResponse: {
-      /** Authorized */
-      authorized: boolean;
-      availability: components['schemas']['Availability'];
-      /** Cloud Init */
-      cloud_init: boolean | null;
-      /** Compatible Plans */
-      compatible_plans: string[];
-      /** Image Id */
-      image_id: string;
-      minimum_requirements: components['schemas']['MinimumRequirements'] | null;
-      /** Operating System */
-      operating_system: string;
-      /** Qemu Guest Agent */
-      qemu_guest_agent: boolean | null;
-      /** Root Access */
-      root_access: boolean | null;
-      /** Ssh Access */
-      ssh_access: boolean | null;
+    /** InstanceCreateRequest */
+    InstanceCreateRequest: {
+      access?: components['schemas']['AccessRequest'];
       /**
-       * Status
-       * @enum {string}
-       */
-      status: 'pendiente' | 'certificada' | 'habilitada' | 'retirada';
-      /** Version */
-      version: string;
-    };
-    /** InstanceAccepted */
-    InstanceAccepted: {
-      /**
-       * Executor
-       * @default simulated
-       * @enum {string}
-       */
-      executor: 'simulated' | 'provisioning';
-      /** Instance Id */
-      instance_id: string;
-      /** Job Id */
-      job_id: string;
-      /** Operation Id */
-      operation_id: string;
-      /**
-       * Provisioning Service
-       * @default provisioning
+       * Environment
+       * @default lab
        * @constant
        */
-      provisioning_service: 'provisioning';
-      /**
-       * Status
-       * @default queued
-       * @constant
-       */
-      status: 'queued';
-    };
-    /** InstanceCreate */
-    InstanceCreate: {
-      access: components['schemas']['Access'];
+      environment: 'lab';
       /** Image Id */
       image_id: string;
       /** Name */
       name: string;
-      /** Network */
-      network?: components['schemas']['DHCPNetwork'] | components['schemas']['StaticNetwork'];
-      /**
-       * Plan Id
-       * @enum {string}
-       */
-      plan_id: 'kvm-1' | 'kvm-2' | 'kvm-3' | 'kvm-4';
+      /** Network Profile */
+      network_profile?: ('lab_dhcp' | 'prod_static') | null;
+      /** Plan Id */
+      plan_id: string;
       /**
        * Start On Create
        * @default true
        */
       start_on_create: boolean;
+      /** Tags */
+      tags?: string[];
     };
-    /** InstanceResponse */
-    InstanceResponse: {
-      access?: components['schemas']['AccessProgress'] | null;
+    /** InstanceSpec */
+    InstanceSpec: {
       /**
-       * Created At
-       * Format: date-time
+       * Disk Gb
+       * @default 20
        */
-      created_at: string;
-      /** Disk Gb */
       disk_gb: number;
+      /** Dns Servers */
+      dns_servers?: ('1.1.1.1' | '8.8.8.8')[];
       /**
-       * Executor
-       * @enum {string}
+       * Image
+       * @default ubuntu-2404
        */
-      executor: 'simulated' | 'provisioning';
-      /** Image */
       image: string;
+      /** Ipv4 Cidr */
+      ipv4_cidr?: string | null;
+      /** Ipv4 Gateway */
+      ipv4_gateway?: string | null;
       /**
-       * Infrastructure Kind
-       * @enum {string}
+       * Memory Mb
+       * @default 2048
        */
-      infrastructure_kind: 'simulated' | 'unprovisioned' | 'kvm';
-      /** Instance Id */
-      instance_id: string;
-      /** Ip Addresses */
-      ip_addresses?: string[];
-      /** Job Id */
-      job_id: string;
-      /** Memory Mb */
       memory_mb: number;
       /** Name */
       name: string;
       /**
        * Network Mode
-       * @default static
+       * @default dhcp
        * @enum {string}
        */
-      network_mode: 'static' | 'dhcp';
-      /** Network Observation */
-      network_observation?: {
-        [key: string]: unknown;
-      } | null;
-      /** Network Profile */
-      network_profile?: string | null;
-      /** Node */
-      node: string | null;
-      /** Node Preference */
-      node_preference?: string | null;
-      /** Operation Id */
-      operation_id: string;
+      network_mode: 'dhcp' | 'static';
       /**
-       * Provisioning Service
-       * @default provisioning
-       * @constant
-       */
-      provisioning_service: 'provisioning';
-      /** Result */
-      result: {
-        [key: string]: unknown;
-      } | null;
-      /**
-       * Start On Create
-       * @default false
-       */
-      start_on_create: boolean;
-      /**
-       * Status
+       * Network Profile
+       * @default lab_dhcp
        * @enum {string}
        */
-      status: 'pending' | 'provisioning' | 'ready' | 'failed' | 'deleting' | 'deleted';
-      /** Tenant Id */
-      tenant_id: string;
+      network_profile: 'lab_dhcp' | 'prod_static';
+      /** Ssh Public Keys */
+      ssh_public_keys?: string[];
       /**
-       * Updated At
-       * Format: date-time
+       * Started
+       * @default true
        */
-      updated_at: string;
-      /** Vcpus */
-      vcpus: number;
-      /** Vmid */
-      vmid: number | null;
-    };
-    /** JobAccepted */
-    JobAccepted: {
-      /** Job Id */
-      job_id: string;
+      started: boolean;
+      /** Tags */
+      tags?: string[];
       /**
-       * Status
-       * @default queued
-       * @constant
+       * Vcpus
+       * @default 2
        */
-      status: 'queued';
-    };
-    /** JobResponse */
-    JobResponse: {
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /** Job Id */
-      job_id: string;
-      /** Message */
-      message: string;
-      /** Operation */
-      operation: string;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'queued' | 'running' | 'completed' | 'failed';
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /** MinimumRequirements */
-    MinimumRequirements: {
-      /** Disk Gb */
-      disk_gb: number;
-      /** Memory Mb */
-      memory_mb: number;
-      /** Vcpus */
       vcpus: number;
     };
-    /** NetworkAccepted */
-    NetworkAccepted: {
+    /** OperationRequest */
+    OperationRequest: {
+      /** @default provision */
+      action: components['schemas']['Action'];
+      command: components['schemas']['Command'];
+      /**
+       * Environment
+       * @default lab
+       * @constant
+       */
+      environment: 'lab';
       /** Instance Id */
-      instance_id: string;
-      /** Job Id */
-      job_id: string;
-      /** Operation Id */
-      operation_id: string;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'queued' | 'running' | 'completed' | 'failed' | 'uncertain';
-    };
-    /** OperationResponse */
-    OperationResponse: {
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      deletion?: components['schemas']['DeletionProgress'] | null;
-      /** Error Code */
-      error_code: string | null;
-      /** Error Message */
-      error_message?: string | null;
-      /** Events */
-      events: components['schemas']['EventResponse'][];
-      /** Fulfillment */
-      fulfillment?: {
-        [key: string]: unknown;
-      } | null;
-      /** Initialization */
-      initialization?: {
-        [key: string]: unknown;
-      } | null;
-      /** Instance Id */
-      instance_id: string;
-      /** Kind */
-      kind: string;
-      /** Network */
-      network?: {
-        [key: string]: unknown;
-      } | null;
-      /**
-       * Normalized Status
-       * @enum {string}
-       */
-      normalized_status: 'queued' | 'running' | 'completed' | 'failed' | 'uncertain';
-      /** Operation Id */
-      operation_id: string;
-      power?: components['schemas']['PowerProgress'] | null;
-      /** Provisioning */
-      provisioning?: {
-        [key: string]: unknown;
-      } | null;
-      /**
-       * Recovery Required
-       * @default false
-       */
-      recovery_required: boolean;
-      /** Requested By */
-      requested_by: string;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'queued' | 'running' | 'completed' | 'failed' | 'uncertain';
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /** PlanResponse */
-    PlanResponse: {
-      availability: components['schemas']['Availability'];
-      /** Disk Gb */
-      disk_gb: number;
-      /** Memory Mb */
-      memory_mb: number;
-      /** Name */
-      name: string;
+      instance_id?: string | null;
       /** Plan Id */
-      plan_id: string;
-      /** Vcpus */
-      vcpus: number;
+      plan_id?: string | null;
+      /** Plan Operation Id */
+      plan_operation_id?: string | null;
+      power_action?: components['schemas']['PowerAction'] | null;
+      /** Source Operation Id */
+      source_operation_id?: string | null;
+      spec?: components['schemas']['InstanceSpec'] | null;
     };
-    /** PowerAccepted */
-    PowerAccepted: {
-      /** Instance Id */
-      instance_id: string;
-      /** Job Id */
-      job_id: string;
-      /** Operation Id */
-      operation_id: string;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'queued' | 'running' | 'completed' | 'failed' | 'uncertain';
+    /**
+     * PowerAction
+     * @enum {string}
+     */
+    PowerAction: 'start' | 'shutdown' | 'reboot';
+    /** ProvisionRequest */
+    ProvisionRequest: {
+      /** Plan Operation Id */
+      plan_operation_id?: string | null;
     };
-    /** PowerProgress */
-    PowerProgress: {
+    /** RecoveryRequest */
+    RecoveryRequest: {
       /**
-       * Action
-       * @enum {string}
+       * Previous Execution Stopped
+       * @default false
        */
-      action: 'start' | 'shutdown' | 'reboot';
-      /** Finished At */
-      finished_at: string | null;
-      /** Guest Ready */
-      guest_ready?: null;
-      /** Phase */
-      phase: string;
-      /** Power State */
-      power_state: ('running' | 'stopped') | null;
-      /** Recovery Required */
-      recovery_required: boolean;
-      /** Started At */
-      started_at: string | null;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'queued' | 'running' | 'completed' | 'failed' | 'uncertain';
-      /** Submitted At */
-      submitted_at: string | null;
+      previous_execution_stopped: boolean;
     };
-    /** PowerRequest */
-    PowerRequest: Record<string, never>;
-    /** PowerState */
-    PowerState: {
+    /** ServiceCreateRequest */
+    ServiceCreateRequest: {
       /**
-       * Accessible
-       * @default unknown
-       * @constant
-       */
-      accessible: 'unknown';
-      /** Blocked Reason */
-      blocked_reason?: string | null;
-      /**
-       * Cloud Init
-       * @default unknown
-       * @constant
-       */
-      cloud_init: 'unknown';
-      /**
-       * Guest Agent
-       * @default unknown
-       * @constant
-       */
-      guest_agent: 'unknown';
-      /** Guest Ready */
-      guest_ready?: null;
-      /** Instance Id */
-      instance_id: string;
-      /** Mutations Available */
-      mutations_available: boolean;
-      /**
-       * Observed At
-       * Format: date-time
-       */
-      observed_at: string;
-      /**
-       * Os Boot
-       * @default unknown
-       * @constant
-       */
-      os_boot: 'unknown';
-      /**
-       * Power State
+       * Application Id
        * @enum {string}
        */
-      power_state: 'running' | 'stopped';
-    };
-    /** StaticNetwork */
-    StaticNetwork: {
-      /** Gateway */
-      gateway: string;
-      /** Ipv4 Address */
-      ipv4_address: string;
-      /** Prefix Length */
-      prefix_length: number;
-      /**
-       * @description discriminator enum property added by openapi-typescript
-       * @enum {string}
-       */
-      profile_id: 'wan-static';
+      application_id: 'nextcloud' | 'n8n' | 'hermes' | 'openclaw';
+      configuration?: components['schemas']['ApplicationConfiguration'];
+      instance: components['schemas']['InstanceCreateRequest'];
+      secrets?: components['schemas']['ApplicationSecrets'];
     };
     /** ValidationError */
     ValidationError: {
@@ -939,7 +717,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  healthLive: {
+  live_health_live_get: {
     parameters: {
       query?: never;
       header?: never;
@@ -953,12 +731,12 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['HealthResponse'];
+          'application/json': unknown;
         };
       };
     };
   };
-  healthReady: {
+  ready_health_ready_get: {
     parameters: {
       query?: never;
       header?: never;
@@ -972,24 +750,57 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['HealthResponse'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
     };
   };
-  listAuditEvents: {
+  applications_catalog_v1_applications_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+    };
+  };
+  listEnvironments: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+    };
+  };
+  listEvents: {
     parameters: {
       query?: {
         after?: number;
         limit?: number;
+        offset?: number;
+        operation_id?: string | null;
+        sort?: 'asc' | 'desc';
       };
       header?: never;
       path?: never;
@@ -1002,23 +813,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['EventPage'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
       422: {
@@ -1029,17 +824,9 @@ export interface operations {
           'application/json': components['schemas']['HTTPValidationError'];
         };
       };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
     };
   };
-  listGoldenImages: {
+  listImages: {
     parameters: {
       query?: never;
       header?: never;
@@ -1053,31 +840,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ImageResponse'][];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
     };
@@ -1085,12 +848,11 @@ export interface operations {
   listInstances: {
     parameters: {
       query?: {
+        include_deleted?: boolean;
         limit?: number;
         name?: string | null;
-        network_profile?: string | null;
-        node?: string | null;
         offset?: number;
-        status?: ('pending' | 'provisioning' | 'ready' | 'failed' | 'deleting' | 'deleted') | null;
+        status?: string | null;
       };
       header?: never;
       path?: never;
@@ -1103,23 +865,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['InstanceResponse'][];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
       422: {
@@ -1128,14 +874,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
         };
       };
     };
@@ -1144,48 +882,23 @@ export interface operations {
     parameters: {
       query?: never;
       header?: {
-        'Idempotency-Key'?: string;
+        'Idempotency-Key'?: string | null;
       };
       path?: never;
       cookie?: never;
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['InstanceCreate'];
+        'application/json': components['schemas']['InstanceCreateRequest'];
       };
     };
     responses: {
       202: {
         headers: {
-          'Idempotency-Key'?: string;
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['InstanceAccepted'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
       422: {
@@ -1194,14 +907,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
         };
       };
     };
@@ -1222,31 +927,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['InstanceResponse'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
       422: {
@@ -1257,73 +938,27 @@ export interface operations {
           'application/json': components['schemas']['HTTPValidationError'];
         };
       };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
     };
   };
-  deleteDisposableInstance: {
+  deleteInstance: {
     parameters: {
       query?: never;
       header?: {
-        'Idempotency-Key'?: string;
+        'Idempotency-Key'?: string | null;
       };
       path: {
         instance_id: string;
       };
       cookie?: never;
     };
-    requestBody?: {
-      content: {
-        'application/json':
-          components['schemas']['DeleteRequest'] | components['schemas']['PowerRequest'] | null;
-      };
-    };
+    requestBody?: never;
     responses: {
       202: {
         headers: {
-          'Idempotency-Key'?: string;
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['DeletionAccepted'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
       422: {
@@ -1332,73 +967,27 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
         };
       };
     };
   };
-  verifyInstanceAccess: {
+  getInstanceNetwork: {
     parameters: {
       query?: never;
-      header: {
-        'Idempotency-Key': string;
-      };
+      header?: never;
       path: {
         instance_id: string;
       };
       cookie?: never;
     };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['PowerRequest'] | null;
-      };
-    };
+    requestBody?: never;
     responses: {
-      202: {
+      200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['NetworkAccepted'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
       422: {
@@ -1407,164 +996,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-    };
-  };
-  discoverInstanceNetwork: {
-    parameters: {
-      query?: never;
-      header: {
-        'Idempotency-Key': string;
-      };
-      path: {
-        instance_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['PowerRequest'] | null;
-      };
-    };
-    responses: {
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['NetworkAccepted'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-    };
-  };
-  initializeInstanceNetwork: {
-    parameters: {
-      query?: never;
-      header: {
-        'Idempotency-Key': string;
-      };
-      path: {
-        instance_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['PowerRequest'] | null;
-      };
-    };
-    responses: {
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['NetworkAccepted'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
         };
       };
     };
@@ -1585,39 +1016,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['PowerState'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
       422: {
@@ -1628,285 +1027,122 @@ export interface operations {
           'application/json': components['schemas']['HTTPValidationError'];
         };
       };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
     };
   };
-  rebootInstancePower: {
+  rebootInstance: {
     parameters: {
       query?: never;
       header?: {
-        'Idempotency-Key'?: string;
+        'Idempotency-Key'?: string | null;
       };
       path: {
         instance_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['PowerRequest'] | null;
-      };
-    };
-    responses: {
-      202: {
-        headers: {
-          'Idempotency-Key'?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PowerAccepted'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-    };
-  };
-  shutdownInstancePower: {
-    parameters: {
-      query?: never;
-      header?: {
-        'Idempotency-Key'?: string;
-      };
-      path: {
-        instance_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['PowerRequest'] | null;
-      };
-    };
-    responses: {
-      202: {
-        headers: {
-          'Idempotency-Key'?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PowerAccepted'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-    };
-  };
-  startInstancePower: {
-    parameters: {
-      query?: never;
-      header?: {
-        'Idempotency-Key'?: string;
-      };
-      path: {
-        instance_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: {
-      content: {
-        'application/json': components['schemas']['PowerRequest'] | null;
-      };
-    };
-    responses: {
-      202: {
-        headers: {
-          'Idempotency-Key'?: string;
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PowerAccepted'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-    };
-  };
-  getJob: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        job_id: string;
       };
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  shutdownInstance: {
+    parameters: {
+      query?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  startInstance: {
+    parameters: {
+      query?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  provisionInstance: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['ProvisionRequest'] | null;
+      };
+    };
     responses: {
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['JobResponse'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
       422: {
@@ -1917,21 +1153,19 @@ export interface operations {
           'application/json': components['schemas']['HTTPValidationError'];
         };
       };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
     };
   };
-  createSmokeJob: {
+  reconcileInstance: {
     parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
+      query?: {
+        source_operation_id?: string | null;
+      };
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
+      path: {
+        instance_id: string;
+      };
       cookie?: never;
     };
     requestBody?: never;
@@ -1941,36 +1175,20 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['JobAccepted'];
+          'application/json': unknown;
         };
       };
-      401: {
+      422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };
   };
-  getTenantDiagnostics: {
+  listNetworkProfiles: {
     parameters: {
       query?: never;
       header?: never;
@@ -1984,31 +1202,26 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Diagnostics'];
+          'application/json': unknown;
         };
       };
-      401: {
+    };
+  };
+  getObservability: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
     };
@@ -2032,31 +1245,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['OperationResponse'][];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
       422: {
@@ -2067,12 +1256,35 @@ export interface operations {
           'application/json': components['schemas']['HTTPValidationError'];
         };
       };
-      503: {
+    };
+  };
+  enqueueOperation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['OperationRequest'];
+      };
+    };
+    responses: {
+      200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };
@@ -2093,31 +1305,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['OperationResponse'];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
       422: {
@@ -2128,17 +1316,9 @@ export interface operations {
           'application/json': components['schemas']['HTTPValidationError'];
         };
       };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorResponse'];
-        };
-      };
     };
   };
-  listKVMPlans: {
+  listPlans: {
     parameters: {
       query?: never;
       header?: never;
@@ -2152,31 +1332,391 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['PlanResponse'][];
+          'application/json': unknown;
         };
       };
-      401: {
+    };
+  };
+  list_service_instances_v1_service_instances_get: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
         };
       };
-      403: {
+      422: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
-      503: {
+    };
+  };
+  create_service_instance_v1_service_instances_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string | null;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ServiceCreateRequest'];
+      };
+    };
+    responses: {
+      202: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['ErrorResponse'];
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_service_instance_v1_service_instances__service_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  delete_service_instance_v1_service_instances__service_id__delete: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string | null;
+      };
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  configure_service_connections_v1_service_instances__service_id__connections_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string | null;
+      };
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApplicationConnectionRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retrieve_service_credentials_v1_service_instances__service_id__credentials_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  deliver_service_v1_service_instances__service_id__deliver_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string | null;
+      };
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  service_tls_ca_v1_service_instances__service_id__tls_ca_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_service_job_v1_service_jobs__job_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  cancel_service_job_v1_service_jobs__job_id__cancel_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string | null;
+      };
+      path: {
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['RecoveryRequest'] | null;
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retry_service_job_v1_service_jobs__job_id__retry_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string | null;
+      };
+      path: {
+        job_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecoveryRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  service_workers_v1_service_workers_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+    };
+  };
+  listWorkers: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
         };
       };
     };
