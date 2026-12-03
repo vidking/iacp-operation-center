@@ -3018,62 +3018,42 @@ function OperationTimeline({ steps }: { steps: Record<string, unknown>[] }) {
   );
 }
 
-function publishedObject(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {};
+function statusCount(histogram: unknown, key: string): string {
+  if (!histogram || typeof histogram !== 'object' || Array.isArray(histogram)) {
+    return 'No publicado';
+  }
+  const counts = record(histogram);
+  if (!Object.hasOwn(counts, key)) return '0';
+  const count = counts[key];
+  return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
+    ? String(count)
+    : 'No publicado';
 }
 
 function ServiceProvisioningTelemetry({ observation }: { observation: Record<string, unknown> }) {
-  const services = publishedObject(observation.service_provisioning);
+  const services = record(observation.service_provisioning);
   if (Object.keys(services).length === 0) return null;
-  const dns = publishedObject(services.dns_status_counts);
-  const tls = publishedObject(services.tls_status_counts);
-  const jobs = publishedObject(services.job_status_counts);
-  const waiting = publishedObject(services.waiting_for_counts);
-  const serviceWorkers = Array.isArray(services.workers)
-    ? services.workers.map(publishedObject)
-    : [];
-  const traces = Array.isArray(services.recent) ? services.recent.map(publishedObject) : [];
+  const dns = services.dns_status_counts;
+  const tls = services.tls_status_counts;
+  const jobs = services.job_status_counts;
+  const waiting = services.waiting_for_counts;
+  const serviceWorkers = Array.isArray(services.workers) ? services.workers.map(record) : [];
+  const traces = Array.isArray(services.recent) ? services.recent.map(record) : [];
   return (
     <section aria-label="Aprovisionamiento de aplicaciones">
       <div className="metric-strip">
-        <TelemetryMetric
-          label="DNS publicado"
-          value={remoteText(dns, ['published'], 'No publicado')}
-        />
-        <TelemetryMetric
-          label="DNS en cuarentena"
-          value={remoteText(dns, ['quarantined'], 'No publicado')}
-        />
-        <TelemetryMetric
-          label="TLS verificado"
-          value={remoteText(tls, ['verified'], 'No publicado')}
-        />
-        <TelemetryMetric
-          label="Jobs en cola"
-          value={remoteText(jobs, ['queued'], 'No publicado')}
-        />
-        <TelemetryMetric
-          label="Jobs en ejecución"
-          value={remoteText(jobs, ['running'], 'No publicado')}
-        />
-        <TelemetryMetric
-          label="Jobs bloqueados"
-          value={remoteText(jobs, ['blocked'], 'No publicado')}
-        />
-        <TelemetryMetric
-          label="Jobs inciertos"
-          value={remoteText(jobs, ['uncertain'], 'No publicado')}
-        />
+        <TelemetryMetric label="DNS publicado" value={statusCount(dns, 'published')} />
+        <TelemetryMetric label="DNS en cuarentena" value={statusCount(dns, 'quarantined')} />
+        <TelemetryMetric label="TLS verificado" value={statusCount(tls, 'verified')} />
+        <TelemetryMetric label="Jobs en cola" value={statusCount(jobs, 'queued')} />
+        <TelemetryMetric label="Jobs en ejecución" value={statusCount(jobs, 'running')} />
+        <TelemetryMetric label="Jobs bloqueados" value={statusCount(jobs, 'blocked')} />
+        <TelemetryMetric label="Jobs inciertos" value={statusCount(jobs, 'uncertain')} />
         <TelemetryMetric
           label="Esperando suscripción"
-          value={remoteText(waiting, ['subscription'], 'No publicado')}
+          value={statusCount(waiting, 'subscription')}
         />
-        <TelemetryMetric
-          label="Esperando API Key"
-          value={remoteText(waiting, ['api_key'], 'No publicado')}
-        />
+        <TelemetryMetric label="Esperando API Key" value={statusCount(waiting, 'api_key')} />
       </div>
       {serviceWorkers.length > 0 && (
         <details>
@@ -3094,7 +3074,7 @@ function ServiceProvisioningTelemetry({ observation }: { observation: Record<str
         .filter((trace) => trace.is_agent === true)
         .map((trace) => {
           const id = trace.job_id ?? trace.service_id;
-          const auth = publishedObject(trace.auth);
+          const auth = record(trace.auth);
           const errorCode =
             typeof trace.error_code === 'string' && /^[A-Z0-9_.:-]{1,120}$/.test(trace.error_code)
               ? trace.error_code

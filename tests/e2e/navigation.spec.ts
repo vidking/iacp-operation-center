@@ -412,6 +412,11 @@ test('muestra los seis workers en una grilla uniforme y abre su detalle', async 
   await page.goto('/app/workers');
   await expect(page.locator('.worker-card')).toHaveCount(6);
   const serviceTelemetry = page.getByRole('region', { name: 'Aprovisionamiento de aplicaciones' });
+  const metric = (label: string) =>
+    serviceTelemetry.locator('.telemetry-metric').filter({ hasText: label }).locator('strong');
+  await expect(metric('Jobs en cola')).toHaveText('0');
+  await expect(metric('Jobs inciertos')).toHaveText('1');
+  await expect(metric('Esperando API Key')).toHaveText('No publicado');
   await serviceTelemetry.getByText('Workers de aplicaciones').click();
   await expect(serviceTelemetry.getByText('service-worker-1')).toBeVisible();
   await expect(serviceTelemetry.getByText('fixture-model')).toBeVisible();
