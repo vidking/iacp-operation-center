@@ -3018,6 +3018,77 @@ function OperationTimeline({ steps }: { steps: Record<string, unknown>[] }) {
   );
 }
 
+function publishedObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function ServiceProvisioningTelemetry({ observation }: { observation: Record<string, unknown> }) {
+  const services = publishedObject(observation.service_provisioning);
+  if (Object.keys(services).length === 0) return null;
+  const dns = publishedObject(services.dns_status_counts);
+  const tls = publishedObject(services.tls_status_counts);
+  const jobs = publishedObject(services.job_status_counts);
+  const waiting = publishedObject(services.waiting_for_counts);
+  const traces = Array.isArray(services.recent) ? services.recent.map(publishedObject) : [];
+  return (
+    <section aria-label="Aprovisionamiento de aplicaciones">
+      <div className="metric-strip">
+        <TelemetryMetric
+          label="DNS publicado"
+          value={remoteText(dns, ['published'], 'No publicado')}
+        />
+        <TelemetryMetric
+          label="DNS en cuarentena"
+          value={remoteText(dns, ['quarantined'], 'No publicado')}
+        />
+        <TelemetryMetric
+          label="TLS verificado"
+          value={remoteText(tls, ['verified'], 'No publicado')}
+        />
+        <TelemetryMetric
+          label="Jobs en cola"
+          value={remoteText(jobs, ['queued'], 'No publicado')}
+        />
+        <TelemetryMetric
+          label="Jobs bloqueados"
+          value={remoteText(jobs, ['blocked'], 'No publicado')}
+        />
+        <TelemetryMetric
+          label="Jobs inciertos"
+          value={remoteText(jobs, ['uncertain'], 'No publicado')}
+        />
+        <TelemetryMetric
+          label="Esperando suscripción"
+          value={remoteText(waiting, ['subscription'], 'No publicado')}
+        />
+        <TelemetryMetric
+          label="Esperando API Key"
+          value={remoteText(waiting, ['api_key'], 'No publicado')}
+        />
+      </div>
+      {traces
+        .filter((trace) => trace.is_agent === true)
+        .map((trace) => {
+          const id = trace.job_id ?? trace.service_id;
+          const auth = publishedObject(trace.auth);
+          return (
+            <div className="detail-timeline-row" key={String(id)}>
+              <Activity size={14} />
+              <div>
+                <strong>{remoteText(trace, ['application_id'], 'Agente')}</strong>
+                <span>{remoteText(auth, ['provider'], 'Proveedor no publicado')}</span>
+                <span>{remoteText(trace, ['phase'], 'Fase no publicada')}</span>
+              </div>
+              <span>{remoteText(trace, ['state'], 'Estado no publicado')}</span>
+            </div>
+          );
+        })}
+    </section>
+  );
+}
+
 export function WorkersPage() {
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
@@ -3078,6 +3149,7 @@ export function WorkersPage() {
             value={remoteText(observation, ['uncertain_operations'], 'Desconocido')}
           />
         </div>
+        <ServiceProvisioningTelemetry observation={observation} />
         <div className="module-toolbar worker-toolbar">
           <span className="live-caption">
             <Activity size={14} /> Fuente: {workers.data?.source ?? 'consultando'} ·{' '}
