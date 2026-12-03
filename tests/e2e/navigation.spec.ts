@@ -353,7 +353,39 @@ test('muestra los seis workers en una grilla uniforme y abre su detalle', async 
         available: true,
         source: 'workers',
         items: workers,
-        observability: { active_operations: 1, queue_depth: 0, uncertain_operations: 0 },
+        observability: {
+          active_operations: 1,
+          queue_depth: 0,
+          uncertain_operations: 0,
+          service_provisioning: {
+            dns_status_counts: { published: 2 },
+            tls_status_counts: { verified: 1 },
+            job_status_counts: { running: 1, uncertain: 1 },
+            workers: [
+              {
+                worker_id: 'service-worker-1',
+                status: 'idle',
+                last_heartbeat: '2026-10-31T00:00:00.000Z',
+              },
+            ],
+            recent: [
+              {
+                job_id: 'service-job-fixture',
+                is_agent: true,
+                application_id: 'openclaw',
+                phase: 'recovery',
+                state: 'recovery_required',
+                error_code: 'SERVICE_EXECUTION_UNCERTAIN',
+                auth: {
+                  provider: 'openai',
+                  mode: 'api_key',
+                  model_id: 'fixture-model',
+                  status: 'configured',
+                },
+              },
+            ],
+          },
+        },
         evidence: { source: 'published', available: true, count: 6, reason: null },
       },
     }),
@@ -379,6 +411,11 @@ test('muestra los seis workers en una grilla uniforme y abre su detalle', async 
 
   await page.goto('/app/workers');
   await expect(page.locator('.worker-card')).toHaveCount(6);
+  const serviceTelemetry = page.getByRole('region', { name: 'Aprovisionamiento de aplicaciones' });
+  await serviceTelemetry.getByText('Workers de aplicaciones').click();
+  await expect(serviceTelemetry.getByText('service-worker-1')).toBeVisible();
+  await expect(serviceTelemetry.getByText('fixture-model')).toBeVisible();
+  await expect(serviceTelemetry.getByText('SERVICE_EXECUTION_UNCERTAIN')).toBeVisible();
   const heights = await page
     .locator('.worker-card')
     .evaluateAll((cards) => cards.map((card) => Math.round(card.getBoundingClientRect().height)));

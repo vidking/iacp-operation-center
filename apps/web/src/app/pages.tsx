@@ -3031,6 +3031,9 @@ function ServiceProvisioningTelemetry({ observation }: { observation: Record<str
   const tls = publishedObject(services.tls_status_counts);
   const jobs = publishedObject(services.job_status_counts);
   const waiting = publishedObject(services.waiting_for_counts);
+  const serviceWorkers = Array.isArray(services.workers)
+    ? services.workers.map(publishedObject)
+    : [];
   const traces = Array.isArray(services.recent) ? services.recent.map(publishedObject) : [];
   return (
     <section aria-label="Aprovisionamiento de aplicaciones">
@@ -3052,6 +3055,10 @@ function ServiceProvisioningTelemetry({ observation }: { observation: Record<str
           value={remoteText(jobs, ['queued'], 'No publicado')}
         />
         <TelemetryMetric
+          label="Jobs en ejecución"
+          value={remoteText(jobs, ['running'], 'No publicado')}
+        />
+        <TelemetryMetric
           label="Jobs bloqueados"
           value={remoteText(jobs, ['blocked'], 'No publicado')}
         />
@@ -3068,18 +3075,41 @@ function ServiceProvisioningTelemetry({ observation }: { observation: Record<str
           value={remoteText(waiting, ['api_key'], 'No publicado')}
         />
       </div>
+      {serviceWorkers.length > 0 && (
+        <details>
+          <summary>Workers de aplicaciones</summary>
+          {serviceWorkers.map((worker) => (
+            <div className="detail-timeline-row" key={String(worker.worker_id)}>
+              <Activity size={14} />
+              <div>
+                <strong>{remoteText(worker, ['worker_id'])}</strong>
+                <span>{remoteText(worker, ['last_heartbeat'], 'Heartbeat no publicado')}</span>
+              </div>
+              <span>{remoteText(worker, ['status'])}</span>
+            </div>
+          ))}
+        </details>
+      )}
       {traces
         .filter((trace) => trace.is_agent === true)
         .map((trace) => {
           const id = trace.job_id ?? trace.service_id;
           const auth = publishedObject(trace.auth);
+          const errorCode =
+            typeof trace.error_code === 'string' && /^[A-Z0-9_.:-]{1,120}$/.test(trace.error_code)
+              ? trace.error_code
+              : null;
           return (
             <div className="detail-timeline-row" key={String(id)}>
               <Activity size={14} />
               <div>
                 <strong>{remoteText(trace, ['application_id'], 'Agente')}</strong>
                 <span>{remoteText(auth, ['provider'], 'Proveedor no publicado')}</span>
+                <span>{remoteText(auth, ['model_id'], 'Modelo no publicado')}</span>
+                <span>{remoteText(auth, ['mode'], 'Modalidad no publicada')}</span>
+                <span>{remoteText(auth, ['status'], 'Autenticación no publicada')}</span>
                 <span>{remoteText(trace, ['phase'], 'Fase no publicada')}</span>
+                {errorCode && <span>{errorCode}</span>}
               </div>
               <span>{remoteText(trace, ['state'], 'Estado no publicado')}</span>
             </div>
