@@ -4836,6 +4836,39 @@ input[type='checkbox'] {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.service-domain-list {
+  display: grid;
+  gap: 7px;
+}
+.service-domain-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-soft);
+}
+.service-domain-row > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+.service-domain-row strong {
+  overflow-wrap: anywhere;
+  font-size: 0.76rem;
+}
+.service-domain-row span,
+.service-domain-row a {
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+.service-domain-row a {
+  color: var(--accent);
+  white-space: nowrap;
+}
 .detail-timeline-row,
 .worker-modal-event {
   padding-block: 7px;

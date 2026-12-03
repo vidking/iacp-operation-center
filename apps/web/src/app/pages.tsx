@@ -70,6 +70,7 @@ import {
   Pagination,
   UnavailableState,
 } from './components';
+import { ServicePublicationPanel, ServiceProvisioningPanel } from './service-publication';
 
 type LoginForm = { username: string; password: string };
 
@@ -1823,6 +1824,7 @@ export function ApplicationsPage() {
   );
   useEffect(() => setServiceOffset(0), [connectionId]);
   const workers = useServiceWorkers(connectionId, Boolean(session.data?.authenticated));
+  const controlPlaneObservability = useWorkers(connectionId, Boolean(session.data?.authenticated));
   const plans = usePlans(connectionId, Boolean(session.data?.authenticated));
   const images = useImages(connectionId, Boolean(session.data?.authenticated));
   const networkProfiles = useNetworkProfiles(connectionId, Boolean(session.data?.authenticated));
@@ -2072,6 +2074,18 @@ export function ApplicationsPage() {
             reason="Una o más lecturas LIVE de catálogo, instancias o workers fallaron. No se reemplazan con fixtures."
           />
         ) : null}
+        <ServiceProvisioningPanel
+          observability={controlPlaneObservability.data?.observability}
+          state={
+            !connectionId
+              ? 'disabled'
+              : controlPlaneObservability.isError
+                ? 'error'
+                : controlPlaneObservability.isPending
+                  ? 'pending'
+                  : 'ready'
+          }
+        />
         <div className="application-catalog-grid">
           {(applications.data?.items ?? []).map((item, index) => (
             <button
@@ -2445,6 +2459,7 @@ function ServiceDetailContent({
           Servicio · {remoteText(service, ['application_id', 'application'])}
         </span>
       </div>
+      <ServicePublicationPanel publication={service.publication} domains={service.domains} />
       <section className="detail-section">
         <div className="detail-section-heading">
           <span className="eyebrow">APLICACIÓN</span>
