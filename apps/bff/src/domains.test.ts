@@ -136,6 +136,8 @@ it('gestiona dominios existentes mediante autoridad IACP, con alcance y consenti
         status: 'retired',
         remove_external_records: true,
       });
+    if (path.endsWith('/domains'))
+      return Response.json({ detail: 'SERVICE_NOT_FOUND' }, { status: 404 });
     return Response.json({ detail: 'UNEXPECTED_REQUEST' }, { status: 404 });
   });
 
@@ -281,6 +283,14 @@ it('gestiona dominios existentes mediante autoridad IACP, con alcance y consenti
     });
     expect(failure.statusCode).toBe(409);
     expect(failure.body).not.toContain(bearer);
+    // Código observado en la API real de DEV para un servicio inexistente.
+    const absent = await app.inject({
+      method: 'GET',
+      url: '/api/v2/service-instances/' + randomUUID() + '/domains' + query,
+      headers: operation,
+    });
+    expect(absent.statusCode).toBe(404);
+    expect(absent.body).toContain('SERVICE_NOT_FOUND');
     const offered = await app.inject({
       method: 'POST',
       url: webDomain + '/delegations' + query,

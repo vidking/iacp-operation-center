@@ -449,9 +449,7 @@ async function domainRequest(
     const detail = (cause.body as { detail?: unknown } | null)?.detail;
     const safe =
       typeof detail === 'string' &&
-      /^(?:SERVICE_DOMAIN_|SERVICE_DNS_|SERVICE_EXTERNAL_DOMAIN_|DELEGATION_|IACP_)[A-Z0-9_]{1,80}$/.test(
-        detail,
-      ) &&
+      /^(?:SERVICE_|DELEGATION_|CAMPAIGN_|IACP_)[A-Z0-9_]{1,80}$/.test(detail) &&
       !detail.includes(bearer);
     throw new UpstreamResponseError(cause.status, safe ? { detail } : null);
   }
