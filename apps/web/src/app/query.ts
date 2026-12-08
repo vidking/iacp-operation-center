@@ -232,6 +232,15 @@ export function useServiceDetail(connectionId: string | null, serviceId: string)
   });
 }
 
+export function useServiceDomains(connectionId: string, serviceId: string) {
+  return useQuery({
+    queryKey: ['service-domains', connectionId, serviceId],
+    queryFn: () => apiClient.serviceDomains(connectionId, serviceId),
+    refetchInterval: 10_000,
+    retry: false,
+  });
+}
+
 export function useServiceJob(connectionId: string | null, jobId: string) {
   return useQuery({
     queryKey: ['service-job', connectionId, jobId],

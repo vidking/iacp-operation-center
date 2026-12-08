@@ -62,6 +62,7 @@ import {
 } from './query';
 import type { OverviewSourceSnapshot } from './query';
 import {
+  DetailFact,
   DetailModal,
   EvidenceState,
   FreshnessIndicator,
@@ -70,6 +71,8 @@ import {
   Pagination,
   UnavailableState,
 } from './components';
+import { DomainAvailabilityCheck, ServiceDomainsPanel } from './domains';
+import { formatRemoteDate } from './format';
 
 type LoginForm = { username: string; password: string };
 
@@ -658,23 +661,6 @@ function InstanceIpCell({
       )}
     </span>
   );
-}
-
-const operationalDate = new Intl.DateTimeFormat('es-CR', {
-  timeZone: 'America/Costa_Rica',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hour12: false,
-});
-
-function formatRemoteDate(value: unknown): string {
-  if (typeof value !== 'string' || !value) return 'No publicado';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : operationalDate.format(date);
 }
 
 function evidenceTimestamp(item: Record<string, unknown>): number {
@@ -2264,6 +2250,9 @@ export function ApplicationsPage() {
           </form>
           {notice ? <pre className="result-block">{notice}</pre> : null}
         </section>
+        {connectionId ? (
+          <DomainAvailabilityCheck key={connectionId} connectionId={connectionId} />
+        ) : null}
         <section className="service-worker-section">
           <div className="panel-heading">
             <div>
@@ -2609,6 +2598,14 @@ function ServiceDetailContent({
           />
         ) : null}
       </section>
+      {connectionId && serviceId ? (
+        <ServiceDomainsPanel
+          key={connectionId + ':' + serviceId}
+          connectionId={connectionId}
+          serviceId={serviceId}
+          canOperate={canOperate && isWebApplication(service.application_id)}
+        />
+      ) : null}
     </>
   );
 }
@@ -2976,15 +2973,6 @@ function RemoteRecordModal({
         />
       ) : null}
     </DetailModal>
-  );
-}
-
-function DetailFact({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="detail-fact">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
   );
 }
 

@@ -523,3 +523,82 @@ test('presenta Operations como historial compacto y abre el detalle correlaciona
   });
   await expect.poll(() => content.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
 });
+
+test('presenta los dominios del servicio y sus registros DNS sin desbordar', async ({
+  page,
+}, testInfo) => {
+  const connection = {
+    id: 'controlplane-domains-test',
+    name: 'ControlPlane domains fixture',
+    endpoint: 'https://fixture.invalid',
+    kind: 'controlplane-v2',
+    status: 'active-partial',
+    scopeConfirmed: true,
+    mode: 'LIVE',
+    active: true,
+    tenantId: 'fixture-tenant',
+    tenantPublished: true,
+    dependencies: 'not-published',
+    lastValidationAt: '2026-12-07T10:00:00.000Z',
+    evidenceAt: '2026-12-07T10:00:00.000Z',
+    credentialVersion: 1,
+    contractFingerprint: 'fixture-contract',
+  };
+  const service = {
+    service_id: 'fixture-service',
+    name: 'qa-domains',
+    application_id: 'n8n',
+    status: 'ready',
+  };
+  await page.unroute('**/api/v2/connections');
+  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
+  await page.route('**/api/v2/service-instances?**', (route) =>
+    route.fulfill({ json: { connectionId: connection.id, items: [service] } }),
+  );
+  await page.route('**/api/v2/service-instances/fixture-service?**', (route) =>
+    route.fulfill({ json: { connectionId: connection.id, item: service } }),
+  );
+  await page.route('**/api/v2/service-instances/fixture-service/domains?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: {
+          primary: null,
+          active_primary: null,
+          domains: [
+            {
+              domain_id: 'fixture-domain',
+              fqdn: 'automatizaciones.cliente-con-un-nombre-largo.com',
+              mode: 'external',
+              primary: false,
+              status: 'pending_verification',
+              tls_status: 'not_configured',
+              access_url: null,
+              redirect_target: null,
+              expires_at: '2026-12-08T10:00:00.000Z',
+              generation: 1,
+              records: [
+                {
+                  type: 'TXT',
+                  name: '_iacp-verification.automatizaciones.cliente-con-un-nombre-largo.com',
+                  value: 'fixture-challenge-value-0123456789-abcdefghi',
+                  ttl: 300,
+                },
+              ],
+              guest_action: null,
+              publication_verification: null,
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto('/app/applications');
+  await page.locator('.service-instance-main').click();
+  const panel = page.getByRole('region', { name: 'Dominios del servicio' });
+  await expect(panel.getByRole('button', { name: 'Desvincular' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Desvincular' }).scrollIntoViewIfNeeded();
+  const content = page.getByRole('region', { name: 'Contenido del detalle' });
+  expect(await content.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('service-domains-fixture.png') });
+});

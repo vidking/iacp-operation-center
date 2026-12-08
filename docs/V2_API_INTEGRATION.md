@@ -69,3 +69,10 @@ concesión: no se incluye en listados ni en auditoría. El consentimiento del
 propietario dentro del invitado sigue siendo obligatorio. Esta superficie está
 probada con una fuente IACP simulada; falta su certificación contra dominios
 reales.
+
+La interfaz web usa estas rutas desde Applications: la disponibilidad de
+subdominio en la propia página y, en el detalle de cada instancia de servicio,
+el listado, el alta de dominio externo, los registros DNS publicados, las
+verificaciones, la renovación del reto y el retiro. Solo el rol Administrador ve
+las acciones; el retiro, la renovación y la verificación como principal piden
+confirmación. Las concesiones de dominio aún no tienen interfaz.
