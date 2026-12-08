@@ -41,6 +41,7 @@ import {
   getUser,
   listUsers,
   replaceUserGrants,
+  replaceUserResourceGrants,
   updateSettings,
   updateUser,
   verifyCsrf,
@@ -71,7 +72,8 @@ import {
   getServiceResource,
   getInstance,
   getOperation,
-  getInstanceEvidence,
+  invalidateConnectionHistory,
+  listEvents,
   isUpstreamResponseError,
   listEventsPage,
   listIncidents,
@@ -89,7 +91,22 @@ import {
   changeInstancePower,
   mutateServiceJob,
   mutateServiceInstance,
+  getInstancePower,
+  getInstanceNetwork,
+  reconcileInstance,
 } from './technical';
+import {
+  assignNewResource,
+  claimProvisionedResources,
+  extractRemoteIdentifiers,
+  filterVisibleResources,
+  hasResourceAccess,
+  listResourceAssignments,
+  listActionIntents,
+  recordActionIntent,
+  updateActionIntentEvidence,
+  visibleResourceIds,
+} from './resources';
 
 type AppRequest = FastifyRequest & {
   sessionUser?: ReturnType<typeof findSession>;
@@ -209,6 +226,135 @@ async function requireConnectionAccess(
   return true;
 }
 
+async function requireResourceAccess(
+  request: AppRequest,
+  reply: FastifyReply,
+  database: Database,
+  connectionId: string,
+  instanceId: string,
+  operation = false,
+): Promise<boolean> {
+  if (!(await requireConnectionAccess(request, reply, database, connectionId, operation)))
+    return false;
+  if (
+    request.sessionUser &&
+    hasResourceAccess(database, request.sessionUser, connectionId, instanceId, operation)
+  ) {
+    return true;
+  }
+  await error(
+    reply,
+    403,
+    'RESOURCE_ACCESS_DENIED',
+    operation
+      ? 'La identidad no tiene permiso de operación sobre esta instancia.'
+      : 'La identidad no tiene permiso de lectura sobre esta instancia.',
+    request,
+  );
+  return false;
+}
+
+async function requireOperatorRole(
+  request: AppRequest,
+  reply: FastifyReply,
+  database: Database,
+): Promise<boolean> {
+  await requireSession(request, reply, database);
+  if (reply.sent || !request.sessionUser) return false;
+  if (request.sessionUser.role !== 'Lector') return true;
+  await error(reply, 403, 'OPERATOR_REQUIRED', 'Lector solo puede observar.', request);
+  return false;
+}
+
+function pageForUser<T extends { total: number | null }>(request: AppRequest, page: T): T {
+  return request.sessionUser?.role === 'Administrador' ? page : { ...page, total: null };
+}
+
+function instanceIdFromItem(item: Record<string, unknown>): string | null {
+  const value = item.instance_id ?? item.instanceId ?? item.id;
+  return typeof value === 'string' && value ? value : null;
+}
+
+function publishedIncidentStatus(item: Record<string, unknown>): string {
+  const status = item.normalized_status ?? item.status;
+  return typeof status === 'string' ? status.toLowerCase() : 'unknown';
+}
+
+function filterInstancesForView(request: FastifyRequest, items: unknown[]): unknown[] {
+  const url = new URL(request.url, 'http://iacoc.local');
+  const status = url.searchParams.get('status');
+  const includeDeleted = url.searchParams.get('include_deleted') === 'true';
+  if (includeDeleted || status === 'deleted' || status === 'all') return items;
+  return items.filter((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const record = item as Record<string, unknown>;
+    const remoteStatus = String(record.normalized_status ?? record.status ?? '').toLowerCase();
+    return remoteStatus !== 'deleted';
+  });
+}
+
+function filterRemoteItemsForUser(
+  database: Database,
+  request: AppRequest,
+  connectionId: string,
+  items: unknown[],
+): Record<string, unknown>[] {
+  const records = items.filter((item): item is Record<string, unknown> =>
+    Boolean(item && typeof item === 'object'),
+  );
+  return request.sessionUser
+    ? filterVisibleResources(database, request.sessionUser, connectionId, records)
+    : [];
+}
+
+function workerInstanceIds(item: Record<string, unknown>): string[] {
+  const ids = new Set<string>();
+  const collect = (value: unknown) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+    const record = value as Record<string, unknown>;
+    for (const key of ['instance_id', 'instanceId', 'vmid']) {
+      const candidate = record[key];
+      if (typeof candidate === 'string' && candidate) ids.add(candidate);
+      if (typeof candidate === 'number') ids.add(String(candidate));
+    }
+  };
+  collect(item);
+  for (const key of ['current_operation', 'last_operation', 'active_operation', 'operation']) {
+    collect(item[key]);
+  }
+  return [...ids];
+}
+
+function filterWorkersForUser(
+  database: Database,
+  request: AppRequest,
+  connectionId: string,
+  workers: unknown[],
+): Record<string, unknown>[] {
+  const records = workers.filter((item): item is Record<string, unknown> =>
+    Boolean(item && typeof item === 'object'),
+  );
+  if (request.sessionUser?.role === 'Administrador') return records;
+  const ids = request.sessionUser
+    ? visibleResourceIds(database, request.sessionUser, connectionId)
+    : new Set<string>();
+  if (!ids) return records;
+  return records.filter((item) =>
+    workerInstanceIds(item).some((instanceId) => ids.has(instanceId)),
+  );
+}
+
+function observabilityForUser(
+  request: AppRequest,
+  value: Record<string, unknown>,
+): Record<string, unknown> {
+  if (request.sessionUser?.role === 'Administrador') return value;
+  return {
+    evidence_at: value.evidence_at ?? null,
+    worker_liveness: 'unknown',
+  };
+}
+
 function requireCsrf(request: AppRequest, database: Database): boolean {
   const token = cookieToken(request);
   const csrf = csrfHeader(request);
@@ -246,7 +392,8 @@ function disconnectedCapabilities(): Capability[] {
 
 function publishedEvidence(
   count: number,
-  source: 'published' | 'derived' | 'operation-history' | 'not-published' = 'published',
+  source:
+    'published' | 'derived' | 'operation-history' | 'local-intent' | 'not-published' = 'published',
   reason: string | null = null,
 ) {
   return {
@@ -283,6 +430,23 @@ function upstreamQuery(request: FastifyRequest): string {
   return query ? '?' + query : '';
 }
 
+function localHistoryQuery(request: FastifyRequest): string {
+  const upstream = upstreamQuery(request);
+  const parameters = new URLSearchParams(upstream.startsWith('?') ? upstream.slice(1) : upstream);
+  const requestQuery = request.query as Record<string, unknown>;
+  for (const key of ['refresh', 'period']) {
+    const value = requestQuery[key];
+    if (typeof value === 'string' && value) parameters.set(key, value);
+  }
+  const query = parameters.toString();
+  return query ? '?' + query : '';
+}
+
+function includeNetworkFromQuery(request: FastifyRequest): boolean {
+  const query = request.query as Record<string, unknown>;
+  return query.include_network === true || query.include_network === 'true';
+}
+
 function remoteError(reply: FastifyReply, request: FastifyRequest, cause: unknown) {
   if (cause instanceof ApplicationProvisioningUnavailable) {
     return error(reply, 422, 'APPLICATION_NOT_PROVISIONABLE', cause.message, request);
@@ -295,6 +459,17 @@ function remoteError(reply: FastifyReply, request: FastifyRequest, cause: unknow
   }
   if (isUpstreamResponseError(cause)) {
     const body = cause.body as { detail?: unknown; message?: unknown } | null;
+    const redactDetail = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(redactDetail);
+      if (!value || typeof value !== 'object') return value;
+      return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>)
+          .filter(
+            ([key]) => !/(password|token|bearer|secret|private[_-]?key|credential)/i.test(key),
+          )
+          .map(([key, nested]) => [key, redactDetail(nested)]),
+      );
+    };
     const detail = typeof body?.detail === 'string' ? body.detail : body?.message;
     const code =
       typeof detail === 'string' && /^[A-Z][A-Z0-9_]{2,95}$/.test(detail)
@@ -305,7 +480,9 @@ function remoteError(reply: FastifyReply, request: FastifyRequest, cause: unknow
         ? detail
         : Array.isArray(body?.detail)
           ? 'IACP rechazó los campos de la solicitud. Revisa los datos y el catálogo de esta fuente.'
-          : 'IACP rechazó la solicitud.';
+          : body?.detail && typeof body.detail === 'object'
+            ? JSON.stringify(redactDetail(body.detail)).slice(0, 800)
+            : 'IACP rechazó la solicitud.';
     return error(
       reply,
       cause.status >= 400 && cause.status < 500 ? cause.status : 502,
@@ -474,6 +651,12 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         parsed.data.tenant,
       );
       replaceUserGrants(database, id, parsed.data.grants);
+      replaceUserResourceGrants(
+        database,
+        id,
+        parsed.data.resourceGrants,
+        appRequest.sessionUser?.id ?? null,
+      );
       const user = getUser(database, id);
       if (!user)
         return error(reply, 500, 'STATE_ERROR', 'La identidad no pudo persistirse.', request);
@@ -520,6 +703,57 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         cause instanceof Error ? cause.message : 'No fue posible actualizar la identidad.';
       return error(reply, 409, 'USER_REJECTED', message, request);
     }
+  });
+
+  app.get('/api/v2/users/:id/resources', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    return reply.send(
+      listResourceAssignments(database, String((request.params as { id: string }).id)),
+    );
+  });
+
+  app.put('/api/v2/users/:id/resources', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database)) {
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    }
+    const resources = Array.isArray(request.body) ? request.body : [];
+    const parsed = resources.map((item) => {
+      const value = item as Record<string, unknown>;
+      return {
+        connectionId: String(value.connectionId ?? ''),
+        instanceId: String(value.instanceId ?? ''),
+        canRead: value.canRead === true,
+        canOperate: value.canOperate === true,
+      };
+    });
+    const valid = parsed.every(
+      (item) =>
+        item.connectionId.length > 0 &&
+        item.instanceId.length > 0 &&
+        (item.canRead || item.canOperate),
+    );
+    if (!valid)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'La asignación de recursos no cumple el contrato.',
+        request,
+      );
+    const userId = String((request.params as { id: string }).id);
+    replaceUserResourceGrants(database, userId, parsed, appRequest.sessionUser?.id ?? null);
+    return reply.send(listResourceAssignments(database, userId));
   });
 
   app.get('/api/v2/settings', async (request, reply) => {
@@ -856,6 +1090,29 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     }
   });
 
+  async function requireServiceAccess(
+    request: AppRequest,
+    reply: FastifyReply,
+    connectionId: string,
+    serviceId: string,
+  ): Promise<boolean> {
+    if (request.sessionUser?.role === 'Administrador') return true;
+    const service = await getServiceResource(
+      database,
+      config,
+      connectionId,
+      'service-instances',
+      serviceId,
+    );
+    return requireResourceAccess(
+      request,
+      reply,
+      database,
+      connectionId,
+      String(service.instance_id ?? ''),
+    );
+  }
+
   app.get('/api/v2/service-instances', async (request, reply) => {
     const appRequest = request as AppRequest;
     await requireSession(appRequest, reply, database);
@@ -871,10 +1128,12 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         connectionId,
         upstreamQuery(request),
       );
+      const items = filterRemoteItemsForUser(database, appRequest, connectionId, result.items);
       return reply.send({
         connectionId,
-        ...result,
-        evidence: publishedEvidence(result.items.length),
+        items,
+        page: pageForUser(appRequest, result.page),
+        evidence: publishedEvidence(items.length),
       });
     } catch (cause) {
       return remoteError(reply, request, cause);
@@ -891,6 +1150,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
       const { serviceId } = request.params as { serviceId: string };
+      if (!(await requireServiceAccess(appRequest, reply, connectionId, serviceId))) return;
       return reply.send({
         connectionId,
         item: await getServiceResource(
@@ -916,10 +1176,13 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
       const { jobId } = request.params as { jobId: string };
-      return reply.send({
-        connectionId,
-        item: await getServiceResource(database, config, connectionId, 'service-jobs', jobId),
-      });
+      const item = await getServiceResource(database, config, connectionId, 'service-jobs', jobId);
+      if (
+        appRequest.sessionUser?.role !== 'Administrador' &&
+        !(await requireServiceAccess(appRequest, reply, connectionId, String(item.service_id)))
+      )
+        return;
+      return reply.send({ connectionId, item });
     } catch (cause) {
       return remoteError(reply, request, cause);
     }
@@ -935,14 +1198,15 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
       const result = await listServiceWorkers(database, config, connectionId);
+      const workers = filterWorkersForUser(database, appRequest, connectionId, result.workers);
       return reply.send({
         connectionId,
-        items: result.workers,
+        items: workers,
         available: true,
         source: 'workers',
         max_concurrent: result.max_concurrent,
         observability: {},
-        evidence: publishedEvidence(result.workers.length),
+        evidence: publishedEvidence(workers.length),
       });
     } catch (cause) {
       return remoteError(reply, request, cause);
@@ -959,6 +1223,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
       const { serviceId } = request.params as { serviceId: string };
+      if (!(await requireServiceAccess(appRequest, reply, connectionId, serviceId))) return;
       return reply.send({
         connectionId,
         item: await getServiceProvisioning(database, config, connectionId, serviceId),
@@ -1012,6 +1277,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     const { connectionId } = query.data;
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
+      if (!(await requireServiceAccess(appRequest, reply, connectionId, parameters.data.serviceId)))
+        return;
       const item = await serviceDomains(database, config, connectionId, parameters.data.serviceId);
       return reply.header('cache-control', 'no-store').send({ connectionId, item });
     } catch (cause) {
@@ -1037,6 +1304,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
       const { serviceId, domainId } = parameters.data;
+      if (!(await requireServiceAccess(appRequest, reply, connectionId, serviceId))) return;
       const items = await domainGrants(database, config, connectionId, serviceId, domainId);
       return reply.header('cache-control', 'no-store').send({ connectionId, items });
     } catch (cause) {
@@ -1387,15 +1655,95 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
-      const result = await listInstances(database, config, connectionId, upstreamQuery(request));
+      const result = await listInstances(
+        database,
+        config,
+        connectionId,
+        upstreamQuery(request),
+        includeNetworkFromQuery(request),
+      );
+      claimProvisionedResources(database, connectionId, result.items);
+      const items = filterRemoteItemsForUser(
+        database,
+        appRequest,
+        connectionId,
+        filterInstancesForView(request, result.items),
+      );
       return reply.send({
         connectionId,
-        ...result,
-        evidence: publishedEvidence(result.items.length),
+        items,
+        page: pageForUser(appRequest, result.page),
+        evidence: publishedEvidence(items.length),
       });
     } catch (cause) {
       return remoteError(reply, request, cause);
     }
+  });
+
+  app.get('/api/v2/provisioning', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent || !appRequest.sessionUser) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    const intents = listActionIntents(database, {
+      connectionId,
+      actorId: appRequest.sessionUser.role === 'Administrador' ? null : appRequest.sessionUser.id,
+    });
+    const items = await Promise.all(
+      intents.map(async (intent) => {
+        let remoteStatus = intent.remoteStatus;
+        let instanceId = intent.instanceId;
+        let operationId = intent.operationId;
+        let evidence: 'local-intent' | 'published' = remoteStatus ? 'published' : 'local-intent';
+        try {
+          const remote = operationId
+            ? await getOperation(database, config, connectionId, operationId)
+            : instanceId
+              ? await getInstance(database, config, connectionId, instanceId)
+              : null;
+          if (remote) {
+            const identifiers = extractRemoteIdentifiers(remote, { rootIdAsInstance: false });
+            instanceId = identifiers.instanceId ?? instanceId;
+            operationId = identifiers.operationId ?? operationId;
+            const value = remote as Record<string, unknown>;
+            remoteStatus =
+              typeof (value.normalized_status ?? value.status) === 'string'
+                ? String(value.normalized_status ?? value.status)
+                : remoteStatus;
+            if (remoteStatus) evidence = 'published';
+            updateActionIntentEvidence(database, intent.id, {
+              instanceId,
+              operationId,
+              remoteStatus,
+            });
+          }
+        } catch {
+          // A local intent remains useful when IACP has not exposed its
+          // operation/instance yet. Do not manufacture a remote status.
+        }
+        return {
+          ...intent,
+          instanceId,
+          operationId,
+          remoteStatus,
+          status: remoteStatus ?? intent.status,
+          evidence,
+        };
+      }),
+    );
+    const hasPublished = items.some((item) => item.evidence === 'published');
+    return reply.send({
+      connectionId,
+      items,
+      evidence: publishedEvidence(
+        items.length,
+        hasPublished ? 'published' : 'local-intent',
+        hasPublished ? null : 'Solicitud local registrada; IACP aún no publicó su estado.',
+      ),
+    });
   });
 
   app.get('/api/v2/instances/:instanceId', async (request, reply) => {
@@ -1405,16 +1753,13 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     const connectionId = connectionIdFromQuery(request);
     if (!connectionId)
       return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
-    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    const { instanceId } = request.params as { instanceId: string };
+    if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId)))
+      return;
     try {
       return reply.send({
         connectionId,
-        item: await getInstance(
-          database,
-          config,
-          connectionId,
-          String((request.params as { instanceId: string }).instanceId),
-        ),
+        item: await getInstance(database, config, connectionId, instanceId),
       });
     } catch (cause) {
       return remoteError(reply, request, cause);
@@ -1434,8 +1779,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         request,
       );
     }
-    await requireAdministrator(appRequest, reply, database);
-    if (reply.sent) return;
+    if (!(await requireOperatorRole(appRequest, reply, database))) return;
     const parsed = instanceProvisionRequestSchema.safeParse(request.body);
     if (!parsed.success)
       return error(
@@ -1451,6 +1795,28 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return;
     try {
       const result = await provisionInstance(database, config, parsed.data);
+      invalidateConnectionHistory(parsed.data.connectionId);
+      const { instanceId: acceptedInstanceId, operationId: acceptedOperationId } =
+        extractRemoteIdentifiers(result.result, { rootIdAsInstance: false });
+      if (appRequest.sessionUser) {
+        recordActionIntent(database, {
+          actorId: appRequest.sessionUser.id,
+          connectionId: parsed.data.connectionId,
+          requestedName: parsed.data.name,
+          instanceId: acceptedInstanceId,
+          action: 'provision',
+          idempotencyKey: result.idempotencyKey,
+          operationId: acceptedOperationId,
+        });
+        if (acceptedInstanceId) {
+          assignNewResource(
+            database,
+            parsed.data.connectionId,
+            acceptedInstanceId,
+            appRequest.sessionUser.id,
+          );
+        }
+      }
       await database
         .prepare(
           'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -1463,24 +1829,37 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
           correlationId(request),
           new Date().toISOString(),
         );
-      return reply.code(result.status === 202 ? 202 : 200).send(result);
+      return reply.code(result.status === 202 ? 202 : 200).send({
+        ...result,
+        tracking: {
+          requestedName: parsed.data.name,
+          instanceId: acceptedInstanceId,
+          operationId: acceptedOperationId,
+        },
+      });
     } catch (cause) {
       return remoteError(reply, request, cause);
     }
   });
 
-  for (const resource of ['power', 'network'] as const) {
+  for (const [resource, read] of [
+    ['power', getInstancePower],
+    ['network', getInstanceNetwork],
+  ] as const) {
     app.get('/api/v2/instances/:instanceId/' + resource, async (request, reply) => {
+      const appRequest = request as AppRequest;
+      await requireSession(appRequest, reply, database);
+      if (reply.sent) return;
       const connectionId = connectionIdFromQuery(request);
       if (!connectionId)
         return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
-      if (!(await requireConnectionAccess(request as AppRequest, reply, database, connectionId)))
-        return;
       const { instanceId } = request.params as { instanceId: string };
+      if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId)))
+        return;
       try {
         return reply.send({
           connectionId,
-          item: await getInstanceEvidence(database, config, connectionId, instanceId, resource),
+          item: await read(database, config, connectionId, instanceId),
         });
       } catch (cause) {
         return remoteError(reply, request, cause);
@@ -1488,8 +1867,9 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     });
   }
 
-  for (const action of ['start', 'shutdown', 'reboot'] as const) {
-    app.post('/api/v2/instances/:instanceId/power/' + action, async (request, reply) => {
+  for (const action of ['start', 'shutdown', 'reboot', 'reconcile'] as const) {
+    const suffix = action === 'reconcile' ? action : 'power/' + action;
+    app.post('/api/v2/instances/:instanceId/' + suffix, async (request, reply) => {
       const appRequest = request as AppRequest;
       await requireSession(appRequest, reply, database);
       if (reply.sent) return;
@@ -1502,20 +1882,33 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
           request,
         );
       }
-      await requireAdministrator(appRequest, reply, database);
-      if (reply.sent) return;
+      if (!(await requireOperatorRole(appRequest, reply, database))) return;
       const connectionId = connectionIdFromQuery(request);
       if (!connectionId)
         return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
-      if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+      const { instanceId } = request.params as { instanceId: string };
+      if (
+        !(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId, true))
+      )
+        return;
       try {
-        const result = await changeInstancePower(
-          database,
-          config,
-          connectionId,
-          String((request.params as { instanceId: string }).instanceId),
-          action,
-        );
+        const result =
+          action === 'reconcile'
+            ? await reconcileInstance(database, config, connectionId, instanceId)
+            : await changeInstancePower(database, config, connectionId, instanceId, action);
+        invalidateConnectionHistory(connectionId);
+        database
+          .prepare(
+            'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .run(
+            randomUUID(),
+            appRequest.sessionUser?.id ?? null,
+            suffix.replace('/', '-'),
+            'instance:' + instanceId,
+            correlationId(request),
+            new Date().toISOString(),
+          );
         return reply.code(result.status === 202 ? 202 : 200).send(result);
       } catch (cause) {
         return remoteError(reply, request, cause);
@@ -1536,20 +1929,32 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         request,
       );
     }
-    await requireAdministrator(appRequest, reply, database);
-    if (reply.sent) return;
+    if (!(await requireOperatorRole(appRequest, reply, database))) return;
     const connectionId = connectionIdFromQuery(request);
     if (!connectionId)
       return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
-    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+    const instanceId = String((request.params as { instanceId: string }).instanceId);
+    if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId, true)))
+      return;
     const parsed = instanceDeleteRequestSchema.safeParse(request.body);
     if (!parsed.success)
       return error(reply, 400, 'INVALID_REQUEST', 'La eliminación no cumple el contrato.', request);
     try {
+      const power = await getInstancePower(database, config, connectionId, instanceId);
+      if (power.power_state !== 'stopped') {
+        return error(
+          reply,
+          409,
+          'INSTANCE_NOT_STOPPED',
+          'La instancia debe estar confirmada como apagada antes de eliminarla.',
+          request,
+        );
+      }
       const result = await deleteInstance(database, config, {
         connectionId,
-        instanceId: String((request.params as { instanceId: string }).instanceId),
+        instanceId,
       });
+      invalidateConnectionHistory(connectionId);
       return reply.code(result.status === 202 ? 202 : 200).send(result);
     } catch (cause) {
       return remoteError(reply, request, cause);
@@ -1571,10 +1976,13 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         connectionId,
         upstreamQuery(request),
       );
+      claimProvisionedResources(database, connectionId, result.items);
+      const items = filterRemoteItemsForUser(database, appRequest, connectionId, result.items);
       return reply.send({
         connectionId,
-        ...result,
-        evidence: publishedEvidence(result.items.length),
+        items,
+        page: pageForUser(appRequest, result.page),
+        evidence: publishedEvidence(items.length),
       });
     } catch (cause) {
       return remoteError(reply, request, cause);
@@ -1590,14 +1998,23 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
+      const item = await getOperation(
+        database,
+        config,
+        connectionId,
+        String((request.params as { operationId: string }).operationId),
+      );
+      const instanceId = instanceIdFromItem(item);
+      if (appRequest.sessionUser?.role !== 'Administrador') {
+        if (
+          !instanceId ||
+          !(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId))
+        )
+          return;
+      }
       return reply.send({
         connectionId,
-        item: await getOperation(
-          database,
-          config,
-          connectionId,
-          String((request.params as { operationId: string }).operationId),
-        ),
+        item,
       });
     } catch (cause) {
       return remoteError(reply, request, cause);
@@ -1613,11 +2030,38 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
+      const query = request.query as Record<string, unknown>;
+      // Historial ordenado (sort/refresh) o página por cursor de IACP.
+      const ordered = query.sort !== undefined || query.refresh !== undefined;
+      if (ordered && query.operation_id === undefined && query.after === undefined) {
+        const history = await listEvents(
+          database,
+          config,
+          connectionId,
+          localHistoryQuery(request),
+        );
+        const items = filterRemoteItemsForUser(database, appRequest, connectionId, history);
+        const limit = Number(query.limit) || 100;
+        const offset = Number(query.offset) || 0;
+        return reply.send({
+          connectionId,
+          items,
+          page: {
+            total: null,
+            limit,
+            offset,
+            nextOffset: history.length >= limit ? offset + limit : null,
+          },
+          evidence: publishedEvidence(items.length),
+        });
+      }
       const result = await listEventsPage(database, config, connectionId, upstreamQuery(request));
+      const items = filterRemoteItemsForUser(database, appRequest, connectionId, result.items);
       return reply.send({
         connectionId,
-        ...result,
-        evidence: publishedEvidence(result.items.length),
+        items,
+        page: pageForUser(appRequest, result.page),
+        evidence: publishedEvidence(items.length),
       });
     } catch (cause) {
       return remoteError(reply, request, cause);
@@ -1635,7 +2079,10 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     try {
       return reply.send({
         connectionId,
-        item: await getObservability(database, config, connectionId),
+        item: observabilityForUser(
+          appRequest,
+          await getObservability(database, config, connectionId),
+        ),
       });
     } catch (cause) {
       return remoteError(reply, request, cause);
@@ -1652,12 +2099,20 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
       const workers = await listWorkers(database, config, connectionId);
+      const visibleWorkers = filterWorkersForUser(
+        database,
+        appRequest,
+        connectionId,
+        workers.items,
+      );
       const evidenceSource = workers.source === 'not-published' ? 'not-published' : 'published';
       return reply.send({
         connectionId,
         ...workers,
+        items: visibleWorkers,
+        observability: observabilityForUser(appRequest, workers.observability),
         evidence: publishedEvidence(
-          workers.items.length,
+          visibleWorkers.length,
           evidenceSource,
           workers.source === 'not-published'
             ? 'Esta fuente no publica workers individuales ni observabilidad de workers.'
@@ -1678,12 +2133,100 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
-      const items = await listIncidents(database, config, connectionId, upstreamQuery(request));
+      const remoteItems = await listIncidents(
+        database,
+        config,
+        connectionId,
+        localHistoryQuery(request),
+      );
+      const assignments =
+        appRequest.sessionUser?.role === 'Administrador'
+          ? null
+          : new Set(
+              listResourceAssignments(database, appRequest.sessionUser?.id)
+                .filter((grant) => grant.connectionId === connectionId && grant.canRead)
+                .map((grant) => grant.instanceId),
+            );
+      const visibleIncidents = remoteItems.filter((incident) => {
+        if (assignments === null) return true;
+        const item = incident.item as Record<string, unknown>;
+        const instanceId = instanceIdFromItem(item);
+        return Boolean(instanceId && assignments.has(instanceId));
+      });
+      const query = request.query as Record<string, unknown>;
+      const requestedLimit = Number(query.limit ?? 100);
+      const requestedOffset = Number(query.offset ?? 0);
+      const limit = Number.isFinite(requestedLimit)
+        ? Math.max(1, Math.min(100, Math.floor(requestedLimit)))
+        : 100;
+      const offset = Number.isFinite(requestedOffset)
+        ? Math.max(0, Math.floor(requestedOffset))
+        : 0;
+      const recentCutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      const recentIncidents = visibleIncidents.filter((incident) => {
+        const item = incident.item as Record<string, unknown>;
+        const status = publishedIncidentStatus(item);
+        if (incident.source === 'instance' || status === 'uncertain' || status === 'stale') {
+          return true;
+        }
+        const dateValue =
+          item.occurred_at ??
+          item.updated_at ??
+          item.finished_at ??
+          item.created_at ??
+          item.observed_at;
+        const timestamp = typeof dateValue === 'string' ? Date.parse(dateValue) : Number.NaN;
+        return Number.isFinite(timestamp) && timestamp >= recentCutoff;
+      });
+      const periodItems = query.period === '7d' ? recentIncidents : visibleIncidents;
+      const items = periodItems.slice(offset, offset + limit);
+      const summary = visibleIncidents.reduce(
+        (result, incident) => {
+          const item = incident.item as Record<string, unknown>;
+          const status = publishedIncidentStatus(item);
+          const dateValue =
+            item.occurred_at ??
+            item.updated_at ??
+            item.finished_at ??
+            item.created_at ??
+            item.observed_at;
+          const timestamp = typeof dateValue === 'string' ? Date.parse(dateValue) : Number.NaN;
+          if (status === 'failed') result.failed += 1;
+          if (status === 'uncertain') result.uncertain += 1;
+          if (status === 'stale') result.stale += 1;
+          if (status === 'uncertain' || status === 'stale') result.unresolved += 1;
+          if (Number.isFinite(timestamp)) {
+            if (timestamp >= recentCutoff) result.recent7d += 1;
+          } else if (
+            incident.source !== 'instance' &&
+            status !== 'uncertain' &&
+            status !== 'stale'
+          ) {
+            result.undated += 1;
+          }
+          if (incident.source === 'instance') result.failedInstances += 1;
+          return result;
+        },
+        {
+          failed: 0,
+          uncertain: 0,
+          stale: 0,
+          recent7d: 0,
+          unresolved: 0,
+          undated: 0,
+          failedInstances: 0,
+        },
+      );
       return reply.send({
         connectionId,
-        source: 'published-operations-events',
+        source: 'published-inventory-operations-events',
         available: true,
         items,
+        summary: {
+          total: visibleIncidents.length,
+          filteredTotal: periodItems.length,
+          ...summary,
+        },
         evidence: publishedEvidence(items.length, 'derived'),
       });
     } catch (cause) {

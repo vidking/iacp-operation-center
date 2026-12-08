@@ -7,6 +7,7 @@ import { readServerConfig } from '@iacoc/config';
 import { createUser, replaceUserGrants } from './auth';
 import { activateConnection, createConnection, validateConnection } from './connections';
 import { openDatabase } from './db';
+import { assignResource } from './resources';
 import { createApp } from './server';
 
 it('gestiona dominios existentes mediante autoridad IACP, con alcance y consentimiento explícitos', async () => {
@@ -136,7 +137,9 @@ it('gestiona dominios existentes mediante autoridad IACP, con alcance y consenti
         status: 'retired',
         remove_external_records: true,
       });
-    if (path.endsWith('/domains'))
+    if (path === remoteService)
+      return Response.json({ service_id: serviceId, instance_id: 'domain-instance' });
+    if (path.endsWith('/domains') || /^\/v1\/service-instances\/[^/]+$/.test(path))
       return Response.json({ detail: 'SERVICE_NOT_FOUND' }, { status: 404 });
     return Response.json({ detail: 'UNEXPECTED_REQUEST' }, { status: 404 });
   });
@@ -241,6 +244,21 @@ it('gestiona dominios existentes mediante autoridad IACP, con alcance y consenti
       headers: operation,
     });
     expect(availability.json()).toMatchObject({ item: { available: false, provisional: true } });
+    // Sin la instancia asignada, el permiso del conector no basta para ver sus dominios.
+    const unassigned = await app.inject({
+      method: 'GET',
+      url: webService + '/domains' + query,
+      headers: operation,
+    });
+    expect(unassigned.statusCode).toBe(403);
+    expect(unassigned.json()).toMatchObject({ code: 'RESOURCE_ACCESS_DENIED' });
+    assignResource(database, {
+      connectionId: connection.id,
+      instanceId: 'domain-instance',
+      userId: operatorId,
+      canRead: true,
+      canOperate: false,
+    });
     const added = await app.inject({
       method: 'POST',
       url: webService + '/domains' + query,

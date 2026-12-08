@@ -1,6 +1,14 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { apiClient, type ResourceQuery } from '@iacoc/api-client';
+import { ApiError, apiClient, type ResourceQuery } from '@iacoc/api-client';
 import type { Connection } from '@iacoc/contracts';
+
+function configuredRefreshInterval(defaultSeconds: number): number | false {
+  if (typeof window === 'undefined') return defaultSeconds * 1000;
+  const value = window.localStorage.getItem('iacoc-v2-refresh-interval');
+  if (value === 'off') return false;
+  const seconds = Number(value ?? defaultSeconds);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : defaultSeconds * 1000;
+}
 
 export function useSession() {
   return useQuery({
@@ -127,7 +135,33 @@ export function useInstances(
     placeholderData: (data, previous) =>
       previous?.queryKey[1] === connectionId ? data : undefined,
     staleTime: 5_000,
-    refetchInterval: enabled && connectionId ? 5_000 : false,
+    refetchInterval: enabled && connectionId ? configuredRefreshInterval(5) : false,
+    retry: false,
+  });
+}
+
+export function useProvisioning(connectionId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['provisioning', connectionId],
+    queryFn: () => apiClient.provisioning(connectionId as string),
+    enabled: enabled && Boolean(connectionId),
+    staleTime: 2_000,
+    refetchInterval: enabled && connectionId ? configuredRefreshInterval(3) : false,
+    retry: false,
+  });
+}
+
+export function useInstanceDetail(
+  connectionId: string | null,
+  instanceId: string | null,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ['instance-detail', connectionId, instanceId],
+    queryFn: () => apiClient.instance(connectionId as string, instanceId as string),
+    enabled: enabled && Boolean(connectionId) && Boolean(instanceId),
+    staleTime: 2_000,
+    refetchInterval: enabled && connectionId && instanceId ? configuredRefreshInterval(5) : false,
     retry: false,
   });
 }
@@ -148,6 +182,37 @@ export function useInstance(
   });
 }
 
+export function useInstancePower(
+  connectionId: string | null,
+  instanceId: string | null,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ['instance-power', connectionId, instanceId],
+    queryFn: () => apiClient.instancePower(connectionId as string, instanceId as string),
+    enabled: enabled && Boolean(connectionId) && Boolean(instanceId),
+    staleTime: 2_000,
+    refetchInterval: enabled && connectionId && instanceId ? configuredRefreshInterval(5) : false,
+    retry: false,
+  });
+}
+
+export function useInstanceNetwork(
+  connectionId: string | null,
+  instanceId: string | null,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ['instance-network', connectionId, instanceId],
+    queryFn: () => apiClient.instanceNetwork(connectionId as string, instanceId as string),
+    enabled: enabled && Boolean(connectionId) && Boolean(instanceId),
+    staleTime: 5_000,
+    refetchInterval: enabled && connectionId && instanceId ? configuredRefreshInterval(10) : false,
+    retry: (failureCount, error) =>
+      error instanceof ApiError && error.status >= 500 && error.status < 600 && failureCount < 2,
+  });
+}
+
 export function useOperations(
   connectionId: string | null,
   enabled: boolean,
@@ -160,7 +225,7 @@ export function useOperations(
     placeholderData: (data, previous) =>
       previous?.queryKey[1] === connectionId ? data : undefined,
     staleTime: 5_000,
-    refetchInterval: enabled && connectionId ? 5_000 : false,
+    refetchInterval: enabled && connectionId ? configuredRefreshInterval(5) : false,
     retry: false,
   });
 }
@@ -176,8 +241,9 @@ export function useEvents(
     enabled: enabled && Boolean(connectionId),
     placeholderData: (data, previous) =>
       previous?.queryKey[1] === connectionId ? data : undefined,
-    staleTime: 5_000,
-    refetchInterval: enabled && connectionId ? 5_000 : false,
+    // El historial ordenado recorre toda la paginación: no se sondea.
+    staleTime: query.sort ? 15_000 : 5_000,
+    refetchInterval: enabled && connectionId && !query.sort ? 5_000 : false,
     retry: false,
   });
 }
@@ -188,7 +254,7 @@ export function useWorkers(connectionId: string | null, enabled: boolean) {
     queryFn: () => apiClient.workers(connectionId as string),
     enabled: enabled && Boolean(connectionId),
     staleTime: 2_000,
-    refetchInterval: enabled && connectionId ? 5_000 : false,
+    refetchInterval: enabled && connectionId ? configuredRefreshInterval(5) : false,
     retry: false,
   });
 }
@@ -251,13 +317,17 @@ export function useServiceJob(connectionId: string | null, jobId: string) {
   });
 }
 
-export function useIncidents(connectionId: string | null, enabled: boolean) {
+export function useIncidents(
+  connectionId: string | null,
+  enabled: boolean,
+  query: ResourceQuery = { limit: 100 },
+) {
   return useQuery({
-    queryKey: ['incidents', connectionId],
-    queryFn: () => apiClient.incidents(connectionId as string, { limit: 100 }),
+    queryKey: ['incidents', connectionId, query],
+    queryFn: () => apiClient.incidents(connectionId as string, query),
     enabled: enabled && Boolean(connectionId),
-    staleTime: 5_000,
-    refetchInterval: enabled && connectionId ? 10_000 : false,
+    staleTime: 15_000,
+    refetchInterval: false,
     retry: false,
   });
 }
@@ -283,6 +353,7 @@ export type OverviewSourceSnapshot = {
 export function useOverviewSourceSnapshots(
   connections: Connection[],
   enabled: boolean,
+  refreshKey = '',
 ): OverviewSourceSnapshot[] {
   const activeConnections = connections.filter((connection) => connection.active);
   const results = useQueries({
@@ -291,15 +362,16 @@ export function useOverviewSourceSnapshots(
       const options = {
         enabled: enabled && connection.active,
         staleTime: 5_000,
-        refetchInterval: enabled && connection.active ? 10_000 : false,
+        refetchInterval: enabled && connection.active ? configuredRefreshInterval(10) : false,
         refetchIntervalInBackground: false,
         retry: false,
       } as const;
       return [
         {
           ...options,
-          queryKey: ['overview-snapshot', 'instances', id],
-          queryFn: () => apiClient.instances(id, { limit: 200, status: 'all' }),
+          queryKey: ['overview-snapshot', 'instances', id, refreshKey],
+          queryFn: () =>
+            apiClient.instances(id, { limit: 200, status: 'all', include_deleted: false }),
         },
         {
           ...options,
@@ -308,23 +380,25 @@ export function useOverviewSourceSnapshots(
         },
         {
           ...options,
-          queryKey: ['overview-snapshot', 'operations', id],
+          queryKey: ['overview-snapshot', 'operations', id, refreshKey],
           queryFn: () => apiClient.operations(id, { limit: 50 }),
         },
         {
           ...options,
-          queryKey: ['overview-snapshot', 'events', id],
-          queryFn: () => apiClient.events(id, { limit: 50 }),
+          queryKey: ['overview-snapshot', 'events', id, refreshKey],
+          queryFn: () =>
+            apiClient.events(id, { limit: 50, ...(refreshKey ? { refresh: refreshKey } : {}) }),
         },
         {
           ...options,
-          queryKey: ['overview-snapshot', 'workers', id],
+          queryKey: ['overview-snapshot', 'workers', id, refreshKey],
           queryFn: () => apiClient.workers(id),
         },
         {
           ...options,
-          queryKey: ['overview-snapshot', 'incidents', id],
-          queryFn: () => apiClient.incidents(id, { limit: 50 }),
+          queryKey: ['overview-snapshot', 'incidents', id, refreshKey],
+          queryFn: () =>
+            apiClient.incidents(id, { limit: 50, ...(refreshKey ? { refresh: refreshKey } : {}) }),
         },
       ];
     }),

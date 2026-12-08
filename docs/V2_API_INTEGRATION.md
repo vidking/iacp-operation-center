@@ -25,6 +25,23 @@ La allowlist del BFF especifica método y ruta para las operaciones que utiliza.
 | Trabajos de aplicaciones | El detalle del servicio publica `jobs`. El detalle de cada trabajo publica su historial de eventos. Las acciones manuales conservan autorización, confirmación y los estados que exige IACP. |
 | Seguimiento y conexiones de agentes | El cliente ofrece `serviceProvisioning`, `reauthenticateAgent` y `configureAgentConnections`. El seguimiento requiere sesión y acceso a la conexión. Los cambios requieren además autorización de administrador, origen autorizado y CSRF. Se conservan las decisiones y estados del agente publicados por IACP. |
 
+Para la red, ambas fuentes publican una lectura separada en
+`GET /v1/instances/{instance_id}/network`. `observed_ipv4` contiene únicamente
+direcciones confirmadas por Guest Agent; cuando existe una reserva estática,
+`network_allocation.address` se muestra solo con estado `allocated`. El BFF
+normaliza ambos campos a `ip_addresses` sin convertir el CIDR configurado ni una
+IP histórica en conectividad actual. No existe una bifurcación de red legacy.
+
+Producción y desarrollo son APIs independientes: cada una conserva su endpoint,
+credencial y estado, y el adaptador no se bifurca por entorno. El
+aprovisionamiento KVM envía las credenciales indicadas (contraseña root o llaves
+SSH); no se persisten ni se devuelven al navegador. Antes de eliminar, el BFF
+exige que IACP publique la instancia como apagada.
+
+Administrador accede a todo el tenant. Operador y Lector solo ven instancias,
+operaciones, eventos, incidentes, workers y servicios de recursos asignados; las
+mutaciones de aplicaciones y dominios siguen reservadas a Administrador.
+
 El OpenAPI generado para la ampliación se tomó de DEV en la revisión
 `642688ce520d15e9cbc974d451e1d850bd6e1b95`. El BFF valida publicación
 automática, personalizada y BYOD, los campos de bootstrap, y las

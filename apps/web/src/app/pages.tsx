@@ -3,16 +3,19 @@ import {
   Activity,
   AppWindow,
   ArrowUpRight,
+  ArrowDownUp,
   Check,
   CheckCircle2,
   ChevronRight,
   CircleOff,
   Cpu,
   Filter,
+  KeyRound,
   LockKeyhole,
   MonitorCog,
-  PlugZap,
+  Network,
   Power,
+  PlugZap,
   PowerOff,
   RefreshCw,
   Server,
@@ -30,9 +33,11 @@ import { applicationProvisioningImages, isWebApplication } from '@iacoc/contract
 import type {
   Connection,
   ConnectionGrant,
+  ConnectionKind,
   Density,
   FontScale,
   InstanceProvisionRequest,
+  ResourceGrant,
   Role,
   Theme,
   User,
@@ -44,6 +49,9 @@ import {
   useIncidents,
   useImages,
   useInstance,
+  useInstanceDetail,
+  useInstanceNetwork,
+  useInstancePower,
   useInstances,
   useOperation,
   useInstanceEvidence,
@@ -52,7 +60,9 @@ import {
   useOperations,
   useOverviewSourceSnapshots,
   useNetworkProfiles,
+  useOverview,
   usePlans,
+  useProvisioning,
   useSession,
   useServiceInstances,
   useServiceWorkers,
@@ -148,10 +158,19 @@ function useStateMessage() {
 
 export function OverviewPage() {
   const session = useSession();
+  const queryClient = useQueryClient();
+  const overview = useOverview(Boolean(session.data?.authenticated));
   const connections = useConnections(Boolean(session.data?.authenticated));
+  const [refreshKey, setRefreshKey] = useState('');
+  const [selectedActivity, setSelectedActivity] = useState<{
+    selected: SelectedRemoteRecord;
+    connectionId: string;
+    source: string;
+  } | null>(null);
   const snapshots = useOverviewSourceSnapshots(
     connections.data ?? [],
     Boolean(session.data?.authenticated),
+    refreshKey,
   );
   if (session.isPending)
     return (
@@ -178,13 +197,53 @@ export function OverviewPage() {
       </PageFrame>
     );
   const activeConnections = connections.data?.filter((connection) => connection.active) ?? [];
+  const connected = activeConnections.length > 0;
+  const operationalData = overview.data ?? null;
   return (
     <PageFrame
       eyebrow="COMMAND CENTER"
       title="Overview"
       description="Centro de mando consolidado con evidencia real de cada fuente autorizada."
+      onRefresh={() => {
+        setRefreshKey(String(Date.now()));
+        return queryClient.invalidateQueries({
+          type: 'active',
+          predicate: (query) => query.queryKey[0] !== 'overview-snapshot',
+        });
+      }}
     >
       <div className="overview-dashboard">
+        <GlassSurface className="overview-hero">
+          <div className="hero-copy">
+            <div className="overview-kicker">
+              <span className="eyebrow">CENTRO DE MANDO</span>
+              <FreshnessIndicator
+                updatedAt={overview.dataUpdatedAt}
+                fetching={overview.isFetching || connections.isFetching}
+                label="workspace"
+              />
+            </div>
+            <h2>{connected ? 'Workspace conectado' : 'Workspace desconectado'}</h2>
+            <p>
+              {operationalData?.message ??
+                'Cargando el alcance autorizado y las primeras observaciones publicadas.'}
+            </p>
+          </div>
+          <div
+            className={['overview-status-inline', connected ? 'overview-status-live' : ''].join(
+              ' ',
+            )}
+          >
+            {connected ? <CheckCircle2 size={28} /> : <CircleOff size={28} />}
+            <div>
+              <strong>
+                {connected ? `${activeConnections.length} fuentes activas` : 'Sin alcance remoto'}
+              </strong>
+              <span>{connected ? 'Lectura autorizada' : 'Conecta una fuente para observarla'}</span>
+            </div>
+          </div>
+        </GlassSurface>
+
         <div className="overview-kpi-grid">
           <MetricCard
             icon={<Server size={18} />}
@@ -193,8 +252,8 @@ export function OverviewPage() {
           />
           <MetricCard
             icon={<MonitorCog size={18} />}
-            label="Instancias visibles"
-            value={overviewVisibleCount(snapshots, 'instances')}
+            label="Instancias activas / listas"
+            value={overviewOperationalCount(snapshots, connections.isPending)}
           />
           <MetricCard
             icon={<Activity size={18} />}
@@ -218,7 +277,7 @@ export function OverviewPage() {
           <div className="panel-heading">
             <div>
               <span className="eyebrow">FUENTES AUTORIZADAS</span>
-              <h3>Fuentes IACP</h3>
+              <h3>Salud por fuente IACP</h3>
             </div>
             <ArrowUpRight size={18} />
           </div>
@@ -252,9 +311,26 @@ export function OverviewPage() {
               label="actividad"
             />
           </div>
-          <OverviewActivity snapshots={snapshots} />
+          <OverviewActivity
+            snapshots={snapshots}
+            onOpen={(item, kind, snapshot) =>
+              setSelectedActivity({
+                selected: { item, kind },
+                connectionId: snapshot.connection.id,
+                source: snapshot.connection.name,
+              })
+            }
+          />
         </GlassSurface>
       </div>
+      {selectedActivity ? (
+        <RemoteRecordModal
+          selected={selectedActivity.selected}
+          connectionId={selectedActivity.connectionId}
+          source={selectedActivity.source}
+          onClose={() => setSelectedActivity(null)}
+        />
+      ) : null}
     </PageFrame>
   );
 }
@@ -348,9 +424,58 @@ function overviewVisibleCount(
     });
     return String(counts.reduce((sum, count) => sum + count, 0));
   }
+  if (resource === 'incidents') {
+    const count = snapshots.reduce((total, snapshot) => {
+      const data = snapshot.incidents.data;
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return total;
+      const summary = (data as { summary?: unknown }).summary;
+      if (!summary || typeof summary !== 'object' || Array.isArray(summary)) return total;
+      const publishedTotal = (summary as { total?: unknown }).total;
+      return total + (typeof publishedTotal === 'number' ? publishedTotal : 0);
+    }, 0);
+    return String(count);
+  }
   const items = snapshots.flatMap((snapshot) => resourceItems(snapshot[resource]));
   if (resource === 'workers' && items.length === 0) return 'No publicado';
   return String(items.length);
+}
+
+function isOperationalInstance(item: Record<string, unknown>): boolean {
+  const status = normalizedStatus(item).trim().toLowerCase();
+  if (
+    [
+      'deleted',
+      'deleting',
+      'failed',
+      'uncertain',
+      'stale',
+      'pending',
+      'queued',
+      'provisioning',
+      'stopped',
+    ].includes(status)
+  ) {
+    return false;
+  }
+  if (['ready', 'active', 'running'].includes(status)) return true;
+  const power = String(firstRemoteValue(item, ['power_state', 'power']) ?? '')
+    .trim()
+    .toLowerCase();
+  return ['running', 'on', 'powered_on'].includes(power);
+}
+
+function overviewOperationalCount(
+  snapshots: OverviewSourceSnapshot[],
+  connectionsPending: boolean,
+): string {
+  if (snapshots.length === 0) return connectionsPending ? '…' : '0';
+  const queries = snapshots.map((snapshot) => snapshot.instances);
+  if (queries.some((query) => query.isPending && !query.data)) return '…';
+  if (queries.some((query) => query.isError && !query.data)) return 'No disponible';
+  return String(
+    snapshots.flatMap((snapshot) => resourceItems(snapshot.instances)).filter(isOperationalInstance)
+      .length,
+  );
 }
 
 function overviewActiveOperations(snapshots: OverviewSourceSnapshot[]): string {
@@ -393,6 +518,9 @@ function OverviewSourceCard({ snapshot }: { snapshot: OverviewSourceSnapshot }) 
     <div className="overview-source-card">
       <div className="overview-source-heading">
         <div>
+          <span className="source-badge">
+            {connection.kind === 'controlplane' ? 'PROD' : 'DEV'}
+          </span>
           <h4>{connection.name}</h4>
           <small>{connection.endpoint}</small>
         </div>
@@ -403,6 +531,7 @@ function OverviewSourceCard({ snapshot }: { snapshot: OverviewSourceSnapshot }) 
       <div className="overview-source-facts">
         <EvidenceRow label="KVM" value={overviewCountText(snapshot.instances)} />
         <EvidenceRow label="Servicios" value={overviewCountText(snapshot.serviceInstances)} />
+        <EvidenceRow label="Activas / listas" value={overviewOperationalCount([snapshot], false)} />
         <EvidenceRow label="Operaciones" value={overviewCountText(snapshot.operations)} />
         <EvidenceRow label="Eventos" value={overviewCountText(snapshot.events)} />
         <EvidenceRow label="Workers" value={overviewCountText(snapshot.workers, true)} />
@@ -430,7 +559,17 @@ function overviewCountText(
   return workers && count === 0 ? 'No publicado' : String(count);
 }
 
-function OverviewActivity({ snapshots }: { snapshots: OverviewSourceSnapshot[] }) {
+function OverviewActivity({
+  snapshots,
+  onOpen,
+}: {
+  snapshots: OverviewSourceSnapshot[];
+  onOpen: (
+    item: Record<string, unknown>,
+    kind: RemoteRecordKind,
+    snapshot: OverviewSourceSnapshot,
+  ) => void;
+}) {
   const records = snapshots
     .flatMap((snapshot) => [
       ...resourceItems(snapshot.operations).map((item) => ({ item, kind: 'operation', snapshot })),
@@ -448,9 +587,11 @@ function OverviewActivity({ snapshots }: { snapshots: OverviewSourceSnapshot[] }
   return (
     <div className="overview-activity-list">
       {records.map(({ item, kind, snapshot }, index) => (
-        <div
-          className="overview-activity-row"
+        <button
+          className="overview-activity-row overview-activity-button"
+          type="button"
           key={`${snapshot.connection.id}-${kind}-${String((kind === 'event' ? item.event_id : item.operation_id) ?? index)}`}
+          onClick={() => onOpen(item, kind === 'operation' ? 'operation' : 'event', snapshot)}
         >
           <span
             className={[
@@ -477,7 +618,7 @@ function OverviewActivity({ snapshots }: { snapshots: OverviewSourceSnapshot[] }
           <time>
             {formatRemoteDate(firstRemoteValue(item, ['occurred_at', 'updated_at', 'created_at']))}
           </time>
-        </div>
+        </button>
       ))}
     </div>
   );
@@ -550,11 +691,42 @@ export function ModulePage({ module }: { module: keyof typeof modules }) {
   );
 }
 
+const ACTIVE_CONNECTION_STORAGE_KEY = 'iacoc-v2-active-connection';
+
+function storedActiveConnectionId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(ACTIVE_CONNECTION_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 function useActiveConnectionId(connections: Connection[] | undefined) {
-  const [connectionId, setConnectionId] = useState<string | null>(null);
+  const [connectionId, setConnectionIdState] = useState<string | null>(storedActiveConnectionId);
+  const setConnectionId = (value: string) => {
+    setConnectionIdState(value);
+    try {
+      window.localStorage.setItem(ACTIVE_CONNECTION_STORAGE_KEY, value);
+    } catch {
+      // localStorage can be unavailable in hardened/private browsing modes.
+    }
+  };
   useEffect(() => {
-    if (!connectionId || !connections?.some((connection) => connection.id === connectionId)) {
-      setConnectionId(connections?.find((connection) => connection.active)?.id ?? null);
+    if (!connections) return;
+    const active = connections.filter((connection) => connection.active);
+    const selected = active.some((connection) => connection.id === connectionId)
+      ? connectionId
+      : (active.find((connection) => connection.id === storedActiveConnectionId())?.id ??
+        active[0]?.id ??
+        null);
+    if (selected !== connectionId) setConnectionIdState(selected);
+    if (selected) {
+      try {
+        window.localStorage.setItem(ACTIVE_CONNECTION_STORAGE_KEY, selected);
+      } catch {
+        // localStorage is a convenience; the server remains the source of truth.
+      }
     }
   }, [connectionId, connections]);
   return [connectionId, setConnectionId] as const;
@@ -593,6 +765,53 @@ function firstRemoteValue(item: Record<string, unknown>, keys: string[]): unknow
     if (value !== null && value !== undefined && value !== '') return value;
   }
   return null;
+}
+
+function relatedInstanceForRecord(
+  record: Record<string, unknown>,
+  instances: Record<string, unknown>[],
+): Record<string, unknown> | null {
+  const instanceId = firstRemoteValue(record, ['instance_id', 'instanceId']);
+  if (instanceId !== null) {
+    const byId = instances.find(
+      (instance) =>
+        String(firstRemoteValue(instance, ['instance_id', 'instanceId', 'id'])) ===
+        String(instanceId),
+    );
+    if (byId) return byId;
+  }
+  const instanceName = firstRemoteValue(record, ['instance_name', 'instance']);
+  if (instanceName !== null) {
+    return (
+      instances.find(
+        (instance) =>
+          String(firstRemoteValue(instance, ['name', 'instance_name'])) === String(instanceName),
+      ) ?? null
+    );
+  }
+  return null;
+}
+
+function mergeRemoteRecord(
+  record: Record<string, unknown>,
+  instance: Record<string, unknown> | null,
+): Record<string, unknown> {
+  if (!instance) return record;
+  const merged = { ...record };
+  const fallbacks: Array<[string, string[]]> = [
+    ['instance_id', ['instance_id', 'instanceId', 'id']],
+    ['instance_name', ['name', 'instance_name']],
+    ['vmid', ['vmid']],
+    ['node', ['node', 'target_node']],
+    ['plan_id', ['plan_id']],
+    ['image_id', ['image_id', 'image']],
+  ];
+  for (const [target, keys] of fallbacks) {
+    if (firstRemoteValue(merged, [target]) !== null) continue;
+    const value = firstRemoteValue(instance, keys);
+    if (value !== null) merged[target] = value;
+  }
+  return merged;
 }
 
 function remoteText(item: Record<string, unknown>, keys: string[], fallback = 'No publicado') {
@@ -661,6 +880,124 @@ function InstanceIpCell({
       )}
     </span>
   );
+}
+
+function networkEvidenceSources(item: Record<string, unknown>): Record<string, unknown>[] {
+  const sources = [item];
+  for (const key of [
+    'network_observation',
+    'network_allocation',
+    'network',
+    'result',
+    'spec',
+    'resources',
+  ]) {
+    const value = item[key];
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      sources.push(value as Record<string, unknown>);
+    }
+  }
+  return sources;
+}
+
+function remoteNetworkText(
+  item: Record<string, unknown>,
+  keys: string[],
+  fallback = 'No publicado',
+): string {
+  for (const source of networkEvidenceSources(item)) {
+    const value = firstRemoteValue(source, keys);
+    if (Array.isArray(value) && value.length === 0) continue;
+    if (value !== null) return Array.isArray(value) ? value.join(', ') : String(value);
+  }
+  return fallback;
+}
+
+function remoteIpAddresses(item: Record<string, unknown>): string[] {
+  const addresses: string[] = [];
+  for (const source of networkEvidenceSources(item)) {
+    for (const key of [
+      'ip_addresses',
+      'observed_ipv4',
+      'current_ip_addresses',
+      'ips',
+      'ip',
+      'addresses',
+      'address',
+    ]) {
+      const value = source[key];
+      if (Array.isArray(value)) {
+        for (const address of value) {
+          if (typeof address === 'string' && address && !addresses.includes(address)) {
+            addresses.push(address);
+          }
+        }
+      } else if (typeof value === 'string' && value && !addresses.includes(value)) {
+        addresses.push(value);
+      }
+    }
+  }
+  return addresses;
+}
+
+function networkConflictAddresses(items: Record<string, unknown>[]): Set<string> {
+  const owners = new Map<string, Set<string>>();
+  for (const item of items) {
+    if (
+      String(firstRemoteValue(item, ['status', 'normalized_status']) ?? '').toLowerCase() ===
+      'deleted'
+    )
+      continue;
+    const instanceId = String(item.instance_id ?? item.id ?? item.name ?? 'unknown-instance');
+    for (const address of remoteIpAddresses(item)) {
+      const addressOwners = owners.get(address) ?? new Set<string>();
+      addressOwners.add(instanceId);
+      owners.set(address, addressOwners);
+    }
+  }
+  return new Set(
+    [...owners.entries()]
+      .filter(([, addressOwners]) => addressOwners.size > 1)
+      .map(([address]) => address),
+  );
+}
+
+function IpAddressList({
+  item,
+  fallback = 'No publicado',
+  conflictAddresses = new Set<string>(),
+}: {
+  item: Record<string, unknown>;
+  fallback?: string;
+  conflictAddresses?: Set<string>;
+}) {
+  const addresses = remoteIpAddresses(item);
+  if (addresses.length === 0) return <span>{fallback}</span>;
+  return (
+    <span className="ip-list">
+      {addresses.map((address) => (
+        <span
+          className={['ip-line', conflictAddresses.has(address) ? 'ip-line-conflict' : ''].join(
+            ' ',
+          )}
+          key={address}
+          title={
+            conflictAddresses.has(address) ? 'IP publicada también en otra instancia' : undefined
+          }
+        >
+          {address}
+          {conflictAddresses.has(address) ? <small> conflicto</small> : null}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function isAssignableInstance(item: Record<string, unknown>): boolean {
+  const status = String(
+    firstRemoteValue(item, ['normalized_status', 'status']) ?? '',
+  ).toLowerCase();
+  return !['deleted', 'deleting', 'failed', 'uncertain'].includes(status);
 }
 
 function evidenceTimestamp(item: Record<string, unknown>): number {
@@ -765,8 +1102,9 @@ function statusClass(value: unknown): string {
 }
 
 function energyLabel(value: unknown): string {
-  if (value === 'running') return 'Encendida';
-  if (value === 'stopped') return 'Apagada';
+  const state = String(value ?? '').toLowerCase();
+  if (['running', 'on', 'powered_on'].includes(state)) return 'Encendida';
+  if (['stopped', 'off', 'powered_off'].includes(state)) return 'Apagada';
   return statusLabel(value);
 }
 
@@ -785,7 +1123,7 @@ function ActiveConnectionRequired({
   ) : (
     <EvidenceState
       title="Sin conexión seleccionada"
-      reason="Activa y confirma al menos una conexión ControlPlaneV2 desde Connectors."
+      reason="Activa y confirma al menos una conexión IACP desde Connectors."
     />
   );
 }
@@ -795,7 +1133,7 @@ export function InstancesPage() {
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
   const [connectionId, setConnectionId] = useActiveConnectionId(connections.data);
-  const [status, setStatus] = useState('active');
+  const [status, setStatus] = useState('ready');
   const [name, setName] = useState('');
   const [offset, setOffset] = useState(0);
   const [serviceOffset, setServiceOffset] = useState(0);
@@ -803,20 +1141,23 @@ export function InstancesPage() {
   const [instanceActionMessage, setInstanceActionMessage] = useState<string | null>(null);
   const [instanceActionError, setInstanceActionError] = useState<string | null>(null);
   const [selectedInstance, setSelectedInstance] = useState<Record<string, unknown> | null>(null);
+  // Apagadas incluye las fallidas que el inventario por defecto de IACP omite.
   const query = {
     limit: 25,
     offset,
-    include_deleted: status === 'deleted' || status === 'all',
+    include_network: true,
+    include_deleted: status === 'deleted' || status === 'all' || status === 'stopped',
     ...(status === 'active' || status === 'all'
       ? { status: 'all' }
-      : status === 'deleted'
-        ? { status: 'deleted' }
-        : status === 'stopped'
-          ? { status: 'stopped' }
-          : { status }),
+      : status === 'stopped' || status === 'ready'
+        ? {}
+        : { status }),
     ...(name.trim() ? { name: name.trim() } : {}),
   };
-  useEffect(() => setOffset(0), [connectionId, status, name]);
+  useEffect(() => {
+    setOffset(0);
+    setSelectedInstance(null);
+  }, [connectionId, status, name]);
   useEffect(() => setServiceOffset(0), [connectionId]);
   const instances = useInstances(connectionId, Boolean(session.data?.authenticated), query);
   const services = useServiceInstances(
@@ -830,18 +1171,20 @@ export function InstancesPage() {
       .toLowerCase()
       .includes(name.trim().toLowerCase());
   });
-  const isAdministrator = session.data?.user?.role === 'Administrador';
+  const canOperate = Boolean(session.data?.user && session.data.user.role !== 'Lector');
   const csrfToken = session.data?.csrfToken;
   async function instanceAction(
     action: 'start' | 'shutdown' | 'reboot' | 'delete',
     item: Record<string, unknown>,
   ) {
-    if (!connectionId || !csrfToken || !isAdministrator) return;
+    if (!connectionId || !csrfToken || !canOperate) return;
     const instanceId = String(item.instance_id ?? item.id ?? '');
     const instanceName = String(item.name ?? item.instance_name ?? instanceId);
     const powerState = String(item.power_state ?? item.power ?? '').toLowerCase();
     if (!instanceId) return;
-    if (action === 'delete' && powerState !== 'stopped') {
+    // Sin VMID publicado no hay energía que confirmar; IACP valida el retiro.
+    const withoutVmid = String(item.vmid ?? '').trim() === '';
+    if (action === 'delete' && powerState !== 'stopped' && !withoutVmid) {
       setInstanceActionError(
         'Apaga la instancia y espera a que IACP confirme el estado Apagada antes de eliminarla.',
       );
@@ -856,7 +1199,9 @@ export function InstancesPage() {
     }
     const confirmation =
       action === 'delete'
-        ? `¿Eliminar “${instanceName}” (${instanceId}) de forma permanente?`
+        ? withoutVmid
+          ? `“${instanceName}” (${instanceId}) no tiene VMID publicado ni operación activa. ¿Solicitas a IACP retirarlo? La API validará si la solicitud es segura.`
+          : `¿Eliminar “${instanceName}” (${instanceId}) de forma permanente?`
         : `¿Solicitar a IACP ${actionLabel[action]} “${instanceName}” (${instanceId})?`;
     if (!window.confirm(confirmation)) return;
     setInstanceActionId(instanceId);
@@ -873,7 +1218,7 @@ export function InstancesPage() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['instance', connectionId, instanceId] }),
         queryClient.invalidateQueries({
-          queryKey: ['instance-evidence', connectionId, instanceId, 'power'],
+          queryKey: ['instance-power', connectionId, instanceId],
         }),
         queryClient.invalidateQueries({ queryKey: ['instances', connectionId] }),
         queryClient.invalidateQueries({ queryKey: ['operations', connectionId] }),
@@ -891,16 +1236,23 @@ export function InstancesPage() {
     }
   }
   const visibleInstances =
-    instances.data?.items.filter((item) => {
-      const remoteStatus = String(item.status ?? '').toLowerCase();
+    (instances.data?.items ?? []).filter((item) => {
+      const remoteStatus = normalizedStatus(item).toLowerCase();
+      const powerState = String(
+        firstRemoteValue(item, ['power_state', 'power']) ?? '',
+      ).toLowerCase();
       if (status === 'active') return remoteStatus !== 'deleted';
       if (status === 'all') return true;
       if (status === 'deleted') return remoteStatus === 'deleted';
       if (status === 'stopped') {
-        return remoteStatus !== 'deleted' && item.power_state === 'stopped';
+        return remoteStatus !== 'deleted' && powerState === 'stopped';
+      }
+      if (status === 'ready') {
+        return isOperationalInstance(item);
       }
       return true;
     }) ?? [];
+  const conflictAddresses = networkConflictAddresses(visibleInstances);
   if (!session.data?.authenticated && !session.isPending)
     return (
       <PageFrame
@@ -916,6 +1268,11 @@ export function InstancesPage() {
       eyebrow="INVENTORY"
       title="Instances"
       description="Inventario técnico por fuente IACP, sin inferir datos ausentes."
+      onRefresh={() => {
+        setOffset(0);
+        setSelectedInstance(null);
+        return queryClient.invalidateQueries({ queryKey: ['instances', connectionId] });
+      }}
     >
       <GlassSurface className="module-surface">
         <ActiveConnectionRequired
@@ -928,15 +1285,16 @@ export function InstancesPage() {
             <Filter size={15} />
             Estado
             <select value={status} onChange={(event) => setStatus(event.target.value)}>
+              <option value="ready">Activas / listas</option>
               <option value="active">Todas no eliminadas</option>
-              <option value="ready">Lista / encendida</option>
+              <option value="all">Todo el historial</option>
+              <option value="deleted">Eliminadas</option>
               <option value="stopped">Apagada / lista</option>
               <option value="pending">Pendiente</option>
               <option value="provisioning">Aprovisionando</option>
               <option value="failed">Fallida</option>
+              <option value="uncertain">Incierta</option>
               <option value="deleting">Eliminando</option>
-              <option value="deleted">Eliminadas</option>
-              <option value="all">Todos, incluidas eliminadas</option>
             </select>
           </label>
           <label className="filter-search">
@@ -998,9 +1356,10 @@ export function InstancesPage() {
             const powerState = firstRemoteValue(item, ['power_state']);
             return (
               <div
-                className="data-table-row instance-grid"
+                className="data-table-row instance-grid instance-row-button"
                 role="row"
                 key={String(item.instance_id ?? index)}
+                onClick={() => setSelectedInstance(item)}
               >
                 <div className="primary-cell">
                   <button
@@ -1020,7 +1379,13 @@ export function InstancesPage() {
                 <span className="value-cell">{energyLabel(powerState)}</span>
                 <span className="value-cell">{remoteText(item, ['node', 'target_node'])}</span>
                 <span className="value-cell">{remoteText(item, ['vmid'], 'No publicado')}</span>
-                <InstanceIpCell item={item} connectionId={connectionId} />
+                {Array.isArray(item.ip_addresses) && item.ip_addresses.length > 0 ? (
+                  <span className="value-cell ip-cell">
+                    <IpAddressList item={item} conflictAddresses={conflictAddresses} />
+                  </span>
+                ) : (
+                  <InstanceIpCell item={item} connectionId={connectionId} />
+                )}
                 <div className="primary-cell operation-cell">
                   <strong>
                     {latest ? operationTitle(latestRecord) : 'Sin ejecución publicada'}
@@ -1141,7 +1506,8 @@ export function InstancesPage() {
             visibleInstances.find((item) => item.instance_id === selectedInstance.instance_id) ??
             selectedInstance
           }
-          canOperate={isAdministrator}
+          canOperate={canOperate}
+          networkConflictAddresses={conflictAddresses}
           actionPending={instanceActionId !== null}
           actionError={instanceActionError}
           actionMessage={instanceActionMessage}
@@ -1163,6 +1529,7 @@ function InstanceDetailModal({
   actionMessage,
   onAction,
   onClose,
+  networkConflictAddresses = new Set<string>(),
 }: {
   item: Record<string, unknown>;
   connectionId: string | null;
@@ -1175,16 +1542,18 @@ function InstanceDetailModal({
     target: Record<string, unknown>,
   ) => Promise<void>;
   onClose: () => void;
+  networkConflictAddresses?: Set<string>;
 }) {
+  const session = useSession();
+  const queryClient = useQueryClient();
   const instanceId = String(item.instance_id ?? item.id ?? '');
   const detail = useInstance(connectionId, instanceId, true, true);
-  const power = useInstanceEvidence(connectionId, instanceId, 'power', item.status !== 'deleted');
-  const networkEvidence = useInstanceEvidence(
-    connectionId,
-    instanceId,
-    'network',
-    item.status !== 'deleted',
-  );
+  const power = useInstancePower(connectionId, instanceId, item.status !== 'deleted');
+  const networkEvidence = useInstanceNetwork(connectionId, instanceId, item.status !== 'deleted');
+  const plans = usePlans(connectionId, Boolean(instanceId));
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const workers = useWorkers(connectionId, Boolean(connectionId));
   const [operationOffset, setOperationOffset] = useState(0);
   const operations = useOperations(connectionId, Boolean(connectionId), {
@@ -1193,7 +1562,10 @@ function InstanceDetailModal({
     offset: operationOffset,
   });
   const current = detail.data?.item ?? item;
-  const spec = record(current.spec);
+  const publishedPlan = plans.data?.items.find(
+    (plan) => String(plan.plan_id ?? plan.id ?? '') === String(current.plan_id ?? ''),
+  );
+  const spec = { ...record(publishedPlan), ...record(current.spec) };
   const inventory = evidenceTimestamp(current) >= evidenceTimestamp(item) ? current : item;
   const latest = record(inventory.latest_operation);
   const observedPower = power.isError ? {} : (power.data?.item ?? {});
@@ -1205,7 +1577,24 @@ function InstanceDetailModal({
     normalizedStatus(latest),
   );
   const powerBlocked = power.data?.item.mutations_available === false;
-  const actionsDisabled = actionPending || operationInProgress || powerBlocked;
+  const operationPending = (operations.data?.items ?? []).some((candidate) => {
+    const candidateId = firstRemoteValue(candidate, ['instance_id', 'instanceId']);
+    return (
+      (!candidateId || String(candidateId) === instanceId) &&
+      ['queued', 'running'].includes(normalizedStatus(candidate).toLowerCase())
+    );
+  });
+  const actionsDisabled =
+    actionPending || Boolean(busyAction) || operationInProgress || operationPending || powerBlocked;
+  const withoutVmid = String(current.vmid ?? '').trim() === '';
+  const canRequestDelete = actualPower === 'stopped' || withoutVmid;
+  // Un registro sin VMID puede retirarse aunque siga publicado como pendiente.
+  const deleteDisabled =
+    !canRequestDelete ||
+    actionPending ||
+    Boolean(busyAction) ||
+    powerBlocked ||
+    (!withoutVmid && operationInProgress);
   const target = { ...current, power_state: actualPower };
   const ipList = addressList(
     networkEvidence.isError
@@ -1233,6 +1622,25 @@ function InstanceDetailModal({
     address && typeof sshUser === 'string' && sshPort
       ? `ssh -p ${String(sshPort)} ${sshUser}@${address}`
       : null;
+  async function runDetailAction(label: string, done: string, action: () => Promise<unknown>) {
+    setBusyAction(label);
+    setMessage(null);
+    setError(null);
+    try {
+      await action();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['instances', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['operations', connectionId] }),
+      ]);
+      setMessage(done);
+    } catch (cause) {
+      setError(
+        cause instanceof ApiError ? cause.message : `No fue posible ${label.toLowerCase()}.`,
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  }
   return (
     <DetailModal
       open
@@ -1281,12 +1689,50 @@ function InstanceDetailModal({
             </button>
             <button
               type="button"
-              className="button button-small button-danger"
-              disabled={actionsDisabled || actualPower !== 'stopped'}
-              onClick={() => void onAction('delete', target)}
+              className="button button-small"
+              disabled={Boolean(busyAction)}
+              onClick={() =>
+                void runDetailAction(
+                  'Consultar red',
+                  'Red consultada desde IACP. La evidencia publicada se conserva en el detalle.',
+                  async () => {
+                    const result = await networkEvidence.refetch();
+                    if (result.error) throw result.error;
+                  },
+                )
+              }
             >
-              <Trash2 size={14} /> Eliminar
+              <Network size={14} /> Consultar red
             </button>
+            <button
+              type="button"
+              className="button button-small"
+              disabled={actionsDisabled}
+              onClick={() =>
+                void runDetailAction(
+                  'Sincronizar estado',
+                  'Sincronizar estado enviada a IACP. El estado se actualizará con la próxima evidencia.',
+                  () =>
+                    apiClient.reconcileInstance(
+                      String(connectionId),
+                      instanceId,
+                      session.data?.csrfToken ?? '',
+                    ),
+                )
+              }
+            >
+              <RefreshCw size={14} /> Sincronizar
+            </button>
+            {!operationPending ? (
+              <button
+                type="button"
+                className="button button-small button-danger"
+                disabled={deleteDisabled}
+                onClick={() => void onAction('delete', target)}
+              >
+                <Trash2 size={14} /> Eliminar instancia
+              </button>
+            ) : null}
           </div>
           {powerBlocked ? (
             <p className="muted-copy">
@@ -1295,6 +1741,11 @@ function InstanceDetailModal({
                 ['blocked_reason'],
                 'IACP no permite acciones sobre esta instancia.',
               )}
+            </p>
+          ) : operationPending ? (
+            <p className="muted-copy">
+              IACP tiene una operación en curso; los controles de energía y eliminación se
+              habilitarán cuando publique su resultado.
             </p>
           ) : operationInProgress ? (
             <p className="muted-copy">
@@ -1306,6 +1757,22 @@ function InstanceDetailModal({
           {actionError ? (
             <p className="form-error" role="alert">
               {actionError}
+            </p>
+          ) : null}
+          {power.isError ? (
+            <p className="muted-copy">
+              No se pudo confirmar la energía; los retiros sin VMID quedan sujetos a validación de
+              IACP.
+            </p>
+          ) : null}
+          {message ? (
+            <p className="form-success" role="status">
+              {message}
+            </p>
+          ) : null}
+          {error ? (
+            <p className="form-error" role="alert">
+              {error}
             </p>
           ) : null}
           {actionMessage ? (
@@ -1364,7 +1831,16 @@ function InstanceDetailModal({
           <DetailFact
             label="IP publicada"
             value={
-              ipList.join(', ') || (networkEvidence.isError ? 'No disponible' : 'Sin IP observada')
+              ipList.length ? (
+                <IpAddressList
+                  item={{ ip_addresses: ipList }}
+                  conflictAddresses={networkConflictAddresses}
+                />
+              ) : networkEvidence.isError ? (
+                'No disponible'
+              ) : (
+                'Sin IP observada'
+              )
             }
           />
           <DetailFact
@@ -1565,6 +2041,8 @@ export function ProvisioningPage() {
   const plans = usePlans(connectionId, Boolean(session.data?.authenticated));
   const images = useImages(connectionId, Boolean(session.data?.authenticated));
   const networkProfiles = useNetworkProfiles(connectionId, Boolean(session.data?.authenticated));
+  const provisioning = useProvisioning(connectionId, Boolean(session.data?.authenticated));
+  const queryClient = useQueryClient();
   const [result, setResult] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1584,8 +2062,14 @@ export function ProvisioningPage() {
     networkProfile: 'lab_dhcp' | 'prod_static';
     rootPassword: string;
     sshPublicKey: string;
+    startOnCreate: boolean;
+    customerId: string;
+    customerTag: string;
+    orderId: string;
+    productId: string;
   }>({
     defaultValues: {
+      startOnCreate: true,
       planId: '',
       imageId: '',
       networkProfile: 'lab_dhcp',
@@ -1593,7 +2077,7 @@ export function ProvisioningPage() {
       sshPublicKey: '',
     },
   });
-  const isAdministrator = session.data?.user?.role === 'Administrador';
+  const canOperate = Boolean(session.data?.user && session.data.user.role !== 'Lector');
   const csrfToken = session.data?.csrfToken;
   const selectedNetworkProfile = watch('networkProfile');
 
@@ -1611,6 +2095,11 @@ export function ProvisioningPage() {
     networkProfile: 'lab_dhcp' | 'prod_static';
     rootPassword: string;
     sshPublicKey: string;
+    startOnCreate: boolean;
+    customerId: string;
+    customerTag: string;
+    orderId: string;
+    productId: string;
   }) {
     if (!connectionId || !csrfToken) return;
     clearErrors();
@@ -1636,11 +2125,33 @@ export function ProvisioningPage() {
         connectionId,
         networkProfile: values.networkProfile,
         ...(values.rootPassword ? { rootPassword: values.rootPassword } : {}),
-        ...(values.sshPublicKey?.trim() ? { sshPublicKey: values.sshPublicKey.trim() } : {}),
-        startOnCreate: true,
+        startOnCreate: values.startOnCreate,
         accessMode: 'managed-ssh',
+        // Una llave por línea.
+        access: {
+          sshPublicKeys: values.sshPublicKey
+            .split(/\r?\n/)
+            .map((key) => key.trim())
+            .filter(Boolean),
+        },
+        commercialContext:
+          values.customerId || values.customerTag || values.orderId || values.productId
+            ? {
+                ...(values.customerId ? { customerId: values.customerId } : {}),
+                ...(values.customerTag ? { customerTag: values.customerTag } : {}),
+                ...(values.orderId ? { orderId: values.orderId } : {}),
+                ...(values.productId ? { productId: values.productId } : {}),
+              }
+            : undefined,
       };
-      setResult(await apiClient.provisionInstance(input, csrfToken));
+      const response = await apiClient.provisionInstance(input, csrfToken);
+      setResult(response);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['instances', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['operations', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['events', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['provisioning', connectionId] }),
+      ]);
     } catch (cause) {
       setError(
         cause instanceof ApiError ? cause.message : 'El aprovisionamiento no pudo iniciarse.',
@@ -1758,6 +2269,39 @@ export function ProvisioningPage() {
                 </span>
               ) : null}
             </fieldset>
+            <label className="setting-toggle">
+              <input type="checkbox" {...register('startOnCreate')} />
+              <span>
+                <strong>Encender al terminar el aprovisionamiento</strong>
+                <small>
+                  La solicitud se envía a IACP; el estado final se observa en Instances.
+                </small>
+              </span>
+            </label>
+            <details className="advanced-form-section">
+              <summary>
+                <KeyRound size={15} /> Contexto comercial opcional
+              </summary>
+              <p className="muted-copy">Solo se envía cuando los cuatro campos están completos.</p>
+              <div className="form-grid-two">
+                <label>
+                  Customer ID
+                  <input {...register('customerId')} placeholder="customer-001" />
+                </label>
+                <label>
+                  Customer tag
+                  <input {...register('customerTag')} placeholder="laboratorio" />
+                </label>
+                <label>
+                  Order ID
+                  <input {...register('orderId')} placeholder="ORD-1001" />
+                </label>
+                <label>
+                  Product ID
+                  <input {...register('productId')} placeholder="KVM-2" />
+                </label>
+              </div>
+            </details>
             {error ? (
               <p className="form-error" role="alert">
                 {error}
@@ -1768,7 +2312,7 @@ export function ProvisioningPage() {
               disabled={
                 busy ||
                 !connectionId ||
-                !isAdministrator ||
+                !canOperate ||
                 !plans.data?.items.length ||
                 !images.data?.items.length ||
                 !networkProfiles.data?.items.some(
@@ -1781,12 +2325,36 @@ export function ProvisioningPage() {
               {busy ? 'Solicitando...' : 'Solicitar KVM'}
             </button>
           </form>
+          {provisioning.data?.items.length ? (
+            <div className="result-block provisioning-history">
+              <strong>Solicitudes recientes</strong>
+              {provisioning.data.items.slice(0, 8).map((item) => (
+                <div className="provisioning-history-row" key={item.id}>
+                  <span>
+                    <strong>{item.requestedName ?? 'Instancia solicitada'}</strong>
+                    <small>
+                      {item.instanceId ?? 'ID pendiente'} ·{' '}
+                      {item.operationId ?? 'operación pendiente'}
+                    </small>
+                  </span>
+                  <span className={['state-chip', statusClass(item.status)].join(' ')}>
+                    {statusLabel(item.status)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {plans.data ? (
             <p className="muted-copy">{plans.data.items.length} planes publicados por IACP.</p>
           ) : null}
           {images.data ? (
             <p className="muted-copy">
               {images.data.items.length} imágenes publicadas por la fuente.
+            </p>
+          ) : null}
+          {result ? (
+            <p className="form-success" role="status">
+              Solicitud enviada a IACP. Sigue su avance en Operations.
             </p>
           ) : null}
           {result ? <pre className="result-block">{JSON.stringify(result, null, 2)}</pre> : null}
@@ -2644,11 +3212,13 @@ function RemoteModulePage({
   description: string;
 }) {
   const session = useSession();
+  const queryClient = useQueryClient();
   const connections = useConnections(Boolean(session.data?.authenticated));
   const [connectionId, setConnectionId] = useActiveConnectionId(connections.data);
   const [offset, setOffset] = useState(0);
   const [remoteId, setRemoteId] = useState('');
   const [remoteIdInput, setRemoteIdInput] = useState('');
+  const [refreshKey, setRefreshKey] = useState('');
   const historyQuery = { limit: 25, offset };
   const operations = useOperations(
     connectionId,
@@ -2658,13 +3228,22 @@ function RemoteModulePage({
   const events = useEvents(
     connectionId,
     Boolean(session.data?.authenticated) && kind === 'events',
-    { ...historyQuery, operation_id: remoteId.trim() || undefined },
+    remoteId.trim()
+      ? { ...historyQuery, operation_id: remoteId.trim() }
+      : { ...historyQuery, sort: 'desc', ...(refreshKey ? { refresh: refreshKey } : {}) },
   );
   const remote = kind === 'operations' ? operations : events;
+  const instances = useInstances(connectionId, Boolean(session.data?.authenticated), {
+    limit: 100,
+    include_deleted: true,
+  });
   const [instanceFilter, setInstanceFilter] = useState('');
   const [selectedRecord, setSelectedRecord] = useState<SelectedRemoteRecord | null>(null);
+  const enrichedRemoteItems = (remote.data?.items ?? []).map((item) =>
+    mergeRemoteRecord(item, relatedInstanceForRecord(item, instances.data?.items ?? [])),
+  );
   const filteredItems = newestFirst(
-    remote.data?.items.filter((item) => {
+    enrichedRemoteItems.filter((item) => {
       const needle = instanceFilter.trim().toLowerCase();
       if (!needle) return true;
       return [item.instance_id, item.instance_name, item.vmid, item.operation_id, item.event_id]
@@ -2678,6 +3257,14 @@ function RemoteModulePage({
     setOffset(0);
     setSelectedRecord(null);
   }, [connectionId, instanceFilter, kind]);
+  function refreshHistory() {
+    setOffset(0);
+    setSelectedRecord(null);
+    if (kind === 'events') setRefreshKey(String(Date.now()));
+    return queryClient.invalidateQueries({
+      queryKey: [kind === 'operations' ? 'operations' : 'events', connectionId],
+    });
+  }
   if (!session.data?.authenticated && !session.isPending)
     return (
       <PageFrame eyebrow={eyebrow} title={title} description={description}>
@@ -2685,7 +3272,7 @@ function RemoteModulePage({
       </PageFrame>
     );
   return (
-    <PageFrame eyebrow={eyebrow} title={title} description={description}>
+    <PageFrame eyebrow={eyebrow} title={title} description={description} onRefresh={refreshHistory}>
       <GlassSurface className="module-surface">
         <ActiveConnectionRequired
           connections={connections.data ?? []}
@@ -2738,8 +3325,8 @@ function RemoteModulePage({
             aria-label="Actualizar historial"
             title="Actualizar historial"
             type="button"
-            disabled={!connectionId}
-            onClick={() => void remote.refetch()}
+            disabled={!connectionId || remote.isFetching}
+            onClick={() => void refreshHistory()}
           >
             <RefreshCw size={15} />
           </button>
@@ -2805,7 +3392,7 @@ function RemoteModulePage({
   );
 }
 
-type RemoteRecordKind = 'operation' | 'event';
+type RemoteRecordKind = 'operation' | 'event' | 'instance';
 
 type SelectedRemoteRecord = {
   kind: RemoteRecordKind;
@@ -2856,19 +3443,78 @@ function RemoteRecordModal({
   connectionId,
   source,
   onClose,
+  recoveryMode = false,
 }: {
   selected: SelectedRemoteRecord;
   connectionId: string | null;
   source: string;
   onClose: () => void;
+  recoveryMode?: boolean;
 }) {
-  const operationId = firstRemoteValue(selected.item, ['operation_id']);
+  const session = useSession();
+  const queryClient = useQueryClient();
+  const [recoveryBusy, setRecoveryBusy] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
+  const latestOperation =
+    selected.item.latest_operation && typeof selected.item.latest_operation === 'object'
+      ? (selected.item.latest_operation as Record<string, unknown>)
+      : null;
+  const operationId =
+    firstRemoteValue(selected.item, ['operation_id']) ??
+    (latestOperation ? firstRemoteValue(latestOperation, ['operation_id', 'id']) : null);
   const operationDetail = useOperation(
     connectionId,
     typeof operationId === 'string' ? operationId : null,
-    selected.kind === 'operation',
+    Boolean(operationId),
   );
-  const item = operationDetail.data?.item ?? selected.item;
+  const operationEvidence = operationDetail.data?.item;
+  const operationItem =
+    selected.kind === 'instance'
+      ? { ...(operationEvidence ?? latestOperation ?? {}), ...selected.item }
+      : selected.kind === 'operation' || !operationEvidence
+        ? (operationEvidence ?? selected.item)
+        : mergeRemoteRecord(selected.item, operationEvidence);
+  const recordInstanceId = firstRemoteValue(operationItem, ['instance_id', 'instanceId']);
+  const instanceDetail = useInstanceDetail(
+    connectionId,
+    typeof recordInstanceId === 'string' ? recordInstanceId : null,
+    typeof recordInstanceId === 'string',
+  );
+  const item = mergeRemoteRecord(operationItem, instanceDetail.data?.item ?? null);
+  const instanceId = firstRemoteValue(item, ['instance_id', 'instanceId', 'id']);
+  const canRequestReconcile =
+    recoveryMode &&
+    normalizedStatus(item).toLowerCase() === 'uncertain' &&
+    typeof instanceId === 'string' &&
+    ['Operador', 'Administrador'].includes(session.data?.user?.role ?? '');
+  async function requestReconcile() {
+    if (!connectionId || typeof instanceId !== 'string' || !canRequestReconcile) return;
+    setRecoveryBusy(true);
+    setRecoveryMessage(null);
+    setRecoveryError(null);
+    try {
+      await apiClient.reconcileInstance(connectionId, instanceId, session.data?.csrfToken ?? '');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['incidents', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['operations', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['events', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['instances', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['instance-detail', connectionId, instanceId] }),
+      ]);
+      setRecoveryMessage(
+        'Solicitud de reconciliación enviada sobre la misma instancia. Consulta la evidencia nueva de IACP antes de continuar.',
+      );
+    } catch (cause) {
+      setRecoveryError(
+        cause instanceof ApiError
+          ? cause.message
+          : 'IACP no aceptó la solicitud de reconciliación. La evidencia original se conserva.',
+      );
+    } finally {
+      setRecoveryBusy(false);
+    }
+  }
   const [eventOffset, setEventOffset] = useState(0);
   const linkedEvents = useEvents(connectionId, typeof operationId === 'string', {
     limit: 50,
@@ -2876,16 +3522,23 @@ function RemoteRecordModal({
     sort: 'asc',
     operation_id: typeof operationId === 'string' ? operationId : undefined,
   });
-  const steps = linkedEvents.data?.items ?? [];
+  const embeddedSteps = Array.isArray(item.events)
+    ? item.events.filter((step): step is Record<string, unknown> =>
+        Boolean(step && typeof step === 'object'),
+      )
+    : [];
+  const steps = linkedEvents.data?.items.length ? linkedEvents.data.items : embeddedSteps;
   return (
     <DetailModal
       open
       title={
-        selected.kind === 'event'
-          ? humanize(firstRemoteValue(item, ['kind', 'code']))
-          : operationTitle(item)
+        selected.kind === 'instance'
+          ? `Fallo de instancia · ${remoteText(item, ['name', 'instance_name'], 'sin nombre')}`
+          : selected.kind === 'event'
+            ? humanize(firstRemoteValue(item, ['kind', 'code']))
+            : operationTitle(item)
       }
-      subtitle={`${source} · ${selected.kind === 'operation' ? 'operación técnica' : 'evento auditable'}`}
+      subtitle={`${source} · ${selected.kind === 'operation' ? 'operación técnica' : selected.kind === 'instance' ? 'estado de instancia publicado' : 'evento auditable'}`}
       onClose={onClose}
       className="record-detail-modal"
     >
@@ -2894,18 +3547,21 @@ function RemoteRecordModal({
           {statusLabel(normalizedStatus(item))}
         </span>
         <FreshnessIndicator
-          updatedAt={operationDetail.dataUpdatedAt}
-          fetching={operationDetail.isFetching}
+          updatedAt={Math.max(operationDetail.dataUpdatedAt, instanceDetail.dataUpdatedAt)}
+          fetching={operationDetail.isFetching || instanceDetail.isFetching}
           label="detalle"
         />
       </div>
       <div className="detail-fact-grid">
         <DetailFact
           label="Identificador"
-          value={remoteText(item, [
-            selected.kind === 'operation' ? 'operation_id' : 'event_id',
-            'id',
-          ])}
+          value={
+            selected.kind === 'operation'
+              ? remoteText(item, ['operation_id', 'id'])
+              : selected.kind === 'instance'
+                ? remoteText(item, ['instance_id', 'id'])
+                : remoteText(item, ['event_id', 'id'])
+          }
         />
         {selected.kind === 'event' && operationId ? (
           <DetailFact label="Operación" value={String(operationId)} />
@@ -2916,9 +3572,26 @@ function RemoteRecordModal({
         <DetailFact label="Estado original" value={remoteText(item, ['status'])} />
         <DetailFact label="Instancia" value={remoteText(item, ['instance_name', 'instance_id'])} />
         <DetailFact label="VMID" value={remoteText(item, ['vmid'])} />
+        <DetailFact label="Nodo" value={remoteText(item, ['node', 'target_node'])} />
         <DetailFact
-          label="Worker / actor"
-          value={remoteText(item, ['worker_id', 'worker', 'actor', 'service'])}
+          label="IP publicada"
+          value={remoteNetworkText(item, [
+            'ip_addresses',
+            'observed_ipv4',
+            'current_ip_addresses',
+            'ips',
+            'ip',
+            'addresses',
+          ])}
+        />
+        <DetailFact
+          label="Sistema operativo"
+          value={remoteText(item, ['operating_system', 'os', 'image', 'image_id'])}
+        />
+        <DetailFact label="Plan" value={remoteText(item, ['plan_name', 'plan_id', 'plan'])} />
+        <DetailFact
+          label="Actor / worker"
+          value={remoteText(item, ['actor', 'service', 'worker_id', 'worker'])}
         />
         <DetailFact
           label="Inicio"
@@ -2934,10 +3607,30 @@ function RemoteRecordModal({
           label="Código"
           value={remoteText(item, ['error_code', 'code'], 'Sin código publicado')}
         />
-        {item.requested_by ? (
-          <DetailFact label="Solicitado por" value={String(item.requested_by)} />
-        ) : null}
+        <DetailFact
+          label="Solicitado por"
+          value={String(
+            firstRemoteValue(item, [
+              'requested_by_connector',
+              'connector',
+              'requested_by',
+              'request_origin',
+              'requested_via',
+            ]) ?? source,
+          )}
+        />
       </div>
+      {recoveryMode ? (
+        <IncidentRecoveryPanel
+          item={item}
+          sessionRole={session.data?.user?.role ?? 'Lector'}
+          busy={recoveryBusy}
+          message={recoveryMessage}
+          error={recoveryError}
+          onReconcile={() => void requestReconcile()}
+          canRequestReconcile={canRequestReconcile}
+        />
+      ) : null}
       {steps.length ? <OperationTimeline steps={steps} /> : null}
       {linkedEvents.isError ? (
         <EvidenceState
@@ -2973,6 +3666,88 @@ function RemoteRecordModal({
         />
       ) : null}
     </DetailModal>
+  );
+}
+
+function IncidentRecoveryPanel({
+  item,
+  sessionRole,
+  busy,
+  message,
+  error,
+  onReconcile,
+  canRequestReconcile,
+}: {
+  item: Record<string, unknown>;
+  sessionRole: string;
+  busy: boolean;
+  message: string | null;
+  error: string | null;
+  onReconcile: () => void;
+  canRequestReconcile: boolean;
+}) {
+  const status = normalizedStatus(item).toLowerCase();
+  const reason = firstRemoteValue(item, [
+    'error_message',
+    'failure_reason',
+    'error_detail',
+    'error',
+    'reason',
+    'message',
+    'detail',
+  ]);
+  const recommendation =
+    status === 'uncertain'
+      ? 'El resultado no está confirmado. Solicita reconciliación sobre el mismo UUID y revisa la operación publicada antes de repetir una acción.'
+      : status === 'stale'
+        ? 'La evidencia figura como obsoleta. Actualiza el historial y consulta el estado de la instancia; no se inicia una operación automáticamente.'
+        : status === 'failed'
+          ? 'IACP publicó un fallo. Revisa el código, el mensaje y los pasos correlacionados; corrige la causa indicada antes de solicitar otra acción.'
+          : 'Verifica la evidencia y el estado actual de IACP antes de solicitar una acción de recuperación.';
+  return (
+    <section className="incident-recovery-panel" aria-label="Análisis y recuperación">
+      <span className="eyebrow">ANÁLISIS Y RECUPERACIÓN</span>
+      <h3>{reason ? 'Causa publicada por IACP' : 'IACP no publicó una causa específica'}</h3>
+      <p>
+        {reason
+          ? remoteText(item, [
+              'error_message',
+              'failure_reason',
+              'error_detail',
+              'error',
+              'reason',
+              'message',
+              'detail',
+            ])
+          : 'El portal no infiere el motivo. Consulta el código, el identificador de operación y los eventos correlacionados en esta ficha.'}
+      </p>
+      <p>{recommendation}</p>
+      {message ? <p className="form-success">{message}</p> : null}
+      {error ? <p className="form-error">{error}</p> : null}
+      {status === 'uncertain' && !canRequestReconcile ? (
+        <p>
+          {typeof firstRemoteValue(item, ['instance_id', 'instanceId', 'id']) !== 'string'
+            ? 'No se publicó el UUID de instancia; no se puede dirigir una reconciliación segura.'
+            : sessionRole === 'Lector'
+              ? 'Tu rol es de solo lectura. Un operador asignado o administrador puede solicitar la reconciliación.'
+              : 'La instancia debe estar asignada a tu usuario y el conector debe permitir operación.'}
+        </p>
+      ) : null}
+      {canRequestReconcile ? (
+        <div className="incident-recovery-actions">
+          <button
+            className="button button-secondary button-small"
+            type="button"
+            disabled={busy}
+            onClick={onReconcile}
+          >
+            <RefreshCw size={13} className={busy ? 'refresh-spin' : undefined} />
+            {busy ? 'Solicitando reconciliación…' : 'Solicitar reconciliación'}
+          </button>
+          <span className="live-caption">IACP valida la acción para esta instancia.</span>
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -3094,6 +3869,10 @@ export function WorkersPage() {
   const workers = useWorkers(connectionId, Boolean(session.data?.authenticated));
   const operations = useOperations(connectionId, Boolean(session.data?.authenticated));
   const events = useEvents(connectionId, Boolean(session.data?.authenticated));
+  const instances = useInstances(connectionId, Boolean(session.data?.authenticated), {
+    limit: 100,
+    include_deleted: true,
+  });
   const [workerFilter, setWorkerFilter] = useState('');
   const [selectedWorker, setSelectedWorker] = useState<Record<string, unknown> | null>(null);
   if (!session.data?.authenticated && !session.isPending)
@@ -3101,15 +3880,30 @@ export function WorkersPage() {
       <PageFrame
         eyebrow="TELEMETRY"
         title="Workers & Queues"
-        description="Ejecución real publicada por ControlPlaneV2."
+        description="Ejecución real publicada por la fuente seleccionada."
       >
         <LoginRequired />
       </PageFrame>
     );
   const observation = workers.data?.observability ?? {};
-  const workerItems = workers.data?.items ?? [];
-  const operationItems = newestFirst(operations.data?.items ?? []);
-  const eventItems = newestFirst(events.data?.items ?? []);
+  const instanceItems = instances.data?.items ?? [];
+  const enrich = (record: Record<string, unknown>) =>
+    mergeRemoteRecord(record, relatedInstanceForRecord(record, instanceItems));
+  const workerItems: Record<string, unknown>[] = (workers.data?.items ?? []).map((item) => {
+    const current = item.current_operation;
+    const last = item.last_operation;
+    return {
+      ...item,
+      current_operation:
+        current && typeof current === 'object'
+          ? enrich(current as Record<string, unknown>)
+          : current,
+      last_operation:
+        last && typeof last === 'object' ? enrich(last as Record<string, unknown>) : last,
+    };
+  });
+  const operationItems = newestFirst((operations.data?.items ?? []).map(enrich));
+  const eventItems = newestFirst((events.data?.items ?? []).map(enrich));
   const visibleWorkerItems = workerItems.filter((item) => {
     const needle = workerFilter.trim().toLowerCase();
     if (!needle) return true;
@@ -3472,9 +4266,83 @@ function WorkerDetailModal({
 
 export function IncidentsPage() {
   const session = useSession();
+  const queryClient = useQueryClient();
   const connections = useConnections(Boolean(session.data?.authenticated));
   const [connectionId, setConnectionId] = useActiveConnectionId(connections.data);
-  const incidents = useIncidents(connectionId, Boolean(session.data?.authenticated));
+  const [incidentOffset, setIncidentOffset] = useState(0);
+  const [allIncidents, setAllIncidents] = useState<Record<string, unknown>[]>([]);
+  const [refreshKey, setRefreshKey] = useState('');
+  const [period, setPeriod] = useState<'7d' | 'all'>('7d');
+  const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
+  const [selectedIncident, setSelectedIncident] = useState<SelectedRemoteRecord | null>(null);
+  const incidents = useIncidents(connectionId, Boolean(session.data?.authenticated), {
+    limit: 100,
+    offset: incidentOffset,
+    sort: sortOrder === 'newest' ? 'desc' : 'asc',
+    period,
+    ...(refreshKey ? { refresh: refreshKey } : {}),
+  });
+  useEffect(() => {
+    if (!incidents.data?.items) return;
+    setAllIncidents((current) => {
+      if (incidentOffset === 0) return incidents.data.items;
+      const keys = new Set(
+        current.map(
+          (incident) => `${String(incident.source)}:${String(incident.incidentId ?? incident.id)}`,
+        ),
+      );
+      return [
+        ...current,
+        ...incidents.data.items.filter(
+          (incident) =>
+            !keys.has(`${String(incident.source)}:${String(incident.incidentId ?? incident.id)}`),
+        ),
+      ];
+    });
+  }, [incidentOffset, incidents.data]);
+  useEffect(() => {
+    setIncidentOffset(0);
+    setAllIncidents([]);
+    setSelectedIncident(null);
+  }, [connectionId]);
+  function refreshIncidents() {
+    setIncidentOffset(0);
+    setAllIncidents([]);
+    setSelectedIncident(null);
+    setRefreshKey(String(Date.now()));
+    return queryClient.invalidateQueries({ queryKey: ['incidents', connectionId] });
+  }
+  function toggleSortOrder() {
+    setIncidentOffset(0);
+    setAllIncidents([]);
+    setSortOrder((current) => (current === 'newest' ? 'oldest' : 'newest'));
+  }
+  const sortedIncidents = [...allIncidents].sort((left, right) => {
+    const leftItem =
+      left.item && typeof left.item === 'object' ? (left.item as Record<string, unknown>) : left;
+    const rightItem =
+      right.item && typeof right.item === 'object'
+        ? (right.item as Record<string, unknown>)
+        : right;
+    const difference = evidenceTimestamp(rightItem) - evidenceTimestamp(leftItem);
+    return sortOrder === 'newest' ? difference : -difference;
+  });
+  const visibleIncidents = sortedIncidents.filter((incident) => {
+    if (period === 'all') return true;
+    const item =
+      incident.item && typeof incident.item === 'object'
+        ? (incident.item as Record<string, unknown>)
+        : incident;
+    const timestamp = evidenceTimestamp(item);
+    const status = normalizedStatus(item).toLowerCase();
+    return (
+      incident.source === 'instance' ||
+      status === 'uncertain' ||
+      status === 'stale' ||
+      (timestamp > 0 && timestamp >= Date.now() - 7 * 24 * 60 * 60 * 1000)
+    );
+  });
+  const incidentSummary = incidents.data?.summary;
   if (!session.data?.authenticated && !session.isPending)
     return (
       <PageFrame
@@ -3490,6 +4358,7 @@ export function IncidentsPage() {
       eyebrow="RECOVERY"
       title="Incidents & Recovery"
       description="Diagnóstico de operaciones fallidas o inciertas con evidencia y sin reintentos ciegos."
+      onRefresh={refreshIncidents}
     >
       <GlassSurface className="module-surface">
         <ActiveConnectionRequired
@@ -3497,16 +4366,35 @@ export function IncidentsPage() {
           connectionId={connectionId}
           onChange={setConnectionId}
         />
-        <div className="module-toolbar">
+        <div className="module-toolbar incident-toolbar">
           <span className="live-caption">
-            <Activity size={14} /> Derivado de operaciones y eventos publicados
+            <Activity size={14} />
+            {incidentSummary
+              ? `${incidentSummary.total} registros · ${incidentSummary.filteredTotal} recientes o sin resolver`
+              : 'Fallos de inventario, operaciones y eventos publicados'}
           </span>
+          <label className="sr-only" htmlFor="incident-period">
+            Periodo de incidentes
+          </label>
+          <select
+            className="incident-period-select"
+            id="incident-period"
+            value={period}
+            onChange={(event) => {
+              setIncidentOffset(0);
+              setAllIncidents([]);
+              setPeriod(event.target.value as '7d' | 'all');
+            }}
+          >
+            <option value="7d">Recientes / sin resolver</option>
+            <option value="all">Todo el historial</option>
+          </select>
           <button
             className="button button-secondary button-small"
             type="button"
-            onClick={() => void incidents.refetch()}
+            onClick={toggleSortOrder}
           >
-            <RefreshCw size={13} /> Actualizar
+            <ArrowDownUp size={13} /> {sortOrder === 'newest' ? 'Más recientes' : 'Más antiguas'}
           </button>
         </div>
         {incidents.isPending ? (
@@ -3519,43 +4407,124 @@ export function IncidentsPage() {
             reason="No fue posible leer operaciones y eventos para construir el diagnóstico."
           />
         ) : null}
-        {!incidents.isPending && !incidents.isError && incidents.data?.items.length === 0 ? (
+        {!incidents.isPending && !incidents.isError && incidentSummary?.total === 0 ? (
           <div className="empty-inline">
             <CheckCircle2 size={18} /> No hay incidentes fallidos o inciertos publicados.
           </div>
         ) : null}
-        <div className="incident-list">
-          {incidents.data?.items.map((incident, index) => {
-            const item =
-              incident.item && typeof incident.item === 'object'
-                ? (incident.item as Record<string, unknown>)
-                : incident;
-            return (
-              <div className="incident-row" key={String(incident.incidentId ?? index)}>
-                <span className="incident-icon">
-                  <AlertTriangleIcon />
-                </span>
-                <div className="primary-cell">
-                  <strong>{operationTitle(item)}</strong>
-                  <span>{remoteText(item, ['operation_id', 'event_id', 'id'])}</span>
-                  <small>{remoteText(item, ['error_code', 'code'], 'Sin código publicado')}</small>
-                </div>
-                <span className={['state-chip', statusClass(normalizedStatus(item))].join(' ')}>
-                  {statusLabel(normalizedStatus(item))}
-                </span>
-                <span className="value-cell">
-                  {remoteText(item, ['instance_name', 'instance_id'])}
-                </span>
-                <span className="value-cell">
-                  {formatRemoteDate(
-                    firstRemoteValue(item, ['updated_at', 'occurred_at', 'created_at']),
-                  )}
-                </span>
-              </div>
-            );
-          })}
+        {!incidents.isPending &&
+        !incidents.isError &&
+        period === '7d' &&
+        incidentSummary?.total &&
+        incidentSummary.filteredTotal === 0 ? (
+          <EvidenceState
+            title="No hay fallos recientes ni estados sin resolver"
+            reason={`Hay ${incidentSummary.total} registros anteriores en el historial; cambia a “Todo el historial” para consultarlos. Las ${incidentSummary.undated} entradas sin fecha ni estado pendiente de resolución no se presentan como actuales.`}
+          />
+        ) : null}
+        {period === '7d' && incidentSummary?.undated ? (
+          <p className="incident-summary">
+            <span>{incidentSummary.undated} registros sin fecha publicada</span>
+            <span>Se reservan para “Todo el historial” porque no prueban vigencia actual.</span>
+          </p>
+        ) : null}
+        <div className="incident-table-scroll">
+          <div className="incident-head incident-row">
+            <span />
+            <span>Incidente</span>
+            <span>Estado</span>
+            <span>Instancia</span>
+            <button className="incident-date-button" type="button" onClick={toggleSortOrder}>
+              Fecha <ArrowDownUp size={13} />
+            </button>
+          </div>
+          <div className="incident-list">
+            {visibleIncidents.map((incident, index) => {
+              const item =
+                incident.item && typeof incident.item === 'object'
+                  ? (incident.item as Record<string, unknown>)
+                  : incident;
+              return (
+                <button
+                  className="incident-row incident-row-button"
+                  type="button"
+                  key={`${String(incident.source)}:${String(incident.incidentId ?? index)}`}
+                  onClick={() =>
+                    setSelectedIncident({
+                      kind:
+                        incident.source === 'instance'
+                          ? 'instance'
+                          : incident.source === 'operation'
+                            ? 'operation'
+                            : 'event',
+                      item,
+                    })
+                  }
+                >
+                  <span className="incident-icon">
+                    <AlertTriangleIcon />
+                  </span>
+                  <div className="primary-cell">
+                    <strong className="incident-title-link">
+                      {incident.source === 'instance'
+                        ? `Fallo de instancia · ${remoteText(item, ['name', 'instance_name'], 'sin nombre')}`
+                        : operationTitle(item)}{' '}
+                      <ArrowUpRight size={13} />
+                    </strong>
+                    <span>
+                      {remoteText(
+                        item,
+                        incident.source === 'instance'
+                          ? ['instance_id', 'id']
+                          : ['operation_id', 'event_id', 'id'],
+                      )}
+                    </span>
+                    <small>
+                      {remoteText(item, ['error_code', 'code'], 'Sin causa/código publicado')}
+                    </small>
+                  </div>
+                  <span className={['state-chip', statusClass(normalizedStatus(item))].join(' ')}>
+                    {statusLabel(normalizedStatus(item))}
+                  </span>
+                  <span className="value-cell">
+                    {remoteText(item, ['instance_name', 'instance_id'])}
+                  </span>
+                  <span className="value-cell">
+                    {formatRemoteDate(
+                      firstRemoteValue(item, ['updated_at', 'occurred_at', 'created_at']),
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
+        {incidentOffset + (incidents.data?.items.length ?? 0) <
+        (incidentSummary?.filteredTotal ?? 0) ? (
+          <button
+            className="button button-secondary load-more-button"
+            type="button"
+            disabled={incidents.isFetching}
+            onClick={() => setIncidentOffset((current) => current + 100)}
+          >
+            {incidents.isFetching
+              ? 'Consultando siguiente página…'
+              : 'Cargar siguiente página técnica'}
+          </button>
+        ) : null}
       </GlassSurface>
+      {selectedIncident && connectionId ? (
+        <RemoteRecordModal
+          selected={selectedIncident}
+          connectionId={connectionId}
+          source={
+            connections.data?.find((connection) => connection.id === connectionId)?.name ??
+            'Fuente seleccionada'
+          }
+          onClose={() => setSelectedIncident(null)}
+          recoveryMode
+        />
+      ) : null}
     </PageFrame>
   );
 }
@@ -3566,16 +4535,23 @@ function AlertTriangleIcon() {
 
 export function UsersPage() {
   const session = useSession();
+  const queryClient = useQueryClient();
   const users = useUsers(Boolean(session.data?.authenticated));
   const connections = useConnections(Boolean(session.data?.authenticated));
-  const queryClient = useQueryClient();
+  const [sourceRefreshKey, setSourceRefreshKey] = useState('');
+  const sourceSnapshots = useOverviewSourceSnapshots(
+    connections.data ?? [],
+    Boolean(session.data?.authenticated && session.data.user?.role === 'Administrador'),
+    sourceRefreshKey,
+  );
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [drafts, setDrafts] = useState<Record<string, { role: Role; grants: ConnectionGrant[] }>>(
-    {},
-  );
+  const [drafts, setDrafts] = useState<
+    Record<string, { role: Role; grants: ConnectionGrant[]; resourceGrants: ResourceGrant[] }>
+  >({});
   const [newGrants, setNewGrants] = useState<ConnectionGrant[]>([]);
+  const [newResourceGrants, setNewResourceGrants] = useState<ResourceGrant[]>([]);
   const csrfToken = session.data?.csrfToken;
   const isAdmin = session.data?.user?.role === 'Administrador';
   const { register, handleSubmit, reset } = useForm<{
@@ -3590,11 +4566,45 @@ export function UsersPage() {
     setDrafts((current) => {
       const next = { ...current };
       for (const user of users.data) {
-        if (!next[user.id]) next[user.id] = { role: user.role, grants: user.grants };
+        if (!next[user.id]) {
+          next[user.id] = {
+            role: user.role,
+            grants: user.grants,
+            resourceGrants: user.resourceGrants ?? [],
+          };
+        }
       }
       return next;
     });
   }, [users.data]);
+
+  const resourceOptions = sourceSnapshots.flatMap((snapshot) => {
+    const payload = snapshot.instances.data as { items?: Record<string, unknown>[] } | undefined;
+    return (payload?.items ?? []).flatMap((item) => {
+      const instanceId = item.instance_id ?? item.id;
+      if (typeof instanceId !== 'string' || !isAssignableInstance(item)) return [];
+      return [
+        {
+          connectionId: snapshot.connection.id,
+          instanceId,
+          label: remoteText(item, ['name', 'instance_name'], instanceId),
+          source: snapshot.connection.name,
+        },
+      ];
+    });
+  });
+  const resourceOptionKeys = new Set(
+    resourceOptions.map((option) => `${option.connectionId}:${option.instanceId}`),
+  );
+  const resourceOptionsReady =
+    connections.data !== undefined &&
+    sourceSnapshots.length === connections.data.filter((connection) => connection.active).length &&
+    sourceSnapshots.every(
+      (snapshot) =>
+        !snapshot.instances.isPending &&
+        !snapshot.instances.isFetching &&
+        !snapshot.instances.isError,
+    );
 
   async function create(values: {
     username: string;
@@ -3607,9 +4617,13 @@ export function UsersPage() {
     setError(null);
     setMessage(null);
     try {
-      await apiClient.createUser({ ...values, grants: newGrants }, csrfToken);
+      await apiClient.createUser(
+        { ...values, grants: newGrants, resourceGrants: newResourceGrants },
+        csrfToken,
+      );
       reset({ username: '', password: '', role: 'Lector', tenant: values.tenant });
       setNewGrants([]);
+      setNewResourceGrants([]);
       await users.refetch();
       setMessage('Identidad creada. Sus conectores asignados quedan limitados por el BFF.');
     } catch (cause) {
@@ -3621,12 +4635,21 @@ export function UsersPage() {
 
   async function save(user: User) {
     if (!csrfToken) return;
-    const draft = drafts[user.id] ?? { role: user.role, grants: user.grants };
+    const draft = drafts[user.id] ?? {
+      role: user.role,
+      grants: user.grants,
+      resourceGrants: user.resourceGrants ?? [],
+    };
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      await apiClient.updateUser(user.id, draft, csrfToken);
+      const resourceGrants = resourceOptionsReady
+        ? draft.resourceGrants.filter((grant) =>
+            resourceOptionKeys.has(`${grant.connectionId}:${grant.instanceId}`),
+          )
+        : draft.resourceGrants;
+      await apiClient.updateUser(user.id, { ...draft, resourceGrants }, csrfToken);
       await queryClient.invalidateQueries({ queryKey: ['users'] });
       setMessage(`Permisos actualizados para ${user.username}.`);
     } catch (cause) {
@@ -3663,10 +4686,17 @@ export function UsersPage() {
     <PageFrame
       eyebrow="ADMINISTRATION"
       title="Users & Access"
-      description="Lectura por conector. Las acciones operativas requieren Administrador."
+      description="Lector observa, Operador ejecuta acciones autorizadas y Administrador administra el tenant completo."
+      onRefresh={() => {
+        setSourceRefreshKey(String(Date.now()));
+        return queryClient.invalidateQueries({
+          type: 'active',
+          predicate: (query) => query.queryKey[0] !== 'overview-snapshot',
+        });
+      }}
     >
       <div className="admin-grid">
-        <GlassSurface className="module-surface">
+        <GlassSurface className="module-surface new-user-panel">
           <div className="panel-heading">
             <div>
               <span className="eyebrow">NUEVA IDENTIDAD</span>
@@ -3704,6 +4734,11 @@ export function UsersPage() {
               connections={connections.data ?? []}
               onChange={setNewGrants}
             />
+            <ResourceGrantEditor
+              grants={newResourceGrants}
+              options={resourceOptions}
+              onChange={setNewResourceGrants}
+            />
             <button className="button button-primary" type="submit" disabled={busy}>
               {busy ? 'Guardando...' : 'Crear identidad'}
             </button>
@@ -3726,7 +4761,11 @@ export function UsersPage() {
           ) : null}
           <div className="user-list">
             {users.data?.map((user) => {
-              const draft = drafts[user.id] ?? { role: user.role, grants: user.grants };
+              const draft = drafts[user.id] ?? {
+                role: user.role,
+                grants: user.grants,
+                resourceGrants: user.resourceGrants ?? [],
+              };
               return (
                 <div className="user-row" key={user.id}>
                   <div className="user-row-heading">
@@ -3762,13 +4801,25 @@ export function UsersPage() {
                       Acceso de administrador a los conectores del workspace.
                     </p>
                   ) : (
-                    <GrantEditor
-                      grants={draft.grants}
-                      connections={connections.data ?? []}
-                      onChange={(grants) =>
-                        setDrafts((current) => ({ ...current, [user.id]: { ...draft, grants } }))
-                      }
-                    />
+                    <>
+                      <GrantEditor
+                        grants={draft.grants}
+                        connections={connections.data ?? []}
+                        onChange={(grants) =>
+                          setDrafts((current) => ({ ...current, [user.id]: { ...draft, grants } }))
+                        }
+                      />
+                      <ResourceGrantEditor
+                        grants={draft.resourceGrants}
+                        options={resourceOptions}
+                        onChange={(resourceGrants) =>
+                          setDrafts((current) => ({
+                            ...current,
+                            [user.id]: { ...draft, resourceGrants },
+                          }))
+                        }
+                      />
+                    </>
                   )}
                 </div>
               );
@@ -3829,6 +4880,100 @@ function toggleReadGrant(grants: ConnectionGrant[], connectionId: string) {
     : [...others, { connectionId, canRead: true, canOperate: false }];
 }
 
+type ResourceOption = {
+  connectionId: string;
+  instanceId: string;
+  label: string;
+  source: string;
+};
+
+function ResourceGrantEditor({
+  grants,
+  options,
+  onChange,
+}: {
+  grants: ResourceGrant[];
+  options: ResourceOption[];
+  onChange: (grants: ResourceGrant[]) => void;
+}) {
+  return (
+    <div className="grant-editor resource-grant-editor">
+      <span className="eyebrow">INSTANCIAS ASIGNADAS</span>
+      <span className="muted-copy">
+        Lector lee los recursos marcados; Operador además puede operar los que tengan Operar.
+      </span>
+      {options.length === 0 ? (
+        <span className="muted-copy">
+          No hay inventario publicado para asignar todavía. Activa un conector y actualiza la vista.
+        </span>
+      ) : null}
+      {options.map((option) => {
+        const grant = grants.find(
+          (item) =>
+            item.connectionId === option.connectionId && item.instanceId === option.instanceId,
+        ) ?? {
+          connectionId: option.connectionId,
+          instanceId: option.instanceId,
+          canRead: false,
+          canOperate: false,
+        };
+        return (
+          <div
+            className="grant-row resource-grant-row"
+            key={`${option.connectionId}:${option.instanceId}`}
+          >
+            <div className="primary-cell">
+              <strong>{option.label}</strong>
+              <span>
+                {option.source} · {option.instanceId}
+              </span>
+            </div>
+            <label>
+              <input
+                type="checkbox"
+                checked={grant.canRead}
+                onChange={() => onChange(toggleResourceGrantValue(grants, grant, 'canRead'))}
+              />{' '}
+              Leer
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={grant.canOperate}
+                onChange={() => onChange(toggleResourceGrantValue(grants, grant, 'canOperate'))}
+              />{' '}
+              Operar
+            </label>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function toggleResourceGrantValue(
+  grants: ResourceGrant[],
+  current: ResourceGrant,
+  field: 'canRead' | 'canOperate',
+) {
+  const next = { ...current, [field]: !current[field] };
+  if (field === 'canOperate' && next.canOperate) next.canRead = true;
+  return !next.canRead && !next.canOperate
+    ? grants.filter(
+        (grant) =>
+          !(grant.connectionId === current.connectionId && grant.instanceId === current.instanceId),
+      )
+    : [
+        ...grants.filter(
+          (grant) =>
+            !(
+              grant.connectionId === current.connectionId && grant.instanceId === current.instanceId
+            ),
+        ),
+        next,
+      ];
+}
+
 export function SettingsPage() {
   const session = useSession();
   const settings = useSettings(Boolean(session.data?.authenticated));
@@ -3836,6 +4981,9 @@ export function SettingsPage() {
   const [fontScale, setFontScale] = useState<FontScale>('normal');
   const [density, setDensity] = useState<Density>('comfortable');
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [refreshIntervalSeconds, setRefreshIntervalSeconds] = useState<'off' | '5' | '10' | '30'>(
+    '5',
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const csrfToken = session.data?.csrfToken;
@@ -3846,6 +4994,7 @@ export function SettingsPage() {
     setFontScale(settings.data.fontScale);
     setDensity(settings.data.density ?? 'comfortable');
     setReducedMotion(settings.data.reducedMotion ?? false);
+    setRefreshIntervalSeconds(settings.data.refreshIntervalSeconds ?? '5');
   }, [settings.data]);
 
   useEffect(() => {
@@ -3857,14 +5006,18 @@ export function SettingsPage() {
     window.localStorage.setItem('iacoc-v2-font-scale', fontScale);
     window.localStorage.setItem('iacoc-v2-density', density);
     window.localStorage.setItem('iacoc-v2-reduced-motion', reducedMotion ? 'true' : 'false');
-  }, [theme, fontScale, density, reducedMotion]);
+    window.localStorage.setItem('iacoc-v2-refresh-interval', refreshIntervalSeconds);
+  }, [theme, fontScale, density, reducedMotion, refreshIntervalSeconds]);
 
   async function save() {
     if (!csrfToken) return;
     setBusy(true);
     setMessage(null);
     try {
-      await apiClient.updateSettings({ theme, fontScale, density, reducedMotion }, csrfToken);
+      await apiClient.updateSettings(
+        { theme, fontScale, density, reducedMotion, refreshIntervalSeconds },
+        csrfToken,
+      );
       setMessage('Preferencias guardadas para esta identidad.');
     } catch {
       setMessage('No se pudieron guardar las preferencias. Se mantiene el ajuste local.');
@@ -3914,6 +5067,7 @@ export function SettingsPage() {
               <option value="compact">Compacto</option>
               <option value="normal">Normal</option>
               <option value="large">Grande</option>
+              <option value="xlarge">Muy grande</option>
             </select>
           </label>
           <label className="setting-control">
@@ -3933,6 +5087,20 @@ export function SettingsPage() {
               <strong>Reducir movimiento</strong>
               <small>Desactiva transiciones y animaciones no esenciales.</small>
             </span>
+          </label>
+          <label className="setting-control">
+            Refresco de evidencia
+            <select
+              value={refreshIntervalSeconds}
+              onChange={(event) =>
+                setRefreshIntervalSeconds(event.target.value as 'off' | '5' | '10' | '30')
+              }
+            >
+              <option value="off">Manual</option>
+              <option value="5">Cada 5 segundos</option>
+              <option value="10">Cada 10 segundos</option>
+              <option value="30">Cada 30 segundos</option>
+            </select>
           </label>
           <p className="muted-copy">
             El tamaño se aplica inmediatamente y se guarda en la sesión local. Respeta el modo
@@ -3960,7 +5128,14 @@ export function SettingsPage() {
             <EvidenceRow label="Identidad" value={session.data?.user?.username ?? 'Desconocida'} />
             <EvidenceRow label="Rol efectivo" value={session.data?.user?.role ?? 'Desconocido'} />
             <EvidenceRow label="Tenant local" value={session.data?.user?.tenant ?? 'Desconocido'} />
-            <EvidenceRow label="Actualización Workers" value="5 s mientras la vista está abierta" />
+            <EvidenceRow
+              label="Actualización Workers"
+              value={
+                refreshIntervalSeconds === 'off'
+                  ? 'Manual'
+                  : `${refreshIntervalSeconds} s mientras la vista está abierta`
+              }
+            />
             <EvidenceRow label="Datos de producción" value="Solo API real · sin fixtures" />
             <EvidenceRow label="Acciones" value="Requieren sesión, CSRF y permiso del conector" />
           </div>
@@ -3970,11 +5145,29 @@ export function SettingsPage() {
   );
 }
 
+function connectionEnvironmentLabel(kind: ConnectionKind): string {
+  return kind === 'controlplane' ? 'ControlPlane · producción' : 'ControlPlane dev · desarrollo';
+}
+
+function connectionStatusLabel(status: Connection['status']): string {
+  const labels: Record<Connection['status'], string> = {
+    disconnected: 'Desconectada',
+    'pending-confirmation': 'Confirmación pendiente',
+    validating: 'Validando',
+    active: 'Activa',
+    'active-partial': 'Activa parcial',
+    error: 'Error',
+  };
+  return labels[status];
+}
+
 export function ConnectorsPage() {
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editingConnectionId, setEditingConnectionId] = useState<string | null>(null);
+  const [selectedEnvironment, setSelectedEnvironment] = useState<ConnectionKind>('controlplane-v2');
   const [confirmSingleTenant, setConfirmSingleTenant] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -3984,14 +5177,22 @@ export function ConnectorsPage() {
     name: string;
     endpoint: string;
     bearer: string;
-  }>();
+    kind: ConnectionKind;
+  }>({ defaultValues: { kind: 'controlplane-v2' } });
 
+  // Derivado: un conector recién creado conserva la selección mientras llega el refetch.
   const selected =
     connections.data?.find((connection) => connection.id === selectedId) ??
     connections.data?.[0] ??
     null;
+  const editingConnection =
+    connections.data?.find((connection) => connection.id === editingConnectionId) ?? null;
   const csrfToken = session.data?.csrfToken;
   const isAdmin = session.data?.user?.role === 'Administrador';
+
+  useEffect(() => {
+    if (selected) setSelectedEnvironment(selected.kind);
+  }, [selected]);
 
   function showError(cause: unknown) {
     setError(
@@ -4009,20 +5210,79 @@ export function ConnectorsPage() {
     });
   }
 
-  async function addConnection(values: { name: string; endpoint: string; bearer: string }) {
+  function editConnection(connection: Connection) {
+    setSelectedId(connection.id);
+    setEditingConnectionId(connection.id);
+    setSelectedEnvironment(connection.kind);
+    setConfirmSingleTenant(false);
+    setMessage(null);
+    setError(null);
+    reset({
+      name: connection.name,
+      endpoint: connection.endpoint,
+      bearer: '',
+      kind: connection.kind,
+    });
+  }
+
+  function startNewConnection() {
+    setEditingConnectionId(null);
+    setSelectedEnvironment('controlplane-v2');
+    setConfirmSingleTenant(false);
+    setMessage(null);
+    setError(null);
+    reset({ name: '', endpoint: '', bearer: '', kind: 'controlplane-v2' });
+  }
+
+  async function submitConnection(values: {
+    name: string;
+    endpoint: string;
+    bearer: string;
+    kind: ConnectionKind;
+  }) {
     if (!csrfToken) return;
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      const connection = await apiClient.createConnection(values, csrfToken);
-      reset({ name: '', endpoint: '', bearer: '' });
-      setSelectedId(connection.id);
+      const bearer = values.bearer.trim();
+      if (editingConnectionId) {
+        await apiClient.updateConnection(
+          editingConnectionId,
+          {
+            name: values.name.trim(),
+            endpoint: values.endpoint.trim(),
+            kind: values.kind,
+            ...(bearer ? { bearer } : {}),
+          },
+          csrfToken,
+        );
+        setSelectedId(editingConnectionId);
+        setSelectedEnvironment(values.kind);
+        reset({ ...values, bearer: '' });
+        await connections.refetch();
+        setMessage(
+          'Conector actualizado. Un Bearer vacío conserva la credencial; cambiar el endpoint o Bearer requiere validar el nuevo alcance.',
+        );
+      } else {
+        if (!bearer) {
+          setError('El Bearer es obligatorio al registrar una fuente nueva.');
+          return;
+        }
+        const connection = await apiClient.createConnection(
+          { ...values, name: values.name.trim(), endpoint: values.endpoint.trim(), bearer },
+          csrfToken,
+        );
+        reset({ name: '', endpoint: '', bearer: '', kind: values.kind });
+        setSelectedId(connection.id);
+        setEditingConnectionId(null);
+        setSelectedEnvironment(values.kind);
+        await connections.refetch();
+        setMessage(
+          'Validación correcta. Confirma el alcance single-tenant para activar la conexión.',
+        );
+      }
       setConfirmSingleTenant(false);
-      await connections.refetch();
-      setMessage(
-        'Validación correcta. Confirma el alcance single-tenant para activar la conexión.',
-      );
     } catch (cause) {
       showError(cause);
     } finally {
@@ -4111,6 +5371,7 @@ export function ConnectorsPage() {
     setMessage(null);
     try {
       await apiClient.deleteConnection(connection.id, csrfToken);
+      if (editingConnectionId === connection.id) startNewConnection();
       if (selectedId === connection.id) {
         setSelectedId(null);
         setConfirmSingleTenant(false);
@@ -4120,6 +5381,24 @@ export function ConnectorsPage() {
         queryClient.invalidateQueries({ queryKey: ['overview'] }),
       ]);
       setMessage(`Se eliminó la conexión “${connection.name}”.`);
+    } catch (cause) {
+      showError(cause);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveSelectedEnvironment() {
+    if (!selected || !csrfToken || selectedEnvironment === selected.kind) return;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await apiClient.updateConnection(selected.id, { kind: selectedEnvironment }, csrfToken);
+      await connections.refetch();
+      setMessage(
+        'Etiqueta de entorno actualizada; endpoint, credencial y alcance validado se mantienen.',
+      );
     } catch (cause) {
       showError(cause);
     } finally {
@@ -4141,19 +5420,43 @@ export function ConnectorsPage() {
         <div className="connector-layout">
           {isAdmin ? (
             <GlassSurface className="connector-intro">
-              <div className="card-icon">
-                <PlugZap size={20} />
+              <div className="panel-heading">
+                <div className="card-icon">
+                  <PlugZap size={20} />
+                </div>
+                {editingConnection ? (
+                  <button
+                    className="button button-secondary button-small"
+                    type="button"
+                    disabled={busy}
+                    onClick={startNewConnection}
+                  >
+                    Nueva fuente
+                  </button>
+                ) : null}
               </div>
-              <h2>Agregar conexión manualmente</h2>
+              <h2>{editingConnection ? 'Editar fuente IACP' : 'Registrar fuente IACP'}</h2>
               <p>
-                Registra cada origen IACP con su nombre, endpoint HTTPS y Bearer. Una conexión
-                permite usar las APIs KVM y de servicios que publique ese origen. La credencial se
-                cifra en el backend y nunca vuelve al navegador.
+                Cada conexión apunta a una API independiente y conserva su endpoint, Bearer y
+                estado. Cada API mantiene su contrato independiente, con la misma forma de consumo.
+                IaCoC usa el mismo flujo para ambas; el Bearer se cifra en backend y nunca vuelve al
+                navegador.
               </p>
-              <form className="form-stack connector-form" onSubmit={handleSubmit(addConnection)}>
+              <form className="form-stack connector-form" onSubmit={handleSubmit(submitConnection)}>
                 <label>
                   Nombre
-                  <input {...register('name', { required: true })} placeholder="ControlPlane V2" />
+                  <input {...register('name', { required: true })} placeholder="ControlPlane dev" />
+                </label>
+                <label>
+                  Entorno de despliegue
+                  <select {...register('kind')}>
+                    <option value="controlplane">
+                      {connectionEnvironmentLabel('controlplane')}
+                    </option>
+                    <option value="controlplane-v2">
+                      {connectionEnvironmentLabel('controlplane-v2')}
+                    </option>
+                  </select>
                 </label>
                 <label>
                   Endpoint HTTPS permitido
@@ -4164,15 +5467,15 @@ export function ConnectorsPage() {
                   />
                 </label>
                 <label>
-                  Bearer temporal
-                  <input
-                    {...register('bearer', { required: true })}
-                    type="password"
-                    autoComplete="new-password"
-                  />
+                  {editingConnection ? 'Bearer nuevo (opcional al editar)' : 'Bearer temporal'}
+                  <input {...register('bearer')} type="password" autoComplete="new-password" />
                 </label>
                 <button className="button button-primary" disabled={busy} type="submit">
-                  {busy ? 'Validando...' : 'Agregar y validar'}
+                  {busy
+                    ? 'Guardando...'
+                    : editingConnection
+                      ? 'Guardar cambios'
+                      : 'Agregar y validar'}
                 </button>
               </form>
             </GlassSurface>
@@ -4215,9 +5518,27 @@ export function ConnectorsPage() {
                     <strong>{connection.name}</strong>
                     <span>{connection.endpoint}</span>
                   </div>
-                  <span className="status-chip">{connection.status}</span>
+                  <span
+                    className={[
+                      'status-chip',
+                      `connection-status-${connection.status.replace(/[^a-z]+/gu, '-')}`,
+                    ].join(' ')}
+                  >
+                    {connectionStatusLabel(connection.status)}
+                  </span>
                   {isAdmin ? (
-                    <div className="connector-actions">
+                    <div className="connector-row-actions connector-actions">
+                      <button
+                        className="button button-secondary button-small"
+                        disabled={busy}
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          editConnection(connection);
+                        }}
+                      >
+                        Editar
+                      </button>
                       <button
                         className="button button-secondary button-small"
                         disabled={busy}
@@ -4262,14 +5583,45 @@ export function ConnectorsPage() {
                 </div>
               ))
             )}
+            {selected && isAdmin ? (
+              <div className="connection-environment-editor">
+                <label>
+                  Entorno de despliegue de la fuente seleccionada
+                  <select
+                    value={selectedEnvironment}
+                    onChange={(event) =>
+                      setSelectedEnvironment(event.target.value as ConnectionKind)
+                    }
+                  >
+                    <option value="controlplane">
+                      {connectionEnvironmentLabel('controlplane')}
+                    </option>
+                    <option value="controlplane-v2">
+                      {connectionEnvironmentLabel('controlplane-v2')}
+                    </option>
+                  </select>
+                </label>
+                <button
+                  className="button button-secondary button-small"
+                  type="button"
+                  disabled={busy || selectedEnvironment === selected.kind}
+                  onClick={() => void saveSelectedEnvironment()}
+                >
+                  Guardar entorno
+                </button>
+                <p className="muted-copy">
+                  Cada API mantiene su propio contrato y conexión, con la misma forma de consumo.
+                  Esta etiqueta solo identifica el entorno; cambiar endpoint o Bearer exige validar
+                  de nuevo.
+                </p>
+              </div>
+            ) : null}
             {selected?.status === 'pending-confirmation' && selected.lastValidationAt ? (
               <div className="single-tenant-confirmation" ref={confirmationRef}>
                 <div>
                   <span className="eyebrow">VALIDACIÓN COMPLETA</span>
                   <strong>Confirma el único alcance remoto autorizado</strong>
-                  <p>
-                    ControlPlaneV2 no publica tenant_id; esta confirmación explícita es necesaria.
-                  </p>
+                  <p>La API no publica tenant_id; esta confirmación explícita es necesaria.</p>
                 </div>
                 <label className="confirmation-check">
                   <input

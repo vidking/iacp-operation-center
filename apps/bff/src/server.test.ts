@@ -269,7 +269,7 @@ describe('BFF V2', () => {
       },
     });
     expect(kvmResponse.statusCode).toBe(403);
-    expect(kvmResponse.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
+    expect(kvmResponse.json()).toMatchObject({ code: 'OPERATOR_REQUIRED' });
     await app.close();
     database.close();
   });

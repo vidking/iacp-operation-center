@@ -12,6 +12,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   Search,
   ShieldCheck,
   Sun,
@@ -19,7 +20,14 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { createPortal } from 'react-dom';
-import { useEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PropsWithChildren,
+  type ReactNode,
+} from 'react';
 import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import { GlassSurface, StatusDot } from '@iacoc/ui';
 import { apiClient } from '@iacoc/api-client';
@@ -86,7 +94,12 @@ function PreferenceApplier() {
     const density = window.localStorage.getItem('iacoc-v2-density');
     const reducedMotion = window.localStorage.getItem('iacoc-v2-reduced-motion');
     if (theme === 'graphite' || theme === 'light') document.documentElement.dataset.theme = theme;
-    if (fontScale === 'compact' || fontScale === 'normal' || fontScale === 'large') {
+    if (
+      fontScale === 'compact' ||
+      fontScale === 'normal' ||
+      fontScale === 'large' ||
+      fontScale === 'xlarge'
+    ) {
       document.documentElement.dataset.fontScale = fontScale;
     }
     if (density === 'compact' || density === 'comfortable') {
@@ -107,6 +120,10 @@ function PreferenceApplier() {
     window.localStorage.setItem(
       'iacoc-v2-reduced-motion',
       settings.data.reducedMotion ? 'true' : 'false',
+    );
+    window.localStorage.setItem(
+      'iacoc-v2-refresh-interval',
+      settings.data.refreshIntervalSeconds ?? '5',
     );
   }, [settings.data]);
   return null;
@@ -137,6 +154,11 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
           <span>Operation Center</span>
         </div>
       </div>
+      <img
+        src="/branding/cyberfuel-wordmark.svg"
+        alt="Cyberfuel.com"
+        className="cyberfuel-wordmark"
+      />
       {grouped.map(({ section, items }) => (
         <nav className="nav-group" aria-label={section} key={section}>
           <span className="nav-label">{section}</span>
@@ -355,8 +377,28 @@ export function PageFrame({
   eyebrow,
   title,
   description,
+  onRefresh,
   children,
-}: PropsWithChildren<{ eyebrow: string; title: string; description: string }>) {
+}: PropsWithChildren<{
+  eyebrow: string;
+  title: string;
+  description: string;
+  onRefresh?: () => void | Promise<unknown>;
+}>) {
+  const queryClient = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
+
+  async function refreshPage() {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      if (onRefresh) await onRefresh();
+      else await queryClient.invalidateQueries({ type: 'active' });
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   return (
     <div className="page-frame">
       <header className="page-heading">
@@ -364,6 +406,17 @@ export function PageFrame({
         <span className="page-heading-context" title={description}>
           {eyebrow}
         </span>
+        <button
+          className="page-heading-mark page-refresh-button"
+          type="button"
+          aria-label={refreshing ? 'Actualizando datos' : 'Actualizar datos de esta vista'}
+          title="Actualizar datos de esta vista"
+          disabled={refreshing}
+          onClick={() => void refreshPage()}
+        >
+          <RefreshCw size={16} className={refreshing ? 'refresh-spin' : undefined} />
+          <span>{refreshing ? 'Actualizando' : 'Actualizar'}</span>
+        </button>
       </header>
       {children}
     </div>
@@ -605,11 +658,11 @@ export function EvidenceState({
   );
 }
 
-export function DetailFact({ label, value }: { label: string; value: string }) {
+export function DetailFact({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="detail-fact">
       <span>{label}</span>
-      <strong>{value}</strong>
+      <strong className="detail-fact-value">{value}</strong>
     </div>
   );
 }

@@ -17,6 +17,7 @@ import type {
   InstanceDeleteRequest,
   InstanceProvisionRequest,
   Overview,
+  ProvisioningIntent,
   Session,
   Settings,
   SettingsUpdateRequest,
@@ -72,7 +73,8 @@ export type IacpPage<T> = {
 };
 
 export type BffEvidence = {
-  source: 'published' | 'derived' | 'operation-history' | 'not-published' | 'unknown';
+  source:
+    'published' | 'derived' | 'operation-history' | 'local-intent' | 'not-published' | 'unknown';
   available: boolean;
   count: number;
   reason: string | null;
@@ -96,6 +98,12 @@ export type BffResourceItem<T> = {
   item: T;
 };
 
+export type BffProvisioningEnvelope = {
+  connectionId: string;
+  items: ProvisioningIntent[];
+  evidence?: BffEvidence;
+};
+
 export type ResourceQuery = Record<string, string | number | boolean | undefined>;
 
 export type BffWorkersEnvelope = {
@@ -112,6 +120,17 @@ export type BffIncidentsEnvelope = {
   available: boolean;
   source: string;
   items: Record<string, unknown>[];
+  summary?: {
+    total: number;
+    filteredTotal: number;
+    failed: number;
+    uncertain: number;
+    stale: number;
+    recent7d: number;
+    unresolved: number;
+    undated: number;
+    failedInstances: number;
+  };
   evidence?: BffEvidence;
 };
 
@@ -154,7 +173,16 @@ export type BffContract = {
     connectionId: string,
     query?: ResourceQuery,
   ) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
+  provisioning: (connectionId: string) => Promise<BffProvisioningEnvelope>;
   instance: (
+    connectionId: string,
+    instanceId: string,
+  ) => Promise<BffResourceItem<Record<string, unknown>>>;
+  instancePower: (
+    connectionId: string,
+    instanceId: string,
+  ) => Promise<BffResourceItem<Record<string, unknown>>>;
+  instanceNetwork: (
     connectionId: string,
     instanceId: string,
   ) => Promise<BffResourceItem<Record<string, unknown>>>;
@@ -180,6 +208,21 @@ export type BffContract = {
     connectionId: string,
     instanceId: string,
     action: 'start' | 'shutdown' | 'reboot',
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  startInstance: (
+    connectionId: string,
+    instanceId: string,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  rebootInstance: (
+    connectionId: string,
+    instanceId: string,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  reconcileInstance: (
+    connectionId: string,
+    instanceId: string,
     csrfToken: string,
   ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
   deleteInstance: (
@@ -293,6 +336,12 @@ export type BffContract = {
     serviceId: string,
     csrfToken: string,
   ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  userResources: (id: string) => Promise<Record<string, unknown>[]>;
+  replaceUserResources: (
+    id: string,
+    input: Record<string, unknown>[],
+    csrfToken: string,
+  ) => Promise<Record<string, unknown>[]>;
 };
 
 export class ApiError extends Error {
@@ -473,9 +522,33 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  provisioning(connectionId: string) {
+    return this.request<BffProvisioningEnvelope>(
+      this.resourcePath('/api/v2/provisioning', connectionId),
+    );
+  }
+
   instance(connectionId: string, instanceId: string) {
     return this.request<BffResourceItem<Record<string, unknown>>>(
       this.resourcePath('/api/v2/instances/' + encodeURIComponent(instanceId), connectionId),
+    );
+  }
+
+  instancePower(connectionId: string, instanceId: string) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/power',
+        connectionId,
+      ),
+    );
+  }
+
+  instanceNetwork(connectionId: string, instanceId: string) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/network',
+        connectionId,
+      ),
     );
   }
 
@@ -544,6 +617,34 @@ export class IacocApiClient implements BffContract {
         body: '{}',
       },
     );
+  }
+
+  private instanceAction(
+    path: string,
+    connectionId: string,
+    instanceId: string,
+    csrfToken: string,
+  ) {
+    return this.request<{ status: number; idempotencyKey: string; result: unknown }>(
+      this.resourcePath('/api/v2/instances/' + encodeURIComponent(instanceId) + path, connectionId),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+        body: '{}',
+      },
+    );
+  }
+
+  startInstance(connectionId: string, instanceId: string, csrfToken: string) {
+    return this.instanceAction('/power/start', connectionId, instanceId, csrfToken);
+  }
+
+  rebootInstance(connectionId: string, instanceId: string, csrfToken: string) {
+    return this.instanceAction('/power/reboot', connectionId, instanceId, csrfToken);
+  }
+
+  reconcileInstance(connectionId: string, instanceId: string, csrfToken: string) {
+    return this.instanceAction('/reconcile', connectionId, instanceId, csrfToken);
   }
 
   deleteInstance(
@@ -806,6 +907,23 @@ export class IacocApiClient implements BffContract {
         method: 'DELETE',
         headers: { 'x-csrf-token': csrfToken },
         body: JSON.stringify({ confirm: true }),
+      },
+    );
+  }
+
+  userResources(id: string) {
+    return this.request<Record<string, unknown>[]>(
+      '/api/v2/users/' + encodeURIComponent(id) + '/resources',
+    );
+  }
+
+  replaceUserResources(id: string, input: Record<string, unknown>[], csrfToken: string) {
+    return this.request<Record<string, unknown>[]>(
+      '/api/v2/users/' + encodeURIComponent(id) + '/resources',
+      {
+        method: 'PUT',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify(input),
       },
     );
   }
