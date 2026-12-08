@@ -242,6 +242,138 @@ const label = z
   .string()
   .max(63)
   .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/);
+
+export const domainAvailabilityQuerySchema = z
+  .object({ connectionId: z.string().uuid(), subdomain: label })
+  .strict();
+
+export const domainServiceParamsSchema = z.object({ serviceId: z.string().uuid() }).strict();
+export const domainResourceParamsSchema = domainServiceParamsSchema
+  .extend({ domainId: z.string().uuid() })
+  .strict();
+export const domainGrantParamsSchema = domainResourceParamsSchema
+  .extend({ grantId: z.string().uuid() })
+  .strict();
+export const domainAttachSchema = z.object({ domain: fqdn.max(234) }).strict();
+export const domainEmptyBodySchema = z.object({}).strict().optional();
+export const domainConfirmationSchema = z.object({ confirm: z.literal(true) }).strict();
+export const domainVerificationActions = [
+  'verify',
+  'verify-redirect',
+  'verify-alias',
+  'verify-primary',
+  'challenge',
+] as const;
+export const domainDelegationOfferSchema = z
+  .object({
+    action: z.enum(['activate', 'activate-alias', 'promote', 'rollback', 'remove', 'remove-alias']),
+    ttl_seconds: z.number().int().min(60).max(1800).optional(),
+  })
+  .strict();
+
+const domainOperation = z.object({
+  action: domainDelegationOfferSchema.shape.action,
+  label: z.string().max(160),
+  verification_path: z.enum(['verify-redirect', 'verify-alias', 'verify-primary']).nullable(),
+});
+const domainDates = {
+  verified_at: z.string().nullable().optional(),
+  tls_verified_at: z.string().nullable().optional(),
+  staging_tls_verified_at: z.string().nullable().optional(),
+};
+const managedDomain = z.object({
+  fqdn,
+  address: z.string().nullable(),
+  status: z.string(),
+  ...domainDates,
+});
+const externalDomain = z.object({
+  domain_id: z.string().uuid(),
+  fqdn,
+  mode: z.literal('external'),
+  primary: z.boolean(),
+  status: z.string(),
+  tls_status: z.string(),
+  access_url: z.string().url().nullable(),
+  redirect_target: z.string().url().nullable(),
+  expires_at: z.string(),
+  redirect_verified_at: z.string().nullable().optional(),
+  generation: z.number().int().positive(),
+  ...domainDates,
+  records: z.array(
+    z.object({
+      type: z.enum(['A', 'TXT']),
+      name: z.string().max(253),
+      value: z.string().max(253),
+      ttl: z.number().int().positive(),
+    }),
+  ),
+  guest_action: z
+    .object({
+      application: applicationId,
+      authorization_after_handoff: z.literal('guest_signature_required'),
+      operations: z.array(domainOperation),
+    })
+    .nullable(),
+  publication_verification: z
+    .enum(['verify-redirect', 'verify-alias', 'verify-primary'])
+    .nullable(),
+});
+export const serviceDomainsSchema = z.object({
+  primary: managedDomain.nullable(),
+  active_primary: z.union([externalDomain, managedDomain]).nullable(),
+  domains: z.array(externalDomain),
+});
+
+export const domainAvailabilitySchema = z.object({
+  fqdn,
+  available: z.boolean(),
+  provisional: z.literal(true),
+});
+export const domainAttachedSchema = z.object({ domain_id: z.string().uuid(), domain: fqdn });
+export const domainStatusSchema = z.object({
+  domain_id: z.string().uuid(),
+  status: z.string(),
+  tls_status: z.string().optional(),
+  access_url: z.string().url().optional(),
+  redirect_target: z.string().url().nullable().optional(),
+  remove_external_records: z.literal(true).optional(),
+});
+const domainGrantSchema = z.object({
+  grant_id: z.string().uuid(),
+  service_id: z.string().uuid(),
+  domain_id: z.string().uuid(),
+  action: domainDelegationOfferSchema.shape.action,
+  state: z.string(),
+  expires_at: z.string(),
+  execution_deadline: z.string().nullable().optional(),
+  reconcile_after: z.string().nullable().optional(),
+  next_action: z.string().nullable().optional(),
+});
+export const domainGrantsSchema = z.object({
+  delegations: z.array(
+    z.object({ domain_id: z.string().uuid().nullable().optional() }).passthrough(),
+  ),
+});
+export const domainGrantListSchema = z.array(domainGrantSchema);
+export const domainGrantOfferedSchema = domainGrantSchema.extend({
+  state: z.literal('offered'),
+  pairing_code: z.string().regex(/^[a-zA-Z0-9_-]{43}$/),
+});
+export const domainGrantRevokedSchema = z.object({
+  state: z.literal('revoked'),
+});
+
+export type ServiceDomains = z.infer<typeof serviceDomainsSchema>;
+export type DomainAvailability = z.infer<typeof domainAvailabilitySchema>;
+export type DomainDelegationOffer = z.infer<typeof domainDelegationOfferSchema>;
+export type DomainAttached = z.infer<typeof domainAttachedSchema>;
+export type DomainStatus = z.infer<typeof domainStatusSchema>;
+export type DomainVerificationAction = (typeof domainVerificationActions)[number];
+export type DomainGrant = z.infer<typeof domainGrantSchema>;
+export type DomainGrantOffered = z.infer<typeof domainGrantOfferedSchema>;
+export type DomainGrantRevoked = z.infer<typeof domainGrantRevokedSchema>;
+
 const publication = z
   .object({
     mode: z.enum(['managed_auto', 'managed_custom', 'external']).default('managed_auto'),

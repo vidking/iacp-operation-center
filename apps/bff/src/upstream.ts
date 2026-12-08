@@ -177,9 +177,11 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
   GET: [
     ...documentedIacpPaths,
     '/v1/workers',
+    '/v1/domains/availability',
     /^\/v1\/instances\/[^/]+(?:\/(power|network))?$/,
     /^\/v1\/operations\/[^/]+$/,
     /^\/v1\/service-instances\/[^/]+(?:\/provisioning)?$/,
+    /^\/v1\/service-instances\/[^/]+\/(domains|delegations)$/,
     /^\/v1\/service-jobs\/[^/]+$/,
   ],
   POST: [
@@ -187,7 +189,11 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     '/v1/service-instances',
     /^\/v1\/instances\/[^/]+\/power\/(reboot|shutdown|start)$/,
     /^\/v1\/service-instances\/[^/]+\/(deliver|reauthenticate|connections)$/,
+    /^\/v1\/service-instances\/[^/]+\/domains(?:\/[^/]+\/(verify|verify-redirect|verify-alias|verify-primary|challenge|delegations))?$/,
     /^\/v1\/service-jobs\/[^/]+\/(retry|cancel)$/,
   ],
-  DELETE: [/^\/v1\/instances\/[^/]+$/, /^\/v1\/service-instances\/[^/]+$/],
+  DELETE: [
+    /^\/v1\/instances\/[^/]+$/,
+    /^\/v1\/service-instances\/[^/]+(?:\/(domains|delegations)\/[^/]+)?$/,
+  ],
 };

@@ -1,9 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import {
+  domainAttachedSchema,
+  domainAvailabilitySchema,
+  domainGrantListSchema,
+  domainGrantOfferedSchema,
+  domainGrantRevokedSchema,
+  domainGrantsSchema,
+  domainStatusSchema,
   publishedApplicationImages,
+  serviceDomainsSchema,
   type ServiceCreateRequest,
   type AgentReauthentication,
   type AgentConnections,
+  type DomainDelegationOffer,
+  type DomainVerificationAction,
 } from '@iacoc/contracts';
 import type { ServerConfig } from '@iacoc/config';
 import type { Database } from './db';
@@ -399,6 +409,158 @@ export async function getServiceProvisioning(
       bearer,
     ),
   );
+}
+
+function domainPath(serviceId: string, domainId?: string) {
+  const base = '/v1/service-instances/' + encodeURIComponent(serviceId) + '/domains';
+  return domainId ? base + '/' + encodeURIComponent(domainId) : base;
+}
+
+type DomainMutation =
+  | { action: 'attach'; domain: string }
+  | { action: 'detach'; domainId: string }
+  | { action: 'verify'; domainId: string; operation: DomainVerificationAction }
+  | { action: 'offer'; domainId: string; offer: DomainDelegationOffer }
+  | { action: 'revoke'; domainId: string; grantId: string };
+
+async function domainRequest(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  path: string,
+  method: 'GET' | 'POST' | 'DELETE' = 'GET',
+  body?: unknown,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const idempotencyKey = method === 'GET' ? undefined : randomUUID();
+  try {
+    const response = await requestIacpJson(config, connection.endpoint, path, bearer, {
+      method,
+      body,
+      idempotencyKey,
+    });
+    return {
+      status: response.status,
+      idempotencyKey,
+      result: withoutRemoteSecrets(response.body, [bearer]),
+    };
+  } catch (cause) {
+    if (!(cause instanceof UpstreamResponseError)) throw cause;
+    const detail = (cause.body as { detail?: unknown } | null)?.detail;
+    const safe =
+      typeof detail === 'string' &&
+      /^(?:SERVICE_DOMAIN_|SERVICE_DNS_|SERVICE_EXTERNAL_DOMAIN_|DELEGATION_|IACP_)[A-Z0-9_]{1,80}$/.test(
+        detail,
+      ) &&
+      !detail.includes(bearer);
+    throw new UpstreamResponseError(cause.status, safe ? { detail } : null);
+  }
+}
+
+function domainResponse<T>(parsed: { success: true; data: T } | { success: false }): T {
+  if (!parsed.success)
+    throw new UpstreamPolicyError('IACP no devolvió un resultado de dominio reconocible.');
+  return parsed.data;
+}
+
+export async function domainAvailability(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  subdomain: string,
+) {
+  const query = new URLSearchParams({ subdomain });
+  const { result } = await domainRequest(
+    database,
+    config,
+    connectionId,
+    '/v1/domains/availability?' + query,
+  );
+  return domainResponse(domainAvailabilitySchema.safeParse(result));
+}
+
+export async function serviceDomains(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+) {
+  const { result } = await domainRequest(database, config, connectionId, domainPath(serviceId));
+  return domainResponse(serviceDomainsSchema.safeParse(result));
+}
+
+export async function domainGrants(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  domainId: string,
+) {
+  const { result } = await domainRequest(
+    database,
+    config,
+    connectionId,
+    '/v1/service-instances/' + encodeURIComponent(serviceId) + '/delegations',
+  );
+  const envelope = domainResponse(domainGrantsSchema.safeParse(result));
+  return domainResponse(
+    domainGrantListSchema.safeParse(
+      envelope.delegations.filter((grant) => grant.domain_id === domainId),
+    ),
+  ).filter((grant) => grant.service_id === serviceId);
+}
+
+export async function mutateDomain(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  input: DomainMutation,
+) {
+  const send = (path: string, method: 'POST' | 'DELETE', body?: unknown) =>
+    domainRequest(database, config, connectionId, path, method, body);
+  if (input.action === 'attach') {
+    const response = await send(domainPath(serviceId), 'POST', { domain: input.domain });
+    return { ...response, result: domainResponse(domainAttachedSchema.safeParse(response.result)) };
+  }
+  const resource = domainPath(serviceId, input.domainId);
+  if (input.action === 'offer') {
+    const response = await send(resource + '/delegations', 'POST', input.offer);
+    const offered = domainResponse(domainGrantOfferedSchema.safeParse(response.result));
+    if (
+      offered.service_id !== serviceId ||
+      offered.domain_id !== input.domainId ||
+      offered.action !== input.offer.action
+    )
+      throw new UpstreamPolicyError(
+        'IACP devolvió una concesión de dominio que no coincide con la intención.',
+      );
+    return { ...response, result: offered };
+  }
+  if (input.action === 'revoke') {
+    const grants = await domainGrants(database, config, connectionId, serviceId, input.domainId);
+    if (!grants.some((grant) => grant.grant_id === input.grantId))
+      throw new UpstreamResponseError(404, { detail: 'DELEGATION_NOT_FOUND' });
+    const response = await send(
+      '/v1/service-instances/' +
+        encodeURIComponent(serviceId) +
+        '/delegations/' +
+        encodeURIComponent(input.grantId),
+      'DELETE',
+    );
+    return {
+      ...response,
+      result: domainResponse(domainGrantRevokedSchema.safeParse(response.result)),
+    };
+  }
+  const response =
+    input.action === 'verify'
+      ? await send(resource + '/' + input.operation, 'POST')
+      : await send(resource, 'DELETE');
+  const result = domainResponse(domainStatusSchema.safeParse(response.result));
+  if (result.domain_id !== input.domainId)
+    throw new UpstreamPolicyError('IACP devolvió un estado para otro dominio.');
+  return { ...response, result };
 }
 
 export async function mutateServiceJob(

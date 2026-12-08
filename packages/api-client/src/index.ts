@@ -6,6 +6,14 @@ import type {
   Connection,
   ConnectionCreateRequest,
   ConnectionUpdateRequest,
+  DomainAttached,
+  DomainAvailability,
+  DomainDelegationOffer,
+  DomainGrant,
+  DomainGrantOffered,
+  DomainGrantRevoked,
+  DomainStatus,
+  DomainVerificationAction,
   InstanceDeleteRequest,
   InstanceProvisionRequest,
   Overview,
@@ -13,6 +21,7 @@ import type {
   Settings,
   SettingsUpdateRequest,
   ServiceCreateRequest,
+  ServiceDomains,
   User,
   UserCreateRequest,
   UserUpdateRequest,
@@ -112,6 +121,7 @@ export type BffServiceWorkersEnvelope = Omit<BffWorkersEnvelope, 'source'> & {
   max_concurrent?: number | null;
 };
 export type ServiceCreateInput = Omit<ServiceCreateRequest, 'connectionId'>;
+export type DomainMutationEnvelope<T> = { status: number; idempotencyKey: string; result: T };
 
 export type BffContract = {
   session: () => Promise<Session>;
@@ -208,6 +218,54 @@ export type BffContract = {
     jobId: string,
   ) => Promise<BffResourceItem<Record<string, unknown>>>;
   serviceWorkers: (connectionId: string) => Promise<BffServiceWorkersEnvelope>;
+  domainAvailability: (
+    connectionId: string,
+    subdomain: string,
+  ) => Promise<BffResourceItem<DomainAvailability>>;
+  serviceDomains: (
+    connectionId: string,
+    serviceId: string,
+  ) => Promise<BffResourceItem<ServiceDomains>>;
+  domainGrants: (
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+  ) => Promise<{ connectionId: string; items: DomainGrant[] }>;
+  attachServiceDomain: (
+    connectionId: string,
+    serviceId: string,
+    domain: string,
+    csrfToken: string,
+  ) => Promise<DomainMutationEnvelope<DomainAttached>>;
+  verifyServiceDomain: (
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    action: DomainVerificationAction,
+    csrfToken: string,
+  ) => Promise<DomainMutationEnvelope<DomainStatus>>;
+  detachServiceDomain: (
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    confirm: true,
+    csrfToken: string,
+  ) => Promise<DomainMutationEnvelope<DomainStatus>>;
+  offerDomainGrant: (
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    offer: DomainDelegationOffer,
+    csrfToken: string,
+  ) => Promise<DomainMutationEnvelope<DomainGrantOffered>>;
+  revokeDomainGrant: (
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    grantId: string,
+    confirm: true,
+    csrfToken: string,
+  ) => Promise<DomainMutationEnvelope<DomainGrantRevoked>>;
   createServiceInstance: (
     connectionId: string,
     input: ServiceCreateInput,
@@ -551,6 +609,118 @@ export class IacocApiClient implements BffContract {
         '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/provisioning',
         connectionId,
       ),
+    );
+  }
+
+  private domainPath(serviceId: string, domainId?: string) {
+    const path = '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/domains';
+    return domainId ? path + '/' + encodeURIComponent(domainId) : path;
+  }
+
+  domainAvailability(connectionId: string, subdomain: string) {
+    const query = new URLSearchParams({ connectionId, subdomain });
+    return this.request<BffResourceItem<DomainAvailability>>(
+      '/api/v2/domains/availability?' + query,
+    );
+  }
+
+  serviceDomains(connectionId: string, serviceId: string) {
+    return this.request<BffResourceItem<ServiceDomains>>(
+      this.resourcePath(this.domainPath(serviceId), connectionId),
+    );
+  }
+
+  domainGrants(connectionId: string, serviceId: string, domainId: string) {
+    return this.request<{ connectionId: string; items: DomainGrant[] }>(
+      this.resourcePath(this.domainPath(serviceId, domainId) + '/delegations', connectionId),
+    );
+  }
+
+  private domainMutation<T>(
+    path: string,
+    connectionId: string,
+    method: 'POST' | 'DELETE',
+    csrfToken: string,
+    body?: unknown,
+  ) {
+    return this.request<DomainMutationEnvelope<T>>(this.resourcePath(path, connectionId), {
+      method,
+      headers: { 'x-csrf-token': csrfToken },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  }
+
+  attachServiceDomain(connectionId: string, serviceId: string, domain: string, csrfToken: string) {
+    return this.domainMutation<DomainAttached>(
+      this.domainPath(serviceId),
+      connectionId,
+      'POST',
+      csrfToken,
+      { domain },
+    );
+  }
+
+  verifyServiceDomain(
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    action: DomainVerificationAction,
+    csrfToken: string,
+  ) {
+    return this.domainMutation<DomainStatus>(
+      this.domainPath(serviceId, domainId) + '/' + encodeURIComponent(action),
+      connectionId,
+      'POST',
+      csrfToken,
+    );
+  }
+
+  detachServiceDomain(
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    confirm: true,
+    csrfToken: string,
+  ) {
+    return this.domainMutation<DomainStatus>(
+      this.domainPath(serviceId, domainId),
+      connectionId,
+      'DELETE',
+      csrfToken,
+      { confirm },
+    );
+  }
+
+  offerDomainGrant(
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    offer: DomainDelegationOffer,
+    csrfToken: string,
+  ) {
+    return this.domainMutation<DomainGrantOffered>(
+      this.domainPath(serviceId, domainId) + '/delegations',
+      connectionId,
+      'POST',
+      csrfToken,
+      offer,
+    );
+  }
+
+  revokeDomainGrant(
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    grantId: string,
+    confirm: true,
+    csrfToken: string,
+  ) {
+    return this.domainMutation<DomainGrantRevoked>(
+      this.domainPath(serviceId, domainId) + '/delegations/' + encodeURIComponent(grantId),
+      connectionId,
+      'DELETE',
+      csrfToken,
+      { confirm },
     );
   }
 

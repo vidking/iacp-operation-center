@@ -8,6 +8,15 @@ import {
   agentConnectionsSchema,
   agentReauthenticationSchema,
   connectionResourceQuerySchema,
+  domainAttachSchema,
+  domainAvailabilityQuerySchema,
+  domainConfirmationSchema,
+  domainDelegationOfferSchema,
+  domainEmptyBodySchema,
+  domainGrantParamsSchema,
+  domainResourceParamsSchema,
+  domainServiceParamsSchema,
+  domainVerificationActions,
   type Capability,
   type Role,
   type Session as SessionContract,
@@ -53,6 +62,10 @@ import {
   ConnectionUnavailableError,
   deleteInstance,
   createServiceInstance,
+  domainAvailability,
+  domainGrants,
+  mutateDomain,
+  serviceDomains,
   configureAgent,
   getServiceProvisioning,
   getServiceResource,
@@ -954,6 +967,187 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return remoteError(reply, request, cause);
     }
   });
+
+  const serviceDomainsPath = '/api/v2/service-instances/:serviceId/domains';
+  const domainPath = serviceDomainsPath + '/:domainId';
+  const domainGrantPath = domainPath + '/delegations/:grantId';
+
+  app.get('/api/v2/domains/availability', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const query = domainAvailabilityQuerySchema.safeParse(request.query);
+    if (!query.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'Indica una conexión y un subdominio válidos.',
+        request,
+      );
+    const { connectionId, subdomain } = query.data;
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      const item = await domainAvailability(database, config, connectionId, subdomain);
+      return reply.header('cache-control', 'no-store').send({ connectionId, item });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get(serviceDomainsPath, async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    const parameters = domainServiceParamsSchema.safeParse(request.params);
+    if (!query.success || !parameters.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'Indica una conexión y un servicio válidos.',
+        request,
+      );
+    const { connectionId } = query.data;
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      const item = await serviceDomains(database, config, connectionId, parameters.data.serviceId);
+      return reply.header('cache-control', 'no-store').send({ connectionId, item });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get(domainPath + '/delegations', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    const parameters = domainResourceParamsSchema.safeParse(request.params);
+    if (!query.success || !parameters.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'Indica una conexión y un dominio válidos.',
+        request,
+      );
+    const { connectionId } = query.data;
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      const { serviceId, domainId } = parameters.data;
+      const items = await domainGrants(database, config, connectionId, serviceId, domainId);
+      return reply.header('cache-control', 'no-store').send({ connectionId, items });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  type DomainIntent = Parameters<typeof mutateDomain>[4];
+  function domainMutationHandler(
+    parse: (request: FastifyRequest) => { serviceId: string; input: DomainIntent } | undefined,
+  ) {
+    return async (request: FastifyRequest, reply: FastifyReply) => {
+      const appRequest = request as AppRequest;
+      await requireSession(appRequest, reply, database);
+      if (reply.sent) return;
+      if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+        return error(
+          reply,
+          403,
+          'CSRF_REJECTED',
+          'La protección CSRF rechazó la solicitud.',
+          request,
+        );
+      await requireAdministrator(appRequest, reply, database);
+      if (reply.sent) return;
+      const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+      const parsed = parse(request);
+      if (!query.success || !parsed)
+        return error(
+          reply,
+          400,
+          'INVALID_REQUEST',
+          'La acción de dominio no cumple el contrato.',
+          request,
+        );
+      const { connectionId } = query.data;
+      if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+      try {
+        const { serviceId, input } = parsed;
+        const result = await mutateDomain(database, config, connectionId, serviceId, input);
+        database
+          .prepare(
+            'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .run(
+            randomUUID(),
+            appRequest.sessionUser?.id ?? null,
+            input.action + '-domain',
+            'service:' + serviceId + ('domainId' in input ? ':domain:' + input.domainId : ''),
+            correlationId(request),
+            new Date().toISOString(),
+          );
+        return reply.header('cache-control', 'no-store').code(result.status).send(result);
+      } catch (cause) {
+        return remoteError(reply, request, cause);
+      }
+    };
+  }
+
+  app.post(
+    serviceDomainsPath,
+    domainMutationHandler((request) => {
+      const parameters = domainServiceParamsSchema.safeParse(request.params);
+      const body = domainAttachSchema.safeParse(request.body);
+      if (parameters.success && body.success)
+        return { ...parameters.data, input: { action: 'attach', domain: body.data.domain } };
+    }),
+  );
+  for (const operation of domainVerificationActions) {
+    app.post(
+      domainPath + '/' + operation,
+      domainMutationHandler((request) => {
+        const parameters = domainResourceParamsSchema.safeParse(request.params);
+        if (parameters.success && domainEmptyBodySchema.safeParse(request.body).success) {
+          const { serviceId, domainId } = parameters.data;
+          return { serviceId, input: { action: 'verify', domainId, operation } };
+        }
+      }),
+    );
+  }
+  app.post(
+    domainPath + '/delegations',
+    domainMutationHandler((request) => {
+      const parameters = domainResourceParamsSchema.safeParse(request.params);
+      const body = domainDelegationOfferSchema.safeParse(request.body);
+      if (parameters.success && body.success) {
+        const { serviceId, domainId } = parameters.data;
+        return { serviceId, input: { action: 'offer', domainId, offer: body.data } };
+      }
+    }),
+  );
+  app.delete(
+    domainPath,
+    domainMutationHandler((request) => {
+      const parameters = domainResourceParamsSchema.safeParse(request.params);
+      if (parameters.success && domainConfirmationSchema.safeParse(request.body).success) {
+        const { serviceId, domainId } = parameters.data;
+        return { serviceId, input: { action: 'detach', domainId } };
+      }
+    }),
+  );
+  app.delete(
+    domainGrantPath,
+    domainMutationHandler((request) => {
+      const parameters = domainGrantParamsSchema.safeParse(request.params);
+      if (parameters.success && domainConfirmationSchema.safeParse(request.body).success) {
+        const { serviceId, domainId, grantId } = parameters.data;
+        return { serviceId, input: { action: 'revoke', domainId, grantId } };
+      }
+    }),
+  );
 
   for (const action of ['connections', 'reauthenticate'] as const) {
     app.post('/api/v2/service-instances/:serviceId/' + action, async (request, reply) => {

@@ -55,3 +55,17 @@ que requiere un flujo explícito de autorización y verificación antes de
 incorporarse. Las reparaciones de host, migraciones y scripts de matrices
 requieren contratos dedicados de diagnóstico, admisión y auditoría en IACP
 antes de ofrecerse en el OC.
+
+## Dominios de servicios existentes
+
+El BFF expone bajo `/api/v2` la disponibilidad de subdominios y, por servicio,
+el listado, alta, verificaciones, retiro y concesiones de dominio. Requiere
+sesión y acceso a la conexión; las mutaciones exigen además origen permitido,
+CSRF, rol administrador y permiso de operación, y se registran en auditoría.
+El retiro y la revocación piden `confirm: true`.
+
+El código de emparejamiento solo aparece en la respuesta `no-store` que crea la
+concesión: no se incluye en listados ni en auditoría. El consentimiento del
+propietario dentro del invitado sigue siendo obligatorio. Esta superficie está
+probada con una fuente IACP simulada; falta su certificación contra dominios
+reales.
