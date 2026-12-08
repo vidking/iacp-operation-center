@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import {
-  applicationProvisioningImages,
-  isWebApplication,
+  publishedApplicationImages,
   type ServiceCreateRequest,
+  type AgentReauthentication,
+  type AgentConnections,
 } from '@iacoc/contracts';
 import type { ServerConfig } from '@iacoc/config';
 import type { Database } from './db';
@@ -45,8 +46,13 @@ export type RemoteIncident = {
 const sensitiveResponseKey =
   /(password|token|bearer|secret|private[_-]?key|api[_-]?key|credential)/i;
 
-function withoutRemoteSecrets(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutRemoteSecrets);
+function withoutRemoteSecrets(value: unknown, submitted: readonly string[] = []): unknown {
+  if (
+    typeof value === 'string' &&
+    submitted.some((secret) => value === secret || (secret.length >= 8 && value.includes(secret)))
+  )
+    return '[oculto]';
+  if (Array.isArray(value)) return value.map((item) => withoutRemoteSecrets(item, submitted));
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>)
@@ -55,7 +61,7 @@ function withoutRemoteSecrets(value: unknown): unknown {
           (key === 'credentials_available' && typeof field === 'boolean') ||
           (!sensitiveResponseKey.test(key) && key !== 'commercial_context'),
       )
-      .map(([key, nested]) => [key, withoutRemoteSecrets(nested)]),
+      .map(([key, nested]) => [key, withoutRemoteSecrets(nested, submitted)]),
   );
 }
 
@@ -266,19 +272,66 @@ export async function createServiceInstance(
   connectionId: string,
   input: Omit<ServiceCreateRequest, 'connectionId'>,
 ) {
-  if (!isWebApplication(input.application_id)) {
-    throw new ApplicationProvisioningUnavailable(
-      'La aplicación solo está disponible para consulta en IaCoC.',
-    );
-  }
   const catalog = await listApplications(database, config, connectionId);
   const application = catalog.find((item) => item.application_id === input.application_id);
-  if (!applicationProvisioningImages(application).includes(input.instance.image_id)) {
+  if (!publishedApplicationImages(application).includes(input.instance.image_id)) {
     throw new ApplicationProvisioningUnavailable(
       'IACP no publica esta aplicación habilitada para la imagen elegida.',
     );
   }
-  return serviceMutation(database, config, connectionId, '/v1/service-instances', 'POST', input);
+  const requestedModel = input.configuration.agent_bootstrap?.model;
+  if (requestedModel) {
+    const options = (application?.agent_bootstrap as { options?: unknown } | undefined)?.options;
+    if (
+      !Array.isArray(options) ||
+      !options.some(
+        (option: unknown) =>
+          option !== null &&
+          typeof option === 'object' &&
+          'provider' in option &&
+          option.provider === requestedModel.provider &&
+          'auth_mode' in option &&
+          option.auth_mode === requestedModel.auth_mode,
+      )
+    )
+      throw new ApplicationProvisioningUnavailable(
+        'IACP no publica el proveedor y modo de autenticación solicitados.',
+      );
+  }
+  const submitted = [
+    input.instance.access.root_password,
+    ...Object.values(input.secrets ?? {}),
+  ].filter((value): value is string => Boolean(value));
+  return protectedServiceMutation(
+    database,
+    config,
+    connectionId,
+    '/v1/service-instances',
+    input,
+    submitted,
+  );
+}
+
+async function protectedServiceMutation(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  path: string,
+  input: unknown,
+  submitted: string[],
+) {
+  try {
+    const result = await serviceMutation(database, config, connectionId, path, 'POST', input);
+    return { ...result, result: withoutRemoteSecrets(result.result, submitted) };
+  } catch (cause) {
+    if (!(cause instanceof UpstreamResponseError)) throw cause;
+    const detail = (cause.body as { detail?: unknown } | null)?.detail;
+    const safeDetail =
+      typeof detail === 'string' &&
+      /^(?:SERVICE_|IACP_|INSTANCE_)[A-Z0-9_]{1,80}$/.test(detail) &&
+      !submitted.some((secret) => detail.includes(secret));
+    throw new UpstreamResponseError(cause.status, safeDetail ? { detail } : null);
+  }
 }
 
 async function requireOperableService(
@@ -294,12 +347,58 @@ async function requireOperableService(
     'service-instances',
     serviceId,
   );
-  if (!isWebApplication(service.application_id)) {
+  if (!['nextcloud', 'n8n', 'hermes', 'openclaw'].some((id) => id === service.application_id)) {
     throw new ApplicationProvisioningUnavailable(
       'La instancia de aplicación se conserva en modo de consulta.',
     );
   }
   return service;
+}
+
+export async function configureAgent(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  request:
+    | { action: 'reauthenticate'; input: AgentReauthentication }
+    | { action: 'connections'; input: AgentConnections },
+) {
+  const service = await requireOperableService(database, config, connectionId, serviceId);
+  if (service.application_id !== 'hermes' && service.application_id !== 'openclaw') {
+    throw new ApplicationProvisioningUnavailable('La operación requiere una instancia de agente.');
+  }
+  const submitted =
+    request.action === 'connections'
+      ? Object.values(request.input.secrets)
+      : request.input.mode === 'api_key'
+        ? [request.input.provider_api_key]
+        : [];
+  return protectedServiceMutation(
+    database,
+    config,
+    connectionId,
+    '/v1/service-instances/' + encodeURIComponent(serviceId) + '/' + request.action,
+    request.input,
+    submitted.filter((value): value is string => Boolean(value)),
+  );
+}
+
+export async function getServiceProvisioning(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  return withoutRemoteSecrets(
+    await fetchIacp(
+      config,
+      connection.endpoint,
+      '/v1/service-instances/' + encodeURIComponent(serviceId) + '/provisioning',
+      bearer,
+    ),
+  );
 }
 
 export async function mutateServiceJob(

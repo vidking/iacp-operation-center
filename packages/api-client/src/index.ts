@@ -1,5 +1,7 @@
 import type {
   ActivationRequest,
+  AgentConnections,
+  AgentReauthentication,
   Capability,
   Connection,
   ConnectionCreateRequest,
@@ -185,6 +187,22 @@ export type BffContract = {
     connectionId: string,
     serviceId: string,
   ) => Promise<BffResourceItem<Record<string, unknown>>>;
+  serviceProvisioning: (
+    connectionId: string,
+    serviceId: string,
+  ) => Promise<BffResourceItem<Record<string, unknown>>>;
+  reauthenticateAgent: (
+    connectionId: string,
+    serviceId: string,
+    input: AgentReauthentication,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  configureAgentConnections: (
+    connectionId: string,
+    serviceId: string,
+    input: AgentConnections,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
   serviceJob: (
     connectionId: string,
     jobId: string,
@@ -524,6 +542,43 @@ export class IacocApiClient implements BffContract {
         headers: { 'x-csrf-token': csrfToken },
         body: JSON.stringify({ connectionId, ...input }),
       },
+    );
+  }
+
+  serviceProvisioning(connectionId: string, serviceId: string) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath(
+        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/provisioning',
+        connectionId,
+      ),
+    );
+  }
+
+  reauthenticateAgent(
+    connectionId: string,
+    serviceId: string,
+    input: AgentReauthentication,
+    csrfToken: string,
+  ) {
+    return this.serviceMutation(
+      '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/reauthenticate',
+      connectionId,
+      csrfToken,
+      input,
+    );
+  }
+
+  configureAgentConnections(
+    connectionId: string,
+    serviceId: string,
+    input: AgentConnections,
+    csrfToken: string,
+  ) {
+    return this.serviceMutation(
+      '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/connections',
+      connectionId,
+      csrfToken,
+      input,
     );
   }
 

@@ -244,6 +244,20 @@ describe('BFF V2', () => {
     });
     expect(response.statusCode).toBe(403);
     expect(response.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
+    for (const action of ['connections', 'reauthenticate']) {
+      const result = await app.inject({
+        method: 'POST',
+        url: '/api/v2/service-instances/fixture/' + action,
+        payload: {},
+        headers: {
+          cookie: cookies,
+          origin: 'http://localhost:5174',
+          'x-csrf-token': login.json().csrfToken,
+        },
+      });
+      expect(result.statusCode).toBe(403);
+      expect(result.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
+    }
     const kvmResponse = await app.inject({
       method: 'POST',
       url: '/api/v2/instances',

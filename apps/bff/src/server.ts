@@ -5,6 +5,8 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import cookie from '@fastify/cookie';
 import {
   activationRequestSchema,
+  agentConnectionsSchema,
+  agentReauthenticationSchema,
   connectionResourceQuerySchema,
   type Capability,
   type Role,
@@ -51,6 +53,8 @@ import {
   ConnectionUnavailableError,
   deleteInstance,
   createServiceInstance,
+  configureAgent,
+  getServiceProvisioning,
   getServiceResource,
   getInstance,
   getOperation,
@@ -931,6 +935,83 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return remoteError(reply, request, cause);
     }
   });
+
+  app.get('/api/v2/service-instances/:serviceId/provisioning', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      const { serviceId } = request.params as { serviceId: string };
+      return reply.send({
+        connectionId,
+        item: await getServiceProvisioning(database, config, connectionId, serviceId),
+      });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  for (const action of ['connections', 'reauthenticate'] as const) {
+    app.post('/api/v2/service-instances/:serviceId/' + action, async (request, reply) => {
+      const appRequest = request as AppRequest;
+      await requireSession(appRequest, reply, database);
+      if (reply.sent) return;
+      if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+        return error(
+          reply,
+          403,
+          'CSRF_REJECTED',
+          'La protección CSRF rechazó la solicitud.',
+          request,
+        );
+      await requireAdministrator(appRequest, reply, database);
+      if (reply.sent) return;
+      const connectionId = connectionIdFromQuery(request);
+      if (!connectionId)
+        return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+      if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+      const connections =
+        action === 'connections' ? agentConnectionsSchema.safeParse(request.body) : null;
+      const reauthentication =
+        action === 'reauthenticate' ? agentReauthenticationSchema.safeParse(request.body) : null;
+      try {
+        const { serviceId } = request.params as { serviceId: string };
+        const input = connections?.success
+          ? { action: 'connections' as const, input: connections.data }
+          : reauthentication?.success
+            ? { action: 'reauthenticate' as const, input: reauthentication.data }
+            : null;
+        if (!input)
+          return error(
+            reply,
+            400,
+            'INVALID_REQUEST',
+            'La acción de agente no cumple el contrato.',
+            request,
+          );
+        const result = await configureAgent(database, config, connectionId, serviceId, input);
+        await database
+          .prepare(
+            'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .run(
+            randomUUID(),
+            appRequest.sessionUser?.id ?? null,
+            action + '-agent',
+            'service:' + serviceId,
+            correlationId(request),
+            new Date().toISOString(),
+          );
+        return reply.code(result.status === 202 ? 202 : 200).send(result);
+      } catch (cause) {
+        return remoteError(reply, request, cause);
+      }
+    });
+  }
 
   app.post('/api/v2/service-instances', async (request, reply) => {
     const appRequest = request as AppRequest;

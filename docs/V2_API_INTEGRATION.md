@@ -21,8 +21,18 @@ La allowlist del BFF especifica método y ruta para las operaciones que utiliza.
 | Operar KVM | Encender, apagar, reiniciar y eliminar mediante sus rutas dedicadas. El borrado exige confirmación local y el contrato vigente no define cuerpo upstream. Las eliminaciones inciertas se investigan mediante su operación original. |
 | Auditar | Operaciones y eventos independientes y paginados. El detalle correlaciona eventos con `operation_id`. |
 | Workers | Lista publicada y telemetría opcional de observabilidad. Los registros históricos no acreditan un worker activo. |
-| Aplicaciones | El catálogo se muestra completo. IaCoC admite solicitudes de Nextcloud y n8n cuando el catálogo las habilita para la imagen elegida. Hermes y OpenClaw quedan en consulta, incluso si el catálogo los enumera con `enabled: true`. |
+| Aplicaciones | El BFF admite Nextcloud, n8n, Hermes y OpenClaw si el catálogo publica la imagen. Para los agentes exige además que la fuente publique el proveedor y modo de autenticación solicitados. El formulario existente conserva su alcance visual. |
 | Trabajos de aplicaciones | El detalle del servicio publica `jobs`. El detalle de cada trabajo publica su historial de eventos. Las acciones manuales conservan autorización, confirmación y los estados que exige IACP. |
+| Seguimiento y conexiones de agentes | El cliente ofrece `serviceProvisioning`, `reauthenticateAgent` y `configureAgentConnections`. El seguimiento requiere sesión y acceso a la conexión. Los cambios requieren además autorización de administrador, origen autorizado y CSRF. Se conservan las decisiones y estados del agente publicados por IACP. |
+
+El OpenAPI generado para la ampliación se tomó de DEV en la revisión
+`642688ce520d15e9cbc974d451e1d850bd6e1b95`. El BFF valida publicación
+automática, personalizada y BYOD, los campos de bootstrap, y las
+credenciales correspondientes al modo y los canales solicitados. Los
+secretos se envían a IACP dentro de la solicitud autorizada. IaCoC no
+guarda su valor en auditoría y elimina de la respuesta los campos secretos
+y las copias textuales de las credenciales que recibió. La validación de
+propiedad DNS, las capacidades de cada receta y la ejecución siguen en IACP.
 
 Los endpoints de registro de credenciales, diagnóstico que pueda iniciar
 recursos y planificación de bajo nivel quedan fuera de la interfaz actual.

@@ -4,10 +4,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readServerConfig } from '@iacoc/config';
+import {
+  serviceCreateRequestSchema,
+  agentConnectionsSchema,
+  agentReauthenticationSchema,
+} from '@iacoc/contracts';
 import { activateConnection, createConnection, validateConnection } from './connections';
 import { openDatabase } from './db';
 import {
   createServiceInstance,
+  configureAgent,
+  getServiceProvisioning,
   getInstance,
   getOperation,
   changeInstancePower,
@@ -178,14 +185,41 @@ describe('adaptador técnico ControlPlaneV2', () => {
         return new Response(
           JSON.stringify([
             { application_id: 'nextcloud', enabled: true, supported_image_ids: ['ubuntu-2404'] },
+            {
+              application_id: 'hermes',
+              enabled: true,
+              supported_image_ids: ['ubuntu-2404'],
+              agent_bootstrap: {
+                options: [{ provider: 'openai-compatible', auth_mode: 'api_key' }],
+              },
+            },
           ]),
         );
+      if (url.pathname === '/v1/service-instances/agent-fixture')
+        return Response.json({ application_id: 'hermes' });
+      if (url.pathname === '/v1/service-instances/agent-fixture/provisioning')
+        return Response.json({ phase: 'action_required', provider_api_key: 'do-not-return' });
+      if (
+        url.pathname === '/v1/service-instances/agent-fixture/reauthenticate' ||
+        url.pathname === '/v1/service-instances/agent-fixture/connections'
+      )
+        return Response.json({ job_id: 'agent-job' }, { status: 202 });
       if (url.pathname === '/v1/service-instances') {
-        if (init?.method === 'POST')
-          return new Response(
-            JSON.stringify({ service_id: 'service-1', status: 'queued', api_key: 'redact-me' }),
+        if (init?.method === 'POST') {
+          const posted = JSON.parse(String(init.body ?? '{}'));
+          const key = posted.secrets?.provider_api_key;
+          if (posted.instance.name === 'agent-rejected')
+            return Response.json({ detail: 'rejected echoed credential: ' + key }, { status: 422 });
+          return Response.json(
+            {
+              service_id: 'service-1',
+              status: 'queued',
+              api_key: 'redact-me',
+              ...(key ? { hint: 'upstream echoed ' + key } : {}),
+            },
             { status: 202 },
           );
+        }
         return new Response(
           JSON.stringify({ services: [{ service_id: 'service-1', status: 'installing' }] }),
         );
@@ -209,6 +243,7 @@ describe('adaptador técnico ControlPlaneV2', () => {
     );
     expect(await listApplications(database, serverConfig, connection.id)).toMatchObject([
       { application_id: 'nextcloud' },
+      { application_id: 'hermes' },
     ]);
     expect(
       await listServiceInstances(database, serverConfig, connection.id, '?limit=20&offset=0'),
@@ -230,10 +265,10 @@ describe('adaptador técnico ControlPlaneV2', () => {
       },
       configuration: { access_mode: 'domain' as const, domain: 'cloud.example.test' },
     };
-    for (const application_id of ['hermes', 'openclaw'] as const) {
+    for (const application_id of ['openclaw'] as const) {
       await expect(
         createServiceInstance(database, serverConfig, connection.id, { ...input, application_id }),
-      ).rejects.toThrow('solo está disponible para consulta');
+      ).rejects.toThrow('imagen elegida');
     }
     await expect(
       createServiceInstance(database, serverConfig, connection.id, {
@@ -250,6 +285,104 @@ describe('adaptador técnico ControlPlaneV2', () => {
     const post = calls.find((call) => call.path === '/v1/service-instances' && call.body);
     expect(JSON.parse(post?.body ?? '{}')).toEqual(input);
     expect(post?.headers).toMatchObject({ 'Idempotency-Key': expect.any(String) });
+    const advanced = {
+      ...input,
+      application_id: 'hermes' as const,
+      configuration: {
+        access_mode: 'domain' as const,
+        agent_bootstrap: {
+          model: {
+            provider: 'openai-compatible' as const,
+            auth_mode: 'api_key' as const,
+            model_id: 'gpt-5-nano',
+            base_url: 'https://provider.example.test/v1',
+            credentials_ref: 'secret:provider_api_key' as const,
+          },
+          agent: { display_name: 'Hermes', language: 'es', timezone: 'UTC' },
+        },
+      },
+      publication: { mode: 'external' as const, domain: 'agent.example.test' },
+      secrets: { provider_api_key: 'fixture-byok-only' },
+    };
+    const { connectionId, ...normalized } = serviceCreateRequestSchema.parse({
+      connectionId: connection.id,
+      ...advanced,
+    });
+    const admitted = await createServiceInstance(database, serverConfig, connectionId, normalized);
+    expect(JSON.stringify(admitted)).not.toContain(advanced.secrets.provider_api_key);
+    expect(admitted.status).toBe(202);
+    expect(
+      JSON.parse(
+        calls.filter((call) => call.path === '/v1/service-instances' && call.body).at(-1)?.body ??
+          '{}',
+      ),
+    ).toEqual(advanced);
+    await expect(
+      createServiceInstance(database, serverConfig, connection.id, {
+        ...advanced,
+        configuration: {
+          ...advanced.configuration,
+          agent_bootstrap: {
+            ...advanced.configuration.agent_bootstrap,
+            model: { ...advanced.configuration.agent_bootstrap.model, provider: 'anthropic' },
+          },
+        },
+      }),
+    ).rejects.toThrow('modo de autenticación');
+    const invalid = [
+      {
+        ...advanced,
+        secrets: {
+          provider_api_key: advanced.secrets.provider_api_key,
+          slack_bot_token: 'xoxb-' + 'x'.repeat(20),
+        },
+      },
+      {
+        ...advanced,
+        publication: { mode: 'managed_custom', subdomain: 'example', use_instance_name: true },
+      },
+      { ...advanced, configuration: { ...advanced.configuration, unknown_option: true } },
+      { ...advanced, router_reference: randomUUID() },
+      { ...advanced, secrets: {} },
+    ];
+    for (const payload of invalid) {
+      expect(serviceCreateRequestSchema.safeParse({ connectionId, ...payload }).success).toBe(
+        false,
+      );
+    }
+    await expect(
+      createServiceInstance(database, serverConfig, connectionId, {
+        ...normalized,
+        instance: { ...normalized.instance, name: 'agent-rejected' },
+      }),
+    ).rejects.toMatchObject({ status: 422, body: null });
+    const connections = agentConnectionsSchema.parse({
+      channels: [{ id: 'telegram', allowed_users: ['123'] }],
+      secrets: { telegram_bot_token: '12345:' + 'x'.repeat(24) },
+    });
+    const reauth = agentReauthenticationSchema.parse({ mode: 'subscription' });
+    expect(
+      agentConnectionsSchema.safeParse({ ...connections, remove_channels: ['telegram'] }).success,
+    ).toBe(false);
+    expect(
+      agentReauthenticationSchema.safeParse({ ...reauth, provider_api_key: 'fixture-byok-only' })
+        .success,
+    ).toBe(false);
+    expect(
+      await configureAgent(database, serverConfig, connectionId, 'agent-fixture', {
+        action: 'reauthenticate',
+        input: reauth,
+      }),
+    ).toMatchObject({ status: 202 });
+    expect(
+      await configureAgent(database, serverConfig, connectionId, 'agent-fixture', {
+        action: 'connections',
+        input: connections,
+      }),
+    ).toMatchObject({ status: 202 });
+    expect(
+      await getServiceProvisioning(database, serverConfig, connectionId, 'agent-fixture'),
+    ).toEqual({ phase: 'action_required' });
     database.close();
   });
 
