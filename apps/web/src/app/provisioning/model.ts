@@ -1,0 +1,196 @@
+export type CatalogField = Record<string, unknown> & {
+  path: string;
+  label?: string;
+  type?: string;
+};
+
+export type CatalogProduct = Record<string, unknown> & {
+  application_id: string;
+};
+
+export function catalogFields(application: Record<string, unknown> | undefined, groupId: string) {
+  const ui = application?.ui_schema;
+  if (!ui || typeof ui !== 'object' || Array.isArray(ui)) return [] as CatalogField[];
+  const groups = (ui as Record<string, unknown>).groups;
+  if (!Array.isArray(groups)) return [] as CatalogField[];
+  const group = groups.find(
+    (item) => item && typeof item === 'object' && (item as Record<string, unknown>).id === groupId,
+  ) as Record<string, unknown> | undefined;
+  return Array.isArray(group?.fields)
+    ? (group.fields.filter(
+        (field): field is CatalogField =>
+          Boolean(field) &&
+          typeof field === 'object' &&
+          typeof (field as Record<string, unknown>).path === 'string',
+      ) as CatalogField[])
+    : [];
+}
+
+export function stringOptions(value: unknown) {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
+
+export function setPayloadPath(target: Record<string, unknown>, path: string, value: unknown) {
+  const parts = path.split('.');
+  let current = target;
+  for (const part of parts.slice(0, -1)) {
+    const existing = current[part];
+    if (!existing || typeof existing !== 'object' || Array.isArray(existing)) current[part] = {};
+    current = current[part] as Record<string, unknown>;
+  }
+  current[parts.at(-1) as string] = value;
+}
+
+export function shellQuote(value: string) {
+  return "'" + value.replace(/'/g, "'\\''") + "'";
+}
+
+const SERVICE_CREATE_INTENT_KEY = 'iacoc-v2-service-create-intent';
+const INSTANCE_CREATE_INTENT_KEY = 'iacoc-v2-instance-create-intent';
+
+function publicIntentValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(publicIntentValue);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(
+        ([key]) => !/(password|token|secret|api[_-]?key|credential|ssh_public_keys)/i.test(key),
+      )
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, nested]) => [key, publicIntentValue(nested)]),
+  );
+}
+
+function getCreateIdempotencyKey(storageKey: string, connectionId: string, payload: unknown) {
+  const fingerprint = JSON.stringify({ connectionId, payload: publicIntentValue(payload) });
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = JSON.parse(window.sessionStorage.getItem(storageKey) ?? 'null') as {
+        connectionId?: string;
+        fingerprint?: string;
+        key?: string;
+      } | null;
+      if (
+        stored?.connectionId === connectionId &&
+        stored.fingerprint === fingerprint &&
+        typeof stored.key === 'string' &&
+        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(stored.key)
+      )
+        return stored.key;
+      const key = globalThis.crypto.randomUUID();
+      window.sessionStorage.setItem(storageKey, JSON.stringify({ connectionId, fingerprint, key }));
+      return key;
+    } catch {
+      return globalThis.crypto.randomUUID();
+    }
+  }
+  return globalThis.crypto.randomUUID();
+}
+
+export function getServiceCreateIdempotencyKey(connectionId: string, payload: unknown) {
+  return getCreateIdempotencyKey(SERVICE_CREATE_INTENT_KEY, connectionId, payload);
+}
+
+export function getInstanceCreateIdempotencyKey(connectionId: string, payload: unknown) {
+  return getCreateIdempotencyKey(INSTANCE_CREATE_INTENT_KEY, connectionId, payload);
+}
+
+function clearCreateIdempotencyKey(storageKey: string, key: string) {
+  if (typeof window === 'undefined') return;
+  try {
+    const stored = JSON.parse(window.sessionStorage.getItem(storageKey) ?? 'null') as {
+      key?: string;
+    } | null;
+    if (stored?.key === key) window.sessionStorage.removeItem(storageKey);
+  } catch {
+    window.sessionStorage.removeItem(storageKey);
+  }
+}
+
+export function clearServiceCreateIdempotencyKey(key: string) {
+  clearCreateIdempotencyKey(SERVICE_CREATE_INTENT_KEY, key);
+}
+
+export function clearInstanceCreateIdempotencyKey(key: string) {
+  clearCreateIdempotencyKey(INSTANCE_CREATE_INTENT_KEY, key);
+}
+
+export function catalogFieldIsVisible(field: CatalogField, values: Record<string, unknown>) {
+  const conditions = field.visible_if;
+  if (!conditions || typeof conditions !== 'object' || Array.isArray(conditions)) return true;
+  const readPath = (path: string) =>
+    path.split('.').reduce<unknown>((current, key) => {
+      if (!current || typeof current !== 'object' || Array.isArray(current)) return undefined;
+      return (current as Record<string, unknown>)[key];
+    }, values);
+  return Object.entries(conditions as Record<string, unknown>).every(([path, expected]) => {
+    const channelCondition = path.match(/^(.*)\[\]\.id$/);
+    if (channelCondition) {
+      const channels = readPath(channelCondition[1] ?? '');
+      return (
+        Array.isArray(channels) &&
+        channels.some(
+          (channel) =>
+            channel &&
+            typeof channel === 'object' &&
+            (channel as Record<string, unknown>).id === expected,
+        )
+      );
+    }
+    return readPath(path) === expected;
+  });
+}
+
+export function redactRequestPayload(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactRequestPayload);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).map(([key, nested]) => [
+      key,
+      /(password|token|secret|api[_-]?key|credential|ssh_public_keys)/i.test(key) && nested
+        ? '[REDACTADO]'
+        : redactRequestPayload(nested),
+    ]),
+  );
+}
+
+export function remoteText(
+  item: Record<string, unknown> | undefined,
+  keys: string[],
+  fallback = 'No publicado',
+): string {
+  for (const key of keys) {
+    const value = item?.[key];
+    if (typeof value === 'string' && value.trim()) return value;
+    if (typeof value === 'number') return String(value);
+  }
+  return fallback;
+}
+
+export function objectValue(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+export function findRemoteIdentifier(value: unknown, keys: string[]): string | null {
+  const record = objectValue(value);
+  if (!record) return null;
+  for (const key of keys) {
+    if (typeof record[key] === 'string' && record[key]) return String(record[key]);
+  }
+  for (const nested of Object.values(record)) {
+    const found = findRemoteIdentifier(nested, keys);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function publishedRecords(value: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object',
+  );
+}

@@ -10,7 +10,6 @@ import {
   CircleOff,
   Cpu,
   Filter,
-  KeyRound,
   LockKeyhole,
   MonitorCog,
   Network,
@@ -22,13 +21,21 @@ import {
   Settings2,
   Trash2,
   UserRoundPlus,
-  Layers3,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from '@tanstack/react-router';
 import { GlassSurface } from '@iacoc/ui';
-import { ApiError, apiClient, type ServiceCreateInput } from '@iacoc/api-client';
+import { ApiError, apiClient } from '@iacoc/api-client';
 import { applicationProvisioningImages, isProvisionableApplicationId } from '@iacoc/contracts';
 import type {
   Connection,
@@ -37,7 +44,6 @@ import type {
   Density,
   FontScale,
   AgentReauthentication,
-  InstanceProvisionRequest,
   ResourceGrant,
   Role,
   Theme,
@@ -48,9 +54,7 @@ import {
   useConnections,
   useApplications,
   useEvents,
-  useEnvironments,
   useIncidents,
-  useImages,
   useInstance,
   useInstanceDetail,
   useInstanceNetwork,
@@ -63,11 +67,8 @@ import {
   useServiceJob,
   useOperations,
   useOverviewSourceSnapshots,
-  useNetworkProfiles,
   useOverview,
   usePlans,
-  useProvisioning,
-  useTestCampaignTracks,
   useSession,
   useServiceInstances,
   useServiceWorkers,
@@ -86,9 +87,14 @@ import {
   Pagination,
   UnavailableState,
 } from './components';
-import { DomainAvailabilityCheck, ServiceDomainsPanel } from './domains';
+import { ServiceDomainsPanel } from './domains';
+import { stringOptions } from './provisioning/model';
 import { formatRemoteDate } from './format';
 export { ApiExplorerPage } from './api-explorer';
+
+const UnifiedProvisioningWizard = lazy(() =>
+  import('./provisioning/wizard').then((module) => ({ default: module.UnifiedProvisioningWizard })),
+);
 
 type LoginForm = { username: string; password: string };
 
@@ -743,122 +749,6 @@ function useActiveConnectionId(connections: Connection[] | undefined) {
   return [connectionId, setConnectionId] as const;
 }
 
-type CatalogField = Record<string, unknown> & { path: string; label?: string; type?: string };
-
-function catalogFields(application: Record<string, unknown> | undefined, groupId: string) {
-  const ui = application?.ui_schema;
-  if (!ui || typeof ui !== 'object' || Array.isArray(ui)) return [] as CatalogField[];
-  const groups = (ui as Record<string, unknown>).groups;
-  if (!Array.isArray(groups)) return [] as CatalogField[];
-  const group = groups.find(
-    (item) => item && typeof item === 'object' && (item as Record<string, unknown>).id === groupId,
-  ) as Record<string, unknown> | undefined;
-  return Array.isArray(group?.fields)
-    ? (group.fields.filter(
-        (field): field is CatalogField =>
-          Boolean(field) &&
-          typeof field === 'object' &&
-          typeof (field as Record<string, unknown>).path === 'string',
-      ) as CatalogField[])
-    : [];
-}
-
-function stringOptions(value: unknown) {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string')
-    : [];
-}
-
-function setPayloadPath(target: Record<string, unknown>, path: string, value: unknown) {
-  const parts = path.split('.');
-  let current = target;
-  for (const part of parts.slice(0, -1)) {
-    const existing = current[part];
-    if (!existing || typeof existing !== 'object' || Array.isArray(existing)) current[part] = {};
-    current = current[part] as Record<string, unknown>;
-  }
-  current[parts.at(-1) as string] = value;
-}
-
-function shellQuote(value: string) {
-  return "'" + value.replace(/'/g, "'\\''") + "'";
-}
-
-const SERVICE_CREATE_INTENT_KEY = 'iacoc-v2-service-create-intent';
-
-function publicIntentValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(publicIntentValue);
-  if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(
-    Object.entries(value as Record<string, unknown>)
-      .filter(
-        ([key]) => !/(password|token|secret|api[_-]?key|credential|ssh_public_keys)/i.test(key),
-      )
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, nested]) => [key, publicIntentValue(nested)]),
-  );
-}
-
-function getServiceCreateIdempotencyKey(connectionId: string, payload: unknown) {
-  const fingerprint = JSON.stringify({ connectionId, payload: publicIntentValue(payload) });
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = JSON.parse(
-        window.sessionStorage.getItem(SERVICE_CREATE_INTENT_KEY) ?? 'null',
-      ) as { connectionId?: string; fingerprint?: string; key?: string } | null;
-      if (
-        stored?.connectionId === connectionId &&
-        stored.fingerprint === fingerprint &&
-        typeof stored.key === 'string' &&
-        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(stored.key)
-      )
-        return stored.key;
-      const key = globalThis.crypto.randomUUID();
-      window.sessionStorage.setItem(
-        SERVICE_CREATE_INTENT_KEY,
-        JSON.stringify({ connectionId, fingerprint, key }),
-      );
-      return key;
-    } catch {
-      return globalThis.crypto.randomUUID();
-    }
-  }
-  return globalThis.crypto.randomUUID();
-}
-
-function clearServiceCreateIdempotencyKey(key: string) {
-  if (typeof window === 'undefined') return;
-  try {
-    const stored = JSON.parse(
-      window.sessionStorage.getItem(SERVICE_CREATE_INTENT_KEY) ?? 'null',
-    ) as { key?: string } | null;
-    if (stored?.key === key) window.sessionStorage.removeItem(SERVICE_CREATE_INTENT_KEY);
-  } catch {
-    window.sessionStorage.removeItem(SERVICE_CREATE_INTENT_KEY);
-  }
-}
-
-function catalogFieldIsVisible(field: CatalogField, values: Record<string, unknown>) {
-  const conditions = field.visible_if;
-  if (!conditions || typeof conditions !== 'object' || Array.isArray(conditions)) return true;
-  return Object.entries(conditions as Record<string, unknown>).every(([path, expected]) => {
-    const channelCondition = path.match(/^(.*)\[\]\.id$/);
-    if (channelCondition) {
-      const channels = values[channelCondition[1] ?? ''];
-      return (
-        Array.isArray(channels) &&
-        channels.some(
-          (channel) =>
-            channel &&
-            typeof channel === 'object' &&
-            (channel as Record<string, unknown>).id === expected,
-        )
-      );
-    }
-    return values[path] === expected;
-  });
-}
-
 function ConnectionSelector({
   connections,
   value,
@@ -1257,6 +1147,7 @@ function ActiveConnectionRequired({
 
 export function InstancesPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
   const [connectionId, setConnectionId] = useActiveConnectionId(connections.data);
@@ -1435,6 +1326,18 @@ export function InstancesPage() {
           <span className="live-caption">
             <Activity size={14} /> Evidencia IACP · {visibleInstances.length} registros
           </span>
+          <button
+            className="button button-primary button-small"
+            type="button"
+            onClick={() =>
+              void navigate({
+                to: '/app/provisioning',
+                search: { product: 'kvm', source: 'instances', mode: 'customer' },
+              })
+            }
+          >
+            Deploy instance <ArrowUpRight size={13} />
+          </button>
         </div>
         {instanceActionMessage ? (
           <p className="muted-copy" role="status">
@@ -2186,435 +2089,53 @@ function InstanceDetailModal({
   );
 }
 
-export function ProvisioningPage() {
+export function ProvisioningPage({
+  initialProduct = '',
+  source = 'provisioning',
+  presentationMode = 'customer',
+}: {
+  initialProduct?: string;
+  source?: 'provisioning' | 'marketplace' | 'instances' | 'applications' | 'agents' | 'crm';
+  presentationMode?: 'customer' | 'technical';
+}) {
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
-  const [connectionId, setConnectionId] = useActiveConnectionId(connections.data);
-  const environments = useEnvironments(connectionId, Boolean(session.data?.authenticated));
-  const plans = usePlans(connectionId, Boolean(session.data?.authenticated));
-  const images = useImages(connectionId, Boolean(session.data?.authenticated));
-  const networkProfiles = useNetworkProfiles(connectionId, Boolean(session.data?.authenticated));
-  const provisioning = useProvisioning(connectionId, Boolean(session.data?.authenticated));
-  const testCampaignTracks = useTestCampaignTracks(
-    connectionId,
-    Boolean(session.data?.authenticated),
-  );
-  const queryClient = useQueryClient();
-  const [result, setResult] = useState<unknown>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const {
-    register,
-    handleSubmit,
-    resetField,
-    setError: setFieldError,
-    clearErrors,
-    setValue,
-    watch,
-    formState: { errors: fieldErrors },
-  } = useForm<{
-    name: string;
-    planId: string;
-    imageId: string;
-    networkProfile: 'lab_dhcp' | 'prod_static';
-    rootPassword: string;
-    sshPublicKey: string;
-    startOnCreate: boolean;
-    customerId: string;
-    customerTag: string;
-    orderId: string;
-    productId: string;
-    testCampaignRunId: string;
-  }>({
-    defaultValues: {
-      startOnCreate: true,
-      planId: '',
-      imageId: '',
-      networkProfile: 'lab_dhcp',
-      rootPassword: '',
-      sshPublicKey: '',
-      testCampaignRunId: '',
-    },
-  });
-  const canOperate = session.data?.user?.role === 'Administrador';
-  const csrfToken = session.data?.csrfToken;
-  const selectedPlanId = watch('planId');
-  const selectedImageId = watch('imageId');
-  const selectedNetworkProfile = watch('networkProfile');
-  const labEnvironment = environments.data?.environments.find((item) => item.environment === 'lab');
-  useEffect(() => {
-    setValue('testCampaignRunId', '');
-  }, [connectionId, setValue]);
-  const availablePlans = useMemo(
+  const sourceConnections = useMemo(
     () =>
-      (plans.data?.items ?? []).filter(
-        (plan) => plan.enabled !== false && plan.authorized !== false,
-      ),
-    [plans.data],
+      source === 'crm'
+        ? connections.data?.filter((connection) => connection.kind === 'controlplane-v2')
+        : connections.data,
+    [source, connections.data],
   );
-  const availableImages = useMemo(
-    () =>
-      (images.data?.items ?? []).filter((image) => {
-        if (image.enabled === false || image.authorized === false) return false;
-        const compatiblePlans = stringOptions(image.compatible_plans);
-        return (
-          !selectedPlanId || !compatiblePlans.length || compatiblePlans.includes(selectedPlanId)
-        );
-      }),
-    [images.data, selectedPlanId],
-  );
-
-  useEffect(() => {
-    if (availableImages.some((image) => String(image.image_id ?? '') === selectedImageId)) return;
-    setValue('imageId', String(availableImages[0]?.image_id ?? ''), {
-      shouldDirty: false,
-      shouldValidate: true,
-    });
-  }, [availableImages, selectedImageId, setValue]);
-
-  useEffect(() => {
-    const firstEnabled = networkProfiles.data?.items.find((profile) => profile.enabled !== false);
-    if (firstEnabled?.profile_id === 'lab_dhcp' || firstEnabled?.profile_id === 'prod_static') {
-      setValue('networkProfile', firstEnabled.profile_id);
-    }
-  }, [networkProfiles.data, setValue]);
-
-  async function submit(values: {
-    name: string;
-    planId: string;
-    imageId: string;
-    networkProfile: 'lab_dhcp' | 'prod_static';
-    rootPassword: string;
-    sshPublicKey: string;
-    startOnCreate: boolean;
-    customerId: string;
-    customerTag: string;
-    orderId: string;
-    productId: string;
-    testCampaignRunId: string;
-  }) {
-    if (!connectionId || !csrfToken || !labEnvironment) return;
-    clearErrors();
-    if (!values.rootPassword && !values.sshPublicKey?.trim()) {
-      setFieldError('rootPassword', {
-        type: 'manual',
-        message: 'Indica una contraseña root o una llave SSH pública.',
-      });
-      setFieldError('sshPublicKey', {
-        type: 'manual',
-        message: 'Indica una contraseña root o una llave SSH pública.',
-      });
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    setResult(null);
-    try {
-      const input: InstanceProvisionRequest = {
-        name: values.name,
-        planId: values.planId,
-        imageId: values.imageId,
-        connectionId,
-        networkProfile: values.networkProfile,
-        ...(values.rootPassword ? { rootPassword: values.rootPassword } : {}),
-        startOnCreate: values.startOnCreate,
-        ...(values.testCampaignRunId ? { testCampaignRunId: values.testCampaignRunId } : {}),
-        accessMode: 'managed-ssh',
-        // Una llave por línea.
-        access: {
-          sshPublicKeys: values.sshPublicKey
-            .split(/\r?\n/)
-            .map((key) => key.trim())
-            .filter(Boolean),
-        },
-        commercialContext:
-          values.customerId || values.customerTag || values.orderId || values.productId
-            ? {
-                ...(values.customerId ? { customerId: values.customerId } : {}),
-                ...(values.customerTag ? { customerTag: values.customerTag } : {}),
-                ...(values.orderId ? { orderId: values.orderId } : {}),
-                ...(values.productId ? { productId: values.productId } : {}),
-              }
-            : undefined,
-      };
-      const response = await apiClient.provisionInstance(input, csrfToken);
-      setResult(response);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['instances', connectionId] }),
-        queryClient.invalidateQueries({ queryKey: ['operations', connectionId] }),
-        queryClient.invalidateQueries({ queryKey: ['events', connectionId] }),
-        queryClient.invalidateQueries({ queryKey: ['provisioning', connectionId] }),
-      ]);
-    } catch (cause) {
-      setError(
-        cause instanceof ApiError ? cause.message : 'El aprovisionamiento no pudo iniciarse.',
-      );
-    } finally {
-      resetField('rootPassword');
-      resetField('sshPublicKey');
-      setBusy(false);
-    }
-  }
-
-  if (!session.data?.authenticated && !session.isPending)
-    return (
-      <PageFrame
-        eyebrow="CONTROL PLANE"
-        title="Provisioning"
-        description="Solicitudes técnicas sujetas al contrato OpenAPI."
-      >
-        <LoginRequired />
-      </PageFrame>
-    );
+  const [connectionId, setConnectionId] = useActiveConnectionId(sourceConnections);
   return (
-    <PageFrame
-      eyebrow="CONTROL PLANE"
-      title="Provisioning"
-      description="Solicitudes técnicas directas; IACP decide admisión, capacidad y estado final."
+    <Suspense
+      fallback={
+        <div className="wizard-catalog-loading" role="status">
+          Opening Provisioning Studio…
+        </div>
+      }
     >
-      <div className="module-grid">
-        <GlassSurface className="module-surface">
-          <ActiveConnectionRequired
-            connections={connections.data ?? []}
-            connectionId={connectionId}
-            onChange={setConnectionId}
-          />
-          <form className="form-stack" onSubmit={handleSubmit(submit)}>
-            <label>
-              Nombre técnico
-              <input {...register('name', { required: true })} placeholder="iacoc-v2-smoke" />
-            </label>
-            <label>
-              Entorno publicado por IACP
-              <select value={String(labEnvironment?.environment ?? '')} disabled required>
-                {!environments.data?.environments.length ? (
-                  <option value="">Entorno no publicado</option>
-                ) : null}
-                {(environments.data?.environments ?? []).map((environment) => (
-                  <option
-                    key={String(environment.environment)}
-                    value={String(environment.environment)}
-                    disabled={environment.environment !== 'lab'}
-                  >
-                    {remoteText(environment, ['label', 'environment'])}
-                    {environment.environment !== 'lab' ? ' · no habilitado por este cliente' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Plan publicado
-              <select {...register('planId', { required: true })} required>
-                <option value="">Selecciona un plan</option>
-                {availablePlans.map((plan, index) => (
-                  <option key={String(plan.plan_id ?? index)} value={String(plan.plan_id ?? '')}>
-                    {remoteText(plan, ['plan_id'])} · {remoteText(plan, ['vcpus'], '—')} vCPU ·{' '}
-                    {remoteText(plan, ['memory_mb'], '—')} MB
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Imagen publicada
-              <select {...register('imageId', { required: true })} required>
-                <option value="">
-                  {selectedPlanId && availableImages.length === 0
-                    ? 'Sin imagen autorizada compatible con este plan'
-                    : 'Selecciona una imagen'}
-                </option>
-                {availableImages.map((image, index) => (
-                  <option
-                    key={String(image.image_id ?? index)}
-                    value={String(image.image_id ?? '')}
-                  >
-                    {remoteText(image, ['image_id'])} ·{' '}
-                    {remoteText(
-                      image,
-                      ['distribution', 'operating_system', 'version'],
-                      'sin metadata',
-                    )}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Perfil de red publicado
-              <select {...register('networkProfile')}>
-                {(networkProfiles.data?.items ?? []).map((profile, index) => (
-                  <option
-                    key={String(profile.profile_id ?? index)}
-                    value={String(profile.profile_id ?? 'lab_dhcp')}
-                    disabled={profile.enabled === false}
-                  >
-                    {remoteText(profile, ['label', 'profile_id'])}
-                    {profile.enabled === false ? ' · deshabilitado' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Campaña de prueba IACP (opcional)
-              <select {...register('testCampaignRunId')}>
-                <option value="">Sin asociación de campaña</option>
-                {(testCampaignTracks.data?.items ?? [])
-                  .filter((campaign) => campaign.submissionStatus === 'accepted')
-                  .map((campaign) => (
-                    <option key={campaign.runId} value={campaign.runId}>
-                      {campaign.runId} · {campaign.lastAction}
-                    </option>
-                  ))}
-              </select>
-              <small>
-                Solo aparecen campañas aceptadas por IACP desde este conector. La instancia se
-                asocia con el encabezado publicado de campaña.
-              </small>
-            </label>
-            <fieldset className="access-fieldset">
-              <legend>Credenciales iniciales de la KVM</legend>
-              <p>Usa una contraseña root, una llave SSH pública o ambas.</p>
-              <label>
-                Contraseña root
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  {...register('rootPassword')}
-                  aria-describedby="kvm-access-help"
-                />
-              </label>
-              <label>
-                Llave SSH pública
-                <textarea
-                  {...register('sshPublicKey')}
-                  autoComplete="off"
-                  placeholder="ssh-ed25519 AAAA…"
-                  rows={3}
-                  aria-describedby="kvm-access-help"
-                />
-              </label>
-              <span id="kvm-access-help">
-                Se envían una sola vez a IACP en esta solicitud y se limpian al recibir la
-                respuesta.
-              </span>
-              {fieldErrors.rootPassword?.message || fieldErrors.sshPublicKey?.message ? (
-                <span className="form-error" role="alert">
-                  {fieldErrors.rootPassword?.message ?? fieldErrors.sshPublicKey?.message}
-                </span>
-              ) : null}
-            </fieldset>
-            <label className="setting-toggle">
-              <input type="checkbox" {...register('startOnCreate')} />
-              <span>
-                <strong>Encender al terminar el aprovisionamiento</strong>
-                <small>
-                  La solicitud se envía a IACP; el estado final se observa en Instances.
-                </small>
-              </span>
-            </label>
-            <details className="advanced-form-section">
-              <summary>
-                <KeyRound size={15} /> Contexto comercial opcional
-              </summary>
-              <p className="muted-copy">Solo se envía cuando los cuatro campos están completos.</p>
-              <div className="form-grid-two">
-                <label>
-                  Customer ID
-                  <input {...register('customerId')} placeholder="customer-001" />
-                </label>
-                <label>
-                  Customer tag
-                  <input {...register('customerTag')} placeholder="laboratorio" />
-                </label>
-                <label>
-                  Order ID
-                  <input {...register('orderId')} placeholder="ORD-1001" />
-                </label>
-                <label>
-                  Product ID
-                  <input {...register('productId')} placeholder="KVM-2" />
-                </label>
-              </div>
-            </details>
-            {error ? (
-              <p className="form-error" role="alert">
-                {error}
-              </p>
-            ) : null}
-            <button
-              className="button button-primary"
-              disabled={
-                busy ||
-                !connectionId ||
-                !labEnvironment ||
-                !canOperate ||
-                !availablePlans.length ||
-                !availableImages.length ||
-                !availableImages.some(
-                  (image) => String(image.image_id ?? '') === selectedImageId,
-                ) ||
-                !networkProfiles.data?.items.some(
-                  (profile) =>
-                    profile.profile_id === selectedNetworkProfile && profile.enabled !== false,
-                )
-              }
-              type="submit"
-            >
-              {busy ? 'Solicitando...' : 'Solicitar KVM'}
-            </button>
-          </form>
-          {provisioning.data?.items.length ? (
-            <div className="result-block provisioning-history">
-              <strong>Solicitudes recientes</strong>
-              {provisioning.data.items.slice(0, 8).map((item) => (
-                <div className="provisioning-history-row" key={item.id}>
-                  <span>
-                    <strong>{item.requestedName ?? 'Instancia solicitada'}</strong>
-                    <small>
-                      {item.instanceId ?? 'ID pendiente'} ·{' '}
-                      {item.operationId ?? 'operación pendiente'}
-                    </small>
-                  </span>
-                  <span className={['state-chip', statusClass(item.status)].join(' ')}>
-                    {statusLabel(item.status)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : null}
-          {plans.data ? (
-            <p className="muted-copy">{plans.data.items.length} planes publicados por IACP.</p>
-          ) : null}
-          {images.data ? (
-            <p className="muted-copy">
-              {images.data.items.length} imágenes publicadas por la fuente.
-            </p>
-          ) : null}
-          {result ? (
-            <p className="form-success" role="status">
-              Solicitud enviada a IACP. Sigue su avance en Operations.
-            </p>
-          ) : null}
-          {result ? <pre className="result-block">{JSON.stringify(result, null, 2)}</pre> : null}
-        </GlassSurface>
-      </div>
-    </PageFrame>
+      <UnifiedProvisioningWizard
+        connections={sourceConnections ?? []}
+        connectionId={connectionId}
+        onConnectionChange={setConnectionId}
+        initialProduct={initialProduct}
+        source={source}
+        presentationMode={presentationMode}
+      />
+    </Suspense>
   );
 }
 
-export function ApplicationsPage({
-  agentOnly = false,
-  crmSimulator = false,
-}: { agentOnly?: boolean; crmSimulator?: boolean } = {}) {
+export function CloudMarketplacePage() {
+  return <ProvisioningPage source="marketplace" />;
+}
+
+export function ApplicationsPage({ agentOnly = false }: { agentOnly?: boolean } = {}) {
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
-  const availableConnections = crmSimulator
-    ? (connections.data ?? []).filter((connection) => connection.kind === 'controlplane-v2')
-    : connections.data;
-  const [activeConnectionId, setConnectionId] = useActiveConnectionId(availableConnections);
-  const connectionId = crmSimulator
-    ? availableConnections?.some((connection) => connection.id === activeConnectionId)
-      ? activeConnectionId
-      : null
-    : activeConnectionId;
+  const [connectionId, setConnectionId] = useActiveConnectionId(connections.data);
   const applications = useApplications(connectionId, Boolean(session.data?.authenticated));
   const [serviceOffset, setServiceOffset] = useState(0);
   const services = useServiceInstances(
@@ -2622,537 +2143,33 @@ export function ApplicationsPage({
     Boolean(session.data?.authenticated),
     serviceOffset,
   );
-  useEffect(() => setServiceOffset(0), [connectionId]);
   const workers = useServiceWorkers(connectionId, Boolean(session.data?.authenticated));
-  const plans = usePlans(connectionId, Boolean(session.data?.authenticated));
-  const environments = useEnvironments(connectionId, Boolean(session.data?.authenticated));
-  const images = useImages(connectionId, Boolean(session.data?.authenticated));
-  const networkProfiles = useNetworkProfiles(connectionId, Boolean(session.data?.authenticated));
   const queryClient = useQueryClient();
-  const csrfToken = session.data?.csrfToken;
-  const isAdmin = session.data?.user?.role === 'Administrador';
-  const [applicationId, setApplicationId] = useState('');
-  const [name, setName] = useState('');
-  const [planId, setPlanId] = useState('');
-  const [networkProfile, setNetworkProfile] = useState('');
-  const [rootPassword, setRootPassword] = useState('');
-  const [sshKey, setSshKey] = useState('');
-  const [domain, setDomain] = useState('');
-  const [accessMode, setAccessMode] = useState<'domain' | 'ip'>('domain');
-  const [catalogValues, setCatalogValues] = useState<Record<string, unknown>>({});
-  const [activeIdempotencyKey, setActiveIdempotencyKey] = useState('');
-  const [imageId, setImageId] = useState('');
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedService, setSelectedService] = useState<Record<string, unknown> | null>(null);
-  const selectedApplication = applications.data?.items.find(
-    (item) => item.application_id === applicationId,
+  const isAdmin = session.data?.user?.role === 'Administrador';
+  const csrfToken = session.data?.csrfToken;
+  useEffect(() => setServiceOffset(0), [connectionId]);
+
+  const visibleApplications = (applications.data?.items ?? []).filter((item) =>
+    agentOnly
+      ? item.category === 'agent' || ['hermes', 'openclaw'].includes(String(item.application_id))
+      : true,
   );
-  const serviceEnvironment = environments.data?.environments.find(
-    (item) => item.environment === 'lab',
+  const serviceItems = (services.data?.items ?? []).filter((item) =>
+    agentOnly
+      ? item.category === 'agent' || ['hermes', 'openclaw'].includes(String(item.application_id))
+      : true,
   );
-  const supportedImages = applicationProvisioningImages(selectedApplication);
-  const availablePlans = (plans.data?.items ?? []).filter((plan) => {
-    const supportedPlans = stringOptions(selectedApplication?.plans);
-    return !supportedPlans.length || supportedPlans.includes(String(plan.plan_id));
-  });
-  const availableNetworkProfiles = useMemo(() => {
-    const supportedProfiles = stringOptions(selectedApplication?.network_profiles);
-    return (networkProfiles.data?.items ?? []).filter(
-      (profile) =>
-        profile.enabled !== false &&
-        (!supportedProfiles.length || supportedProfiles.includes(String(profile.profile_id))),
-    );
-  }, [networkProfiles.data, selectedApplication]);
-  const selectedPlan = availablePlans.find((plan) => plan.plan_id === planId);
-  const availableImages = (images.data?.items ?? []).filter((image) => {
-    const compatiblePlans = stringOptions(image.compatible_plans);
-    return (
-      supportedImages.includes(String(image.image_id)) &&
-      image.authorized !== false &&
-      (!compatiblePlans.length || !planId || compatiblePlans.includes(planId))
-    );
-  });
-  const selectedImage =
-    availableImages.find((image) => image.image_id === imageId) ?? availableImages[0];
-  const availableModes = Array.isArray(selectedApplication?.access_modes)
-    ? selectedApplication.access_modes.filter(
-        (mode): mode is 'domain' | 'ip' => mode === 'domain' || mode === 'ip',
-      )
-    : [];
-  const selectedMode = availableModes.includes(accessMode) ? accessMode : availableModes[0];
-  const applicationFields = catalogFields(selectedApplication, 'application');
-  const publicationFields = catalogFields(selectedApplication, 'publication');
-  const needsDomain = selectedMode === 'domain' && publicationFields.length === 0;
-  const selectedProfile = availableNetworkProfiles.find(
-    (profile) => profile.profile_id === networkProfile,
-  );
-  const visibleCatalogFields = [
-    ...applicationFields,
-    ...(selectedMode === 'domain' ? publicationFields : []),
-  ].filter((field) => catalogFieldIsVisible(field, catalogValues));
-  const catalogFieldsValid = visibleCatalogFields.every((field) => {
-    if (field.required !== true) return true;
-    const value = catalogValues[field.path];
-    return Array.isArray(value)
-      ? value.length > 0
-      : typeof value === 'boolean' || Boolean(String(value ?? '').trim());
-  });
-  const applicationProvider = Array.isArray(selectedApplication?.providers)
-    ? (selectedApplication.providers.find(
-        (provider) =>
-          provider &&
-          typeof provider === 'object' &&
-          (provider as Record<string, unknown>).api_provider_id ===
-            catalogValues['configuration.agent_bootstrap.model.provider'],
-      ) as Record<string, unknown> | undefined)
-    : undefined;
-  const applicationModelOptions = stringOptions(applicationProvider?.models);
-  const { service_id: selectedServiceId } = selectedService ?? {};
-  const canProvision = Boolean(
-    isAdmin &&
-    csrfToken &&
-    connectionId &&
-    !busy &&
-    isProvisionableApplicationId(selectedApplication?.application_id) &&
-    selectedApplication?.enabled === true &&
-    Boolean(serviceEnvironment) &&
-    catalogFieldsValid &&
-    !applications.isError &&
-    !images.isError &&
-    !plans.isError &&
-    !networkProfiles.isError &&
-    selectedImage &&
-    selectedMode &&
-    selectedPlan &&
-    selectedProfile &&
-    !availablePlans.every((plan) => plan.plan_id !== planId) &&
-    (rootPassword || sshKey.trim()),
-  );
-
-  function chooseApplication(id: string) {
-    const application = applications.data?.items.find((item) => item.application_id === id);
-    if (!application) return;
-    setApplicationId(id);
-    setPlanId('');
-    setImageId('');
-    setCatalogValues({});
-    const supportedProfiles = stringOptions(application.network_profiles);
-    setNetworkProfile(
-      supportedProfiles.includes('prod_static') ? 'prod_static' : (supportedProfiles[0] ?? ''),
-    );
-    const modes = Array.isArray(application.access_modes)
-      ? application.access_modes.filter(
-          (mode): mode is 'domain' | 'ip' => mode === 'domain' || mode === 'ip',
-        )
-      : [];
-    setAccessMode(modes.includes('domain') ? 'domain' : (modes[0] ?? 'domain'));
-    const defaults: Record<string, unknown> = {};
-    for (const field of [
-      ...catalogFields(application, 'application'),
-      ...catalogFields(application, 'publication'),
-    ]) {
-      if (typeof field.default === 'string' || typeof field.default === 'boolean')
-        defaults[field.path] = field.default;
-    }
-    setCatalogValues(defaults);
-  }
-
-  useEffect(() => {
-    setApplicationId('');
-    setImageId('');
-    setPlanId('');
-    setNetworkProfile('');
-    setSelectedService(null);
-    setRootPassword('');
-    setSshKey('');
-    setDomain('');
-    setCatalogValues({});
-    setNotice(null);
-    setError(null);
-  }, [connectionId]);
-
-  useEffect(() => {
-    const firstAllowed = availableNetworkProfiles[0];
-    if (
-      firstAllowed &&
-      !availableNetworkProfiles.some((profile) => profile.profile_id === networkProfile)
-    )
-      setNetworkProfile(String(firstAllowed.profile_id));
-  }, [availableNetworkProfiles, networkProfile]);
-
-  function buildRequestPayload() {
-    if (!selectedImage || !selectedMode) return null;
-    const payload: Record<string, unknown> = {
-      application_id: applicationId,
-      instance: {
-        name,
-        plan_id: planId,
-        image_id: String(selectedImage.image_id),
-        environment: String(serviceEnvironment?.environment ?? ''),
-        access: {
-          ...(rootPassword ? { root_password: rootPassword } : {}),
-          ssh_public_keys: sshKey.trim() ? [sshKey.trim()] : [],
-        },
-        network_profile: networkProfile,
-        tags: [],
-        start_on_create: true,
-      },
-      configuration: {
-        access_mode: selectedMode,
-        ...(needsDomain ? { domain: domain.trim() } : {}),
-      },
-    };
-    for (const field of visibleCatalogFields) {
-      const value = catalogValues[field.path];
-      if (
-        value === undefined ||
-        value === '' ||
-        (field.type === 'channel-list' && !Array.isArray(value))
-      )
-        continue;
-      setPayloadPath(payload, field.path, value);
-    }
-    const model = catalogValues['configuration.agent_bootstrap.model.auth_mode'];
-    if (model === 'api_key')
-      setPayloadPath(
-        payload,
-        'configuration.agent_bootstrap.model.credentials_ref',
-        'secret:provider_api_key',
-      );
-    return payload;
-  }
-
-  function redactRequestPayload(payload: unknown): unknown {
-    if (Array.isArray(payload)) return payload.map(redactRequestPayload);
-    if (!payload || typeof payload !== 'object') return payload;
-    return Object.fromEntries(
-      Object.entries(payload as Record<string, unknown>).map(([key, value]) => [
-        key,
-        /(password|token|secret|api[_-]?key)/i.test(key) && value
-          ? '[REDACTADO]'
-          : redactRequestPayload(value),
-      ]),
-    );
-  }
-
-  function renderCatalogField(field: CatalogField, index: number) {
-    const path = field.path;
-    const value = catalogValues[path];
-    const label = String(field.label ?? path);
-    const required = field.required === true;
-    const type = String(field.type ?? 'text');
-    const updateValue = (next: unknown) =>
-      setCatalogValues((current) => ({ ...current, [path]: next }));
-
-    if (type === 'channel-list') {
-      const channelCatalog = Array.isArray(selectedApplication?.channels)
-        ? selectedApplication.channels.filter(
-            (channel): channel is Record<string, unknown> =>
-              Boolean(channel) && typeof channel === 'object',
-          )
-        : [];
-      const selected = Array.isArray(value)
-        ? (value.filter(
-            (channel): channel is Record<string, unknown> =>
-              Boolean(channel) && typeof channel === 'object',
-          ) as Record<string, unknown>[])
-        : [];
-      return (
-        <fieldset className="access-fieldset form-wide" key={path}>
-          <legend>{label}</legend>
-          <p>{String(field.help ?? 'Las opciones y sus requisitos vienen del catálogo IACP.')}</p>
-          {channelCatalog.map((channel) => {
-            const channelId = String(channel.id ?? '');
-            const current = selected.find((item) => item.id === channelId);
-            const channelFields = Array.isArray(channel.ui_fields)
-              ? channel.ui_fields.filter(
-                  (entry): entry is Record<string, unknown> =>
-                    Boolean(entry) && typeof entry === 'object',
-                )
-              : [];
-            const enabled = channel.enabled === true && channel.configuration_supported === true;
-            return (
-              <div className="channel-config-block" key={channelId}>
-                <label className="setting-toggle">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(current)}
-                    disabled={!enabled}
-                    onChange={(event) => {
-                      const next = event.target.checked
-                        ? [...selected, { id: channelId }]
-                        : selected.filter((item) => item.id !== channelId);
-                      updateValue(next);
-                    }}
-                  />
-                  <span>
-                    <strong>{remoteText(channel, ['label', 'id'])}</strong>
-                    <small>{remoteText(channel, ['status'], 'Estado no publicado')}</small>
-                  </span>
-                </label>
-                {current
-                  ? channelFields.map((channelField, fieldIndex) => {
-                      const fieldName = String(channelField.name ?? '');
-                      const currentValue = current[fieldName];
-                      const isList = channelField.type === 'list';
-                      const textValue = Array.isArray(currentValue)
-                        ? currentValue.join('\n')
-                        : String(currentValue ?? '');
-                      return (
-                        <label key={fieldName || fieldIndex}>
-                          {String(channelField.label ?? fieldName)}
-                          {isList ? (
-                            <textarea
-                              rows={3}
-                              value={textValue}
-                              placeholder={String(channelField.items ?? '')}
-                              required={channelField.required === true}
-                              onChange={(event) => {
-                                const allowedUsers = event.target.value
-                                  .split(/[\n,]/)
-                                  .map((item) => item.trim())
-                                  .filter(Boolean);
-                                updateValue(
-                                  selected.map((item) =>
-                                    item.id === channelId
-                                      ? { ...item, [fieldName]: allowedUsers }
-                                      : item,
-                                  ),
-                                );
-                              }}
-                            />
-                          ) : (
-                            <input
-                              value={textValue}
-                              required={channelField.required === true}
-                              onChange={(event) =>
-                                updateValue(
-                                  selected.map((item) =>
-                                    item.id === channelId
-                                      ? { ...item, [fieldName]: event.target.value }
-                                      : item,
-                                  ),
-                                )
-                              }
-                            />
-                          )}
-                        </label>
-                      );
-                    })
-                  : null}
-              </div>
-            );
-          })}
-        </fieldset>
-      );
-    }
-
-    if (type === 'toggle')
-      return (
-        <label className="setting-toggle" key={path}>
-          <input
-            type="checkbox"
-            checked={value === true}
-            onChange={(event) => updateValue(event.target.checked)}
-          />
-          <span>
-            <strong>{label}</strong>
-            {field.help ? <small>{String(field.help)}</small> : null}
-          </span>
-        </label>
-      );
-
-    const enumSource = String(field.enum_source ?? '');
-    const rawOptions =
-      enumSource === 'auth_modes'
-        ? Array.isArray(selectedApplication?.auth_modes)
-          ? selectedApplication.auth_modes
-          : []
-        : enumSource === 'providers'
-          ? Array.isArray(selectedApplication?.providers)
-            ? selectedApplication.providers
-            : []
-          : enumSource === 'models'
-            ? applicationModelOptions
-            : [];
-    const options = rawOptions
-      .filter((option) => option && (typeof option === 'object' || typeof option === 'string'))
-      .map((option) => {
-        if (typeof option === 'string') return { value: option, label: option, disabled: false };
-        const item = option as Record<string, unknown>;
-        const optionValue =
-          enumSource === 'providers' ? item.api_provider_id : (item.id ?? item.value);
-        const optionLabel = item.label ?? item.provider_id ?? item.id ?? item.value;
-        const authModes = stringOptions(item.auth_modes);
-        const selectedAuthMode = catalogValues['configuration.agent_bootstrap.model.auth_mode'];
-        const modeCompatible =
-          enumSource !== 'providers' ||
-          !selectedAuthMode ||
-          authModes.includes(String(selectedAuthMode));
-        const disabled = item.enabled === false || (enumSource === 'providers' && !modeCompatible);
-        const status = item.status ? ` · ${String(item.status)}` : '';
-        return {
-          value: String(optionValue ?? ''),
-          label: String(optionLabel ?? optionValue ?? 'Opción') + status,
-          disabled,
-        };
-      })
-      .filter((option) => option.value);
-    const inlineEnums = Array.isArray(field.enum)
-      ? field.enum
-          .filter((option) => option && typeof option === 'object')
-          .map((option) => {
-            const item = option as Record<string, unknown>;
-            return {
-              value: String(item.value ?? ''),
-              label: String(item.label ?? item.value ?? ''),
-              disabled: false,
-            };
-          })
-      : [];
-    const selectOptions = inlineEnums.length ? inlineEnums : options;
-    if (type === 'select')
-      return (
-        <label key={path}>
-          {label}
-          <select
-            value={typeof value === 'string' ? value : ''}
-            required={required}
-            onChange={(event) => {
-              updateValue(event.target.value);
-              if (path.endsWith('.auth_mode')) {
-                setCatalogValues((current) => ({
-                  ...current,
-                  [path]: event.target.value,
-                  'configuration.agent_bootstrap.model.provider': '',
-                  'configuration.agent_bootstrap.model.model_id': '',
-                }));
-              }
-              if (path.endsWith('.provider'))
-                setCatalogValues((current) => ({
-                  ...current,
-                  [path]: event.target.value,
-                  'configuration.agent_bootstrap.model.model_id': '',
-                }));
-            }}
-          >
-            <option value="">Selecciona una opción</option>
-            {selectOptions.map((option) => (
-              <option key={option.value} value={option.value} disabled={option.disabled}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          {field.help ? <small>{String(field.help)}</small> : null}
-        </label>
-      );
-
-    const modelListId =
-      type === 'text' && enumSource === 'models' ? `model-options-${index}` : undefined;
-    return (
-      <label key={path}>
-        {label}
-        {type === 'multi-select' ? (
-          <textarea
-            value={Array.isArray(value) ? value.join('\n') : ''}
-            required={required}
-            onChange={(event) =>
-              updateValue(
-                event.target.value
-                  .split(/\r?\n/)
-                  .map((item) => item.trim())
-                  .filter(Boolean),
-              )
-            }
-          />
-        ) : (
-          <input
-            type={type === 'secret' ? 'password' : 'text'}
-            autoComplete={type === 'secret' ? 'new-password' : 'off'}
-            value={typeof value === 'string' ? value : ''}
-            required={required}
-            maxLength={
-              Number((field.validation as Record<string, unknown> | undefined)?.maxLength) ||
-              undefined
-            }
-            pattern={
-              typeof (field.validation as Record<string, unknown> | undefined)?.pattern === 'string'
-                ? String((field.validation as Record<string, unknown>).pattern)
-                : undefined
-            }
-            list={modelListId}
-            onChange={(event) => updateValue(event.target.value)}
-          />
-        )}
-        {modelListId ? (
-          <datalist id={modelListId}>
-            {applicationModelOptions.map((model) => (
-              <option key={model} value={model} />
-            ))}
-          </datalist>
-        ) : null}
-        {field.help ? <small>{String(field.help)}</small> : null}
-      </label>
-    );
-  }
-
-  const requestPreview = buildRequestPayload();
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (
-      !canProvision ||
-      !connectionId ||
-      !csrfToken ||
-      !isProvisionableApplicationId(applicationId) ||
-      !selectedImage ||
-      !selectedMode ||
-      !selectedApplication
-    )
-      return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const payload = buildRequestPayload();
-      if (!payload) return;
-      const input = payload as unknown as ServiceCreateInput;
-      const idempotencyKey = getServiceCreateIdempotencyKey(connectionId, payload);
-      setActiveIdempotencyKey(idempotencyKey);
-      const result = await apiClient.createServiceInstance(
-        connectionId,
-        input,
-        csrfToken,
-        idempotencyKey,
-      );
-      clearServiceCreateIdempotencyKey(idempotencyKey);
-      setActiveIdempotencyKey('');
-      setNotice(JSON.stringify(result.result, null, 2));
-      setRootPassword('');
-      setName('');
-      setCatalogValues((values) =>
-        Object.fromEntries(Object.entries(values).filter(([path]) => !path.startsWith('secrets.'))),
-      );
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] }),
-        queryClient.invalidateQueries({ queryKey: ['service-workers', connectionId] }),
-        queryClient.invalidateQueries({ queryKey: ['service-detail', connectionId] }),
-        queryClient.invalidateQueries({ queryKey: ['service-job', connectionId] }),
-      ]);
-    } catch (cause) {
-      setError(
-        cause instanceof ApiError ? cause.message : 'La solicitud del servicio no pudo iniciarse.',
-      );
-    } finally {
-      setRootPassword('');
-      setCatalogValues((values) =>
-        Object.fromEntries(Object.entries(values).filter(([path]) => !path.startsWith('secrets.'))),
-      );
-      setBusy(false);
-    }
-  }
+  const workerItems = workers.data?.items ?? [];
+  const pageTitle = agentOnly ? 'AI Agents' : 'Applications';
+  const pageEyebrow = agentOnly ? 'AI AGENTS' : 'SERVICES';
+  const pageDescription = agentOnly
+    ? 'Catalog, lifecycle and published authentication state for Hermes Agent, OpenClaw and other IACP agents.'
+    : 'IACP-published application catalog, service instances, jobs and workers. Provisioning runs in the shared Provisioning Studio.';
 
   async function serviceAction(
     action: 'retry' | 'cancel' | 'deliver' | 'delete',
@@ -3172,12 +2189,14 @@ export function ApplicationsPage({
     const uncertain = String(job.status ?? '').toLowerCase() === 'uncertain';
     const prompt =
       action === 'delete'
-        ? 'Eliminar este servicio y solicitar el lifecycle a IACP?'
+        ? 'Delete this service and request its lifecycle through IACP?'
         : action === 'deliver'
-          ? 'Confirmar que el servicio está configurado y solicitar su entrega?'
+          ? 'Confirm that the service is configured and request delivery?'
           : action === 'retry'
-            ? `Solicitar reintento de trabajo ${jobId}?`
-            : `Cancelar trabajo ${jobId}? Si está incierto, confirma solo después de verificar que su ejecución terminó.`;
+            ? 'Request a retry for job ' + jobId + '?'
+            : 'Cancel job ' +
+              jobId +
+              '? If it is uncertain, confirm only after verifying that execution ended.';
     if (!window.confirm(prompt)) return;
     setBusy(true);
     setError(null);
@@ -3191,36 +2210,26 @@ export function ApplicationsPage({
       else if (action === 'deliver')
         result = await apiClient.deliverService(connectionId, serviceId, csrfToken);
       else result = await apiClient.deleteServiceInstance(connectionId, serviceId, csrfToken);
-      setNotice(JSON.stringify(result.result, null, 2));
+      setNotice(
+        'IACP responded HTTP ' +
+          result.status +
+          '; the inventory will refresh with its published status.',
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] }),
         queryClient.invalidateQueries({ queryKey: ['service-workers', connectionId] }),
         queryClient.invalidateQueries({ queryKey: ['service-detail', connectionId] }),
         queryClient.invalidateQueries({ queryKey: ['service-job', connectionId] }),
+        queryClient.invalidateQueries({ queryKey: ['service-provisioning', connectionId] }),
       ]);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'La acción no pudo completarse.');
+      setError(
+        cause instanceof ApiError ? cause.message : 'The service action could not be completed.',
+      );
     } finally {
       setBusy(false);
     }
   }
-
-  const visibleApplicationItems = (applications.data?.items ?? []).filter((item) =>
-    agentOnly ? item.category === 'agent' : true,
-  );
-  const serviceItems = (services.data?.items ?? []).filter((item) =>
-    agentOnly
-      ? item.category === 'agent' || ['hermes', 'openclaw'].includes(String(item.application_id))
-      : true,
-  );
-  const workerItems = workers.data?.items ?? [];
-  const pageTitle = agentOnly ? 'AI Agents' : crmSimulator ? 'CRM Simulator' : 'Applications';
-  const pageEyebrow = agentOnly ? 'AI AGENTS' : crmSimulator ? 'PORTAL CONTRACT' : 'SERVICES';
-  const pageDescription = agentOnly
-    ? 'Estado de aprovisionamiento y autenticación publicado para Hermes Agent y OpenClaw; la salud funcional solo se muestra cuando IACP la publica.'
-    : crmSimulator
-      ? 'Portal técnico de prueba para construir y enviar solicitudes reales al Control Plane DEV, sin campos de CRM, facturación u órdenes.'
-      : 'Catálogo, aprovisionamientos, trabajos y workers de aplicaciones con estado publicado por IACP.';
 
   if (!session.data?.authenticated && !session.isPending)
     return (
@@ -3230,14 +2239,19 @@ export function ApplicationsPage({
     );
 
   return (
-    <PageFrame eyebrow={pageEyebrow} title={pageTitle} description={pageDescription}>
+    <PageFrame
+      eyebrow={pageEyebrow}
+      title={pageTitle}
+      description={pageDescription}
+      onRefresh={() => queryClient.invalidateQueries({ queryKey: ['applications', connectionId] })}
+    >
       <div className="operation-summary-strip">
         <div>
-          <span>APLICACIONES</span>
-          <strong>{visibleApplicationItems.length || (applications.data ? 0 : '—')}</strong>
+          <span>CATALOG PRODUCTS</span>
+          <strong>{visibleApplications.length || (applications.data ? 0 : '—')}</strong>
         </div>
         <div>
-          <span>INSTANCIAS</span>
+          <span>SERVICE INSTANCES</span>
           <strong>{serviceItems.length}</strong>
         </div>
         <div>
@@ -3245,29 +2259,29 @@ export function ApplicationsPage({
           <strong>{workerItems.length || '—'}</strong>
         </div>
         <div>
-          <span>CONCURRENCIA</span>
-          <strong>{workers.data?.max_concurrent ?? 'No publicada'}</strong>
+          <span>CONCURRENCY</span>
+          <strong>{workers.data?.max_concurrent ?? 'Not published'}</strong>
         </div>
       </div>
       <GlassSurface className="module-surface">
         <ActiveConnectionRequired
-          connections={availableConnections ?? []}
+          connections={connections.data ?? []}
           connectionId={connectionId}
           onChange={setConnectionId}
         />
-        {crmSimulator ? (
-          <div className="crm-simulator-note">
-            <strong>Simulador técnico · DEV · laboratorio</strong>
-            <p>
-              Las solicitudes se envían al Control Plane usando el catálogo live y pueden crear
-              recursos reales de laboratorio. IACP decide admisión y capacidad. Esta herramienta no
-              crea órdenes comerciales ni reemplaza el CRM.
-            </p>
-          </div>
+        {notice ? (
+          <p className="form-success" role="status">
+            {notice}
+          </p>
+        ) : null}
+        {error ? (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
         ) : null}
         <div className="module-toolbar">
           <span className="live-caption">
-            <Activity size={14} /> Actualización periódica desde la API de aplicaciones
+            <Activity size={14} /> Catalog, service inventory and workers use live IACP evidence.
           </span>
           <FreshnessIndicator
             updatedAt={
@@ -3275,7 +2289,7 @@ export function ApplicationsPage({
               undefined
             }
             fetching={applications.isFetching || services.isFetching || workers.isFetching}
-            label="servicios"
+            label="services"
           />
           <button
             className="button button-secondary button-small"
@@ -3286,307 +2300,98 @@ export function ApplicationsPage({
               void workers.refetch();
             }}
           >
-            <RefreshCw size={13} /> Actualizar
+            <RefreshCw size={13} /> Refresh
           </button>
         </div>
         {applications.isError || services.isError || workers.isError ? (
           <EvidenceState
-            title="Evidencia de aplicaciones incompleta"
+            title="Live service evidence is incomplete"
             tone="error"
-            reason="Una o más lecturas LIVE de catálogo, instancias o workers fallaron. No se reemplazan con fixtures."
+            reason="One or more catalog, inventory or worker reads failed. IACoC does not replace failed live data with fixtures."
           />
         ) : null}
-        <div className="application-catalog-grid">
-          {visibleApplicationItems.map((item, index) => (
-            <button
-              className={[
-                'application-catalog-card',
-                applicationId === item.application_id ? 'application-selected' : '',
-              ].join(' ')}
-              key={String(item.application_id ?? index)}
-              type="button"
-              onClick={() => chooseApplication(String(item.application_id ?? ''))}
-            >
-              <span className="application-icon">
-                <AppWindow size={16} />
-              </span>
-              <strong>{remoteText(item, ['display_name', 'label', 'application_id'])}</strong>
-              <span>{remoteText(item, ['version', 'recipe_version'], 'Versión no publicada')}</span>
-              <small>
-                {Array.isArray(item.components)
-                  ? item.components.join(' · ')
-                  : 'Componentes no publicados'}
-              </small>
-              <em>
-                {item.enabled === false
-                  ? 'DESHABILITADA EN IACP'
-                  : !isProvisionableApplicationId(item.application_id)
-                    ? 'CONTRATO DE SOLICITUD NO COMPATIBLE'
-                    : applicationProvisioningImages(item).length
-                      ? 'PUBLICADA'
-                      : 'SOLO CONSULTA'}
-              </em>
-            </button>
-          ))}
-        </div>
-        <section className="application-provision-form">
+        <section className="application-marketplace-panel">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">NUEVA INTENCIÓN</span>
-              <h3>Provisionar desde el catálogo</h3>
+              <span className="eyebrow">{agentOnly ? 'AGENT CATALOG' : 'APPLICATION CATALOG'}</span>
+              <h3>Available from IACP</h3>
             </div>
-            <Layers3 size={18} />
-          </div>
-          {!isAdmin ? (
-            <EvidenceState
-              title="Solo Administrador puede solicitar operaciones"
-              reason="Viewer y Operator mantienen acceso de observación. IACP decide admisión y capacidad."
-            />
-          ) : null}
-          {selectedApplication && !supportedImages.length ? (
-            <EvidenceState
-              title="Aprovisionamiento no disponible"
-              reason={
-                selectedApplication.enabled === false
-                  ? 'IACP publica esta aplicación deshabilitada.'
-                  : 'Esta aplicación se muestra para consulta y seguimiento.'
-              }
-            />
-          ) : null}
-          <form className="form-grid" onSubmit={submit}>
-            <label>
-              Aplicación
-              <select
-                value={applicationId}
-                onChange={(event) => chooseApplication(event.target.value)}
-                required
-              >
-                <option value="">Selecciona aplicación</option>
-                {visibleApplicationItems.map((item) => (
-                  <option
-                    key={String(item.application_id)}
-                    value={String(item.application_id)}
-                    disabled={!isProvisionableApplicationId(item.application_id)}
-                  >
-                    {remoteText(item, ['display_name', 'label', 'application_id'])}
-                    {!isProvisionableApplicationId(item.application_id)
-                      ? ' · solo lectura en este cliente'
-                      : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Entorno publicado por IACP
-              <select value={String(serviceEnvironment?.environment ?? '')} disabled required>
-                {!environments.data?.environments.length ? (
-                  <option value="">Entorno no publicado</option>
-                ) : null}
-                {(environments.data?.environments ?? []).map((environment) => (
-                  <option
-                    key={String(environment.environment)}
-                    value={String(environment.environment)}
-                    disabled={environment.environment !== 'lab'}
-                  >
-                    {remoteText(environment, ['label', 'environment'])}
-                    {environment.environment !== 'lab' ? ' · no habilitado por este cliente' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Nombre de instancia
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?"
-                maxLength={63}
-                required
-              />
-            </label>
-            <label>
-              Plan IACP
-              <select
-                value={planId}
-                onChange={(event) => {
-                  setPlanId(event.target.value);
-                  setImageId('');
-                }}
-                required
-              >
-                <option value="">Selecciona plan</option>
-                {availablePlans.map((item) => (
-                  <option key={String(item.plan_id)} value={String(item.plan_id)}>
-                    {remoteText(item, ['plan_id'])} · {remoteText(item, ['vcpus'], '—')} vCPU
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Sistema operativo
-              <select
-                value={String(selectedImage?.image_id ?? '')}
-                onChange={(event) => setImageId(event.target.value)}
-                required
-              >
-                {!availableImages.length && (
-                  <option value="">Sin imagen publicada compatible</option>
-                )}
-                {availableImages.map((image) => (
-                  <option key={String(image.image_id)} value={String(image.image_id)}>
-                    {remoteText(image, ['tag', 'image_id'])}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Perfil de red
-              <select
-                value={networkProfile}
-                onChange={(event) => setNetworkProfile(event.target.value)}
-              >
-                {availableNetworkProfiles.map((profile, index) => (
-                  <option
-                    key={String(profile.profile_id ?? index)}
-                    value={String(profile.profile_id ?? '')}
-                  >
-                    {remoteText(profile, ['label', 'profile_id'])}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Acceso
-              <select
-                value={selectedMode ?? ''}
-                onChange={(event) => setAccessMode(event.target.value === 'ip' ? 'ip' : 'domain')}
-                required
-              >
-                {!availableModes.length && <option value="">Sin modo publicado</option>}
-                {availableModes.map((mode) => (
-                  <option key={mode} value={mode}>
-                    {mode === 'ip' ? 'IP' : 'Dominio'}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {needsDomain ? (
-              <label>
-                Dominio FQDN
-                <input
-                  value={domain}
-                  onChange={(event) => setDomain(event.target.value)}
-                  placeholder="servicio.ejemplo.com"
-                  required
-                />
-              </label>
-            ) : null}
-            <label>
-              Contraseña root inicial
-              <input
-                type="password"
-                autoComplete="new-password"
-                value={rootPassword}
-                onChange={(event) => setRootPassword(event.target.value)}
-              />
-            </label>
-            <label>
-              Clave SSH pública
-              <input
-                value={sshKey}
-                onChange={(event) => setSshKey(event.target.value)}
-                placeholder="ssh-ed25519 …"
-              />
-            </label>
-            {visibleCatalogFields.length ? (
-              <div className="form-wide catalog-dynamic-fields">
-                {applicationFields.some((field) =>
-                  visibleCatalogFields.some((visible) => visible.path === field.path),
-                ) ? (
-                  <div className="catalog-field-group">
-                    <span className="eyebrow">CONFIGURACIÓN PUBLICADA</span>
-                    {applicationFields
-                      .filter((field) =>
-                        visibleCatalogFields.some((visible) => visible.path === field.path),
-                      )
-                      .map((field, index) => renderCatalogField(field, index))}
-                  </div>
-                ) : null}
-                {publicationFields.some((field) =>
-                  visibleCatalogFields.some((visible) => visible.path === field.path),
-                ) ? (
-                  <div className="catalog-field-group">
-                    <span className="eyebrow">DOMINIO Y PUBLICACIÓN</span>
-                    {publicationFields
-                      .filter((field) =>
-                        visibleCatalogFields.some((visible) => visible.path === field.path),
-                      )
-                      .map((field, index) =>
-                        renderCatalogField(field, applicationFields.length + index),
-                      )}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-            <div className="form-wide muted-copy">
-              Catálogo v{applications.data?.catalogVersion ?? '—'}: productos, planes, imágenes,
-              redes, campos y opciones de aplicación se leen desde IACP. Los campos secretos solo
-              viven en este formulario y se limpian al enviar.
-            </div>
-            <details className="advanced-form-section form-wide">
-              <summary>Vista previa del payload y cURL</summary>
-              <p className="muted-copy">
-                Los secretos aparecen redactados. El Bearer permanece en el backend. Una clave por
-                intención se reutiliza durante una respuesta incierta y se conserva solo en
-                sessionStorage; no se guarda el payload ni ningún secreto.
-              </p>
-              {activeIdempotencyKey ? (
-                <p className="muted-copy">Clave de esta intención: {activeIdempotencyKey}</p>
-              ) : null}
-              <pre className="result-block">
-                {JSON.stringify(
-                  redactRequestPayload({ connectionId, ...(requestPreview ?? {}) }),
-                  null,
-                  2,
-                )}
-              </pre>
-              <pre className="result-block">
-                {`curl -X POST "$IACOC_URL/api/v2/service-instances" -H "Content-Type: application/json" -H "X-CSRF-Token: [sesión autenticada]" -H "Idempotency-Key: [UUID de la intención]" --data ${shellQuote(
-                  JSON.stringify(redactRequestPayload({ connectionId, ...(requestPreview ?? {}) })),
-                )}`}
-              </pre>
-              <button
-                type="button"
-                className="button button-secondary button-small"
-                onClick={() => {
-                  if (activeIdempotencyKey) clearServiceCreateIdempotencyKey(activeIdempotencyKey);
-                  else if (typeof window !== 'undefined')
-                    window.sessionStorage.removeItem(SERVICE_CREATE_INTENT_KEY);
-                  setActiveIdempotencyKey('');
-                }}
-              >
-                Descartar clave pendiente y crear una intención nueva
-              </button>
-            </details>
-            {error ? <p className="form-error form-wide">{error}</p> : null}
             <button
-              className="button button-primary form-wide"
-              disabled={!canProvision}
-              type="submit"
+              className="button button-primary button-small"
+              type="button"
+              onClick={() => void navigate({ to: '/app/marketplace' })}
             >
-              {busy ? 'Solicitando a IACP…' : 'Solicitar aplicación'}
+              Open Marketplace <ArrowUpRight size={13} />
             </button>
-          </form>
-          {notice ? <pre className="result-block">{notice}</pre> : null}
+          </div>
+          <div className="application-catalog-grid">
+            {visibleApplications.map((item, index) => {
+              const id = String(item.application_id ?? '');
+              const supported =
+                isProvisionableApplicationId(id) &&
+                item.enabled === true &&
+                applicationProvisioningImages(item).length > 0;
+              const category =
+                item.category === 'agent' || ['hermes', 'openclaw'].includes(id)
+                  ? 'AI AGENT'
+                  : 'APPLICATION';
+              return (
+                <button
+                  className="application-catalog-card"
+                  key={id || index}
+                  type="button"
+                  onClick={() =>
+                    void navigate({
+                      to: '/app/provisioning',
+                      search: {
+                        product: id,
+                        source: agentOnly ? 'agents' : 'applications',
+                        mode: 'customer',
+                      },
+                    })
+                  }
+                >
+                  <span className="application-icon">
+                    <AppWindow size={16} />
+                  </span>
+                  <strong>{remoteText(item, ['display_name', 'label', 'application_id'])}</strong>
+                  <span>
+                    {remoteText(item, ['version', 'recipe_version'], 'Version not published')}
+                  </span>
+                  <small>
+                    {typeof item.description === 'string'
+                      ? item.description
+                      : 'Description not published by IACP.'}
+                  </small>
+                  <em>
+                    {category} ·{' '}
+                    {item.enabled === false
+                      ? 'UNAVAILABLE'
+                      : supported
+                        ? 'CONFIGURE'
+                        : 'CATALOG ONLY'}
+                  </em>
+                </button>
+              );
+            })}
+            {!visibleApplications.length && !applications.isPending ? (
+              <EvidenceState
+                title="No products published"
+                reason="The active IACP catalog returned no products for this module."
+              />
+            ) : null}
+          </div>
+          <p className="muted-copy">
+            Catalog version {applications.data?.catalogVersion ?? 'not published'}. New entries
+            appear when IACP publishes them; only products supported by the current create contract
+            can be deployed.
+          </p>
         </section>
-        {connectionId ? (
-          <DomainAvailabilityCheck key={connectionId} connectionId={connectionId} />
-        ) : null}
         <section className="service-worker-section">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">EJECUCIÓN</span>
-              <h3>Workers de servicios</h3>
+              <span className="eyebrow">EXECUTION</span>
+              <h3>Service workers</h3>
             </div>
             <Cpu size={18} />
           </div>
@@ -3598,9 +2403,7 @@ export function ApplicationsPage({
                 <span className={['state-chip', statusClass(worker.status)].join(' ')}>
                   {statusLabel(worker.status)}
                 </span>
-                <span>
-                  {remoteText(worker, ['current_job_id', 'job_id'], 'Sin trabajo publicado')}
-                </span>
+                <span>{remoteText(worker, ['current_job_id', 'job_id'], 'No published job')}</span>
                 <time>
                   {formatRemoteDate(firstRemoteValue(worker, ['last_heartbeat', 'heartbeat_at']))}
                 </time>
@@ -3614,8 +2417,8 @@ export function ApplicationsPage({
         <section className="service-instances-section">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">FLOTA</span>
-              <h3>Instancias y trabajos</h3>
+              <span className="eyebrow">FLEET</span>
+              <h3>Service instances and jobs</h3>
             </div>
             <span className="count-badge">{serviceItems.length}</span>
           </div>
@@ -3645,30 +2448,27 @@ export function ApplicationsPage({
                       {statusLabel(item.status)}
                     </span>
                     <span className={['state-chip', statusClass(jobStatus)].join(' ')}>
-                      {jobStatus ? statusLabel(jobStatus) : 'Sin trabajo'}
+                      {jobStatus ? statusLabel(jobStatus) : 'No job'}
                     </span>
-                    <small>{remoteText(job, ['job_id'], 'ID de trabajo no publicado')}</small>
+                    <small>{remoteText(job, ['job_id'], 'Job ID not published')}</small>
                   </button>
-                  {!isProvisionableApplicationId(item.application_id) && (
-                    <span className="muted-copy">Solo consulta</span>
-                  )}
                 </article>
               );
             })}
           </div>
           {services.isPending ? (
-            <p className="muted-copy">Consultando instancias de servicio…</p>
+            <p className="muted-copy">Reading IACP service instances…</p>
           ) : null}
           {!services.isPending && serviceItems.length === 0 ? (
             <EvidenceState
-              title="Sin instancias de aplicación"
-              reason="La API no publica instancias en esta página."
+              title="No service instances"
+              reason="The active IACP source has not published service instances on this page."
             />
           ) : null}
           <Pagination
             page={services.data?.page}
             count={serviceItems.length}
-            label="Páginas de aplicaciones"
+            label="Service pages"
             busy={services.isFetching}
             onPage={setServiceOffset}
           />
@@ -3677,20 +2477,18 @@ export function ApplicationsPage({
       {selectedService ? (
         <DetailModal
           open
-          title={remoteText(selectedService, ['name', 'service_id'], 'Instancia de servicio')}
-          subtitle="Estado del servicio y acceso publicados por IACP; los secretos se omiten."
+          title={remoteText(selectedService, ['name', 'service_id'], 'Service instance')}
+          subtitle="Application, lifecycle and domain state published by IACP. Secrets are omitted."
           onClose={() => setSelectedService(null)}
           className="record-detail-modal"
         >
-          {error ? <p className="form-error">{error}</p> : null}
-          {notice ? <pre className="result-block">{notice}</pre> : null}
           <ServiceDetailContent
             service={selectedService}
             application={applications.data?.items.find(
               (application) => application.application_id === selectedService.application_id,
             )}
             connectionId={connectionId}
-            serviceId={String(selectedServiceId ?? '')}
+            serviceId={String(selectedService.service_id ?? selectedService.id ?? '')}
             canOperate={Boolean(isAdmin && !busy)}
             canManageDomains={Boolean(
               isAdmin &&

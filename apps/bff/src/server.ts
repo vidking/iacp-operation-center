@@ -2164,6 +2164,19 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         'La intención técnica no cumple el contrato.',
         request,
       );
+    const requestIdempotencyKey = request.headers['idempotency-key'];
+    if (
+      requestIdempotencyKey !== undefined &&
+      (typeof requestIdempotencyKey !== 'string' ||
+        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestIdempotencyKey))
+    )
+      return error(
+        reply,
+        400,
+        'INVALID_IDEMPOTENCY_KEY',
+        'La clave de idempotencia debe ser un UUID.',
+        request,
+      );
     if (
       !(await requireConnectionAccess(appRequest, reply, database, parsed.data.connectionId, true))
     )
@@ -2180,7 +2193,12 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         request,
       );
     try {
-      const result = await provisionInstance(database, config, parsed.data);
+      const result = await provisionInstance(database, config, {
+        ...parsed.data,
+        ...(typeof requestIdempotencyKey === 'string'
+          ? { idempotencyKey: requestIdempotencyKey }
+          : {}),
+      });
       invalidateConnectionHistory(parsed.data.connectionId);
       const { instanceId: acceptedInstanceId, operationId: acceptedOperationId } =
         extractRemoteIdentifiers(result.result, { rootIdAsInstance: false });

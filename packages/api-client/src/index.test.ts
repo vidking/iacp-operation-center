@@ -94,6 +94,49 @@ describe('cliente BFF', () => {
     fetchMock.mockRestore();
   });
 
+  it('reutiliza la idempotency key de la intención KVM en el BFF', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          status: 202,
+          idempotencyKey: '123e4567-e89b-12d3-a456-426614174000',
+          result: {},
+        }),
+        {
+          status: 202,
+          headers: { 'content-type': 'application/json' },
+        },
+      ),
+    );
+    const key = '123e4567-e89b-12d3-a456-426614174000';
+    await new IacocApiClient().provisionInstance(
+      {
+        connectionId: '123e4567-e89b-12d3-a456-426614174001',
+        name: 'iacoc-test-vm',
+        planId: 'kvm-1',
+        imageId: 'ubuntu-2404',
+        networkProfile: 'lab_dhcp',
+        rootPassword: 'a temporary secret',
+        startOnCreate: true,
+        accessMode: 'managed-ssh',
+        access: { sshPublicKeys: [] },
+      },
+      'csrf-token',
+      key,
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v2/instances',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          'x-csrf-token': 'csrf-token',
+          'Idempotency-Key': key,
+        }),
+      }),
+    );
+    fetchMock.mockRestore();
+  });
+
   it('usa el BFF para registrar y seguir campañas de prueba con CSRF', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ connectionId: 'connection-1', items: [] }), {

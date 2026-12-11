@@ -1,5 +1,44 @@
 # Changelog V2
 
+## 2026-12-11 · Cloud Marketplace and unified Provisioning Studio
+
+- Replaces the separate KVM and application creation forms with one lazy-loaded
+  React/TypeScript wizard shared by Provisioning, Marketplace, CRM Simulator and
+  the Applications/Agents entry points.
+- Adds catalog-driven product categories/cards, compatible plan and Golden
+  Image selectors, application-schema fields, agent OAuth/BYOK choices,
+  publication modes, a live summary and a redacted technical request preview.
+- Adds validated KVM `Idempotency-Key` forwarding, plus per-connection history
+  for up to 20 non-secret operation/resource tracking records and resume after
+  reload.
+- Operation and service status polling stops on terminal evidence, backs off
+  after read errors and forwards cancellation signals to the API client.
+- Adds local SVG/PNG product marks with attribution and Playwright screenshots
+  for desktop, tablet, mobile, dark/light themes and fixture-only workflows.
+- Adds focused tests for nested catalog conditions and secret redaction. Local
+  fixture screenshots and E2E flows are not live DEV certification.
+
+### Validation
+
+- `./scripts/validate.sh`: PASS; Prettier, ESLint, TypeScript, 64 unit tests,
+  production build and 89 Playwright E2E tests.
+- `./scripts/validate-persistence.sh`: PASS; 38 BFF tests in 8 files.
+- `npm run contract:drift`: PASS against the checked-in DEV OpenAPI audit
+  snapshot (same SHA-256).
+- Enterprise Portainer Compose parse with placeholder values: PASS. No Stack
+  was changed; parsing does not verify the Portainer runtime or proxy.
+- Playwright provisioning suite: PASS; 4 tests cover Marketplace, KVM plan and
+  image selection, KVM request redaction and resume, applications, agents,
+  domains and CRM modes. Captures are local fixtures, not DEV certification.
+- Build: PASS. The lazy wizard chunk is 114.87 KB minified; the app entry chunk
+  remains 1,005.18 KB and keeps Vite's 500 KB warning. Zod emits two removable
+  annotation warnings. This is documented performance debt.
+- Physical provisioning and lifecycle against DEV: `NOT TESTED`; no test
+  resource was created. PROD received no mutation.
+- Portainer Stack and `iacoc.cyberfuel.com`: not modified. OCI publication,
+  digest and the manual redeploy instructions will be recorded after registry
+  verification.
+
 ## 2026-12-11 · candidata reconciliada y validada en Docker
 
 - Sincroniza el adaptador con los 68 métodos del OpenAPI DEV auditado y añade

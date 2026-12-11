@@ -1362,6 +1362,7 @@ export async function provisionInstance(
   config: ServerConfig,
   input: {
     connectionId: string;
+    idempotencyKey?: string;
     name: string;
     planId: string;
     imageId: string;
@@ -1380,7 +1381,7 @@ export async function provisionInstance(
   },
 ) {
   const { connection, bearer } = connectionTarget(database, config, input.connectionId);
-  const idempotencyKey = randomUUID();
+  const idempotencyKey = input.idempotencyKey ?? randomUUID();
   // Las credenciales indicadas por quien solicita se envían tal cual. Sin ninguna,
   // se genera una contraseña efímera que no se persiste ni se devuelve.
   const rootPassword = input.access?.rootPassword ?? input.rootPassword;

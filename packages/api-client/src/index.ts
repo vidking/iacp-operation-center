@@ -265,6 +265,7 @@ export type BffContract = {
   operation: (
     connectionId: string,
     operationId: string,
+    signal?: AbortSignal,
   ) => Promise<BffResourceItem<Record<string, unknown>>>;
   events: (
     connectionId: string,
@@ -320,6 +321,7 @@ export type BffContract = {
   serviceProvisioning: (
     connectionId: string,
     serviceId: string,
+    signal?: AbortSignal,
   ) => Promise<BffResourceItem<Record<string, unknown>>>;
   reauthenticateAgent: (
     connectionId: string,
@@ -709,9 +711,10 @@ export class IacocApiClient implements BffContract {
     );
   }
 
-  operation(connectionId: string, operationId: string) {
+  operation(connectionId: string, operationId: string, signal?: AbortSignal) {
     return this.request<BffResourceItem<Record<string, unknown>>>(
       this.resourcePath('/api/v2/operations/' + encodeURIComponent(operationId), connectionId),
+      signal ? { signal } : undefined,
     );
   }
 
@@ -740,12 +743,15 @@ export class IacocApiClient implements BffContract {
     );
   }
 
-  provisionInstance(input: InstanceProvisionRequest, csrfToken: string) {
+  provisionInstance(input: InstanceProvisionRequest, csrfToken: string, idempotencyKey?: string) {
     return this.request<{ status: number; idempotencyKey: string; result: unknown }>(
       '/api/v2/instances',
       {
         method: 'POST',
-        headers: { 'x-csrf-token': csrfToken },
+        headers: {
+          'x-csrf-token': csrfToken,
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+        },
         body: JSON.stringify(input),
       },
     );
@@ -876,12 +882,13 @@ export class IacocApiClient implements BffContract {
     );
   }
 
-  serviceProvisioning(connectionId: string, serviceId: string) {
+  serviceProvisioning(connectionId: string, serviceId: string, signal?: AbortSignal) {
     return this.request<BffResourceItem<Record<string, unknown>>>(
       this.resourcePath(
         '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/provisioning',
         connectionId,
       ),
+      signal ? { signal } : undefined,
     );
   }
 

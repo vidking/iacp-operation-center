@@ -9,6 +9,10 @@ La Stack de Portainer resuelve la imagen con `IACOC_IMAGE`. El tag debe existir
 en el Docker endpoint antes de redeplegar la Stack; Portainer conserva este
 valor en su `stack.env`.
 
+La experiencia compartida de aprovisionamiento, Marketplace, CRM Simulator,
+catalogación dinámica y evidencias visuales está descrita en
+[`docs/V2_PROVISIONING_EXPERIENCE.md`](docs/V2_PROVISIONING_EXPERIENCE.md).
+
 ## Desarrollo local
 
 El entorno local está aislado de producción y no contiene credenciales

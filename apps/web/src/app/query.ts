@@ -414,9 +414,27 @@ export function useOperation(
 ) {
   return useRemoteQuery({
     queryKey: ['operation', connectionId, operationId],
-    queryFn: () => apiClient.operation(connectionId as string, operationId as string),
+    queryFn: ({ signal }) =>
+      apiClient.operation(connectionId as string, operationId as string, signal),
     enabled: enabled && Boolean(connectionId) && Boolean(operationId),
     staleTime: 10_000,
+    refetchInterval: (query) => {
+      const data = query.state.data as { item?: Record<string, unknown> } | undefined;
+      const status = String(data?.item?.status ?? data?.item?.state ?? '').toLowerCase();
+      if (query.state.error) return 15_000;
+      return [
+        'completed',
+        'succeeded',
+        'success',
+        'ready',
+        'failed',
+        'uncertain',
+        'cancelled',
+      ].includes(status)
+        ? false
+        : 5_000;
+    },
+    refetchIntervalInBackground: false,
     retry: false,
   });
 }
@@ -453,10 +471,27 @@ export function useServiceProvisioning(
 ) {
   return useRemoteQuery({
     queryKey: ['service-provisioning', connectionId, serviceId],
-    queryFn: () => apiClient.serviceProvisioning(connectionId as string, serviceId),
+    queryFn: ({ signal }) =>
+      apiClient.serviceProvisioning(connectionId as string, serviceId, signal),
     enabled: enabled && Boolean(connectionId && serviceId),
     staleTime: 2_000,
-    refetchInterval: 5_000,
+    refetchInterval: (query) => {
+      const data = query.state.data as { item?: Record<string, unknown> } | undefined;
+      const status = String(data?.item?.status ?? data?.item?.state ?? '').toLowerCase();
+      if (query.state.error) return 15_000;
+      return [
+        'completed',
+        'succeeded',
+        'success',
+        'ready',
+        'failed',
+        'uncertain',
+        'cancelled',
+      ].includes(status)
+        ? false
+        : 5_000;
+    },
+    refetchIntervalInBackground: false,
     retry: false,
   });
 }

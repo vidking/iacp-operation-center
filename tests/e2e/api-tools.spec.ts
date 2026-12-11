@@ -102,7 +102,9 @@ test('explora OpenAPI, ejecuta GET protegido y deja mutaciones fuera del Explore
   await expect(page.getByRole('button', { name: 'Ejecutar GET allowlisted' })).toHaveCount(0);
 });
 
-test('CRM Simulator excluye conexiones PROD del selector y usa la fuente DEV', async ({ page }) => {
+test('CRM Simulator limita la fuente a DEV y ofrece ambos modos sobre el wizard compartido', async ({
+  page,
+}) => {
   await page.route('**/api/v2/session', (route) =>
     route.fulfill({
       json: {
@@ -152,10 +154,12 @@ test('CRM Simulator excluye conexiones PROD del selector y usa la fuente DEV', a
   );
 
   await page.goto('/app/crm-simulator');
-  await expect(page.getByRole('heading', { name: 'CRM Simulator' })).toBeVisible();
-  await expect(page.getByText('Simulador técnico · DEV · laboratorio')).toBeVisible();
-  const source = page.getByLabel('Fuente activa');
+  await expect(page.getByRole('heading', { name: 'Provisioning Simulator' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Customer Experience' })).toHaveClass(/selected/);
+  await page.getByRole('button', { name: 'Technical Integration' }).click();
+  await expect(page.getByText('Technical Integration', { exact: true }).last()).toBeVisible();
+  const source = page.getByLabel('IACP connection');
   await expect(source.locator('option')).toHaveCount(2);
-  await expect(source.locator('option').nth(1)).toContainText('Control Plane DEV fixture');
+  await expect(source.locator('option').nth(1)).toContainText('Control Plane DEV fixture · DEV');
   await expect(source.locator('option').nth(1)).not.toContainText('PROD');
 });

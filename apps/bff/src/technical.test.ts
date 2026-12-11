@@ -1089,6 +1089,9 @@ describe('adaptador técnico ControlPlaneV2', () => {
         ssh_public_keys: ['ssh-ed25519 AAAATEST clave-operacion'],
       });
       expect(init?.headers).toMatchObject({ 'Idempotency-Key': expect.any(String) });
+      expect(init?.headers).toMatchObject({
+        'Idempotency-Key': '123e4567-e89b-12d3-a456-426614174000',
+      });
       expect(init?.headers).toMatchObject({ 'X-IACP-Test-Campaign': '123456789' });
       return new Response(
         JSON.stringify({
@@ -1112,6 +1115,7 @@ describe('adaptador técnico ControlPlaneV2', () => {
     );
     const result = await provisionInstance(database, serverConfig, {
       connectionId: connection.id,
+      idempotencyKey: '123e4567-e89b-12d3-a456-426614174000',
       name: 'iacoc-v2-smoke',
       planId: 'kvm-1',
       imageId: 'ubuntu-2404',
@@ -1122,7 +1126,7 @@ describe('adaptador técnico ControlPlaneV2', () => {
       testCampaignRunId: '123456789',
     });
     expect(result.status).toBe(202);
-    expect(result.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    expect(result.idempotencyKey).toBe('123e4567-e89b-12d3-a456-426614174000');
     expect(result.result).toEqual({
       status: 'queued',
       operation_id: 'operation',

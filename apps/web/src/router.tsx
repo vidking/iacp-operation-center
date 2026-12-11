@@ -2,6 +2,7 @@ import { createRootRoute, createRoute, createRouter } from '@tanstack/react-rout
 import { Outlet } from '@tanstack/react-router';
 import { AppShell } from './app/components';
 import { TestCampaignsPage } from './app/campaigns';
+import { CrmSimulatorRoutePage, ProvisioningRoutePage } from './app/provisioning/route-page';
 import {
   ConnectorsPage,
   EventsPage,
@@ -11,7 +12,7 @@ import {
   LoginPage,
   OperationsPage,
   OverviewPage,
-  ProvisioningPage,
+  CloudMarketplacePage,
   ApplicationsPage,
   ApiExplorerPage,
   SettingsPage,
@@ -46,10 +47,29 @@ const instancesRoute = createRoute({
   path: 'instances',
   component: InstancesPage,
 });
+
 const provisioningRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'provisioning',
-  component: ProvisioningPage,
+  validateSearch: (search: Record<string, unknown>) => ({
+    product: typeof search.product === 'string' ? search.product : undefined,
+    source:
+      search.source === 'marketplace' ||
+      search.source === 'instances' ||
+      search.source === 'applications' ||
+      search.source === 'agents' ||
+      search.source === 'crm'
+        ? search.source
+        : ('provisioning' as const),
+    mode: search.mode === 'technical' ? ('technical' as const) : ('customer' as const),
+  }),
+  component: ProvisioningRoutePage,
+});
+
+const marketplaceRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'marketplace',
+  component: CloudMarketplacePage,
 });
 const applicationsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -64,7 +84,7 @@ const agentsRoute = createRoute({
 const crmSimulatorRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'crm-simulator',
-  component: () => <ApplicationsPage crmSimulator />,
+  component: CrmSimulatorRoutePage,
 });
 const apiExplorerRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -118,6 +138,7 @@ const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     overviewRoute,
     instancesRoute,
+    marketplaceRoute,
     provisioningRoute,
     applicationsRoute,
     agentsRoute,
