@@ -159,12 +159,16 @@ export function isDocumentedIacpPath(pathname: string, method = 'GET'): boolean 
 }
 
 export const documentedIacpPaths = [
+  '/openapi.json',
   '/health/live',
   '/health/ready',
   '/v1/events',
+  '/v1/environments',
   '/v1/images',
   '/v1/instances',
   '/v1/applications',
+  '/v1/provisioning-catalog',
+  '/v1/instances/{instance_id}/network',
   '/v1/network-profiles',
   '/v1/observability',
   '/v1/operations',
@@ -177,17 +181,26 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
   GET: [
     ...documentedIacpPaths,
     '/v1/workers',
+    '/v1/domains/availability',
     /^\/v1\/instances\/[^/]+(?:\/(power|network))?$/,
     /^\/v1\/operations\/[^/]+$/,
-    /^\/v1\/service-instances\/[^/]+$/,
-    /^\/v1\/service-jobs\/[^/]+$/,
+    /^\/v1\/service-instances\/[^/]+(?:\/provisioning)?$/,
+    /^\/v1\/service-instances\/[^/]+\/tls-ca$/,
+    /^\/v1\/service-instances\/[^/]+\/(domains|delegations)$/,
+    /^\/v1\/service-jobs\/[^/]+(?:\/(device-login|trace))?$/,
   ],
   POST: [
     '/v1/instances',
     '/v1/service-instances',
     /^\/v1\/instances\/[^/]+\/power\/(reboot|shutdown|start)$/,
-    /^\/v1\/service-instances\/[^/]+\/deliver$/,
+    /^\/v1\/instances\/[^/]+\/reconcile$/,
+    /^\/v1\/instances\/[^/]+\/dns\/reconcile$/,
+    /^\/v1\/service-instances\/[^/]+\/(deliver|reauthenticate|connections)$/,
+    /^\/v1\/service-instances\/[^/]+\/domains(?:\/[^/]+\/(verify|verify-redirect|verify-alias|verify-primary|challenge|delegations))?$/,
     /^\/v1\/service-jobs\/[^/]+\/(retry|cancel)$/,
   ],
-  DELETE: [/^\/v1\/instances\/[^/]+$/, /^\/v1\/service-instances\/[^/]+$/],
+  DELETE: [
+    /^\/v1\/instances\/[^/]+$/,
+    /^\/v1\/service-instances\/[^/]+(?:\/(domains|delegations)\/[^/]+)?$/,
+  ],
 };

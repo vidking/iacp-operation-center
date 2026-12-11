@@ -1,16 +1,29 @@
 import type {
   ActivationRequest,
+  AgentConnections,
+  AgentReauthentication,
+  ApiExplorerReadRequest,
   Capability,
   Connection,
   ConnectionCreateRequest,
   ConnectionUpdateRequest,
+  DomainAttached,
+  DomainAvailability,
+  DomainDelegationOffer,
+  DomainGrant,
+  DomainGrantOffered,
+  DomainGrantRevoked,
+  DomainStatus,
+  DomainVerificationAction,
   InstanceDeleteRequest,
   InstanceProvisionRequest,
   Overview,
+  ProvisioningIntent,
   Session,
   Settings,
   SettingsUpdateRequest,
   ServiceCreateRequest,
+  ServiceDomains,
   User,
   UserCreateRequest,
   UserUpdateRequest,
@@ -61,7 +74,8 @@ export type IacpPage<T> = {
 };
 
 export type BffEvidence = {
-  source: 'published' | 'derived' | 'operation-history' | 'not-published' | 'unknown';
+  source:
+    'published' | 'derived' | 'operation-history' | 'local-intent' | 'not-published' | 'unknown';
   available: boolean;
   count: number;
   reason: string | null;
@@ -85,6 +99,31 @@ export type BffResourceItem<T> = {
   item: T;
 };
 
+export type BffEnvironmentsEnvelope = {
+  connectionId: string;
+  default_environment: string;
+  environments: Record<string, unknown>[];
+  evidence?: BffEvidence;
+};
+
+export type BffOpenApiEnvelope = {
+  connectionId: string;
+  document: Record<string, unknown>;
+};
+
+export type BffApiExplorerResult = {
+  connectionId: string;
+  status: number;
+  latencyMs: number;
+  result: unknown;
+};
+
+export type BffProvisioningEnvelope = {
+  connectionId: string;
+  items: ProvisioningIntent[];
+  evidence?: BffEvidence;
+};
+
 export type ResourceQuery = Record<string, string | number | boolean | undefined>;
 
 export type BffWorkersEnvelope = {
@@ -101,15 +140,30 @@ export type BffIncidentsEnvelope = {
   available: boolean;
   source: string;
   items: Record<string, unknown>[];
+  summary?: {
+    total: number;
+    filteredTotal: number;
+    failed: number;
+    uncertain: number;
+    stale: number;
+    recent7d: number;
+    unresolved: number;
+    undated: number;
+    failedInstances: number;
+  };
   evidence?: BffEvidence;
 };
 
-export type BffApplicationsEnvelope = BffResourceEnvelope<Record<string, unknown>>;
+export type BffApplicationsEnvelope = BffResourceEnvelope<Record<string, unknown>> & {
+  catalogVersion?: number;
+  catalog?: { version: number; applications: Record<string, unknown>[] };
+};
 export type BffServiceWorkersEnvelope = Omit<BffWorkersEnvelope, 'source'> & {
   source: 'workers';
   max_concurrent?: number | null;
 };
 export type ServiceCreateInput = Omit<ServiceCreateRequest, 'connectionId'>;
+export type DomainMutationEnvelope<T> = { status: number; idempotencyKey: string; result: T };
 
 export type BffContract = {
   session: () => Promise<Session>;
@@ -135,6 +189,12 @@ export type BffContract = {
   ) => Promise<Connection & { message: string }>;
   deactivateConnection: (id: string, csrfToken: string) => Promise<Connection>;
   deleteConnection: (id: string, csrfToken: string) => Promise<{ ok: true }>;
+  environments: (connectionId: string) => Promise<BffEnvironmentsEnvelope>;
+  apiDocument: (connectionId: string) => Promise<BffOpenApiEnvelope>;
+  apiExplorerRead: (
+    input: ApiExplorerReadRequest,
+    csrfToken: string,
+  ) => Promise<BffApiExplorerResult>;
   plans: (connectionId: string) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
   images: (connectionId: string) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
   networkProfiles: (connectionId: string) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
@@ -142,7 +202,16 @@ export type BffContract = {
     connectionId: string,
     query?: ResourceQuery,
   ) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
+  provisioning: (connectionId: string) => Promise<BffProvisioningEnvelope>;
   instance: (
+    connectionId: string,
+    instanceId: string,
+  ) => Promise<BffResourceItem<Record<string, unknown>>>;
+  instancePower: (
+    connectionId: string,
+    instanceId: string,
+  ) => Promise<BffResourceItem<Record<string, unknown>>>;
+  instanceNetwork: (
     connectionId: string,
     instanceId: string,
   ) => Promise<BffResourceItem<Record<string, unknown>>>;
@@ -170,6 +239,26 @@ export type BffContract = {
     action: 'start' | 'shutdown' | 'reboot',
     csrfToken: string,
   ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  startInstance: (
+    connectionId: string,
+    instanceId: string,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  rebootInstance: (
+    connectionId: string,
+    instanceId: string,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  reconcileInstance: (
+    connectionId: string,
+    instanceId: string,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  reconcileInstanceDns: (
+    connectionId: string,
+    instanceId: string,
+    csrfToken: string,
+  ) => Promise<{ status: number; result: unknown }>;
   deleteInstance: (
     connectionId: string,
     instanceId: string,
@@ -185,15 +274,80 @@ export type BffContract = {
     connectionId: string,
     serviceId: string,
   ) => Promise<BffResourceItem<Record<string, unknown>>>;
+  serviceProvisioning: (
+    connectionId: string,
+    serviceId: string,
+  ) => Promise<BffResourceItem<Record<string, unknown>>>;
+  reauthenticateAgent: (
+    connectionId: string,
+    serviceId: string,
+    input: AgentReauthentication,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  configureAgentConnections: (
+    connectionId: string,
+    serviceId: string,
+    input: AgentConnections,
+    csrfToken: string,
+  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
   serviceJob: (
     connectionId: string,
     jobId: string,
   ) => Promise<BffResourceItem<Record<string, unknown>>>;
   serviceWorkers: (connectionId: string) => Promise<BffServiceWorkersEnvelope>;
+  domainAvailability: (
+    connectionId: string,
+    subdomain: string,
+  ) => Promise<BffResourceItem<DomainAvailability>>;
+  serviceDomains: (
+    connectionId: string,
+    serviceId: string,
+  ) => Promise<BffResourceItem<ServiceDomains>>;
+  domainGrants: (
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+  ) => Promise<{ connectionId: string; items: DomainGrant[] }>;
+  attachServiceDomain: (
+    connectionId: string,
+    serviceId: string,
+    domain: string,
+    csrfToken: string,
+  ) => Promise<DomainMutationEnvelope<DomainAttached>>;
+  verifyServiceDomain: (
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    action: DomainVerificationAction,
+    csrfToken: string,
+  ) => Promise<DomainMutationEnvelope<DomainStatus>>;
+  detachServiceDomain: (
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    confirm: true,
+    csrfToken: string,
+  ) => Promise<DomainMutationEnvelope<DomainStatus>>;
+  offerDomainGrant: (
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    offer: DomainDelegationOffer,
+    csrfToken: string,
+  ) => Promise<DomainMutationEnvelope<DomainGrantOffered>>;
+  revokeDomainGrant: (
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    grantId: string,
+    confirm: true,
+    csrfToken: string,
+  ) => Promise<DomainMutationEnvelope<DomainGrantRevoked>>;
   createServiceInstance: (
     connectionId: string,
     input: ServiceCreateInput,
     csrfToken: string,
+    idempotencyKey?: string,
   ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
   retryServiceJob: (
     connectionId: string,
@@ -217,6 +371,12 @@ export type BffContract = {
     serviceId: string,
     csrfToken: string,
   ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  userResources: (id: string) => Promise<Record<string, unknown>[]>;
+  replaceUserResources: (
+    id: string,
+    input: Record<string, unknown>[],
+    csrfToken: string,
+  ) => Promise<Record<string, unknown>[]>;
 };
 
 export class ApiError extends Error {
@@ -373,6 +533,24 @@ export class IacocApiClient implements BffContract {
     return path + '?' + params.toString();
   }
 
+  environments(connectionId: string) {
+    return this.request<BffEnvironmentsEnvelope>(
+      this.resourcePath('/api/v2/environments', connectionId),
+    );
+  }
+
+  apiDocument(connectionId: string) {
+    return this.request<BffOpenApiEnvelope>(this.resourcePath('/api/v2/openapi', connectionId));
+  }
+
+  apiExplorerRead(input: ApiExplorerReadRequest, csrfToken: string) {
+    return this.request<BffApiExplorerResult>('/api/v2/api-explorer/read', {
+      method: 'POST',
+      headers: { 'x-csrf-token': csrfToken },
+      body: JSON.stringify(input),
+    });
+  }
+
   plans(connectionId: string) {
     return this.request<BffResourceEnvelope<Record<string, unknown>>>(
       this.resourcePath('/api/v2/plans', connectionId),
@@ -397,9 +575,33 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  provisioning(connectionId: string) {
+    return this.request<BffProvisioningEnvelope>(
+      this.resourcePath('/api/v2/provisioning', connectionId),
+    );
+  }
+
   instance(connectionId: string, instanceId: string) {
     return this.request<BffResourceItem<Record<string, unknown>>>(
       this.resourcePath('/api/v2/instances/' + encodeURIComponent(instanceId), connectionId),
+    );
+  }
+
+  instancePower(connectionId: string, instanceId: string) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/power',
+        connectionId,
+      ),
+    );
+  }
+
+  instanceNetwork(connectionId: string, instanceId: string) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/network',
+        connectionId,
+      ),
     );
   }
 
@@ -470,6 +672,47 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  private instanceAction(
+    path: string,
+    connectionId: string,
+    instanceId: string,
+    csrfToken: string,
+  ) {
+    return this.request<{ status: number; idempotencyKey: string; result: unknown }>(
+      this.resourcePath('/api/v2/instances/' + encodeURIComponent(instanceId) + path, connectionId),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+        body: '{}',
+      },
+    );
+  }
+
+  startInstance(connectionId: string, instanceId: string, csrfToken: string) {
+    return this.instanceAction('/power/start', connectionId, instanceId, csrfToken);
+  }
+
+  rebootInstance(connectionId: string, instanceId: string, csrfToken: string) {
+    return this.instanceAction('/power/reboot', connectionId, instanceId, csrfToken);
+  }
+
+  reconcileInstance(connectionId: string, instanceId: string, csrfToken: string) {
+    return this.instanceAction('/reconcile', connectionId, instanceId, csrfToken);
+  }
+
+  reconcileInstanceDns(connectionId: string, instanceId: string, csrfToken: string) {
+    return this.request<{ status: number; result: unknown }>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/dns/reconcile',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+      },
+    );
+  }
+
   deleteInstance(
     connectionId: string,
     instanceId: string,
@@ -516,14 +759,171 @@ export class IacocApiClient implements BffContract {
     );
   }
 
-  createServiceInstance(connectionId: string, input: ServiceCreateInput, csrfToken: string) {
+  createServiceInstance(
+    connectionId: string,
+    input: ServiceCreateInput,
+    csrfToken: string,
+    idempotencyKey?: string,
+  ) {
     return this.request<{ status: number; idempotencyKey: string; result: unknown }>(
       '/api/v2/service-instances',
       {
         method: 'POST',
-        headers: { 'x-csrf-token': csrfToken },
+        headers: {
+          'x-csrf-token': csrfToken,
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+        },
         body: JSON.stringify({ connectionId, ...input }),
       },
+    );
+  }
+
+  serviceProvisioning(connectionId: string, serviceId: string) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath(
+        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/provisioning',
+        connectionId,
+      ),
+    );
+  }
+
+  private domainPath(serviceId: string, domainId?: string) {
+    const path = '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/domains';
+    return domainId ? path + '/' + encodeURIComponent(domainId) : path;
+  }
+
+  domainAvailability(connectionId: string, subdomain: string) {
+    const query = new URLSearchParams({ connectionId, subdomain });
+    return this.request<BffResourceItem<DomainAvailability>>(
+      '/api/v2/domains/availability?' + query,
+    );
+  }
+
+  serviceDomains(connectionId: string, serviceId: string) {
+    return this.request<BffResourceItem<ServiceDomains>>(
+      this.resourcePath(this.domainPath(serviceId), connectionId),
+    );
+  }
+
+  domainGrants(connectionId: string, serviceId: string, domainId: string) {
+    return this.request<{ connectionId: string; items: DomainGrant[] }>(
+      this.resourcePath(this.domainPath(serviceId, domainId) + '/delegations', connectionId),
+    );
+  }
+
+  private domainMutation<T>(
+    path: string,
+    connectionId: string,
+    method: 'POST' | 'DELETE',
+    csrfToken: string,
+    body?: unknown,
+  ) {
+    return this.request<DomainMutationEnvelope<T>>(this.resourcePath(path, connectionId), {
+      method,
+      headers: { 'x-csrf-token': csrfToken },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  }
+
+  attachServiceDomain(connectionId: string, serviceId: string, domain: string, csrfToken: string) {
+    return this.domainMutation<DomainAttached>(
+      this.domainPath(serviceId),
+      connectionId,
+      'POST',
+      csrfToken,
+      { domain },
+    );
+  }
+
+  verifyServiceDomain(
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    action: DomainVerificationAction,
+    csrfToken: string,
+  ) {
+    return this.domainMutation<DomainStatus>(
+      this.domainPath(serviceId, domainId) + '/' + encodeURIComponent(action),
+      connectionId,
+      'POST',
+      csrfToken,
+    );
+  }
+
+  detachServiceDomain(
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    confirm: true,
+    csrfToken: string,
+  ) {
+    return this.domainMutation<DomainStatus>(
+      this.domainPath(serviceId, domainId),
+      connectionId,
+      'DELETE',
+      csrfToken,
+      { confirm },
+    );
+  }
+
+  offerDomainGrant(
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    offer: DomainDelegationOffer,
+    csrfToken: string,
+  ) {
+    return this.domainMutation<DomainGrantOffered>(
+      this.domainPath(serviceId, domainId) + '/delegations',
+      connectionId,
+      'POST',
+      csrfToken,
+      offer,
+    );
+  }
+
+  revokeDomainGrant(
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    grantId: string,
+    confirm: true,
+    csrfToken: string,
+  ) {
+    return this.domainMutation<DomainGrantRevoked>(
+      this.domainPath(serviceId, domainId) + '/delegations/' + encodeURIComponent(grantId),
+      connectionId,
+      'DELETE',
+      csrfToken,
+      { confirm },
+    );
+  }
+
+  reauthenticateAgent(
+    connectionId: string,
+    serviceId: string,
+    input: AgentReauthentication,
+    csrfToken: string,
+  ) {
+    return this.serviceMutation(
+      '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/reauthenticate',
+      connectionId,
+      csrfToken,
+      input,
+    );
+  }
+
+  configureAgentConnections(
+    connectionId: string,
+    serviceId: string,
+    input: AgentConnections,
+    csrfToken: string,
+  ) {
+    return this.serviceMutation(
+      '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/connections',
+      connectionId,
+      csrfToken,
+      input,
     );
   }
 
@@ -581,6 +981,23 @@ export class IacocApiClient implements BffContract {
         method: 'DELETE',
         headers: { 'x-csrf-token': csrfToken },
         body: JSON.stringify({ confirm: true }),
+      },
+    );
+  }
+
+  userResources(id: string) {
+    return this.request<Record<string, unknown>[]>(
+      '/api/v2/users/' + encodeURIComponent(id) + '/resources',
+    );
+  }
+
+  replaceUserResources(id: string, input: Record<string, unknown>[], csrfToken: string) {
+    return this.request<Record<string, unknown>[]>(
+      '/api/v2/users/' + encodeURIComponent(id) + '/resources',
+      {
+        method: 'PUT',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify(input),
       },
     );
   }

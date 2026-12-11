@@ -221,20 +221,111 @@ describe('BFF V2', () => {
   it('bloquea solicitudes de aplicación para Viewer y Operator antes de tocar IACP', async () => {
     const database = openDatabase(':memory:');
     await createUser(database, 'viewer.service', 'viewer-password-long', 'Lector', 'tenant-test');
+    await createUser(
+      database,
+      'operator.service',
+      'operator-password-long',
+      'Operador',
+      'tenant-test',
+    );
     const app = await createApp({
       database,
       config: readServerConfig({ NODE_ENV: 'test', LIVE_ENABLED: 'true' }),
     });
+    for (const [username, password] of [
+      ['viewer.service', 'viewer-password-long'],
+      ['operator.service', 'operator-password-long'],
+    ]) {
+      const login = await app.inject({
+        method: 'POST',
+        url: '/api/v2/auth/login',
+        payload: { username, password },
+        headers: { origin: 'http://localhost:5174' },
+      });
+      const cookies = login.cookies.map((item) => item.name + '=' + item.value).join('; ');
+      const csrfToken = login.json().csrfToken;
+      const response = await app.inject({
+        method: 'POST',
+        url: '/api/v2/service-instances',
+        payload: {},
+        headers: { cookie: cookies, origin: 'http://localhost:5174', 'x-csrf-token': csrfToken },
+      });
+      expect(response.statusCode).toBe(403);
+      expect(response.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
+      const explorerDenied = await app.inject({
+        method: 'POST',
+        url: '/api/v2/api-explorer/read',
+        payload: {
+          connectionId: randomUUID(),
+          operationId: 'listPlans',
+          pathParams: {},
+          queryParams: {},
+        },
+        headers: { cookie: cookies, origin: 'http://localhost:5174', 'x-csrf-token': csrfToken },
+      });
+      expect(explorerDenied.statusCode).toBe(403);
+      expect(explorerDenied.json()).toMatchObject({ code: 'CONNECTION_ACCESS_DENIED' });
+      for (const action of ['connections', 'reauthenticate']) {
+        const result = await app.inject({
+          method: 'POST',
+          url: '/api/v2/service-instances/fixture/' + action,
+          payload: {},
+          headers: { cookie: cookies, origin: 'http://localhost:5174', 'x-csrf-token': csrfToken },
+        });
+        expect(result.statusCode).toBe(403);
+        expect(result.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
+      }
+      const result = await app.inject({
+        method: 'POST',
+        url: '/api/v2/instances',
+        payload: {},
+        headers: { cookie: cookies, origin: 'http://localhost:5174', 'x-csrf-token': csrfToken },
+      });
+      expect(result.statusCode).toBe(403);
+      expect(result.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
+      for (const request of [
+        { method: 'POST' as const, url: '/api/v2/instances/fixture/power/start' },
+        { method: 'POST' as const, url: '/api/v2/instances/fixture/reconcile' },
+        { method: 'DELETE' as const, url: '/api/v2/instances/fixture' },
+      ]) {
+        const denied = await app.inject({
+          ...request,
+          payload: {},
+          headers: { cookie: cookies, origin: 'http://localhost:5174', 'x-csrf-token': csrfToken },
+        });
+        expect(denied.statusCode).toBe(403);
+        expect(denied.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
+      }
+    }
+    await app.close();
+    database.close();
+  });
+
+  it('bloquea acciones mutativas sobre conectores etiquetados como producción en el BFF', async () => {
+    const database = openDatabase(':memory:');
+    await createUser(
+      database,
+      'administrator.prod-guard',
+      'admin-password-long',
+      'Administrador',
+      'tenant-test',
+    );
+    const connectionId = insertTestConnection(database, {
+      kind: 'controlplane',
+      active: true,
+      mode: 'LIVE',
+    });
+    const app = await createApp({ database });
     const login = await app.inject({
       method: 'POST',
       url: '/api/v2/auth/login',
-      payload: { username: 'viewer.service', password: 'viewer-password-long' },
+      payload: { username: 'administrator.prod-guard', password: 'admin-password-long' },
       headers: { origin: 'http://localhost:5174' },
     });
     const cookies = login.cookies.map((item) => item.name + '=' + item.value).join('; ');
-    const response = await app.inject({
+    const blocked = await app.inject({
       method: 'POST',
-      url: '/api/v2/service-instances',
+      url: `/api/v2/instances/test-instance/power/start?connectionId=${connectionId}`,
       payload: {},
       headers: {
         cookie: cookies,
@@ -242,20 +333,8 @@ describe('BFF V2', () => {
         'x-csrf-token': login.json().csrfToken,
       },
     });
-    expect(response.statusCode).toBe(403);
-    expect(response.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
-    const kvmResponse = await app.inject({
-      method: 'POST',
-      url: '/api/v2/instances',
-      payload: {},
-      headers: {
-        cookie: cookies,
-        origin: 'http://localhost:5174',
-        'x-csrf-token': login.json().csrfToken,
-      },
-    });
-    expect(kvmResponse.statusCode).toBe(403);
-    expect(kvmResponse.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
+    expect(blocked.statusCode).toBe(403);
+    expect(blocked.json()).toMatchObject({ code: 'PROD_MUTATIONS_DISABLED' });
     await app.close();
     database.close();
   });

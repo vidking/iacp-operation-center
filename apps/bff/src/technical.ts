@@ -1,8 +1,20 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  applicationProvisioningImages,
-  isWebApplication,
+  domainAttachedSchema,
+  domainAvailabilitySchema,
+  domainGrantListSchema,
+  domainGrantOfferedSchema,
+  domainGrantRevokedSchema,
+  domainGrantsSchema,
+  domainStatusSchema,
+  publishedApplicationImages,
+  serviceDomainsSchema,
   type ServiceCreateRequest,
+  type ApiExplorerReadRequest,
+  type AgentReauthentication,
+  type AgentConnections,
+  type DomainDelegationOffer,
+  type DomainVerificationAction,
 } from '@iacoc/contracts';
 import type { ServerConfig } from '@iacoc/config';
 import type { Database } from './db';
@@ -33,20 +45,38 @@ export type RemoteImage = {
   availability: unknown;
 };
 
+export type RemoteNetworkProfile = Record<string, unknown>;
+
 export type RemoteInstance = Record<string, unknown>;
 export type RemoteOperation = Record<string, unknown>;
 export type RemoteEvent = Record<string, unknown>;
 export type RemoteIncident = {
-  source: 'operation' | 'event';
+  source: 'operation' | 'event' | 'instance';
   incidentId: string;
   item: Record<string, unknown>;
 };
 
-const sensitiveResponseKey =
-  /(password|token|bearer|secret|private[_-]?key|api[_-]?key|credential)/i;
+type IncidentSnapshot = { fetchedAt: number; refreshKey: string | null; items: RemoteIncident[] };
+const incidentSnapshots = new Map<string, IncidentSnapshot>();
+type EventSnapshot = { fetchedAt: number; refreshKey: string | null; items: RemoteEvent[] };
+const eventSnapshots = new Map<string, EventSnapshot>();
+const incidentSnapshotTtlMs = 15_000;
 
-function withoutRemoteSecrets(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutRemoteSecrets);
+export function invalidateConnectionHistory(connectionId: string): void {
+  incidentSnapshots.delete(connectionId);
+  eventSnapshots.delete(connectionId);
+}
+
+const sensitiveResponseKey =
+  /(password|token|bearer|secret|private[_-]?key|api[_-]?key|credential|device[_-]?code|access[_-]?code|refresh[_-]?code)/i;
+
+function withoutRemoteSecrets(value: unknown, submitted: readonly string[] = []): unknown {
+  if (
+    typeof value === 'string' &&
+    submitted.some((secret) => value === secret || (secret.length >= 8 && value.includes(secret)))
+  )
+    return '[oculto]';
+  if (Array.isArray(value)) return value.map((item) => withoutRemoteSecrets(item, submitted));
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>)
@@ -55,7 +85,7 @@ function withoutRemoteSecrets(value: unknown): unknown {
           (key === 'credentials_available' && typeof field === 'boolean') ||
           (!sensitiveResponseKey.test(key) && key !== 'commercial_context'),
       )
-      .map(([key, nested]) => [key, withoutRemoteSecrets(nested)]),
+      .map(([key, nested]) => [key, withoutRemoteSecrets(nested, submitted)]),
   );
 }
 
@@ -92,6 +122,38 @@ function publishedStatus(value: unknown): string {
 
 function stringValue(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
+}
+
+function recordValue(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function publishedIpAddresses(instance: Record<string, unknown>): string[] {
+  const observation = recordValue(instance.network_observation);
+  const allocation = recordValue(instance.network_allocation);
+  const network = recordValue(instance.network);
+  const result = recordValue(instance.result);
+  const sources = [instance, observation, allocation, network, result].filter(
+    (value): value is Record<string, unknown> => value !== null,
+  );
+  const keys = ['ip_addresses', 'observed_ipv4', 'current_ip_addresses', 'ips', 'ip', 'addresses'];
+  for (const source of sources) {
+    for (const key of keys) {
+      const value = source[key];
+      if (Array.isArray(value)) {
+        const addresses = value.filter((entry): entry is string => typeof entry === 'string');
+        if (addresses.length > 0) return addresses;
+      } else if (typeof value === 'string' && value) {
+        return [value];
+      }
+    }
+  }
+  if (allocation?.status === 'allocated' && typeof allocation.address === 'string') {
+    return [allocation.address];
+  }
+  return [];
 }
 
 function numberValue(value: unknown): number | null {
@@ -140,13 +202,17 @@ export async function listNetworkProfiles(
   database: Database,
   config: ServerConfig,
   connectionId: string,
-) {
+): Promise<RemoteNetworkProfile[]> {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
-  const body = await fetchIacp(config, connection.endpoint, '/v1/network-profiles', bearer);
-  return withoutRemoteSecrets(listFromBody(body, ['network_profiles', 'profiles'])) as Record<
-    string,
-    unknown
-  >[];
+  try {
+    const body = await fetchIacp(config, connection.endpoint, '/v1/network-profiles', bearer);
+    return withoutRemoteSecrets(
+      listFromBody(body, ['network_profiles', 'profiles']),
+    ) as RemoteNetworkProfile[];
+  } catch (cause) {
+    if (cause instanceof UpstreamResponseError && [404, 405, 501].includes(cause.status)) return [];
+    throw cause;
+  }
 }
 
 export async function listPlans(database: Database, config: ServerConfig, connectionId: string) {
@@ -155,6 +221,22 @@ export async function listPlans(database: Database, config: ServerConfig, connec
   return listFromBody(body, ['plans'])
     .map(normalizePlan)
     .filter((item): item is RemotePlan => item !== null);
+}
+
+export async function listEnvironments(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const body = await fetchIacp(config, connection.endpoint, '/v1/environments', bearer);
+  const catalog = recordValue(body);
+  if (!catalog || !Array.isArray(catalog.environments))
+    throw new UpstreamPolicyError('IACP no devolvió el catálogo de entornos esperado.');
+  return withoutRemoteSecrets(catalog) as {
+    default_environment: string;
+    environments: Record<string, unknown>[];
+  };
 }
 
 export async function listImages(database: Database, config: ServerConfig, connectionId: string) {
@@ -171,8 +253,172 @@ export async function listApplications(
   connectionId: string,
 ) {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
-  const body = await fetchIacp(config, connection.endpoint, '/v1/applications', bearer);
-  return withoutRemoteSecrets(listFromBody(body, ['applications'])) as Record<string, unknown>[];
+  const body = await fetchIacp(config, connection.endpoint, '/v1/provisioning-catalog', bearer);
+  const catalog = recordValue(body);
+  if (!catalog || !Array.isArray(catalog.applications))
+    throw new UpstreamPolicyError('IACP no devolvió el catálogo de aprovisionamiento esperado.');
+  return sanitizeProvisioningCatalog(catalog) as {
+    version: number;
+    applications: Record<string, unknown>[];
+  };
+}
+
+export async function getApiExplorerDocument(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const document = recordValue(
+    await fetchIacp(config, connection.endpoint, '/openapi.json', bearer),
+  );
+  if (!document || !recordValue(document.paths))
+    throw new UpstreamPolicyError('IACP no devolvió un documento OpenAPI válido.');
+  return sanitizeOpenApiDocument(document) as Record<string, unknown>;
+}
+
+export async function executeApiExplorerRead(
+  database: Database,
+  config: ServerConfig,
+  input: ApiExplorerReadRequest,
+) {
+  const document = await getApiExplorerDocument(database, config, input.connectionId);
+  const paths = recordValue(document.paths) ?? {};
+  let selectedPath: string | null = null;
+  let selectedPathItem: Record<string, unknown> | null = null;
+  let selectedOperation: Record<string, unknown> | null = null;
+  for (const [path, rawPathItem] of Object.entries(paths)) {
+    const pathItem = recordValue(rawPathItem);
+    const operation = recordValue(pathItem?.get);
+    if (operation?.operationId === input.operationId) {
+      selectedPath = path;
+      selectedPathItem = pathItem;
+      selectedOperation = operation;
+      break;
+    }
+  }
+  if (!selectedPath || !selectedPathItem || !selectedOperation)
+    throw new UpstreamPolicyError('La operación no existe en el OpenAPI de esta conexión.');
+
+  const pathParameters = selectedPath.match(/\{([^}]+)\}/g)?.map((item) => item.slice(1, -1)) ?? [];
+  const suppliedPathNames = Object.keys(input.pathParams);
+  if (
+    pathParameters.length !== suppliedPathNames.length ||
+    pathParameters.some((name) => !suppliedPathNames.includes(name)) ||
+    pathParameters.some((name) => sensitiveResponseKey.test(name) || !input.pathParams[name])
+  )
+    throw new UpstreamPolicyError('Los parámetros de ruta no coinciden con el contrato publicado.');
+
+  const parameters = [
+    ...(Array.isArray(selectedPathItem.parameters) ? selectedPathItem.parameters : []),
+    ...(Array.isArray(selectedOperation.parameters) ? selectedOperation.parameters : []),
+  ].map(recordValue);
+  const queryDefinitions = new Map(
+    parameters
+      .filter(
+        (parameter): parameter is Record<string, unknown> =>
+          parameter !== null && parameter.in === 'query' && typeof parameter.name === 'string',
+      )
+      .map((parameter) => [parameter.name as string, parameter]),
+  );
+  for (const [name, value] of Object.entries(input.queryParams)) {
+    if (!queryDefinitions.has(name) || sensitiveResponseKey.test(name) || value.length > 256)
+      throw new UpstreamPolicyError(
+        'El parámetro de consulta no está permitido por este contrato.',
+      );
+  }
+
+  const remotePath = selectedPath.replace(/\{([^}]+)\}/g, (_match, name: string) =>
+    encodeURIComponent(input.pathParams[name] ?? ''),
+  );
+  if (!isExplorerReadablePath(remotePath))
+    throw new UpstreamPolicyError('La ruta no pertenece a las lecturas permitidas de IACP.');
+  const query = new URLSearchParams(input.queryParams).toString();
+  const { connection, bearer } = connectionTarget(database, config, input.connectionId);
+  const startedAt = Date.now();
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    remotePath + (query ? '?' + query : ''),
+    bearer,
+    { method: 'GET' },
+  );
+  return {
+    status: response.status,
+    latencyMs: Math.max(0, Date.now() - startedAt),
+    result: withoutRemoteSecrets(response.body, [bearer]),
+  };
+}
+
+function isExplorerReadablePath(path: string): boolean {
+  return (
+    [
+      '/health/live',
+      '/health/ready',
+      '/v1/applications',
+      '/v1/environments',
+      '/v1/events',
+      '/v1/images',
+      '/v1/instances',
+      '/v1/network-profiles',
+      '/v1/observability',
+      '/v1/operations',
+      '/v1/plans',
+      '/v1/provisioning-catalog',
+      '/v1/service-instances',
+      '/v1/service-workers',
+      '/v1/workers',
+      '/v1/domains/availability',
+    ].includes(path) ||
+    /^\/v1\/instances\/[^/]+(?:\/(?:power|network))?$/.test(path) ||
+    /^\/v1\/operations\/[^/]+$/.test(path) ||
+    /^\/v1\/service-instances\/[^/]+(?:\/provisioning|\/(?:domains|delegations))?$/.test(path) ||
+    /^\/v1\/service-instances\/[^/]+\/tls-ca$/.test(path) ||
+    /^\/v1\/service-jobs\/[^/]+(?:\/(?:device-login|trace))?$/.test(path)
+  );
+}
+
+function sanitizeOpenApiDocument(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sanitizeOpenApiDocument);
+  if (!value || typeof value !== 'object') return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    if (['default', 'example', 'examples', 'const'].includes(key)) continue;
+    if (key === 'properties' && nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      result[key] = Object.fromEntries(
+        Object.entries(nested as Record<string, unknown>).map(([property, definition]) => [
+          property,
+          sanitizeOpenApiDocument(definition),
+        ]),
+      );
+      continue;
+    }
+    if (sensitiveResponseKey.test(key)) continue;
+    result[key] = sanitizeOpenApiDocument(nested);
+  }
+  return result;
+}
+
+function sanitizeProvisioningCatalog(value: unknown, schemaProperty = false): unknown {
+  if (Array.isArray(value))
+    return value.map((item) => sanitizeProvisioningCatalog(item, schemaProperty));
+  if (!value || typeof value !== 'object') return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    if (schemaProperty && ['default', 'example', 'examples', 'const'].includes(key)) continue;
+    if (sensitiveResponseKey.test(key) && !schemaProperty) continue;
+    if (key === 'properties' && nested && typeof nested === 'object' && !Array.isArray(nested)) {
+      result[key] = Object.fromEntries(
+        Object.entries(nested as Record<string, unknown>).map(([property, definition]) => [
+          property,
+          sanitizeProvisioningCatalog(definition, sensitiveResponseKey.test(property)),
+        ]),
+      );
+      continue;
+    }
+    result[key] = sanitizeProvisioningCatalog(nested, false);
+  }
+  return result;
 }
 
 export async function listServiceInstances(
@@ -249,9 +495,10 @@ async function serviceMutation(
   path: string,
   method: 'POST' | 'DELETE',
   body?: unknown,
+  requestedIdempotencyKey?: string,
 ) {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
-  const idempotencyKey = randomUUID();
+  const idempotencyKey = requestedIdempotencyKey ?? randomUUID();
   const response = await requestIacpJson(config, connection.endpoint, path, bearer, {
     method,
     idempotencyKey,
@@ -265,20 +512,79 @@ export async function createServiceInstance(
   config: ServerConfig,
   connectionId: string,
   input: Omit<ServiceCreateRequest, 'connectionId'>,
+  idempotencyKey?: string,
 ) {
-  if (!isWebApplication(input.application_id)) {
-    throw new ApplicationProvisioningUnavailable(
-      'La aplicación solo está disponible para consulta en IaCoC.',
-    );
-  }
   const catalog = await listApplications(database, config, connectionId);
-  const application = catalog.find((item) => item.application_id === input.application_id);
-  if (!applicationProvisioningImages(application).includes(input.instance.image_id)) {
+  const application = catalog.applications.find(
+    (item) => item.application_id === input.application_id,
+  );
+  if (!publishedApplicationImages(application).includes(input.instance.image_id)) {
     throw new ApplicationProvisioningUnavailable(
       'IACP no publica esta aplicación habilitada para la imagen elegida.',
     );
   }
-  return serviceMutation(database, config, connectionId, '/v1/service-instances', 'POST', input);
+  const requestedModel = input.configuration.agent_bootstrap?.model;
+  if (requestedModel) {
+    const providers = Array.isArray(application?.providers) ? application.providers : [];
+    if (
+      !providers.some((candidate) => {
+        const provider = recordValue(candidate);
+        return (
+          provider?.api_provider_id === requestedModel.provider &&
+          provider.enabled === true &&
+          Array.isArray(provider.auth_modes) &&
+          provider.auth_modes.includes(requestedModel.auth_mode)
+        );
+      })
+    )
+      throw new ApplicationProvisioningUnavailable(
+        'IACP no publica el proveedor y modo de autenticación solicitados.',
+      );
+  }
+  const submitted = [
+    input.instance.access.root_password,
+    ...Object.values(input.secrets ?? {}),
+  ].filter((value): value is string => Boolean(value));
+  return protectedServiceMutation(
+    database,
+    config,
+    connectionId,
+    '/v1/service-instances',
+    input,
+    submitted,
+    idempotencyKey,
+  );
+}
+
+async function protectedServiceMutation(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  path: string,
+  input: unknown,
+  submitted: string[],
+  idempotencyKey?: string,
+) {
+  try {
+    const result = await serviceMutation(
+      database,
+      config,
+      connectionId,
+      path,
+      'POST',
+      input,
+      idempotencyKey,
+    );
+    return { ...result, result: withoutRemoteSecrets(result.result, submitted) };
+  } catch (cause) {
+    if (!(cause instanceof UpstreamResponseError)) throw cause;
+    const detail = (cause.body as { detail?: unknown } | null)?.detail;
+    const safeDetail =
+      typeof detail === 'string' &&
+      /^(?:SERVICE_|IACP_|INSTANCE_)[A-Z0-9_]{1,80}$/.test(detail) &&
+      !submitted.some((secret) => detail.includes(secret));
+    throw new UpstreamResponseError(cause.status, safeDetail ? { detail } : null);
+  }
 }
 
 async function requireOperableService(
@@ -294,12 +600,208 @@ async function requireOperableService(
     'service-instances',
     serviceId,
   );
-  if (!isWebApplication(service.application_id)) {
+  if (!['nextcloud', 'n8n', 'hermes', 'openclaw'].some((id) => id === service.application_id)) {
     throw new ApplicationProvisioningUnavailable(
       'La instancia de aplicación se conserva en modo de consulta.',
     );
   }
   return service;
+}
+
+export async function configureAgent(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  request:
+    | { action: 'reauthenticate'; input: AgentReauthentication }
+    | { action: 'connections'; input: AgentConnections },
+) {
+  const service = await requireOperableService(database, config, connectionId, serviceId);
+  if (service.application_id !== 'hermes' && service.application_id !== 'openclaw') {
+    throw new ApplicationProvisioningUnavailable('La operación requiere una instancia de agente.');
+  }
+  const submitted =
+    request.action === 'connections'
+      ? Object.values(request.input.secrets)
+      : request.input.mode === 'api_key'
+        ? [request.input.provider_api_key]
+        : [];
+  return protectedServiceMutation(
+    database,
+    config,
+    connectionId,
+    '/v1/service-instances/' + encodeURIComponent(serviceId) + '/' + request.action,
+    request.input,
+    submitted.filter((value): value is string => Boolean(value)),
+  );
+}
+
+export async function getServiceProvisioning(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  return withoutRemoteSecrets(
+    await fetchIacp(
+      config,
+      connection.endpoint,
+      '/v1/service-instances/' + encodeURIComponent(serviceId) + '/provisioning',
+      bearer,
+    ),
+  );
+}
+
+function domainPath(serviceId: string, domainId?: string) {
+  const base = '/v1/service-instances/' + encodeURIComponent(serviceId) + '/domains';
+  return domainId ? base + '/' + encodeURIComponent(domainId) : base;
+}
+
+type DomainMutation =
+  | { action: 'attach'; domain: string }
+  | { action: 'detach'; domainId: string }
+  | { action: 'verify'; domainId: string; operation: DomainVerificationAction }
+  | { action: 'offer'; domainId: string; offer: DomainDelegationOffer }
+  | { action: 'revoke'; domainId: string; grantId: string };
+
+async function domainRequest(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  path: string,
+  method: 'GET' | 'POST' | 'DELETE' = 'GET',
+  body?: unknown,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const idempotencyKey = method === 'GET' ? undefined : randomUUID();
+  try {
+    const response = await requestIacpJson(config, connection.endpoint, path, bearer, {
+      method,
+      body,
+      idempotencyKey,
+    });
+    return {
+      status: response.status,
+      idempotencyKey,
+      result: withoutRemoteSecrets(response.body, [bearer]),
+    };
+  } catch (cause) {
+    if (!(cause instanceof UpstreamResponseError)) throw cause;
+    const detail = (cause.body as { detail?: unknown } | null)?.detail;
+    const safe =
+      typeof detail === 'string' &&
+      /^(?:SERVICE_|DELEGATION_|CAMPAIGN_|IACP_)[A-Z0-9_]{1,80}$/.test(detail) &&
+      !detail.includes(bearer);
+    throw new UpstreamResponseError(cause.status, safe ? { detail } : null);
+  }
+}
+
+function domainResponse<T>(parsed: { success: true; data: T } | { success: false }): T {
+  if (!parsed.success)
+    throw new UpstreamPolicyError('IACP no devolvió un resultado de dominio reconocible.');
+  return parsed.data;
+}
+
+export async function domainAvailability(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  subdomain: string,
+) {
+  const query = new URLSearchParams({ subdomain });
+  const { result } = await domainRequest(
+    database,
+    config,
+    connectionId,
+    '/v1/domains/availability?' + query,
+  );
+  return domainResponse(domainAvailabilitySchema.safeParse(result));
+}
+
+export async function serviceDomains(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+) {
+  const { result } = await domainRequest(database, config, connectionId, domainPath(serviceId));
+  return domainResponse(serviceDomainsSchema.safeParse(result));
+}
+
+export async function domainGrants(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  domainId: string,
+) {
+  const { result } = await domainRequest(
+    database,
+    config,
+    connectionId,
+    '/v1/service-instances/' + encodeURIComponent(serviceId) + '/delegations',
+  );
+  const envelope = domainResponse(domainGrantsSchema.safeParse(result));
+  return domainResponse(
+    domainGrantListSchema.safeParse(
+      envelope.delegations.filter((grant) => grant.domain_id === domainId),
+    ),
+  ).filter((grant) => grant.service_id === serviceId);
+}
+
+export async function mutateDomain(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  input: DomainMutation,
+) {
+  const send = (path: string, method: 'POST' | 'DELETE', body?: unknown) =>
+    domainRequest(database, config, connectionId, path, method, body);
+  if (input.action === 'attach') {
+    const response = await send(domainPath(serviceId), 'POST', { domain: input.domain });
+    return { ...response, result: domainResponse(domainAttachedSchema.safeParse(response.result)) };
+  }
+  const resource = domainPath(serviceId, input.domainId);
+  if (input.action === 'offer') {
+    const response = await send(resource + '/delegations', 'POST', input.offer);
+    const offered = domainResponse(domainGrantOfferedSchema.safeParse(response.result));
+    if (
+      offered.service_id !== serviceId ||
+      offered.domain_id !== input.domainId ||
+      offered.action !== input.offer.action
+    )
+      throw new UpstreamPolicyError(
+        'IACP devolvió una concesión de dominio que no coincide con la intención.',
+      );
+    return { ...response, result: offered };
+  }
+  if (input.action === 'revoke') {
+    const grants = await domainGrants(database, config, connectionId, serviceId, input.domainId);
+    if (!grants.some((grant) => grant.grant_id === input.grantId))
+      throw new UpstreamResponseError(404, { detail: 'DELEGATION_NOT_FOUND' });
+    const response = await send(
+      '/v1/service-instances/' +
+        encodeURIComponent(serviceId) +
+        '/delegations/' +
+        encodeURIComponent(input.grantId),
+      'DELETE',
+    );
+    return {
+      ...response,
+      result: domainResponse(domainGrantRevokedSchema.safeParse(response.result)),
+    };
+  }
+  const response =
+    input.action === 'verify'
+      ? await send(resource + '/' + input.operation, 'POST')
+      : await send(resource, 'DELETE');
+  const result = domainResponse(domainStatusSchema.safeParse(response.result));
+  if (result.domain_id !== input.domainId)
+    throw new UpstreamPolicyError('IACP devolvió un estado para otro dominio.');
+  return { ...response, result };
 }
 
 export async function mutateServiceJob(
@@ -357,11 +859,59 @@ export async function listInstances(
   config: ServerConfig,
   connectionId: string,
   query: string,
+  includeNetwork = false,
 ) {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
-  const body = await fetchIacp(config, connection.endpoint, '/v1/instances' + query, bearer);
+  const parsedQuery = new URLSearchParams(query.startsWith('?') ? query.slice(1) : query);
+  // Las lecturas normales excluyen eliminadas; el historial lo solicita explícitamente.
+  if (!parsedQuery.has('include_deleted')) {
+    parsedQuery.set('include_deleted', 'false');
+  }
+  const encodedQuery = parsedQuery.toString();
+  const body = await fetchIacp(
+    config,
+    connection.endpoint,
+    '/v1/instances?' + encodedQuery,
+    bearer,
+  );
   const items = withoutRemoteSecrets(listFromBody(body, ['instances'])) as RemoteInstance[];
-  return { items, page: paginationFor(body, query, items.length) };
+  const page = paginationFor(body, query, items.length);
+  if (!includeNetwork) return { items, page };
+
+  const enriched: RemoteInstance[] = [];
+  for (let offset = 0; offset < items.length; offset += 6) {
+    const chunk = await Promise.all(
+      items.slice(offset, offset + 6).map(async (item) => {
+        const instanceId = stringValue(item.instance_id) ?? stringValue(item.id);
+        if (!instanceId || String(item.status ?? '').toLowerCase() === 'deleted') return item;
+        try {
+          const network = await getInstanceNetwork(database, config, connectionId, instanceId);
+          const addresses = Array.isArray(network.ip_addresses)
+            ? network.ip_addresses.filter((value): value is string => typeof value === 'string')
+            : [];
+          return {
+            ...item,
+            ip_addresses: addresses,
+            network,
+            network_allocation: network.network_allocation ?? item.network_allocation ?? null,
+            network_profile: network.network_profile ?? item.network_profile ?? null,
+          };
+        } catch {
+          return {
+            ...item,
+            network: {
+              instance_id: instanceId,
+              status: 'unavailable',
+              ip_addresses: [],
+              reason: 'NETWORK_OBSERVATION_UNAVAILABLE',
+            },
+          };
+        }
+      }),
+    );
+    enriched.push(...chunk);
+  }
+  return { items: enriched, page };
 }
 
 export async function getInstance(
@@ -379,6 +929,53 @@ export async function getInstance(
       bearer,
     ),
   ) as RemoteInstance;
+}
+
+export async function getInstancePower(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  instanceId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  return withoutRemoteSecrets(
+    await fetchIacp(
+      config,
+      connection.endpoint,
+      '/v1/instances/' + encodeURIComponent(instanceId) + '/power',
+      bearer,
+    ),
+  ) as Record<string, unknown>;
+}
+
+export async function getInstanceNetwork(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  instanceId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const body = await fetchIacp(
+    config,
+    connection.endpoint,
+    '/v1/instances/' + encodeURIComponent(instanceId) + '/network',
+    bearer,
+  );
+  const network = recordValue(body) ?? {};
+  const ipAddresses = publishedIpAddresses(network);
+  const upstreamStatus = stringValue(network.status);
+  return withoutRemoteSecrets({
+    ...network,
+    instance_id: stringValue(network.instance_id) ?? instanceId,
+    remote_status: upstreamStatus,
+    status: ipAddresses.length > 0 ? 'published' : (upstreamStatus ?? 'not-published'),
+    ip_addresses: ipAddresses,
+    network_mode: network.network_mode ?? null,
+    network_profile: network.network_profile ?? null,
+    network_observation: network.network_observation ?? null,
+    network_allocation: network.network_allocation ?? null,
+    node: network.node ?? null,
+  }) as Record<string, unknown>;
 }
 
 export async function listOperations(
@@ -429,9 +1026,25 @@ export async function listEvents(
   connectionId: string,
   query: string,
 ) {
-  const { connection, bearer } = connectionTarget(database, config, connectionId);
-  const body = await fetchIacp(config, connection.endpoint, '/v1/events' + query, bearer);
-  return withoutRemoteSecrets(listFromBody(body, ['events', 'items'])) as RemoteEvent[];
+  const parameters = new URLSearchParams(query.startsWith('?') ? query.slice(1) : query);
+  const requestedLimit = Number(parameters.get('limit') ?? 100);
+  const requestedOffset = Number(parameters.get('offset') ?? 0);
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.max(1, Math.min(500, Math.floor(requestedLimit)))
+    : 100;
+  const offset = Number.isFinite(requestedOffset) ? Math.max(0, Math.floor(requestedOffset)) : 0;
+  const items = await listAllEvents(database, config, connectionId, parameters.get('refresh'));
+  const direction = parameters.get('sort') === 'asc' ? 1 : -1;
+  return withoutRemoteSecrets(
+    [...items]
+      .sort((left, right) => {
+        const difference = incidentTimestamp(left) - incidentTimestamp(right);
+        return difference === 0
+          ? direction * String(left.event_id ?? '').localeCompare(String(right.event_id ?? ''))
+          : direction * difference;
+      })
+      .slice(offset, offset + limit),
+  ) as RemoteEvent[];
 }
 
 export async function listEventsPage(
@@ -514,36 +1127,161 @@ export async function listIncidents(
   connectionId: string,
   query: string,
 ): Promise<RemoteIncident[]> {
-  const [operations, events] = await Promise.all([
-    listOperations(database, config, connectionId, query),
-    listEvents(database, config, connectionId, query),
-  ]);
-  const incidents = [
-    ...operations
-      .filter((item) => {
-        const value = item as Record<string, unknown>;
-        const status = publishedStatus(value.normalized_status ?? value.status);
-        return status === 'failed' || status === 'uncertain' || status === 'stale';
-      })
-      .map((item, index) => ({
-        source: 'operation',
-        incidentId:
-          stringValue((item as Record<string, unknown>).operation_id) ?? 'operation-' + index,
-        item,
-      })),
-    ...events
-      .filter((item) => {
-        const value = item as Record<string, unknown>;
-        const status = publishedStatus(value.normalized_status ?? value.status);
-        return status === 'failed' || status === 'uncertain' || status === 'stale';
-      })
-      .map((item, index) => ({
-        source: 'event',
-        incidentId: stringValue((item as Record<string, unknown>).event_id) ?? 'event-' + index,
-        item,
-      })),
-  ];
-  return withoutRemoteSecrets(incidents) as RemoteIncident[];
+  const parameters = new URLSearchParams(query.startsWith('?') ? query.slice(1) : query);
+  const refreshKey = parameters.get('refresh');
+  const cached = incidentSnapshots.get(connectionId);
+  const cacheIsFresh = cached && Date.now() - cached.fetchedAt < incidentSnapshotTtlMs;
+  const mayReuseCache = cacheIsFresh && (!refreshKey || cached.refreshKey === refreshKey);
+
+  let incidents: RemoteIncident[];
+  if (mayReuseCache) {
+    incidents = cached.items;
+  } else {
+    const [operations, events, failedInstances] = await Promise.all([
+      listAllOperations(database, config, connectionId),
+      listAllEvents(database, config, connectionId, refreshKey),
+      listAllFailedInstances(database, config, connectionId),
+    ]);
+    const failedStatus = (item: Record<string, unknown>) => {
+      const status = publishedStatus(item.normalized_status ?? item.status);
+      return status === 'failed' || status === 'uncertain' || status === 'stale';
+    };
+    incidents = [
+      ...operations
+        .filter((item) => failedStatus(item))
+        .map((item, index) => ({
+          source: 'operation' as const,
+          incidentId: stringValue(item.operation_id) ?? 'operation-' + index,
+          item,
+        })),
+      ...events
+        .filter((item) => failedStatus(item))
+        .map((item, index) => ({
+          source: 'event' as const,
+          incidentId:
+            typeof item.event_id === 'string' || typeof item.event_id === 'number'
+              ? String(item.event_id)
+              : 'event-' + index,
+          item,
+        })),
+      ...failedInstances
+        .filter((item) => failedStatus(item))
+        .map((item, index) => {
+          const latest = recordValue(item.latest_operation);
+          return {
+            source: 'instance' as const,
+            incidentId:
+              stringValue(item.instance_id) ?? stringValue(item.id) ?? 'instance-' + index,
+            item: latest ? { ...latest, ...item, latest_operation: latest } : item,
+          };
+        }),
+    ];
+    incidentSnapshots.set(connectionId, {
+      fetchedAt: Date.now(),
+      refreshKey,
+      items: incidents,
+    });
+  }
+
+  const sortDirection = parameters.get('sort') === 'asc' ? 1 : -1;
+  return withoutRemoteSecrets(
+    [...incidents].sort((left, right) => {
+      const dateDifference = incidentTimestamp(left.item) - incidentTimestamp(right.item);
+      return dateDifference === 0
+        ? sortDirection * left.incidentId.localeCompare(right.incidentId)
+        : sortDirection * dateDifference;
+    }),
+  ) as RemoteIncident[];
+}
+
+async function listAllOperations(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+): Promise<RemoteOperation[]> {
+  const pageSize = 100;
+  const items: RemoteOperation[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await listOperations(
+      database,
+      config,
+      connectionId,
+      `?limit=${pageSize}&offset=${offset}`,
+    );
+    items.push(...page);
+    if (page.length < pageSize) return items;
+  }
+}
+
+async function listAllEvents(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  refreshKey: string | null = null,
+): Promise<RemoteEvent[]> {
+  const cached = eventSnapshots.get(connectionId);
+  const cacheIsFresh = cached && Date.now() - cached.fetchedAt < incidentSnapshotTtlMs;
+  if (cacheIsFresh && (!refreshKey || cached.refreshKey === refreshKey)) return cached.items;
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const pageSize = 500;
+  const items: RemoteEvent[] = [];
+  const seen = new Set<string>();
+  let after = 0;
+  for (;;) {
+    const body = await fetchIacp(
+      config,
+      connection.endpoint,
+      `/v1/events?after=${after}&limit=${pageSize}`,
+      bearer,
+    );
+    const page = listFromBody(body, ['events', 'items']) as RemoteEvent[];
+    if (page.length === 0) {
+      eventSnapshots.set(connectionId, { fetchedAt: Date.now(), refreshKey, items });
+      return items;
+    }
+    for (const item of page) {
+      const id = item.event_id;
+      const key = id === undefined || id === null ? '' : String(id);
+      if (!key || !seen.has(key)) items.push(item);
+      if (key) seen.add(key);
+    }
+    const bodyRecord = recordValue(body);
+    const nextAfter = Number(bodyRecord?.next_after);
+    const lastEventId = Number(page.at(-1)?.event_id);
+    const cursor = Number.isSafeInteger(nextAfter) ? nextAfter : lastEventId;
+    if (!Number.isSafeInteger(cursor) || cursor <= after) {
+      eventSnapshots.set(connectionId, { fetchedAt: Date.now(), refreshKey, items });
+      return items;
+    }
+    after = cursor;
+  }
+}
+
+async function listAllFailedInstances(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+): Promise<RemoteInstance[]> {
+  const pageSize = 100;
+  const items: RemoteInstance[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const page = await listInstances(
+      database,
+      config,
+      connectionId,
+      `?status=failed&include_deleted=false&limit=${pageSize}&offset=${offset}`,
+    ).then((result) => result.items);
+    items.push(...page);
+    if (page.length < pageSize) return items;
+  }
+}
+
+function incidentTimestamp(item: Record<string, unknown>): number {
+  const value =
+    item.occurred_at ?? item.updated_at ?? item.finished_at ?? item.created_at ?? item.observed_at;
+  if (typeof value !== 'string') return 0;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? 0 : parsed;
 }
 
 export async function provisionInstance(
@@ -554,14 +1292,40 @@ export async function provisionInstance(
     name: string;
     planId: string;
     imageId: string;
-    networkProfile: 'lab_dhcp' | 'prod_static';
+    networkProfile: 'lab-dhcp' | 'wan-static' | 'lab_dhcp' | 'prod_static';
     rootPassword?: string;
     sshPublicKey?: string;
     startOnCreate: boolean;
+    access?: { rootPassword?: string; sshPublicKeys: string[] };
+    commercialContext?: {
+      customerId?: string;
+      customerTag?: string;
+      orderId?: string;
+      productId?: string;
+    };
   },
 ) {
   const { connection, bearer } = connectionTarget(database, config, input.connectionId);
   const idempotencyKey = randomUUID();
+  // Las credenciales indicadas por quien solicita se envían tal cual. Sin ninguna,
+  // se genera una contraseña efímera que no se persiste ni se devuelve.
+  const rootPassword = input.access?.rootPassword ?? input.rootPassword;
+  const sshPublicKeys = [
+    ...(input.access?.sshPublicKeys ?? []),
+    ...(input.sshPublicKey?.trim() ? [input.sshPublicKey.trim()] : []),
+  ];
+  const effectivePassword =
+    rootPassword ?? (sshPublicKeys.length ? undefined : randomBytes(32).toString('base64url'));
+  const context = input.commercialContext;
+  const commercialContext =
+    context && context.customerId && context.customerTag && context.orderId && context.productId
+      ? {
+          customer_id: context.customerId,
+          customer_tag: context.customerTag,
+          order_id: context.orderId,
+          product_id: context.productId,
+        }
+      : undefined;
   const response = await requestIacpJson(config, connection.endpoint, '/v1/instances', bearer, {
     method: 'POST',
     idempotencyKey,
@@ -571,10 +1335,14 @@ export async function provisionInstance(
       image_id: input.imageId,
       environment: 'lab',
       access: {
-        ...(input.rootPassword ? { root_password: input.rootPassword } : {}),
-        ssh_public_keys: input.sshPublicKey?.trim() ? [input.sshPublicKey.trim()] : [],
+        ...(effectivePassword ? { root_password: effectivePassword } : {}),
+        ssh_public_keys: sshPublicKeys,
       },
-      network_profile: input.networkProfile,
+      ...(commercialContext ? { commercial_context: commercialContext } : {}),
+      network_profile:
+        input.networkProfile === 'wan-static' || input.networkProfile === 'prod_static'
+          ? 'prod_static'
+          : 'lab_dhcp',
       start_on_create: input.startOnCreate,
     },
   });
@@ -585,22 +1353,42 @@ export async function provisionInstance(
   };
 }
 
-export async function getInstanceEvidence(
+export async function reconcileInstance(
   database: Database,
   config: ServerConfig,
   connectionId: string,
   instanceId: string,
-  resource: 'power' | 'network',
 ) {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
-  return withoutRemoteSecrets(
-    await fetchIacp(
-      config,
-      connection.endpoint,
-      '/v1/instances/' + encodeURIComponent(instanceId) + '/' + resource,
-      bearer,
-    ),
-  ) as Record<string, unknown>;
+  const idempotencyKey = randomUUID();
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/instances/' + encodeURIComponent(instanceId) + '/reconcile',
+    bearer,
+    { method: 'POST', idempotencyKey, body: {} },
+  );
+  return { status: response.status, idempotencyKey, result: withoutRemoteSecrets(response.body) };
+}
+
+export async function reconcileInstanceDns(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  instanceId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/instances/' + encodeURIComponent(instanceId) + '/dns/reconcile',
+    bearer,
+    { method: 'POST' },
+  );
+  return {
+    status: response.status,
+    result: withoutRemoteSecrets(response.body, [bearer]),
+  };
 }
 
 export async function changeInstancePower(
