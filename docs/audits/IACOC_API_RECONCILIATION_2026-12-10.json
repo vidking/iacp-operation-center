@@ -1,0 +1,4700 @@
+{
+  "source": {
+    "openapi": "IACP Control Plane DEV running image 24decfb130750b7733272ead3d8659a5ee104220",
+    "openapi_sha256": "bcd99ce84a11767bef54d31650acaa178034c7f4db4da65f7c4cdb80f369f5ca",
+    "captured_via": "HTTP GET http://127.0.0.1:8080/openapi.json inside active DEV API container via ssh controlplane",
+    "captured_at_local": "2026-12-10 20:29 America/Costa_Rica"
+  },
+  "operations": [
+    {
+      "capability": "applications",
+      "method": "GET",
+      "endpoint": "/v1/applications",
+      "operationId": "applications_catalog_v1_applications_get",
+      "summary": "Applications Catalog",
+      "input": [],
+      "parameters": [],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/ApplicationDetails"
+                },
+                "type": "array",
+                "title": "Response Applications Catalog V1 Applications Get"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "PARTIAL",
+      "current_gap": "API Explorer puede ejecutar esta lectura GET; el catálogo principal usa provisioning-catalog y aún no integra este recurso separado.",
+      "current_action": "Completar la vista o acción de dominio y certificar el flujo publicado en DEV.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "GET",
+      "endpoint": "/v1/domains/availability",
+      "operationId": "domain_availability_v1_domains_availability_get",
+      "summary": "Domain Availability",
+      "input": [],
+      "parameters": [
+        {
+          "name": "subdomain",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "title": "Subdomain"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainAvailability"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF/UI consultan disponibilidad y muestran si el resultado es provisional.",
+      "current_action": "Probar contra DEV con TLS y Bearer válidos.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "GET",
+      "endpoint": "/v1/provisioning-catalog",
+      "operationId": "provisioning_catalog_v1_provisioning_catalog_get",
+      "summary": "Provisioning Catalog",
+      "input": [],
+      "parameters": [],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProvisioningCatalog"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF y UI consumen el catálogo publicado, sus planes/imágenes/redes/proveedores y ui_schema; los secretos de schema no se devuelven.",
+      "current_action": "Certificar con conexión Bearer autorizada y verificar el formulario contra la respuesta live.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "GET",
+      "endpoint": "/v1/service-instances",
+      "operationId": "list_service_instances_v1_service_instances_get",
+      "summary": "List Service Instances",
+      "input": [],
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "default": 20,
+            "title": "Limit"
+          }
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "title": "Offset"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "El BFF consume la colección paginada y Applications/CRM Simulator muestran inventario live.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-instances",
+      "operationId": "create_service_instance_v1_service_instances_post",
+      "summary": "Create Service Instance",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/ServiceCreateRequest"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "idempotency-key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        },
+        {
+          "name": "X-IACP-Test-Campaign",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Iacp-Test-Campaign"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "El catálogo dinámico y el formulario envían la intención con idempotencia; IACP decide admisión.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "DELETE",
+      "endpoint": "/v1/service-instances/{service_id}",
+      "operationId": "delete_service_instance_v1_service_instances__service_id__delete",
+      "summary": "Delete Service Instance",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "idempotency-key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF/UI permiten borrado explícito con confirmación y autorización de IACP.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "GET",
+      "endpoint": "/v1/service-instances/{service_id}",
+      "operationId": "get_service_instance_v1_service_instances__service_id__get",
+      "summary": "Get Service Instance",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "include_deleted",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "default": false,
+            "title": "Include Deleted"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceEnvelope"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "El BFF consume el detalle y la interfaz muestra el estado publicado del servicio.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/connections",
+      "operationId": "configure_service_connections_v1_service_instances__service_id__connections_post",
+      "summary": "Configure Service Connections",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/ApplicationConnectionRequest"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "idempotency-key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "PARTIAL",
+      "gap": "Path tipado en OpenAPI, falta adaptador BFF o flujo UI explícito.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "PARTIAL",
+      "current_gap": "Hay schema, validación y acción BFF; falta una interfaz general de administración de conexiones posteriores al alta.",
+      "current_action": "Añadir gestión en detalle de Hermes/OpenClaw basada en el schema live.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/credentials",
+      "operationId": "retrieve_service_credentials_v1_service_instances__service_id__credentials_post",
+      "summary": "Retrieve Service Credentials",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "PARTIAL",
+      "gap": "Path tipado en OpenAPI, falta adaptador BFF o flujo UI explícito.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "BLOCKED",
+      "current_gap": "IACoC no reclama ni entrega credenciales de servicio; evita copiar secretos del invitado al navegador o historial.",
+      "current_action": "Mantener la entrega por el canal de reclamación autorizado de IACP.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/deliver",
+      "operationId": "deliver_service_v1_service_instances__service_id__deliver_post",
+      "summary": "Deliver Service",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "idempotency-key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        },
+        {
+          "name": "X-IACP-Credential-Receipt",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Iacp-Credential-Receipt"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF/UI ejecutan entrega solo cuando el estado y la disponibilidad de credenciales publicados lo permiten.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "GET",
+      "endpoint": "/v1/service-instances/{service_id}/domains",
+      "operationId": "service_domains_v1_service_instances__service_id__domains_get",
+      "summary": "Service Domains",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceDomains"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF/UI consultan dominios administrados y externos, DNS y estado TLS publicados.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/domains",
+      "operationId": "attach_external_domain_v1_service_instances__service_id__domains_post",
+      "summary": "Attach External Domain",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/ExternalDomainRequest"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "201",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainReservation"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF/UI asocian dominios externos tras autorización local; IACP valida cada recurso.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "DELETE",
+      "endpoint": "/v1/service-instances/{service_id}/domains/{domain_id}",
+      "operationId": "detach_external_domain_v1_service_instances__service_id__domains__domain_id__delete",
+      "summary": "Detach External Domain",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "domain_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Domain Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainDetachment"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF/UI desvinculan con confirmación explícita y muestran el resultado publicado.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/domains/{domain_id}/challenge",
+      "operationId": "renew_external_challenge_v1_service_instances__service_id__domains__domain_id__challenge_post",
+      "summary": "Renew External Challenge",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "domain_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Domain Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainChallengeRenewal"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF/UI renuevan el reto DNS con confirmación y conservan el estado publicado.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/domains/{domain_id}/verify",
+      "operationId": "verify_external_domain_v1_service_instances__service_id__domains__domain_id__verify_post",
+      "summary": "Verify External Domain",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "domain_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Domain Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainOwnershipVerification"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF/UI ejecutan verificación DNS con autorización local.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/domains/{domain_id}/verify-alias",
+      "operationId": "verify_external_alias_v1_service_instances__service_id__domains__domain_id__verify_alias_post",
+      "summary": "Verify External Alias",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "domain_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Domain Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainPublicationVerification"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF/UI ejecutan verificación de alias con autorización local.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/domains/{domain_id}/verify-primary",
+      "operationId": "verify_external_primary_v1_service_instances__service_id__domains__domain_id__verify_primary_post",
+      "summary": "Verify External Primary",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "domain_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Domain Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainPublicationVerification"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF/UI ejecutan verificación de dominio principal tras confirmación.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/domains/{domain_id}/verify-redirect",
+      "operationId": "verify_external_redirect_v1_service_instances__service_id__domains__domain_id__verify_redirect_post",
+      "summary": "Verify External Redirect",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "domain_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Domain Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainPublicationVerification"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF/UI ejecutan verificación de redirección con autorización local.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/reauthenticate",
+      "operationId": "reauthenticateAgent",
+      "summary": "Reautenticar un agente",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/AgentReauthenticationRequest"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "idempotency-key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Hermes/OpenClaw exponen reautenticación desde su panel; los secretos no se persisten.",
+      "current_action": "Certificar modos y estados de proveedor contra DEV; no usar credenciales personales.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "GET",
+      "endpoint": "/v1/service-instances/{service_id}/tls-ca",
+      "operationId": "service_tls_ca_v1_service_instances__service_id__tls_ca_get",
+      "summary": "Service Tls Ca",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "PARTIAL",
+      "gap": "Path tipado en OpenAPI, falta adaptador BFF o flujo UI explícito.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "PARTIAL",
+      "current_gap": "API Explorer permite la lectura GET con redacción; falta panel especializado para instrucciones de confianza TLS.",
+      "current_action": "Completar la vista o acción de dominio y certificar el flujo publicado en DEV.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "GET",
+      "endpoint": "/v1/service-jobs/{job_id}",
+      "operationId": "get_service_job_v1_service_jobs__job_id__get",
+      "summary": "Get Service Job",
+      "input": [],
+      "parameters": [
+        {
+          "name": "job_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Job Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Detalle de trabajos y acciones permitidas se integran en el módulo Applications.",
+      "current_action": "Probar estados reales, errores estructurados y recarga del seguimiento en DEV.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-jobs/{job_id}/cancel",
+      "operationId": "cancel_service_job_v1_service_jobs__job_id__cancel_post",
+      "summary": "Cancel Service Job",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecoveryRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "job_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Job Id"
+          }
+        },
+        {
+          "name": "idempotency-key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Las acciones de cancelación/reintento exigen Administrator, CSRF y confirmación de detención previa.",
+      "current_action": "Certificar solo sobre un job creado por la campaña.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "GET",
+      "endpoint": "/v1/service-jobs/{job_id}/device-login",
+      "operationId": "get_service_device_login_v1_service_jobs__job_id__device_login_get",
+      "summary": "Get Service Device Login",
+      "input": [],
+      "parameters": [
+        {
+          "name": "job_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "PARTIAL",
+      "current_gap": "API Explorer permite lectura y redacta device_code; falta flujo especializado OAuth/device login en AI Agents.",
+      "current_action": "Completar la vista o acción de dominio y certificar el flujo publicado en DEV.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-jobs/{job_id}/retry",
+      "operationId": "retry_service_job_v1_service_jobs__job_id__retry_post",
+      "summary": "Retry Service Job",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/RecoveryRequest"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "job_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Job Id"
+          }
+        },
+        {
+          "name": "idempotency-key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Las acciones de cancelación/reintento exigen Administrator, CSRF y confirmación de detención previa.",
+      "current_action": "Certificar solo sobre un job creado por la campaña.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "POST",
+      "endpoint": "/v1/service-jobs/{job_id}/subscription/restart",
+      "operationId": "restartSubscription",
+      "summary": "Reiniciar el enlace de suscripción OpenAI",
+      "input": [],
+      "parameters": [
+        {
+          "name": "job_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Job Id"
+          }
+        },
+        {
+          "name": "idempotency-key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "MISSING",
+      "current_gap": "El trabajo se observa por detalle y provisioning; el subrecurso específico no tiene adaptador/UI.",
+      "current_action": "Incorporar tras definir redacción, autorización y ciclo de vida de sus respuestas.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "applications",
+      "method": "GET",
+      "endpoint": "/v1/service-workers",
+      "operationId": "service_workers_v1_service_workers_get",
+      "summary": "Service Workers",
+      "input": [],
+      "parameters": [],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Se consulta el endpoint y se presenta concurrencia publicada, sin inferir liveness.",
+      "current_action": "Verificar respuesta live y comparar con los workers visibles en DEV.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "delegations",
+      "method": "GET",
+      "endpoint": "/v1/guest-delegations/{grant_id}",
+      "operationId": "get_delegation_challenge_v1_guest_delegations__grant_id__get",
+      "summary": "Get Delegation Challenge",
+      "input": [],
+      "parameters": [
+        {
+          "name": "grant_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Grant Id"
+          }
+        },
+        {
+          "name": "x-iacp-pairing",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Iacp-Pairing"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelegationChallenge"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Capability proof (grant id and optional X-IACP-Pairing); no Bearer scheme",
+      "iacoc_main_status": "BLOCKED",
+      "gap": "Flujo de capability/consentimiento de invitado separado de la sesión administrativa.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Revisión de flujo de seguridad/capability antes de integrar"
+      ],
+      "certification": "BLOCKED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "BLOCKED",
+      "current_gap": "El flujo requiere capability/consentimiento de invitado, distinto de la conexión Bearer de administrador.",
+      "current_action": "Diseñar un consumidor separado y revisar el contrato de consentimiento antes de exponerlo.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "delegations",
+      "method": "POST",
+      "endpoint": "/v1/guest-delegations/{grant_id}/claim",
+      "operationId": "claim_delegation_v1_guest_delegations__grant_id__claim_post",
+      "summary": "Claim Delegation",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/Consent"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "grant_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Grant Id"
+          }
+        },
+        {
+          "name": "x-iacp-pairing",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Iacp-Pairing"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelegationState"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Capability proof (grant id and optional X-IACP-Pairing); no Bearer scheme",
+      "iacoc_main_status": "BLOCKED",
+      "gap": "Flujo de capability/consentimiento de invitado separado de la sesión administrativa.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique",
+        "Revisión de flujo de seguridad/capability antes de integrar"
+      ],
+      "certification": "BLOCKED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "BLOCKED",
+      "current_gap": "El flujo requiere capability/consentimiento de invitado, distinto de la conexión Bearer de administrador.",
+      "current_action": "Diseñar un consumidor separado y revisar el contrato de consentimiento antes de exponerlo.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "delegations",
+      "method": "POST",
+      "endpoint": "/v1/guest-delegations/{grant_id}/result",
+      "operationId": "submit_delegation_result_v1_guest_delegations__grant_id__result_post",
+      "summary": "Submit Delegation Result",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/Receipt"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "grant_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Grant Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelegationState"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Capability proof (grant id and optional X-IACP-Pairing); no Bearer scheme",
+      "iacoc_main_status": "BLOCKED",
+      "gap": "Flujo de capability/consentimiento de invitado separado de la sesión administrativa.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique",
+        "Revisión de flujo de seguridad/capability antes de integrar"
+      ],
+      "certification": "BLOCKED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "BLOCKED",
+      "current_gap": "El flujo requiere capability/consentimiento de invitado, distinto de la conexión Bearer de administrador.",
+      "current_action": "Diseñar un consumidor separado y revisar el contrato de consentimiento antes de exponerlo.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "delegations",
+      "method": "POST",
+      "endpoint": "/v1/guest-delegations/{grant_id}/start",
+      "operationId": "start_delegation_v1_guest_delegations__grant_id__start_post",
+      "summary": "Start Delegation",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/Consent"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "grant_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Grant Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelegationExecution"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Capability proof (grant id and optional X-IACP-Pairing); no Bearer scheme",
+      "iacoc_main_status": "BLOCKED",
+      "gap": "Flujo de capability/consentimiento de invitado separado de la sesión administrativa.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique",
+        "Revisión de flujo de seguridad/capability antes de integrar"
+      ],
+      "certification": "BLOCKED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "BLOCKED",
+      "current_gap": "El flujo requiere capability/consentimiento de invitado, distinto de la conexión Bearer de administrador.",
+      "current_action": "Diseñar un consumidor separado y revisar el contrato de consentimiento antes de exponerlo.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "delegations",
+      "method": "GET",
+      "endpoint": "/v1/service-instances/{service_id}/delegations",
+      "operationId": "service_delegations_v1_service_instances__service_id__delegations_get",
+      "summary": "Service Delegations",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Service Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceDelegations"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "PARTIAL",
+      "current_gap": "La lectura se usa para filtrar concesiones por dominio; no están cubiertas todas las acciones genéricas de owner handoff.",
+      "current_action": "Completar solo cuando el flujo de consentimiento esté integrado de punta a punta.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "delegations",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/delegations",
+      "operationId": "delegate_owner_action_v1_service_instances__service_id__delegations_post",
+      "summary": "Delegate Owner Action",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/OwnerOffer"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Service Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "201",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerDelegationOffer"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "PARTIAL",
+      "current_gap": "La lectura se usa para filtrar concesiones por dominio; no están cubiertas todas las acciones genéricas de owner handoff.",
+      "current_action": "Completar solo cuando el flujo de consentimiento esté integrado de punta a punta.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "delegations",
+      "method": "DELETE",
+      "endpoint": "/v1/service-instances/{service_id}/delegations/{grant_id}",
+      "operationId": "revoke_delegation_v1_service_instances__service_id__delegations__grant_id__delete",
+      "summary": "Revoke Delegation",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "grant_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Grant Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelegationState"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "PARTIAL",
+      "current_gap": "La lectura se usa para filtrar concesiones por dominio; no están cubiertas todas las acciones genéricas de owner handoff.",
+      "current_action": "Completar solo cuando el flujo de consentimiento esté integrado de punta a punta.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "delegations",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/delegations/{grant_id}/reconcile",
+      "operationId": "reconcile_delegation_v1_service_instances__service_id__delegations__grant_id__reconcile_post",
+      "summary": "Reconcile Delegation",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "grant_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Grant Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelegationState"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "PARTIAL",
+      "current_gap": "La lectura se usa para filtrar concesiones por dominio; no están cubiertas todas las acciones genéricas de owner handoff.",
+      "current_action": "Completar solo cuando el flujo de consentimiento esté integrado de punta a punta.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "delegations",
+      "method": "POST",
+      "endpoint": "/v1/service-instances/{service_id}/domains/{domain_id}/delegations",
+      "operationId": "delegate_domain_v1_service_instances__service_id__domains__domain_id__delegations_post",
+      "summary": "Delegate Domain",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/Offer"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "domain_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Domain Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "201",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DomainDelegationOffer"
+              }
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "PARTIAL",
+      "current_gap": "El BFF valida y ofrece/revoca concesiones, pero falta flujo de consentimiento/gestión visual completo.",
+      "current_action": "Completar interfaz únicamente respetando handoff y consentimiento del propietario.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "disposable-deletion",
+      "method": "DELETE",
+      "endpoint": "/v1/instances/{instance_id}",
+      "operationId": "deleteInstance",
+      "summary": "Destruir una instancia",
+      "input": [],
+      "parameters": [
+        {
+          "name": "instance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Instance Id"
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Detalle y borrado están condicionados por acceso, rol Administrator y estado remoto publicado.",
+      "current_action": "Probar detalle y solo borrar una instancia creada por la campaña.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "environments",
+      "method": "GET",
+      "endpoint": "/v1/environments",
+      "operationId": "listEnvironments",
+      "summary": "Consultar el entorno lógico habilitado",
+      "input": [],
+      "parameters": [],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "PARTIAL",
+      "gap": "Path tipado en OpenAPI, falta adaptador BFF o flujo UI explícito.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF consulta el ambiente publicado y limita mutaciones al lab disponible.",
+      "current_action": "Verificar lectura autenticada y rechazo de targets no habilitados.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "health",
+      "method": "GET",
+      "endpoint": "/health/live",
+      "operationId": "live_health_live_get",
+      "summary": "Live",
+      "input": [],
+      "parameters": [],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        }
+      ],
+      "authentication": "Public health route",
+      "iacoc_main_status": "VERIFIED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Sonda interna del contenedor DEV; HTTP 200 confirmado"
+      ],
+      "certification": "PASS",
+      "certification_note": "HTTP 200 interno desde el contenedor API activo.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "El BFF consulta salud de la fuente al validar conexión; runtime interno DEV respondió 200, pero la ruta pública quedó bloqueada por TLS expirado.",
+      "current_action": "Repetir conexión autenticada luego de restaurar TLS.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "health",
+      "method": "GET",
+      "endpoint": "/health/ready",
+      "operationId": "ready_health_ready_get",
+      "summary": "Ready",
+      "input": [],
+      "parameters": [],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        }
+      ],
+      "authentication": "Public health route",
+      "iacoc_main_status": "VERIFIED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Sonda interna del contenedor DEV; HTTP 200 confirmado"
+      ],
+      "certification": "PASS",
+      "certification_note": "HTTP 200 interno desde el contenedor API activo.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "El BFF consulta salud de la fuente al validar conexión; runtime interno DEV respondió 200, pero la ruta pública quedó bloqueada por TLS expirado.",
+      "current_action": "Repetir conexión autenticada luego de restaurar TLS.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "instances",
+      "method": "GET",
+      "endpoint": "/v1/images",
+      "operationId": "listImages",
+      "summary": "Consultar Golden Images y su autorización",
+      "input": [],
+      "parameters": [],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "El wizard obtiene planes, imágenes y redes de la conexión seleccionada.",
+      "current_action": "Verificar consistencia y compatibilidad live.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "instances",
+      "method": "GET",
+      "endpoint": "/v1/instances",
+      "operationId": "listInstances",
+      "summary": "Consultar las instancias del tenant",
+      "input": [],
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 200,
+            "minimum": 1,
+            "default": 50,
+            "title": "Limit"
+          }
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "title": "Offset"
+          }
+        },
+        {
+          "name": "status",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        {
+          "name": "name",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 63
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        {
+          "name": "include_deleted",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "default": false,
+            "title": "Include Deleted"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Inventario completo y wizard KVM usan las rutas publicadas; las nuevas intenciones reciben clave idempotente.",
+      "current_action": "Certificar el ciclo de vida con una VM nueva, etiquetada y descartable.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "instances",
+      "method": "POST",
+      "endpoint": "/v1/instances",
+      "operationId": "createInstance",
+      "summary": "Crear una instancia técnica",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/InstanceCreateRequest"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        },
+        {
+          "name": "X-IACP-Test-Campaign",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X-Iacp-Test-Campaign"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Inventario completo y wizard KVM usan las rutas publicadas; las nuevas intenciones reciben clave idempotente.",
+      "current_action": "Certificar el ciclo de vida con una VM nueva, etiquetada y descartable.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "instances",
+      "method": "GET",
+      "endpoint": "/v1/instances/{instance_id}",
+      "operationId": "getInstance",
+      "summary": "Consultar una instancia",
+      "input": [],
+      "parameters": [
+        {
+          "name": "instance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Instance Id"
+          }
+        },
+        {
+          "name": "include_deleted",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "boolean",
+            "default": false,
+            "title": "Include Deleted"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Detalle y borrado están condicionados por acceso, rol Administrator y estado remoto publicado.",
+      "current_action": "Probar detalle y solo borrar una instancia creada por la campaña.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "instances",
+      "method": "POST",
+      "endpoint": "/v1/instances/{instance_id}/dns/reconcile",
+      "operationId": "reconcile_instance_dns_v1_instances__instance_id__dns_reconcile_post",
+      "summary": "Reconcile Instance Dns",
+      "input": [],
+      "parameters": [
+        {
+          "name": "instance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Instance Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF/UI exponen reconciliación DNS bajo Administrator, CSRF, permiso del recurso y confirmación explícita.",
+      "current_action": "Certificar contra DEV cuando exista un Bearer de laboratorio autorizado; el TLS público fue revalidado.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "instances",
+      "method": "GET",
+      "endpoint": "/v1/instances/{instance_id}/network",
+      "operationId": "getInstanceNetwork",
+      "summary": "Observar las IP de una instancia",
+      "input": [],
+      "parameters": [
+        {
+          "name": "instance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Instance Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Lecturas separan estado publicado de IP observada y conservan unknown/stale.",
+      "current_action": "Verificar contra DEV; no interpretar IP reservada como conectividad.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "instances",
+      "method": "GET",
+      "endpoint": "/v1/network-profiles",
+      "operationId": "listNetworkProfiles",
+      "summary": "Consultar perfiles de red disponibles",
+      "input": [],
+      "parameters": [],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "El wizard obtiene planes, imágenes y redes de la conexión seleccionada.",
+      "current_action": "Verificar consistencia y compatibilidad live.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "instances",
+      "method": "GET",
+      "endpoint": "/v1/plans",
+      "operationId": "listPlans",
+      "summary": "Consultar los planes certificados",
+      "input": [],
+      "parameters": [],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "El wizard obtiene planes, imágenes y redes de la conexión seleccionada.",
+      "current_action": "Verificar consistencia y compatibilidad live.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "kvm-lifecycle",
+      "method": "GET",
+      "endpoint": "/v1/instances/{instance_id}/power",
+      "operationId": "getInstancePower",
+      "summary": "Consultar el estado de energía",
+      "input": [],
+      "parameters": [
+        {
+          "name": "instance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Instance Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Lecturas separan estado publicado de IP observada y conservan unknown/stale.",
+      "current_action": "Verificar contra DEV; no interpretar IP reservada como conectividad.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "kvm-lifecycle",
+      "method": "POST",
+      "endpoint": "/v1/instances/{instance_id}/power/reboot",
+      "operationId": "rebootInstance",
+      "summary": "Reiniciar una instancia",
+      "input": [],
+      "parameters": [
+        {
+          "name": "instance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Instance Id"
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Start/stop/reboot usan acciones explicitadas por el API, rol Administrator y clave idempotente.",
+      "current_action": "Certificar cada transición solo en recurso nuevo de la campaña.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "kvm-lifecycle",
+      "method": "POST",
+      "endpoint": "/v1/instances/{instance_id}/power/shutdown",
+      "operationId": "shutdownInstance",
+      "summary": "Apagar una instancia",
+      "input": [],
+      "parameters": [
+        {
+          "name": "instance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Instance Id"
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Start/stop/reboot usan acciones explicitadas por el API, rol Administrator y clave idempotente.",
+      "current_action": "Certificar cada transición solo en recurso nuevo de la campaña.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "kvm-lifecycle",
+      "method": "POST",
+      "endpoint": "/v1/instances/{instance_id}/power/start",
+      "operationId": "startInstance",
+      "summary": "Encender una instancia",
+      "input": [],
+      "parameters": [
+        {
+          "name": "instance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Instance Id"
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Start/stop/reboot usan acciones explicitadas por el API, rol Administrator y clave idempotente.",
+      "current_action": "Certificar cada transición solo en recurso nuevo de la campaña.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "observability",
+      "method": "GET",
+      "endpoint": "/v1/events",
+      "operationId": "listEvents",
+      "summary": "Consultar eventos técnicos",
+      "input": [],
+      "parameters": [
+        {
+          "name": "after",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "title": "After"
+          }
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 500,
+            "minimum": 1,
+            "default": 100,
+            "title": "Limit"
+          }
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "title": "Offset"
+          }
+        },
+        {
+          "name": "sort",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "type": "string",
+            "default": "desc",
+            "title": "Sort"
+          }
+        },
+        {
+          "name": "operation_id",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Operation Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "La auditoría/actividad consume eventos con paginación técnica y fechas publicadas.",
+      "current_action": "Probar cursor/paginación y correlación con operación contra DEV.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "observability",
+      "method": "GET",
+      "endpoint": "/v1/observability",
+      "operationId": "getObservability",
+      "summary": "Consultar el estado de observabilidad",
+      "input": [],
+      "parameters": [],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Las métricas se muestran únicamente cuando la fuente las publica; no se sintetizan.",
+      "current_action": "Comparar con respuesta live autenticada y revisar evidencia/frescura.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "observability",
+      "method": "GET",
+      "endpoint": "/v1/router-reconciliation/pending",
+      "operationId": "pending_router_revocations_v1_router_reconciliation_pending_get",
+      "summary": "Pending Router Revocations",
+      "input": [],
+      "parameters": [
+        {
+          "name": "authorization",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorization"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Custom Authorization Bearer consumer token; no OpenAPI security scheme",
+      "iacoc_main_status": "BLOCKED",
+      "gap": "Conector estándar no posee token consumer dedicado; no exponer hasta modelar credencial y alcance.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Revisión de flujo de seguridad/capability antes de integrar"
+      ],
+      "certification": "BLOCKED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "BLOCKED",
+      "current_gap": "El contrato usa credencial/token de consumidor separado; no está disponible en el conector Bearer común.",
+      "current_action": "Mantener bloqueado hasta definir custodia y alcance de la credencial específica.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "observability",
+      "method": "POST",
+      "endpoint": "/v1/router-reconciliation/{service_id}/{router_reference}/confirm",
+      "operationId": "confirm_router_revocation_v1_router_reconciliation__service_id___router_reference__confirm_post",
+      "summary": "Confirm Router Revocation",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "router_reference",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Router Reference"
+          }
+        },
+        {
+          "name": "rotation_id",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotation Id"
+          }
+        },
+        {
+          "name": "authorization",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorization"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Custom Authorization Bearer consumer token; no OpenAPI security scheme",
+      "iacoc_main_status": "BLOCKED",
+      "gap": "Conector estándar no posee token consumer dedicado; no exponer hasta modelar credencial y alcance.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique",
+        "Revisión de flujo de seguridad/capability antes de integrar"
+      ],
+      "certification": "BLOCKED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "BLOCKED",
+      "current_gap": "El contrato usa credencial/token de consumidor separado; no está disponible en el conector Bearer común.",
+      "current_action": "Mantener bloqueado hasta definir custodia y alcance de la credencial específica.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "observability",
+      "method": "POST",
+      "endpoint": "/v1/router-reconciliation/{service_id}/{router_reference}/verify",
+      "operationId": "verify_router_binding_v1_router_reconciliation__service_id___router_reference__verify_post",
+      "summary": "Verify Router Binding",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Service Id"
+          }
+        },
+        {
+          "name": "router_reference",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Router Reference"
+          }
+        },
+        {
+          "name": "rotation_id",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotation Id"
+          }
+        },
+        {
+          "name": "authorization",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorization"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Custom Authorization Bearer consumer token; no OpenAPI security scheme",
+      "iacoc_main_status": "BLOCKED",
+      "gap": "Conector estándar no posee token consumer dedicado; no exponer hasta modelar credencial y alcance.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique",
+        "Revisión de flujo de seguridad/capability antes de integrar"
+      ],
+      "certification": "BLOCKED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "BLOCKED",
+      "current_gap": "El contrato usa credencial/token de consumidor separado; no está disponible en el conector Bearer común.",
+      "current_action": "Mantener bloqueado hasta definir custodia y alcance de la credencial específica.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "observability",
+      "method": "GET",
+      "endpoint": "/v1/service-instances/{service_id}/provisioning",
+      "operationId": "getServiceProvisioning",
+      "summary": "Consultar el estado de aprovisionamiento",
+      "input": [],
+      "parameters": [
+        {
+          "name": "service_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Service Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "El detalle de agente consulta provisioning y actualiza seguimiento desde el servidor.",
+      "current_action": "Verificar transición/estados de operación con un agente de prueba creado para la campaña.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "observability",
+      "method": "GET",
+      "endpoint": "/v1/service-jobs/{job_id}/trace",
+      "operationId": "getServiceJobTrace",
+      "summary": "Consultar trazabilidad del bootstrap",
+      "input": [],
+      "parameters": [
+        {
+          "name": "job_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Job Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "PARTIAL",
+      "current_gap": "API Explorer permite la lectura GET; falta timeline dedicado de trace en Operations.",
+      "current_action": "Completar la vista o acción de dominio y certificar el flujo publicado en DEV.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "observability",
+      "method": "POST",
+      "endpoint": "/v1/test-campaigns",
+      "operationId": "create_test_campaign_v1_test_campaigns_post",
+      "summary": "Create Test Campaign",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/CampaignRequest"
+          }
+        }
+      ],
+      "parameters": [],
+      "responses": [
+        {
+          "status": "201",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF allowlist and adapter, Admin/CSRF/DEV authorization, persisted local run_id tracking, Operations UI, and KVM campaign header are implemented.",
+      "current_action": "Certify authenticated DEV campaign create/get/heartbeat/finish using only an authorized lab Bearer and mission-created resources.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "observability",
+      "method": "GET",
+      "endpoint": "/v1/test-campaigns/{run_id}",
+      "operationId": "get_test_campaign_v1_test_campaigns__run_id__get",
+      "summary": "Get Test Campaign",
+      "input": [],
+      "parameters": [
+        {
+          "name": "run_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Run Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF allowlist and adapter, Admin/CSRF/DEV authorization, persisted local run_id tracking, Operations UI, and KVM campaign header are implemented.",
+      "current_action": "Certify authenticated DEV campaign create/get/heartbeat/finish using only an authorized lab Bearer and mission-created resources.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "observability",
+      "method": "POST",
+      "endpoint": "/v1/test-campaigns/{run_id}/finish",
+      "operationId": "finish_test_campaign_v1_test_campaigns__run_id__finish_post",
+      "summary": "Finish Test Campaign",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/CampaignFinish"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "run_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Run Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF allowlist and adapter, Admin/CSRF/DEV authorization, persisted local run_id tracking, Operations UI, and KVM campaign header are implemented.",
+      "current_action": "Certify authenticated DEV campaign create/get/heartbeat/finish using only an authorized lab Bearer and mission-created resources.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "observability",
+      "method": "POST",
+      "endpoint": "/v1/test-campaigns/{run_id}/heartbeat",
+      "operationId": "heartbeat_test_campaign_v1_test_campaigns__run_id__heartbeat_post",
+      "summary": "Heartbeat Test Campaign",
+      "input": [],
+      "parameters": [
+        {
+          "name": "run_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Run Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "MISSING",
+      "gap": "No integrado en main; evaluar adaptador explícito, RBAC Administrator, schema validation y tests.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "BFF allowlist and adapter, Admin/CSRF/DEV authorization, persisted local run_id tracking, Operations UI, and KVM campaign header are implemented.",
+      "current_action": "Certify authenticated DEV campaign create/get/heartbeat/finish using only an authorized lab Bearer and mission-created resources.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "observability",
+      "method": "GET",
+      "endpoint": "/v1/workers",
+      "operationId": "listWorkers",
+      "summary": "Consultar workers y heartbeats",
+      "input": [],
+      "parameters": [],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Workers/observabilidad se presentan solo con evidencia publicada y estado desconocido explícito.",
+      "current_action": "Verificar respuesta live autenticada; no inferir heartbeat.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "operations",
+      "method": "POST",
+      "endpoint": "/v1/instances/{instance_id}/reconcile",
+      "operationId": "reconcileInstance",
+      "summary": "Reconciliar una operación incierta",
+      "input": [],
+      "parameters": [
+        {
+          "name": "instance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Instance Id"
+          }
+        },
+        {
+          "name": "source_operation_id",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Operation Id"
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "202",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "PARTIAL",
+      "gap": "Path tipado en OpenAPI, falta adaptador BFF o flujo UI explícito.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "Reconciliación está protegida por Administrator y expone intención/confirmación.",
+      "current_action": "No ejecutar sobre recursos preexistentes; validar incertidumbre sobre recurso propio.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "operations",
+      "method": "GET",
+      "endpoint": "/v1/operations",
+      "operationId": "listOperations",
+      "summary": "Consultar el historial de operaciones",
+      "input": [],
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "maximum": 200,
+            "minimum": 1,
+            "default": 50,
+            "title": "Limit"
+          }
+        },
+        {
+          "name": "offset",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "title": "Offset"
+          }
+        },
+        {
+          "name": "instance_id",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instance Id"
+          }
+        },
+        {
+          "name": "status",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "IACoC lista, pagina y detalla operaciones; las intenciones KVM usan idempotencia.",
+      "current_action": "Probar paginación completa, relectura tras recarga y errores live.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "operations",
+      "method": "POST",
+      "endpoint": "/v1/operations",
+      "operationId": "enqueueOperation",
+      "summary": "Encolar una orden de orquestación",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/OperationRequest"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "title": "Idempotency-Key"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "PARTIAL",
+      "gap": "Path tipado en OpenAPI, falta adaptador BFF o flujo UI explícito.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "IACoC lista, pagina y detalla operaciones; las intenciones KVM usan idempotencia.",
+      "current_action": "Probar paginación completa, relectura tras recarga y errores live.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "operations",
+      "method": "GET",
+      "endpoint": "/v1/operations/{operation_id}",
+      "operationId": "getOperation",
+      "summary": "Seguir una operación por su UUID",
+      "input": [],
+      "parameters": [
+        {
+          "name": "operation_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Operation Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "IMPLEMENTED",
+      "gap": "Existe adaptador BFF/allowlist; certificación externa pendiente por expiración TLS.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "IMPLEMENTED",
+      "current_gap": "IACoC lista, pagina y detalla operaciones; las intenciones KVM usan idempotencia.",
+      "current_action": "Probar paginación completa, relectura tras recarga y errores live.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    },
+    {
+      "capability": "provisioning",
+      "method": "POST",
+      "endpoint": "/v1/instances/{instance_id}/provision",
+      "operationId": "provisionInstance",
+      "summary": "Aplicar el plan de una instancia",
+      "input": [
+        {
+          "mediaType": "application/json",
+          "schema": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProvisionRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request"
+          }
+        }
+      ],
+      "parameters": [
+        {
+          "name": "instance_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "title": "Instance Id"
+          }
+        }
+      ],
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        },
+        {
+          "status": "422",
+          "description": "Validation Error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HTTPValidationError"
+              }
+            }
+          }
+        }
+      ],
+      "authentication": "Bearer",
+      "iacoc_main_status": "PARTIAL",
+      "gap": "Path tipado en OpenAPI, falta adaptador BFF o flujo UI explícito.",
+      "required_tests": [
+        "Schema/RBAC unit tests",
+        "Contract tests contra OpenAPI",
+        "Integración DEV con Bearer válido y TLS verificado",
+        "Idempotencia y errores estructurados",
+        "Guardas destructivas/estado previo cuando aplique"
+      ],
+      "certification": "NOT TESTED",
+      "certification_note": "Contrato leído del runtime; llamadas externas seguras bloqueadas por vencimiento TLS 2026-12-10 23:59:59 UTC.",
+      "dev_contract_status": "PUBLISHED_IN_DEPLOYED_OPENAPI",
+      "dev_behavior_status": "NOT_PROBED_AUTHENTICATED",
+      "iacoc_current_status": "MISSING",
+      "current_gap": "El formulario usa creación de instancia, que encola el aprovisionamiento según el contrato; no invoca el endpoint posterior separado.",
+      "current_action": "Evaluar si existe un estado real que requiera continuar provisionamiento manualmente.",
+      "current_certification": "NOT TESTED",
+      "current_certification_note": "No authenticated business requests were sent. TLS verified successfully on 2026-12-11; authorized lab Bearer remains unavailable."
+    }
+  ],
+  "reconciliation_updated_at_local": "2026-12-11",
+  "reconciliation_note": "Baseline main preservado. Estado actual integra catálogo/wizard, servicios/agentes/dominios, API Explorer GET, barrera PROD, DNS reconcile y Test Campaigns con run_id local persistente. Certificación autenticada DEV aún pendiente.",
+  "current_status_counts": {
+    "BLOCKED": 8,
+    "IMPLEMENTED": 48,
+    "MISSING": 2,
+    "PARTIAL": 10
+  },
+  "runtime_recheck": {
+    "checked_at_local": "2026-12-11 00:14 America/Costa_Rica",
+    "host": "iacp-controlplane-01",
+    "dev_image": "5791722a3f84c13aa2c1787ce76a798ce1687040",
+    "dev_image_digest": "sha256:d0bf375ec3405b978bd844d157dd06318e0a0845af22b3bbf5cfd8cf2625db71",
+    "api_health": "healthy",
+    "public_openapi_http": 200,
+    "tls_verify_result": 0,
+    "health_live": "alive",
+    "health_ready": "ready",
+    "openapi_sha256": "2ea7ee3de26185b5429ba0d1f7df92276ac9689391622da750f6207277758ae8",
+    "paths": 61,
+    "operations": 68,
+    "schemas": 69,
+    "kvm_workers_healthy": 6,
+    "service_workers_healthy": 6,
+    "authenticated_business_requests": "NOT TESTED; no authorized lab Bearer was available",
+    "prod_mutations_sent": false
+  },
+  "control_plane_findings": [
+    {
+      "id": "test-campaigns-openapi-source-drift",
+      "status": "BLOCKED",
+      "evidence": "Runtime DEV OpenAPI publishes four test-campaign routes; local checkout devops/features@ade32e0 contains no test_campaign references in api/tests/docs.",
+      "next_step": "Verify the deployed release source and authenticated route behavior when authorized lab credentials are available.",
+      "control_plane_modified": false
+    }
+  ]
+}

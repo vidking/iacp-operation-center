@@ -5,9 +5,12 @@ compartidos para contratos, cliente API, configuración y UI. La SPA nunca
 recibe Bearer ni credenciales remotas.
 
 TanStack Router mantiene un shell persistente. TanStack Query administra una
-consulta por recurso, conexión y versión de credencial; las consultas lentas no
-bloquean rutas. SQLite local conserva usuarios, sesiones, conexiones,
-asignaciones de conectores, preferencias y auditoría. Las credenciales ControlPlaneV2 se cifran con AES-GCM usando un
+consulta por recurso y conexión; un cambio de endpoint, ambiente, estado de
+alcance o versión de credencial reinicia el caché remoto de esa fuente. Una
+respuesta upstream 401 oculta todas sus lecturas retenidas hasta que cambie la
+configuración de la conexión. Login y logout limpian el caché de sesión. Las
+consultas lentas no bloquean rutas. SQLite local conserva usuarios, sesiones, conexiones,
+asignaciones de conectores, preferencias y auditoría. Las credenciales IACP se cifran con AES-GCM usando un
 keyring externo; solo el BFF descifra en memoria durante la validación.
 
 Los adaptadores upstream consumen únicamente paths presentes en el OpenAPI real
@@ -30,6 +33,12 @@ persiste tema, escala tipográfica, densidad de tablas y movimiento reducido por
 identidad, sin permitir editar variables de Docker ni configuración empresarial
 arbitraria.
 
+API Explorer obtiene el OpenAPI conectado mediante una ruta BFF `no-store` y
+ejecuta únicamente lecturas GET allowlisted con permiso de lectura. El BFF
+redacta ejemplos y valores por defecto del contrato. Las mutaciones siguen en
+sus módulos, y el permiso de operación bloquea conectores PROD en el servidor
+antes de abrir una solicitud upstream.
+
 Workers consulta `/v1/workers` cuando el contrato lo publica y, si una fuente
 no lo expone, puede mostrar únicamente `worker_id` observado en operaciones
 reales como historial. En ese caso heartbeat, liveness y cola permanecen
@@ -50,3 +59,32 @@ consume por separado el catálogo, las instalaciones, los trabajos y los
 workers publicados por la API de servicios. Sus lecturas se actualizan de forma
 periódica; las mutaciones exigen sesión, CSRF y Administrator y se auditan en
 SQLite.
+
+El catálogo de servicios se descubre desde `/v1/provisioning-catalog`; las
+opciones y campos de la UI provienen de los metadatos publicados y se filtran
+por el schema de creación vigente. El formulario retiene la clave de
+idempotencia pendiente sin guardar secretos y muestra payload/cURL con valores
+sensibles redactados. Cada consulta permanece separada por `connectionId` y
+versión de credencial.
+
+La etiqueta DEV/PROD se deriva del tipo de conexión local y permanece visible
+en el selector de fuentes. La API actual observada expone `lab`; IaCoC no
+permite seleccionar otros ambientes para mutaciones mientras no estén
+publicados y soportados. El snapshot de DEV no acredita compatibilidad de PROD.
+CRM Simulator restringe la selección a conexiones `controlplane-v2`, y la
+política BFF rechaza mutaciones de cualquier conexión etiquetada
+`controlplane`, aunque la solicitud omita la UI.
+
+La reconciliación DNS de instancia exige Administrator, CSRF y permiso del
+recurso, además de confirmación visual. No se envía idempotency key cuando el
+OpenAPI de esa operación no la publica.
+
+Test Campaigns se consume mediante rutas BFF explícitas, validadas contra el
+OpenAPI y protegidas por la misma política de origen, TLS, DNS y tamaño del
+cliente upstream. El BFF persiste únicamente `connection_id`, `run_id`, actor,
+estado de envío local y marcas de tiempo en SQLite; no guarda el payload de
+casos. El estado remoto siempre se obtiene de la consulta individual de IACP.
+Crear campañas, enviar heartbeat y finalizar requieren Administrator, CSRF,
+permiso de operación y conexión DEV. La instancia KVM opcionalmente incluye el
+header `X-IACP-Test-Campaign`; el servidor permite asociarlo solo a un run_id
+aceptado o confirmado en ese conector.
