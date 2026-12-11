@@ -67,6 +67,7 @@ import {
   useOverview,
   usePlans,
   useProvisioning,
+  useTestCampaignTracks,
   useSession,
   useServiceInstances,
   useServiceWorkers,
@@ -2194,6 +2195,10 @@ export function ProvisioningPage() {
   const images = useImages(connectionId, Boolean(session.data?.authenticated));
   const networkProfiles = useNetworkProfiles(connectionId, Boolean(session.data?.authenticated));
   const provisioning = useProvisioning(connectionId, Boolean(session.data?.authenticated));
+  const testCampaignTracks = useTestCampaignTracks(
+    connectionId,
+    Boolean(session.data?.authenticated),
+  );
   const queryClient = useQueryClient();
   const [result, setResult] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
@@ -2219,6 +2224,7 @@ export function ProvisioningPage() {
     customerTag: string;
     orderId: string;
     productId: string;
+    testCampaignRunId: string;
   }>({
     defaultValues: {
       startOnCreate: true,
@@ -2227,6 +2233,7 @@ export function ProvisioningPage() {
       networkProfile: 'lab_dhcp',
       rootPassword: '',
       sshPublicKey: '',
+      testCampaignRunId: '',
     },
   });
   const canOperate = session.data?.user?.role === 'Administrador';
@@ -2235,6 +2242,9 @@ export function ProvisioningPage() {
   const selectedImageId = watch('imageId');
   const selectedNetworkProfile = watch('networkProfile');
   const labEnvironment = environments.data?.environments.find((item) => item.environment === 'lab');
+  useEffect(() => {
+    setValue('testCampaignRunId', '');
+  }, [connectionId, setValue]);
   const availablePlans = useMemo(
     () =>
       (plans.data?.items ?? []).filter(
@@ -2281,6 +2291,7 @@ export function ProvisioningPage() {
     customerTag: string;
     orderId: string;
     productId: string;
+    testCampaignRunId: string;
   }) {
     if (!connectionId || !csrfToken || !labEnvironment) return;
     clearErrors();
@@ -2307,6 +2318,7 @@ export function ProvisioningPage() {
         networkProfile: values.networkProfile,
         ...(values.rootPassword ? { rootPassword: values.rootPassword } : {}),
         startOnCreate: values.startOnCreate,
+        ...(values.testCampaignRunId ? { testCampaignRunId: values.testCampaignRunId } : {}),
         accessMode: 'managed-ssh',
         // Una llave por línea.
         access: {
@@ -2439,6 +2451,23 @@ export function ProvisioningPage() {
                   </option>
                 ))}
               </select>
+            </label>
+            <label>
+              Campaña de prueba IACP (opcional)
+              <select {...register('testCampaignRunId')}>
+                <option value="">Sin asociación de campaña</option>
+                {(testCampaignTracks.data?.items ?? [])
+                  .filter((campaign) => campaign.submissionStatus === 'accepted')
+                  .map((campaign) => (
+                    <option key={campaign.runId} value={campaign.runId}>
+                      {campaign.runId} · {campaign.lastAction}
+                    </option>
+                  ))}
+              </select>
+              <small>
+                Solo aparecen campañas aceptadas por IACP desde este conector. La instancia se
+                asocia con el encabezado publicado de campaña.
+              </small>
             </label>
             <fieldset className="access-fieldset">
               <legend>Credenciales iniciales de la KVM</legend>

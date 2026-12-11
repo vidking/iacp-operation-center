@@ -21,6 +21,7 @@ export function openDatabase(filename: string): Database {
       'CREATE TABLE IF NOT EXISTS user_settings (user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, theme TEXT NOT NULL DEFAULT "graphite", font_scale TEXT NOT NULL DEFAULT "normal", density TEXT NOT NULL DEFAULT "comfortable", reduced_motion INTEGER NOT NULL DEFAULT 0, refresh_interval_seconds TEXT NOT NULL DEFAULT "5", updated_at TEXT NOT NULL);',
       'CREATE TABLE IF NOT EXISTS resource_assignments (connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE, instance_id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, can_read INTEGER NOT NULL DEFAULT 1, can_operate INTEGER NOT NULL DEFAULT 0, is_owner INTEGER NOT NULL DEFAULT 0, assigned_by TEXT REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (connection_id, instance_id, user_id));',
       "CREATE TABLE IF NOT EXISTS action_intents (id TEXT PRIMARY KEY, actor_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE, instance_id TEXT, requested_name TEXT, action TEXT NOT NULL, idempotency_key TEXT NOT NULL UNIQUE, operation_id TEXT, status TEXT NOT NULL DEFAULT 'created', remote_status TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);",
+      "CREATE TABLE IF NOT EXISTS test_campaign_tracks (connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE, run_id TEXT NOT NULL, actor_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, submission_status TEXT NOT NULL CHECK (submission_status IN ('unknown', 'accepted')), last_action TEXT NOT NULL CHECK (last_action IN ('create', 'heartbeat', 'finish')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (connection_id, run_id));",
       'CREATE TABLE IF NOT EXISTS audit_events (id TEXT PRIMARY KEY, actor_id TEXT, action TEXT NOT NULL, resource TEXT NOT NULL, correlation_id TEXT NOT NULL, created_at TEXT NOT NULL);',
       'CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);',
       'CREATE INDEX IF NOT EXISTS idx_connections_active ON connections(active);',
@@ -28,6 +29,7 @@ export function openDatabase(filename: string): Database {
       'CREATE INDEX IF NOT EXISTS idx_resource_assignments_user ON resource_assignments(user_id, connection_id);',
       'CREATE INDEX IF NOT EXISTS idx_resource_assignments_resource ON resource_assignments(connection_id, instance_id);',
       'CREATE INDEX IF NOT EXISTS idx_action_intents_actor ON action_intents(actor_id, created_at);',
+      'CREATE INDEX IF NOT EXISTS idx_test_campaign_tracks_actor ON test_campaign_tracks(actor_id, created_at);',
     ].join('\n'),
   );
   const columns = database.prepare('PRAGMA table_info(connections)').all() as Array<{

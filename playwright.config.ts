@@ -63,5 +63,10 @@ export default defineConfig({
       testMatch: /api-tools\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
     },
+    {
+      name: 'campaigns',
+      testMatch: /test-campaigns\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
+    },
   ],
 });

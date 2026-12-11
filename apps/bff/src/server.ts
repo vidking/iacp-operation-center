@@ -25,6 +25,9 @@ import {
   connectionUpdateRequestSchema,
   instanceDeleteRequestSchema,
   instanceProvisionRequestSchema,
+  createTestCampaignRequestSchema,
+  finishTestCampaignRequestSchema,
+  testCampaignRunIdSchema,
   serviceCreateRequestSchema,
   serviceRecoveryRequestSchema,
   settingsUpdateRequestSchema,
@@ -58,6 +61,14 @@ import {
   validateConnection,
 } from './connections';
 import { openDatabase, type Database } from './db';
+import {
+  getTestCampaignTrack,
+  hasAcceptedTestCampaign,
+  listTestCampaignTracks,
+  recordTestCampaignIntent,
+  TestCampaignAlreadyTrackedError,
+  updateTestCampaignTrack,
+} from './campaigns';
 import { validateEndpoint, UpstreamPolicyError } from './upstream';
 import {
   ApplicationProvisioningUnavailable,
@@ -99,6 +110,10 @@ import {
   getInstancePower,
   getInstanceNetwork,
   reconcileInstance,
+  createTestCampaign,
+  getTestCampaign,
+  heartbeatTestCampaign,
+  finishTestCampaign,
 } from './technical';
 import {
   assignNewResource,
@@ -138,6 +153,28 @@ function error(
   return reply
     .code(statusCode)
     .send({ code, message, retryable: statusCode >= 500, correlationId: id });
+}
+
+function recordTestCampaignAudit(
+  database: Database,
+  request: FastifyRequest,
+  actorId: string | null,
+  action: string,
+  connectionId: string,
+  runId: string,
+) {
+  database
+    .prepare(
+      'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    )
+    .run(
+      randomUUID(),
+      actorId,
+      action,
+      'connection:' + connectionId + '/test-campaign:' + runId,
+      correlationId(request),
+      new Date().toISOString(),
+    );
 }
 
 function originIsAllowed(request: FastifyRequest, config: ServerConfig): boolean {
@@ -1862,6 +1899,247 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     }
   });
 
+  app.get('/api/v2/test-campaigns', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    const items = listTestCampaignTracks(database, connectionId);
+    return reply.send({
+      connectionId,
+      items,
+      evidence: {
+        source: 'local-intent',
+        available: true,
+        count: items.length,
+        reason:
+          'Registro local de campañas enviadas desde IACoC; IACP no publica una ruta de colección.',
+      },
+    });
+  });
+
+  app.get('/api/v2/test-campaigns/:runId', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    const parsedRunId = testCampaignRunIdSchema.safeParse(
+      (request.params as { runId: string }).runId,
+    );
+    if (!parsedRunId.success)
+      return error(reply, 400, 'INVALID_RUN_ID', 'El run_id no cumple el contrato IACP.', request);
+    try {
+      const result = await getTestCampaign(database, config, connectionId, parsedRunId.data);
+      const tracked = updateTestCampaignTrack(database, {
+        connectionId,
+        runId: parsedRunId.data,
+        submissionStatus: 'accepted',
+      });
+      return reply.send({ connectionId, ...result, tracking: tracked });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.post('/api/v2/test-campaigns', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database)) {
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    }
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const parsed = createTestCampaignRequestSchema.safeParse(request.body);
+    if (!parsed.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'La campaña de prueba no cumple el contrato publicado por IACP.',
+        request,
+      );
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+    let tracked;
+    try {
+      tracked = recordTestCampaignIntent(database, {
+        connectionId,
+        runId: parsed.data.run_id,
+        actorId: appRequest.sessionUser?.id ?? '',
+      });
+    } catch (cause) {
+      if (cause instanceof TestCampaignAlreadyTrackedError)
+        return error(reply, 409, 'CAMPAIGN_ALREADY_TRACKED', cause.message, request);
+      return remoteError(reply, request, cause);
+    }
+    recordTestCampaignAudit(
+      database,
+      request,
+      appRequest.sessionUser?.id ?? null,
+      'create-test-campaign-intent',
+      connectionId,
+      parsed.data.run_id,
+    );
+    try {
+      const result = await createTestCampaign(database, config, connectionId, parsed.data);
+      tracked =
+        updateTestCampaignTrack(database, {
+          connectionId,
+          runId: parsed.data.run_id,
+          submissionStatus: 'accepted',
+        }) ?? tracked;
+      recordTestCampaignAudit(
+        database,
+        request,
+        appRequest.sessionUser?.id ?? null,
+        'create-test-campaign-accepted',
+        connectionId,
+        parsed.data.run_id,
+      );
+      return reply.code(result.status).send({ ...result, tracking: tracked });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.post('/api/v2/test-campaigns/:runId/heartbeat', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database)) {
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    }
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+    const parsedRunId = testCampaignRunIdSchema.safeParse(
+      (request.params as { runId: string }).runId,
+    );
+    if (!parsedRunId.success)
+      return error(reply, 400, 'INVALID_RUN_ID', 'El run_id no cumple el contrato IACP.', request);
+    const tracked = getTestCampaignTrack(database, connectionId, parsedRunId.data);
+    if (!tracked || tracked.submissionStatus !== 'accepted')
+      return error(
+        reply,
+        409,
+        'TEST_CAMPAIGN_UNCONFIRMED',
+        'Lee primero una campaña IACP confirmada desde este conector.',
+        request,
+      );
+    try {
+      const result = await heartbeatTestCampaign(database, config, connectionId, parsedRunId.data);
+      const updated = updateTestCampaignTrack(database, {
+        connectionId,
+        runId: parsedRunId.data,
+        lastAction: 'heartbeat',
+      });
+      recordTestCampaignAudit(
+        database,
+        request,
+        appRequest.sessionUser?.id ?? null,
+        'heartbeat-test-campaign',
+        connectionId,
+        parsedRunId.data,
+      );
+      return reply.send({ connectionId, ...result, tracking: updated });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.post('/api/v2/test-campaigns/:runId/finish', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database)) {
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    }
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+    const parsedRunId = testCampaignRunIdSchema.safeParse(
+      (request.params as { runId: string }).runId,
+    );
+    if (!parsedRunId.success)
+      return error(reply, 400, 'INVALID_RUN_ID', 'El run_id no cumple el contrato IACP.', request);
+    const parsedBody = finishTestCampaignRequestSchema.safeParse(request.body);
+    if (!parsedBody.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'El resultado final no cumple el contrato publicado por IACP.',
+        request,
+      );
+    const tracked = getTestCampaignTrack(database, connectionId, parsedRunId.data);
+    if (!tracked || tracked.submissionStatus !== 'accepted')
+      return error(
+        reply,
+        409,
+        'TEST_CAMPAIGN_UNCONFIRMED',
+        'Lee primero una campaña IACP confirmada desde este conector.',
+        request,
+      );
+    try {
+      const result = await finishTestCampaign(
+        database,
+        config,
+        connectionId,
+        parsedRunId.data,
+        parsedBody.data,
+      );
+      const updated = updateTestCampaignTrack(database, {
+        connectionId,
+        runId: parsedRunId.data,
+        lastAction: 'finish',
+      });
+      recordTestCampaignAudit(
+        database,
+        request,
+        appRequest.sessionUser?.id ?? null,
+        'finish-test-campaign',
+        connectionId,
+        parsedRunId.data,
+      );
+      return reply.send({ connectionId, ...result, tracking: updated });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
   app.post('/api/v2/instances', async (request, reply) => {
     const appRequest = request as AppRequest;
     await requireSession(appRequest, reply, database);
@@ -1890,6 +2168,17 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       !(await requireConnectionAccess(appRequest, reply, database, parsed.data.connectionId, true))
     )
       return;
+    if (
+      parsed.data.testCampaignRunId &&
+      !hasAcceptedTestCampaign(database, parsed.data.connectionId, parsed.data.testCampaignRunId)
+    )
+      return error(
+        reply,
+        409,
+        'TEST_CAMPAIGN_UNCONFIRMED',
+        'La campaña debe haberse creado o confirmado desde este conector antes de asociar una instancia.',
+        request,
+      );
     try {
       const result = await provisionInstance(database, config, parsed.data);
       invalidateConnectionHistory(parsed.data.connectionId);

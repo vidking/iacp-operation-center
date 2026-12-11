@@ -7,6 +7,7 @@ import type {
   Connection,
   ConnectionCreateRequest,
   ConnectionUpdateRequest,
+  CreateTestCampaignRequest,
   DomainAttached,
   DomainAvailability,
   DomainDelegationOffer,
@@ -17,6 +18,7 @@ import type {
   DomainVerificationAction,
   InstanceDeleteRequest,
   InstanceProvisionRequest,
+  FinishTestCampaignRequest,
   Overview,
   ProvisioningIntent,
   Session,
@@ -124,6 +126,29 @@ export type BffProvisioningEnvelope = {
   evidence?: BffEvidence;
 };
 
+export type BffTestCampaignTrack = {
+  connectionId: string;
+  runId: string;
+  submissionStatus: 'unknown' | 'accepted';
+  lastAction: 'create' | 'heartbeat' | 'finish';
+  createdAt: string;
+  updatedAt: string;
+  evidence: 'local-intent';
+};
+
+export type BffTestCampaignTracksEnvelope = {
+  connectionId: string;
+  items: BffTestCampaignTrack[];
+  evidence: BffEvidence;
+};
+
+export type BffTestCampaignResult = {
+  connectionId: string;
+  status: number;
+  result: unknown;
+  tracking?: BffTestCampaignTrack | null;
+};
+
 export type ResourceQuery = Record<string, string | number | boolean | undefined>;
 
 export type BffWorkersEnvelope = {
@@ -203,6 +228,24 @@ export type BffContract = {
     query?: ResourceQuery,
   ) => Promise<BffResourceEnvelope<Record<string, unknown>>>;
   provisioning: (connectionId: string) => Promise<BffProvisioningEnvelope>;
+  testCampaignTracks: (connectionId: string) => Promise<BffTestCampaignTracksEnvelope>;
+  testCampaign: (connectionId: string, runId: string) => Promise<BffTestCampaignResult>;
+  createTestCampaign: (
+    connectionId: string,
+    input: CreateTestCampaignRequest,
+    csrfToken: string,
+  ) => Promise<BffTestCampaignResult>;
+  heartbeatTestCampaign: (
+    connectionId: string,
+    runId: string,
+    csrfToken: string,
+  ) => Promise<BffTestCampaignResult>;
+  finishTestCampaign: (
+    connectionId: string,
+    runId: string,
+    input: FinishTestCampaignRequest,
+    csrfToken: string,
+  ) => Promise<BffTestCampaignResult>;
   instance: (
     connectionId: string,
     instanceId: string,
@@ -578,6 +621,61 @@ export class IacocApiClient implements BffContract {
   provisioning(connectionId: string) {
     return this.request<BffProvisioningEnvelope>(
       this.resourcePath('/api/v2/provisioning', connectionId),
+    );
+  }
+
+  testCampaignTracks(connectionId: string) {
+    return this.request<BffTestCampaignTracksEnvelope>(
+      this.resourcePath('/api/v2/test-campaigns', connectionId),
+    );
+  }
+
+  testCampaign(connectionId: string, runId: string) {
+    return this.request<BffTestCampaignResult>(
+      this.resourcePath('/api/v2/test-campaigns/' + encodeURIComponent(runId), connectionId),
+    );
+  }
+
+  createTestCampaign(connectionId: string, input: CreateTestCampaignRequest, csrfToken: string) {
+    return this.request<BffTestCampaignResult>(
+      this.resourcePath('/api/v2/test-campaigns', connectionId),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  heartbeatTestCampaign(connectionId: string, runId: string, csrfToken: string) {
+    return this.request<BffTestCampaignResult>(
+      this.resourcePath(
+        '/api/v2/test-campaigns/' + encodeURIComponent(runId) + '/heartbeat',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+      },
+    );
+  }
+
+  finishTestCampaign(
+    connectionId: string,
+    runId: string,
+    input: FinishTestCampaignRequest,
+    csrfToken: string,
+  ) {
+    return this.request<BffTestCampaignResult>(
+      this.resourcePath(
+        '/api/v2/test-campaigns/' + encodeURIComponent(runId) + '/finish',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify(input),
+      },
     );
   }
 

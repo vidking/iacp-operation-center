@@ -1,6 +1,7 @@
 import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { Outlet } from '@tanstack/react-router';
 import { AppShell } from './app/components';
+import { TestCampaignsPage } from './app/campaigns';
 import {
   ConnectorsPage,
   EventsPage,
@@ -75,6 +76,11 @@ const operationsRoute = createRoute({
   path: 'operations',
   component: OperationsPage,
 });
+const testCampaignsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'test-campaigns',
+  component: TestCampaignsPage,
+});
 const eventsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'events',
@@ -118,6 +124,7 @@ const routeTree = rootRoute.addChildren([
     crmSimulatorRoute,
     apiExplorerRoute,
     operationsRoute,
+    testCampaignsRoute,
     eventsRoute,
     workersRoute,
     incidentsRoute,

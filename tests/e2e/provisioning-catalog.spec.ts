@@ -352,6 +352,35 @@ test('filtra imágenes KVM por plan publicado y excluye recursos no autorizados'
   await page.route('**/api/v2/provisioning**', (route) =>
     route.fulfill({ json: { connectionId: connection.id, items: [] } }),
   );
+  await page.route('**/api/v2/test-campaigns?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        items: [
+          {
+            connectionId: connection.id,
+            runId: '123456789',
+            submissionStatus: 'accepted',
+            lastAction: 'create',
+            createdAt: '2026-12-11T10:00:00.000Z',
+            updatedAt: '2026-12-11T10:00:00.000Z',
+            evidence: 'local-intent',
+          },
+        ],
+        evidence: { source: 'local-intent', available: true, count: 1, reason: null },
+      },
+    }),
+  );
+
+  let provisionPayload: Record<string, unknown> | null = null;
+  await page.route('**/api/v2/instances', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    provisionPayload = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({
+      status: 202,
+      json: { status: 202, idempotencyKey: 'fixture-idempotency', result: { status: 'queued' } },
+    });
+  });
 
   await page.goto('/app/provisioning');
   const plan = page.getByLabel('Plan publicado');
@@ -365,4 +394,15 @@ test('filtra imágenes KVM por plan publicado y excluye recursos no autorizados'
   await plan.selectOption('kvm-lab-large');
   await expect(image.locator('option[value="debian-lab-large"]')).toHaveCount(1);
   await expect(image.locator('option[value="ubuntu-lab-small"]')).toHaveCount(0);
+
+  await plan.selectOption('kvm-lab-small');
+  await page.getByLabel('Campaña de prueba IACP (opcional)').selectOption('123456789');
+  await page.getByLabel('Nombre técnico').fill('kvm-prueba-123');
+  await page.getByLabel('Contraseña root').fill('fixture-root-password');
+  await page.getByRole('button', { name: 'Solicitar KVM' }).click();
+  await expect.poll(() => provisionPayload).not.toBeNull();
+  expect(provisionPayload).toMatchObject({
+    testCampaignRunId: '123456789',
+    name: 'kvm-prueba-123',
+  });
 });

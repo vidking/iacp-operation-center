@@ -48,7 +48,12 @@ async function requestIacp(
   endpoint: string,
   path: string,
   bearer: string,
-  options: { method?: string; body?: unknown; idempotencyKey?: string } = {},
+  options: {
+    method?: string;
+    body?: unknown;
+    idempotencyKey?: string;
+    testCampaignId?: string;
+  } = {},
 ): Promise<{ status: number; body: unknown }> {
   const method = options.method ?? 'GET';
   const target = allowedTarget(config, endpoint);
@@ -92,6 +97,7 @@ async function requestIacp(
       Authorization: 'Bearer ' + bearer,
       ...(requestBody ? { 'Content-Type': 'application/json' } : {}),
       ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+      ...(options.testCampaignId ? { 'X-IACP-Test-Campaign': options.testCampaignId } : {}),
     },
     body: requestBody,
     redirect: 'error' as const,
@@ -147,7 +153,12 @@ export async function requestIacpJson(
   endpoint: string,
   path: string,
   bearer: string,
-  options: { method?: string; body?: unknown; idempotencyKey?: string } = {},
+  options: {
+    method?: string;
+    body?: unknown;
+    idempotencyKey?: string;
+    testCampaignId?: string;
+  } = {},
 ): Promise<{ status: number; body: unknown }> {
   return requestIacp(config, endpoint, path, bearer, options);
 }
@@ -175,6 +186,10 @@ export const documentedIacpPaths = [
   '/v1/plans',
   '/v1/service-instances',
   '/v1/service-workers',
+  '/v1/test-campaigns',
+  '/v1/test-campaigns/{run_id}',
+  '/v1/test-campaigns/{run_id}/heartbeat',
+  '/v1/test-campaigns/{run_id}/finish',
 ] as const;
 
 const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> = {
@@ -188,16 +203,19 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/service-instances\/[^/]+\/tls-ca$/,
     /^\/v1\/service-instances\/[^/]+\/(domains|delegations)$/,
     /^\/v1\/service-jobs\/[^/]+(?:\/(device-login|trace))?$/,
+    /^\/v1\/test-campaigns\/[0-9]{1,14}$/,
   ],
   POST: [
     '/v1/instances',
     '/v1/service-instances',
+    '/v1/test-campaigns',
     /^\/v1\/instances\/[^/]+\/power\/(reboot|shutdown|start)$/,
     /^\/v1\/instances\/[^/]+\/reconcile$/,
     /^\/v1\/instances\/[^/]+\/dns\/reconcile$/,
     /^\/v1\/service-instances\/[^/]+\/(deliver|reauthenticate|connections)$/,
     /^\/v1\/service-instances\/[^/]+\/domains(?:\/[^/]+\/(verify|verify-redirect|verify-alias|verify-primary|challenge|delegations))?$/,
     /^\/v1\/service-jobs\/[^/]+\/(retry|cancel)$/,
+    /^\/v1\/test-campaigns\/[0-9]{1,14}\/(heartbeat|finish)$/,
   ],
   DELETE: [
     /^\/v1\/instances\/[^/]+$/,

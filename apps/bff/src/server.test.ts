@@ -287,6 +287,14 @@ describe('BFF V2', () => {
         { method: 'POST' as const, url: '/api/v2/instances/fixture/power/start' },
         { method: 'POST' as const, url: '/api/v2/instances/fixture/reconcile' },
         { method: 'DELETE' as const, url: '/api/v2/instances/fixture' },
+        {
+          method: 'POST' as const,
+          url: `/api/v2/test-campaigns?connectionId=${randomUUID()}`,
+        },
+        {
+          method: 'POST' as const,
+          url: `/api/v2/test-campaigns/123456789/heartbeat?connectionId=${randomUUID()}`,
+        },
       ]) {
         const denied = await app.inject({
           ...request,
@@ -335,6 +343,21 @@ describe('BFF V2', () => {
     });
     expect(blocked.statusCode).toBe(403);
     expect(blocked.json()).toMatchObject({ code: 'PROD_MUTATIONS_DISABLED' });
+    const campaignBlocked = await app.inject({
+      method: 'POST',
+      url: `/api/v2/test-campaigns?connectionId=${connectionId}`,
+      payload: {
+        run_id: '123456789',
+        cases: [{ name: 'kvm-prueba-123', application: 'kvm' }],
+      },
+      headers: {
+        cookie: cookies,
+        origin: 'http://localhost:5174',
+        'x-csrf-token': login.json().csrfToken,
+      },
+    });
+    expect(campaignBlocked.statusCode).toBe(403);
+    expect(campaignBlocked.json()).toMatchObject({ code: 'PROD_MUTATIONS_DISABLED' });
     await app.close();
     database.close();
   });

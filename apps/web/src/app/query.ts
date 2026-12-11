@@ -273,6 +273,32 @@ export function useProvisioning(connectionId: string | null, enabled: boolean) {
   });
 }
 
+export function useTestCampaignTracks(connectionId: string | null, enabled: boolean) {
+  return useRemoteQuery({
+    queryKey: ['test-campaign-tracks', connectionId],
+    queryFn: () => apiClient.testCampaignTracks(connectionId as string),
+    enabled: enabled && Boolean(connectionId),
+    staleTime: 5_000,
+    retry: false,
+  });
+}
+
+export function useTestCampaign(
+  connectionId: string | null,
+  runId: string | null,
+  enabled: boolean,
+) {
+  return useRemoteQuery({
+    queryKey: ['test-campaign', connectionId, runId],
+    queryFn: () => apiClient.testCampaign(connectionId as string, runId as string),
+    enabled: enabled && Boolean(connectionId && runId),
+    staleTime: 5_000,
+    refetchInterval: enabled && connectionId && runId ? 15_000 : false,
+    refetchIntervalInBackground: false,
+    retry: false,
+  });
+}
+
 export function useInstanceDetail(
   connectionId: string | null,
   instanceId: string | null,

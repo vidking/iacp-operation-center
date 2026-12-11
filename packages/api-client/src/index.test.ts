@@ -93,4 +93,29 @@ describe('cliente BFF', () => {
     );
     fetchMock.mockRestore();
   });
+
+  it('usa el BFF para registrar y seguir campañas de prueba con CSRF', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ connectionId: 'connection-1', items: [] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const client = new IacocApiClient();
+    const input = {
+      run_id: '123456789',
+      duration_seconds: 300,
+      cases: [{ name: 'kvm-prueba-123', application: 'kvm' as const }],
+    };
+    await client.createTestCampaign('connection-1', input, 'csrf-token');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v2/test-campaigns?connectionId=connection-1',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'x-csrf-token': 'csrf-token' }),
+        body: JSON.stringify(input),
+      }),
+    );
+    fetchMock.mockRestore();
+  });
 });

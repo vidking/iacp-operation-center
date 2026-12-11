@@ -7,6 +7,8 @@ import {
   instanceProvisionRequestSchema,
   applicationProvisioningImages,
   isProvisionableApplicationId,
+  createTestCampaignRequestSchema,
+  finishTestCampaignRequestSchema,
 } from './index';
 
 describe('contratos de datos publicados', () => {
@@ -86,6 +88,36 @@ describe('contratos de datos publicados', () => {
     ).toBe(true);
     expect(
       instanceProvisionRequestSchema.safeParse({ ...base, sshPublicKey: 'not-an-ssh-key' }).success,
+    ).toBe(false);
+  });
+
+  it('valida campañas de prueba según el contrato OpenAPI', () => {
+    const request = {
+      run_id: '12345678901234',
+      cases: [
+        { name: 'kvm-prueba-123', application: 'kvm', isolated_bootstrap: true },
+        { name: 'kvm-agent-hermes-123', application: 'hermes' },
+      ],
+    };
+    expect(createTestCampaignRequestSchema.parse(request).duration_seconds).toBe(14_400);
+    expect(
+      createTestCampaignRequestSchema.safeParse({ ...request, run_id: 'not-numeric' }).success,
+    ).toBe(false);
+    expect(
+      createTestCampaignRequestSchema.safeParse({
+        ...request,
+        cases: [{ name: 'existing-vm-104', application: 'kvm' }],
+      }).success,
+    ).toBe(false);
+    expect(
+      createTestCampaignRequestSchema.safeParse({
+        ...request,
+        duration_seconds: 21_601,
+      }).success,
+    ).toBe(false);
+    expect(finishTestCampaignRequestSchema.safeParse({ result: 'PASS' }).success).toBe(true);
+    expect(
+      finishTestCampaignRequestSchema.safeParse({ result: 'PASS', evidence_sha256: 'bad' }).success,
     ).toBe(false);
   });
 });

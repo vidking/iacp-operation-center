@@ -207,6 +207,10 @@ export const instanceProvisionRequestSchema = z
       )
       .optional(),
     startOnCreate: z.boolean().default(true),
+    testCampaignRunId: z
+      .string()
+      .regex(/^[0-9]{1,14}$/)
+      .optional(),
     accessMode: z.literal('managed-ssh').default('managed-ssh'),
     access: z
       .object({
@@ -240,6 +244,44 @@ export const instanceProvisionRequestSchema = z
     'Indica una contraseña root o una llave SSH pública para conservar el acceso.',
   );
 export type InstanceProvisionRequest = z.infer<typeof instanceProvisionRequestSchema>;
+
+export const testCampaignRunIdSchema = z.string().regex(/^[0-9]{1,14}$/);
+
+export const testCampaignCaseSchema = z
+  .object({
+    name: z
+      .string()
+      .max(63)
+      .regex(
+        /^(?:kvm-prueba-[0-9]{3,}|kvm-service-(?:n8n|nextcloud)-[0-9]{3,}|kvm-agent-(?:hermes|openclaw)-[0-9]{3,})$/,
+      ),
+    application: z.enum(['kvm', 'n8n', 'nextcloud', 'hermes', 'openclaw']),
+    external_domain: z.string().max(253).nullable().optional(),
+    isolated_bootstrap: z.boolean().default(false),
+  })
+  .strict();
+export type TestCampaignCase = z.input<typeof testCampaignCaseSchema>;
+
+export const createTestCampaignRequestSchema = z
+  .object({
+    run_id: testCampaignRunIdSchema,
+    cases: z.array(testCampaignCaseSchema).min(1).max(48),
+    duration_seconds: z.number().int().min(300).max(21_600).default(14_400),
+  })
+  .strict();
+export type CreateTestCampaignRequest = z.input<typeof createTestCampaignRequestSchema>;
+
+export const finishTestCampaignRequestSchema = z
+  .object({
+    result: z.enum(['PASS', 'FAIL', 'BLOCKED', 'CANCELLED']),
+    evidence_sha256: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .nullable()
+      .optional(),
+  })
+  .strict();
+export type FinishTestCampaignRequest = z.infer<typeof finishTestCampaignRequestSchema>;
 
 export type ProvisioningIntent = {
   id: string;

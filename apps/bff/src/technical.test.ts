@@ -33,6 +33,10 @@ import {
   getApiExplorerDocument,
   executeApiExplorerRead,
   reconcileInstanceDns,
+  createTestCampaign,
+  getTestCampaign,
+  heartbeatTestCampaign,
+  finishTestCampaign,
 } from './technical';
 
 vi.mock('node:dns/promises', () => ({
@@ -1085,6 +1089,7 @@ describe('adaptador técnico ControlPlaneV2', () => {
         ssh_public_keys: ['ssh-ed25519 AAAATEST clave-operacion'],
       });
       expect(init?.headers).toMatchObject({ 'Idempotency-Key': expect.any(String) });
+      expect(init?.headers).toMatchObject({ 'X-IACP-Test-Campaign': '123456789' });
       return new Response(
         JSON.stringify({
           status: 'queued',
@@ -1114,6 +1119,7 @@ describe('adaptador técnico ControlPlaneV2', () => {
       rootPassword: 'Acceso-Temporal-Seguro',
       sshPublicKey: 'ssh-ed25519 AAAATEST clave-operacion',
       startOnCreate: true,
+      testCampaignRunId: '123456789',
     });
     expect(result.status).toBe(202);
     expect(result.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
@@ -1125,6 +1131,86 @@ describe('adaptador técnico ControlPlaneV2', () => {
     expect(database.prepare('SELECT COUNT(*) AS count FROM connections').get()).toMatchObject({
       count: 1,
     });
+    database.close();
+  });
+
+  it('consume las cuatro rutas publicadas de test campaigns sin reintentos', async () => {
+    const database = openDatabase(':memory:');
+    const keyring = keyringFile();
+    const serverConfig = config(keyring);
+    const connection = createConnection(database, keyring, {
+      name: 'campaign-fixture',
+      endpoint: 'https://fixture.invalid',
+      bearer: 'fixture-token',
+    });
+    const calls: Array<{ path: string; method: string; body?: string; headers: Headers }> = [];
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      const method = String(init?.method ?? 'GET');
+      calls.push({
+        path,
+        method,
+        body: typeof init?.body === 'string' ? init.body : undefined,
+        headers: new Headers(init?.headers),
+      });
+      if (path === '/health/live') return Response.json({ status: 'alive' });
+      if (path === '/health/ready') return Response.json({ status: 'ready' });
+      if (path === '/v1/plans') return Response.json({ plans: [] });
+      if (path === '/v1/observability') return Response.json({ dependencies: {} });
+      if (method === 'POST' && path === '/v1/test-campaigns')
+        return Response.json({ run_id: '123456789', status: 'active' }, { status: 201 });
+      if (method === 'GET' && path === '/v1/test-campaigns/123456789')
+        return Response.json({ run_id: '123456789', status: 'active' });
+      if (method === 'POST' && path.endsWith('/heartbeat'))
+        return Response.json({ run_id: '123456789', heartbeat: 'accepted' });
+      if (method === 'POST' && path.endsWith('/finish'))
+        return Response.json({ run_id: '123456789', result: 'PASS' });
+      throw new Error(`Unexpected test campaign request: ${method} ${path}`);
+    });
+
+    expect((await validateConnection(database, serverConfig, connection.id)).ok).toBe(true);
+    activateConnection(
+      database,
+      connection.id,
+      { action: 'activate', confirmSingleTenant: true },
+      true,
+    );
+    const input = {
+      run_id: '123456789',
+      duration_seconds: 300,
+      cases: [{ name: 'kvm-prueba-123', application: 'kvm' as const, isolated_bootstrap: true }],
+    };
+    expect(await createTestCampaign(database, serverConfig, connection.id, input)).toMatchObject({
+      status: 201,
+      result: { run_id: '123456789', status: 'active' },
+    });
+    expect(await getTestCampaign(database, serverConfig, connection.id, '123456789')).toMatchObject(
+      {
+        status: 200,
+        result: { run_id: '123456789', status: 'active' },
+      },
+    );
+    await heartbeatTestCampaign(database, serverConfig, connection.id, '123456789');
+    await finishTestCampaign(database, serverConfig, connection.id, '123456789', {
+      result: 'PASS',
+    });
+
+    expect(calls.filter((call) => call.path.startsWith('/v1/test-campaigns'))).toMatchObject([
+      { path: '/v1/test-campaigns', method: 'POST', body: JSON.stringify(input) },
+      { path: '/v1/test-campaigns/123456789', method: 'GET' },
+      { path: '/v1/test-campaigns/123456789/heartbeat', method: 'POST' },
+      {
+        path: '/v1/test-campaigns/123456789/finish',
+        method: 'POST',
+        body: JSON.stringify({ result: 'PASS' }),
+      },
+    ]);
+    expect(
+      calls
+        .filter((call) => call.path.includes('/heartbeat') || call.path.includes('/finish'))[0]
+        ?.headers.get('idempotency-key'),
+    ).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(calls.length);
     database.close();
   });
 

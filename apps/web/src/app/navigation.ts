@@ -7,6 +7,7 @@ import {
   Boxes,
   Cpu,
   CodeXml,
+  ClipboardCheck,
   FlaskConical,
   LayoutDashboard,
   PlugZap,
@@ -32,6 +33,12 @@ export const navigationItems: NavigationItem[] = [
   { label: 'CRM Simulator', to: '/app/crm-simulator', icon: FlaskConical, section: 'Services' },
   { label: 'Workers', to: '/app/workers', icon: Cpu, section: 'Operations' },
   { label: 'Operations', to: '/app/operations', icon: Activity, section: 'Operations' },
+  {
+    label: 'Test Campaigns',
+    to: '/app/test-campaigns',
+    icon: ClipboardCheck,
+    section: 'Operations',
+  },
   { label: 'Events', to: '/app/events', icon: Radio, section: 'Operations' },
   {
     label: 'Incidents & Recovery',

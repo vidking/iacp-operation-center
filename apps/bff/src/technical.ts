@@ -15,6 +15,8 @@ import {
   type AgentConnections,
   type DomainDelegationOffer,
   type DomainVerificationAction,
+  type CreateTestCampaignRequest,
+  type FinishTestCampaignRequest,
 } from '@iacoc/contracts';
 import type { ServerConfig } from '@iacoc/config';
 import type { Database } from './db';
@@ -213,6 +215,77 @@ export async function listNetworkProfiles(
     if (cause instanceof UpstreamResponseError && [404, 405, 501].includes(cause.status)) return [];
     throw cause;
   }
+}
+
+export async function createTestCampaign(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  input: CreateTestCampaignRequest,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/test-campaigns',
+    bearer,
+    {
+      method: 'POST',
+      body: input,
+    },
+  );
+  return { status: response.status, result: withoutRemoteSecrets(response.body, [bearer]) };
+}
+
+export async function getTestCampaign(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  runId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/test-campaigns/' + encodeURIComponent(runId),
+    bearer,
+  );
+  return { status: response.status, result: withoutRemoteSecrets(response.body, [bearer]) };
+}
+
+export async function heartbeatTestCampaign(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  runId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/test-campaigns/' + encodeURIComponent(runId) + '/heartbeat',
+    bearer,
+    { method: 'POST' },
+  );
+  return { status: response.status, result: withoutRemoteSecrets(response.body, [bearer]) };
+}
+
+export async function finishTestCampaign(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  runId: string,
+  input: FinishTestCampaignRequest,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/test-campaigns/' + encodeURIComponent(runId) + '/finish',
+    bearer,
+    { method: 'POST', body: input },
+  );
+  return { status: response.status, result: withoutRemoteSecrets(response.body, [bearer]) };
 }
 
 export async function listPlans(database: Database, config: ServerConfig, connectionId: string) {
@@ -1296,6 +1369,7 @@ export async function provisionInstance(
     rootPassword?: string;
     sshPublicKey?: string;
     startOnCreate: boolean;
+    testCampaignRunId?: string;
     access?: { rootPassword?: string; sshPublicKeys: string[] };
     commercialContext?: {
       customerId?: string;
@@ -1329,6 +1403,7 @@ export async function provisionInstance(
   const response = await requestIacpJson(config, connection.endpoint, '/v1/instances', bearer, {
     method: 'POST',
     idempotencyKey,
+    ...(input.testCampaignRunId ? { testCampaignId: input.testCampaignRunId } : {}),
     body: {
       name: input.name,
       plan_id: input.planId,
