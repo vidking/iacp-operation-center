@@ -21,6 +21,12 @@ Application and agent fields are rendered from each product's `ui_schema`, inclu
 
 The right-hand summary updates with the selected product, plan, image, network, domain, authentication mode and environment. The left stepper unlocks a section only after earlier required choices validate. Domain presentation cards are shown only when the product schema publishes those modes; `managed_auto`, `managed_custom`, use-instance-name and `external` are not inferred capabilities. A domain availability response marked provisional is shown as provisional and is not treated as a reservation.
 
+The LIVE submission gate accepts an active DEV connection in either `active` or
+`active-partial` status only when its mode is LIVE and an Administrator has
+confirmed the single remote scope. IACP does not always publish `tenant_id` or
+dependency evidence; their absence is represented by the partial status and is
+not a second, impossible provisioning prerequisite. PROD remains locked.
+
 ## Request and credential handling
 
 - A new deployment intent receives a UUID `Idempotency-Key`; an uncertain response can reuse the intent key. Successful and definitive 4xx responses clear the temporary key. KVM requests pass the key to the BFF's validated header path.
@@ -45,7 +51,7 @@ The screen design remains within the existing IACoC Graphite/light theme and Cyb
 
 Playwright captures are in [`docs/evidence/provisioning/`](evidence/provisioning/README.md). The screenshots show Marketplace, product and OS selection, KVM review, Nextcloud/n8n configuration, Hermes OAuth and BYOK states, managed/custom/BYOD domains, CRM modes, operation follow-up, completion and AI Agent management at desktop, tablet and mobile sizes. The capture suite checks that mobile does not horizontally overflow.
 
-All screenshots and E2E request/response fixtures are local browser tests. They prove the UI wiring and rendering only; they are not evidence of a live IACP operation, an OAuth authorization, a valid provider key, DNS propagation, a TLS certificate or an agent inference. Live provisioning remains `NOT TESTED` until an authorized laboratory connection is registered through IACoC's approved GUI flow and a disposable test resource is explicitly authorized.
+All screenshots and E2E request/response fixtures are local browser tests. They prove the UI wiring and rendering only; they are not evidence of an IACP operation, an OAuth authorization, a valid provider key, DNS propagation, a TLS certificate or an agent inference. The active-partial scope regression capture is a fixture-only screenshot. Physical provisioning and lifecycle remain `NOT TESTED` until a disposable laboratory resource has been created and cleaned up with an authorized DEV connection.
 
 In the validation build (`NODE_ENV=test`), the wizard lazy chunk is 114.87 KB
 minified and the shared initial application chunk is 1,005.18 KB. In the

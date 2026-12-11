@@ -1158,11 +1158,9 @@ export function UnifiedProvisioningWizard({
   const isDevConnection = connection?.kind === 'controlplane-v2';
   const connectionReady = Boolean(
     connection?.active &&
-    connection.status === 'active' &&
+    (connection.status === 'active' || connection.status === 'active-partial') &&
     connection.mode === 'LIVE' &&
-    connection.scopeConfirmed &&
-    connection.tenantPublished &&
-    connection.tenantId,
+    connection.scopeConfirmed,
   );
   const labEnvironment = environments.data?.environments.find((item) => item.environment === 'lab');
   const applicationItems = applications.data?.items;
@@ -1908,7 +1906,11 @@ export function UnifiedProvisioningWizard({
           reason={
             !isDevConnection
               ? 'Provisioning certification is restricted to the controlplane-v2 DEV connection. PROD requests remain disabled.'
-              : 'The selected connection needs active LIVE scope confirmation and a published tenant before provisioning.'
+              : !connection?.active || connection.mode !== 'LIVE'
+                ? 'Activate the DEV connection in Connectors after a successful validation.'
+                : !connection.scopeConfirmed
+                  ? 'An Administrator must confirm the single remote scope in Connectors before provisioning.'
+                  : 'The DEV connection is not in a validated active state. Revalidate it in Connectors before provisioning.'
           }
           tone="warning"
         />

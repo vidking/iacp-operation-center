@@ -604,6 +604,56 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
   await expect(page.getByRole('heading', { name: 'Deployment confirmed' })).toBeVisible();
 });
 
+test('confirmed LIVE DEV connection remains usable when IACP does not publish tenant_id', async ({
+  page,
+}) => {
+  let submitted = false;
+  await page.route('**/api/v2/connections', (route) =>
+    route.fulfill({
+      json: [
+        {
+          ...connection,
+          status: 'active-partial',
+          tenantId: null,
+          tenantPublished: false,
+          dependencies: 'not-published',
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/v2/instances', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    submitted = true;
+    await route.fulfill({
+      status: 202,
+      json: {
+        status: 202,
+        idempotencyKey: route.request().headers()['idempotency-key'],
+        result: { instance_id: 'instance-partial-scope-fixture', status: 'queued' },
+        tracking: { operation_id: 'operation-partial-scope-fixture' },
+      },
+    });
+  });
+
+  await page.goto('/app/provisioning?product=kvm');
+  await expect(page.getByText('Connection is not ready for LIVE requests')).toHaveCount(0);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await screenshot(page, 'active-partial-scope-live-ready-fixture.png');
+  await page.getByTestId('product-card-kvm').click();
+  await page.getByRole('button', { name: /kvm-lab-small/ }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: /Ubuntu 24\.04 LTS/ }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Instance name').fill('qa-partial-scope');
+  await page.getByLabel('Network profile').selectOption('lab_dhcp');
+  await page.getByLabel('Root password').fill('fixture-only-password');
+  await page.getByRole('button', { name: /Review & deploy/ }).click();
+  await expect(page.getByTestId('deploy-button')).toBeEnabled();
+  await page.getByTestId('deploy-button').click();
+  await expect.poll(() => submitted).toBe(true);
+  await expect(page.getByTestId('provisioning-experience')).toBeVisible();
+});
+
 test('application and AI agent flows expose only catalog fields, OAuth, BYOK, domains and technical redaction', async ({
   page,
 }) => {

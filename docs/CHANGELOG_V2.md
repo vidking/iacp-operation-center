@@ -1,5 +1,24 @@
 # Changelog V2
 
+## 2026-12-11 · unblock provisioning for confirmed partial LIVE scopes
+
+- Fixes the Provisioning Studio readiness gate for a validated DEV connection
+  in `active-partial` state. IACP may not publish `tenant_id` or dependency
+  evidence; provisioning is permitted when the connection is active, LIVE and
+  its single remote scope has been explicitly confirmed by an Administrator.
+- Keeps the DEV-only and administrator checks. The BFF and IACP continue to
+  authorize every actual request; this does not bypass backend policy.
+- Adds a Chromium E2E regression for the exact `active-partial`, unpublished
+  tenant case and captures the resulting UI state using local fixtures.
+- Reproduces the incorrect LIVE warning in the authenticated published GUI
+  without sending mutations. The diagnosis and exact source are recorded in
+  `docs/audits/IACOC_LIVE_GUI_DIAGNOSIS_2026-12-11.md`.
+- `./scripts/validate.sh`: PASS; 90 Playwright E2E tests plus lint, type checks,
+  unit tests and build. Persistence validation: PASS, 38 tests. Contract drift:
+  PASS against the checked-in DEV snapshot.
+- Real DEV provisioning and lifecycle remain `NOT TESTED`; the new E2E response
+  is a local fixture, and no IACP resource was created.
+
 ## 2026-12-11 · Cloud Marketplace and unified Provisioning Studio
 
 - Replaces the separate KVM and application creation forms with one lazy-loaded

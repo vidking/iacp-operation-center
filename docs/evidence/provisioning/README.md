@@ -14,6 +14,7 @@ Generated from Chromium by `tests/e2e/provisioning-catalog.spec.ts` using local 
 | KVM plan comparison | [kvm-plan-selection-1440.png](kvm-plan-selection-1440.png) |
 | KVM compatible image choices | [kvm-image-selection-1440.png](kvm-image-selection-1440.png) |
 | KVM request review, secrets redacted | [kvm-review-redacted-1440.png](kvm-review-redacted-1440.png) |
+| Confirmed DEV scope with unpublished optional tenant ID | [active-partial-scope-live-ready-fixture.png](active-partial-scope-live-ready-fixture.png) |
 | Nextcloud application configuration | [nextcloud-application-configuration.png](nextcloud-application-configuration.png) |
 | n8n application configuration | [n8n-application-configuration.png](n8n-application-configuration.png) |
 | Hermes OAuth | [hermes-oauth-agent-configuration.png](hermes-oauth-agent-configuration.png) |
