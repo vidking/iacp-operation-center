@@ -23,6 +23,24 @@ El usuario hará el redeploy manual en Portainer.
 - Verificación gráfica nativa: `NOT TESTED`; este host no expone X11 ni
   Wayland. Las 87 pruebas Playwright pasan, pero no son una sesión GUI manual.
 
+### Preparar el pull privado en Portainer
+
+El Registry de Forgejo requiere autenticación para este paquete: una consulta
+anónima del digest devolvió HTTP 401. En Portainer registra `scm.cyberfuel.com`
+como Custom Registry con un token Forgejo limitado a lectura de paquetes
+(`read:package`) y selecciona esa Registry al desplegar la Stack. No incluyas
+el token en Compose, `stack.env`, Git ni en este documento. La guía de
+[Forgejo Container Registry](https://forgejo.org/docs/v15.0/user/packages/container/)
+describe el login para pulls privados; el alcance
+[`read:package`](https://forgejo.org/docs/v15.0/user/authentication/token-scope/)
+permite descargar paquetes.
+
+En la Stack `iac-oc`, confirma que la variable `IACOC_IMAGE` resuelva al digest
+arriba. Si el error de despliegue todavía nombra `iacp-operation-center`, la
+Stack continúa usando la referencia anterior y no aplicó el digest nuevo. La
+[guía de Stacks de Portainer](https://docs.portainer.io/user/docker/stacks/add)
+explica cómo configurar variables y seleccionar registries para el despliegue.
+
 Al actualizar Portainer, conserva la imagen/digest anterior en el historial de
 la Stack como rollback. Mantén `LIVE_ENABLED=false` hasta registrar una
 conexión DEV autorizada desde la GUI y completar la lectura real aprobada.
