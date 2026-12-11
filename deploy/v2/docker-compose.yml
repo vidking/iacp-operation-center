@@ -42,7 +42,7 @@ services:
       NODE_ENV: development
       HOST: 0.0.0.0
       PORT: 4100
-      PUBLIC_ORIGIN: http://localhost:5174
+      PUBLIC_ORIGIN: ${IACOC_PUBLIC_ORIGIN:-http://localhost:5174}
       IACOC_V2_DB_PATH: /var/lib/iacoc-v2/iacoc.sqlite
       IACP_ALLOWED_TARGETS: ${IACP_ALLOWED_TARGETS:-[]}
       IACP_TIMEOUT_MS: ${IACP_TIMEOUT_MS:-10000}

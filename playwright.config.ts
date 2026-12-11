@@ -53,5 +53,15 @@ export default defineConfig({
       testMatch: /performance\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
     },
+    {
+      name: 'provisioning',
+      testMatch: /provisioning-catalog\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
+    },
+    {
+      name: 'api-tools',
+      testMatch: /api-tools\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 1000 } },
+    },
   ],
 });

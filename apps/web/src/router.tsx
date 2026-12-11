@@ -12,6 +12,7 @@ import {
   OverviewPage,
   ProvisioningPage,
   ApplicationsPage,
+  ApiExplorerPage,
   SettingsPage,
   UsersPage,
   WorkersPage,
@@ -53,6 +54,21 @@ const applicationsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'applications',
   component: ApplicationsPage,
+});
+const agentsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'agents',
+  component: () => <ApplicationsPage agentOnly />,
+});
+const crmSimulatorRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'crm-simulator',
+  component: () => <ApplicationsPage crmSimulator />,
+});
+const apiExplorerRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'api-explorer',
+  component: ApiExplorerPage,
 });
 const operationsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -98,6 +114,9 @@ const routeTree = rootRoute.addChildren([
     instancesRoute,
     provisioningRoute,
     applicationsRoute,
+    agentsRoute,
+    crmSimulatorRoute,
+    apiExplorerRoute,
     operationsRoute,
     eventsRoute,
     workersRoute,

@@ -1,10 +1,13 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   Activity,
+  Bot,
   AlertTriangle,
   AppWindow,
   Boxes,
   Cpu,
+  CodeXml,
+  FlaskConical,
   LayoutDashboard,
   PlugZap,
   Radio,
@@ -25,6 +28,8 @@ export const navigationItems: NavigationItem[] = [
   { label: 'Instances', to: '/app/instances', icon: Boxes, section: 'Infrastructure' },
   { label: 'Provisioning', to: '/app/provisioning', icon: Workflow, section: 'Infrastructure' },
   { label: 'Applications', to: '/app/applications', icon: AppWindow, section: 'Services' },
+  { label: 'AI Agents', to: '/app/agents', icon: Bot, section: 'Services' },
+  { label: 'CRM Simulator', to: '/app/crm-simulator', icon: FlaskConical, section: 'Services' },
   { label: 'Workers', to: '/app/workers', icon: Cpu, section: 'Operations' },
   { label: 'Operations', to: '/app/operations', icon: Activity, section: 'Operations' },
   { label: 'Events', to: '/app/events', icon: Radio, section: 'Operations' },
@@ -36,5 +41,6 @@ export const navigationItems: NavigationItem[] = [
   },
   { label: 'Connectors', to: '/app/connectors', icon: PlugZap, section: 'Administration' },
   { label: 'Users & Access', to: '/app/users', icon: Users, section: 'Administration' },
+  { label: 'API Explorer', to: '/app/api-explorer', icon: CodeXml, section: 'Administration' },
   { label: 'Settings', to: '/app/settings', icon: Settings2, section: 'Administration' },
 ];

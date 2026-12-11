@@ -1,6 +1,90 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
-import { apiClient, type ResourceQuery } from '@iacoc/api-client';
+import {
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type QueryKey,
+  type UseQueryOptions,
+  type UseQueryResult,
+} from '@tanstack/react-query';
+import { useEffect, useSyncExternalStore } from 'react';
+import { ApiError, apiClient, type ResourceQuery } from '@iacoc/api-client';
 import type { Connection } from '@iacoc/contracts';
+
+const connectionScopes = new Map<string, string>();
+const revokedConnections = new Set<string>();
+const remoteAccessListeners = new Set<() => void>();
+let remoteAccessRevision = 0;
+
+function subscribeRemoteAccess(listener: () => void) {
+  remoteAccessListeners.add(listener);
+  return () => remoteAccessListeners.delete(listener);
+}
+
+function remoteAccessSnapshot() {
+  return remoteAccessRevision;
+}
+
+function notifyRemoteAccessChange() {
+  remoteAccessRevision += 1;
+  for (const listener of remoteAccessListeners) listener();
+}
+
+function setConnectionRevoked(connectionId: string, revoked: boolean) {
+  const changed = revoked
+    ? !revokedConnections.has(connectionId)
+    : revokedConnections.has(connectionId);
+  if (!changed) return;
+  if (revoked) revokedConnections.add(connectionId);
+  else revokedConnections.delete(connectionId);
+  notifyRemoteAccessChange();
+}
+
+export function clearSessionScopedQueryState(queryClient: QueryClient) {
+  queryClient.clear();
+  connectionScopes.clear();
+  revokedConnections.clear();
+  notifyRemoteAccessChange();
+}
+
+function connectionScope(connection: Connection | undefined): string {
+  return connection
+    ? `${connection.kind}:${connection.credentialVersion}:${connection.endpoint}:${connection.status}:${connection.active}:${connection.scopeConfirmed}:${connection.mode}`
+    : 'unresolved';
+}
+
+function accessWasRevoked(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
+function useRemoteQuery<TQueryFnData>(
+  options: UseQueryOptions<TQueryFnData, Error, TQueryFnData, QueryKey>,
+): UseQueryResult<TQueryFnData, Error> {
+  const connectionId = typeof options.queryKey[1] === 'string' ? options.queryKey[1] : null;
+  useSyncExternalStore(subscribeRemoteAccess, remoteAccessSnapshot, remoteAccessSnapshot);
+  const revoked = Boolean(connectionId && revokedConnections.has(connectionId));
+  const query = useQuery({ ...options, ...(revoked ? { enabled: false } : {}) });
+  useEffect(() => {
+    if (
+      connectionId &&
+      query.isError &&
+      query.error instanceof ApiError &&
+      query.error.status === 401
+    )
+      setConnectionRevoked(connectionId, true);
+  }, [connectionId, query.error, query.isError]);
+  if (revoked || (query.isError && accessWasRevoked(query.error)))
+    return { ...query, data: undefined } as UseQueryResult<TQueryFnData, Error>;
+  return query;
+}
+
+function configuredRefreshInterval(defaultSeconds: number): number | false {
+  if (typeof window === 'undefined') return defaultSeconds * 1000;
+  const value = window.localStorage.getItem('iacoc-v2-refresh-interval');
+  if (value === 'off') return false;
+  const seconds = Number(value ?? defaultSeconds);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : defaultSeconds * 1000;
+}
 
 export function useSession() {
   return useQuery({
@@ -12,7 +96,7 @@ export function useSession() {
 }
 
 export function useOverview(enabled: boolean) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['overview'],
     queryFn: () => apiClient.overview(),
     enabled,
@@ -22,17 +106,43 @@ export function useOverview(enabled: boolean) {
 }
 
 export function useConnections(enabled: boolean) {
-  return useQuery({
+  const queryClient = useQueryClient();
+  const query = useQuery({
     queryKey: ['connections'],
     queryFn: () => apiClient.connections(),
     enabled,
     staleTime: 15_000,
     retry: false,
   });
+  useEffect(() => {
+    if (!query.data) return;
+    const observed = new Set<string>();
+    for (const connection of query.data) {
+      observed.add(connection.id);
+      const nextScope = `${connection.kind}:${connection.credentialVersion}:${connection.endpoint}:${connection.status}:${connection.active}:${connection.scopeConfirmed}:${connection.mode}`;
+      const previousScope = connectionScopes.get(connection.id);
+      connectionScopes.set(connection.id, nextScope);
+      if (previousScope && previousScope !== nextScope) {
+        setConnectionRevoked(connection.id, false);
+        void queryClient.resetQueries({
+          predicate: (cached) => cached.queryKey.some((part) => part === connection.id),
+        });
+      }
+    }
+    for (const connectionId of connectionScopes.keys()) {
+      if (observed.has(connectionId)) continue;
+      connectionScopes.delete(connectionId);
+      setConnectionRevoked(connectionId, false);
+      void queryClient.resetQueries({
+        predicate: (cached) => cached.queryKey.some((part) => part === connectionId),
+      });
+    }
+  }, [query.data, queryClient]);
+  return query;
 }
 
 export function useUsers(enabled: boolean) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['users'],
     queryFn: () => apiClient.users(),
     enabled,
@@ -42,7 +152,7 @@ export function useUsers(enabled: boolean) {
 }
 
 export function useSettings(enabled: boolean) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['settings'],
     queryFn: () => apiClient.settings(),
     enabled,
@@ -52,7 +162,7 @@ export function useSettings(enabled: boolean) {
 }
 
 export function usePlans(connectionId: string | null, enabled: boolean) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['plans', connectionId],
     queryFn: () => apiClient.plans(connectionId as string),
     enabled: enabled && Boolean(connectionId),
@@ -61,8 +171,28 @@ export function usePlans(connectionId: string | null, enabled: boolean) {
   });
 }
 
+export function useEnvironments(connectionId: string | null, enabled: boolean) {
+  return useRemoteQuery({
+    queryKey: ['environments', connectionId],
+    queryFn: () => apiClient.environments(connectionId as string),
+    enabled: enabled && Boolean(connectionId),
+    staleTime: 30_000,
+    retry: false,
+  });
+}
+
+export function useOpenApiDocument(connectionId: string | null, enabled: boolean) {
+  return useRemoteQuery({
+    queryKey: ['openapi-document', connectionId],
+    queryFn: () => apiClient.apiDocument(connectionId as string),
+    enabled: enabled && Boolean(connectionId),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
 export function useImages(connectionId: string | null, enabled: boolean) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['images', connectionId],
     queryFn: () => apiClient.images(connectionId as string),
     enabled: enabled && Boolean(connectionId),
@@ -72,7 +202,7 @@ export function useImages(connectionId: string | null, enabled: boolean) {
 }
 
 export function useNetworkProfiles(connectionId: string | null, enabled: boolean) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['network-profiles', connectionId],
     queryFn: () => apiClient.networkProfiles(connectionId as string),
     enabled: enabled && Boolean(connectionId),
@@ -82,7 +212,7 @@ export function useNetworkProfiles(connectionId: string | null, enabled: boolean
 }
 
 export function useApplications(connectionId: string | null, enabled: boolean) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['applications', connectionId],
     queryFn: () => apiClient.applications(connectionId as string),
     enabled: enabled && Boolean(connectionId),
@@ -92,7 +222,7 @@ export function useApplications(connectionId: string | null, enabled: boolean) {
 }
 
 export function useServiceInstances(connectionId: string | null, enabled: boolean, offset = 0) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['service-instances', connectionId, offset],
     queryFn: () => apiClient.serviceInstances(connectionId as string, { limit: 100, offset }),
     enabled: enabled && Boolean(connectionId),
@@ -105,7 +235,7 @@ export function useServiceInstances(connectionId: string | null, enabled: boolea
 }
 
 export function useServiceWorkers(connectionId: string | null, enabled: boolean) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['service-workers', connectionId],
     queryFn: () => apiClient.serviceWorkers(connectionId as string),
     enabled: enabled && Boolean(connectionId),
@@ -120,14 +250,40 @@ export function useInstances(
   enabled: boolean,
   query: ResourceQuery = { limit: 100 },
 ) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['instances', connectionId, query],
     queryFn: () => apiClient.instances(connectionId as string, query),
     enabled: enabled && Boolean(connectionId),
     placeholderData: (data, previous) =>
       previous?.queryKey[1] === connectionId ? data : undefined,
     staleTime: 5_000,
-    refetchInterval: enabled && connectionId ? 5_000 : false,
+    refetchInterval: enabled && connectionId ? configuredRefreshInterval(5) : false,
+    retry: false,
+  });
+}
+
+export function useProvisioning(connectionId: string | null, enabled: boolean) {
+  return useRemoteQuery({
+    queryKey: ['provisioning', connectionId],
+    queryFn: () => apiClient.provisioning(connectionId as string),
+    enabled: enabled && Boolean(connectionId),
+    staleTime: 2_000,
+    refetchInterval: enabled && connectionId ? configuredRefreshInterval(3) : false,
+    retry: false,
+  });
+}
+
+export function useInstanceDetail(
+  connectionId: string | null,
+  instanceId: string | null,
+  enabled: boolean,
+) {
+  return useRemoteQuery({
+    queryKey: ['instance-detail', connectionId, instanceId],
+    queryFn: () => apiClient.instance(connectionId as string, instanceId as string),
+    enabled: enabled && Boolean(connectionId) && Boolean(instanceId),
+    staleTime: 2_000,
+    refetchInterval: enabled && connectionId && instanceId ? configuredRefreshInterval(5) : false,
     retry: false,
   });
 }
@@ -138,7 +294,7 @@ export function useInstance(
   enabled: boolean,
   track = false,
 ) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['instance', connectionId, instanceId],
     queryFn: () => apiClient.instance(connectionId as string, instanceId),
     enabled: enabled && Boolean(connectionId) && Boolean(instanceId),
@@ -148,19 +304,50 @@ export function useInstance(
   });
 }
 
+export function useInstancePower(
+  connectionId: string | null,
+  instanceId: string | null,
+  enabled: boolean,
+) {
+  return useRemoteQuery({
+    queryKey: ['instance-power', connectionId, instanceId],
+    queryFn: () => apiClient.instancePower(connectionId as string, instanceId as string),
+    enabled: enabled && Boolean(connectionId) && Boolean(instanceId),
+    staleTime: 2_000,
+    refetchInterval: enabled && connectionId && instanceId ? configuredRefreshInterval(5) : false,
+    retry: false,
+  });
+}
+
+export function useInstanceNetwork(
+  connectionId: string | null,
+  instanceId: string | null,
+  enabled: boolean,
+) {
+  return useRemoteQuery({
+    queryKey: ['instance-network', connectionId, instanceId],
+    queryFn: () => apiClient.instanceNetwork(connectionId as string, instanceId as string),
+    enabled: enabled && Boolean(connectionId) && Boolean(instanceId),
+    staleTime: 5_000,
+    refetchInterval: enabled && connectionId && instanceId ? configuredRefreshInterval(10) : false,
+    retry: (failureCount, error) =>
+      error instanceof ApiError && error.status >= 500 && error.status < 600 && failureCount < 2,
+  });
+}
+
 export function useOperations(
   connectionId: string | null,
   enabled: boolean,
   query: ResourceQuery = { limit: 100 },
 ) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['operations', connectionId, query],
     queryFn: () => apiClient.operations(connectionId as string, query),
     enabled: enabled && Boolean(connectionId),
     placeholderData: (data, previous) =>
       previous?.queryKey[1] === connectionId ? data : undefined,
     staleTime: 5_000,
-    refetchInterval: enabled && connectionId ? 5_000 : false,
+    refetchInterval: enabled && connectionId ? configuredRefreshInterval(5) : false,
     retry: false,
   });
 }
@@ -170,25 +357,26 @@ export function useEvents(
   enabled: boolean,
   query: ResourceQuery = { limit: 100 },
 ) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['events', connectionId, query],
     queryFn: () => apiClient.events(connectionId as string, query),
     enabled: enabled && Boolean(connectionId),
     placeholderData: (data, previous) =>
       previous?.queryKey[1] === connectionId ? data : undefined,
-    staleTime: 5_000,
-    refetchInterval: enabled && connectionId ? 5_000 : false,
+    // El historial ordenado recorre toda la paginación: no se sondea.
+    staleTime: query.sort ? 15_000 : 5_000,
+    refetchInterval: enabled && connectionId && !query.sort ? 5_000 : false,
     retry: false,
   });
 }
 
 export function useWorkers(connectionId: string | null, enabled: boolean) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['workers', connectionId],
     queryFn: () => apiClient.workers(connectionId as string),
     enabled: enabled && Boolean(connectionId),
     staleTime: 2_000,
-    refetchInterval: enabled && connectionId ? 5_000 : false,
+    refetchInterval: enabled && connectionId ? configuredRefreshInterval(5) : false,
     retry: false,
   });
 }
@@ -198,7 +386,7 @@ export function useOperation(
   operationId: string | null,
   enabled: boolean,
 ) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['operation', connectionId, operationId],
     queryFn: () => apiClient.operation(connectionId as string, operationId as string),
     enabled: enabled && Boolean(connectionId) && Boolean(operationId),
@@ -213,7 +401,7 @@ export function useInstanceEvidence(
   resource: 'power' | 'network',
   enabled: boolean,
 ) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['instance-evidence', connectionId, instanceId, resource],
     queryFn: () => apiClient.instanceEvidence(connectionId as string, instanceId, resource),
     enabled: enabled && Boolean(connectionId) && Boolean(instanceId),
@@ -223,7 +411,7 @@ export function useInstanceEvidence(
 }
 
 export function useServiceDetail(connectionId: string | null, serviceId: string) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['service-detail', connectionId, serviceId],
     queryFn: () => apiClient.serviceInstance(connectionId as string, serviceId),
     enabled: Boolean(connectionId && serviceId),
@@ -232,8 +420,32 @@ export function useServiceDetail(connectionId: string | null, serviceId: string)
   });
 }
 
+export function useServiceProvisioning(
+  connectionId: string | null,
+  serviceId: string,
+  enabled = true,
+) {
+  return useRemoteQuery({
+    queryKey: ['service-provisioning', connectionId, serviceId],
+    queryFn: () => apiClient.serviceProvisioning(connectionId as string, serviceId),
+    enabled: enabled && Boolean(connectionId && serviceId),
+    staleTime: 2_000,
+    refetchInterval: 5_000,
+    retry: false,
+  });
+}
+
+export function useServiceDomains(connectionId: string, serviceId: string) {
+  return useRemoteQuery({
+    queryKey: ['service-domains', connectionId, serviceId],
+    queryFn: () => apiClient.serviceDomains(connectionId, serviceId),
+    refetchInterval: 10_000,
+    retry: false,
+  });
+}
+
 export function useServiceJob(connectionId: string | null, jobId: string) {
-  return useQuery({
+  return useRemoteQuery({
     queryKey: ['service-job', connectionId, jobId],
     queryFn: () => apiClient.serviceJob(connectionId as string, jobId),
     enabled: Boolean(connectionId && jobId),
@@ -242,13 +454,17 @@ export function useServiceJob(connectionId: string | null, jobId: string) {
   });
 }
 
-export function useIncidents(connectionId: string | null, enabled: boolean) {
-  return useQuery({
-    queryKey: ['incidents', connectionId],
-    queryFn: () => apiClient.incidents(connectionId as string, { limit: 100 }),
+export function useIncidents(
+  connectionId: string | null,
+  enabled: boolean,
+  query: ResourceQuery = { limit: 100 },
+) {
+  return useRemoteQuery({
+    queryKey: ['incidents', connectionId, query],
+    queryFn: () => apiClient.incidents(connectionId as string, query),
     enabled: enabled && Boolean(connectionId),
-    staleTime: 5_000,
-    refetchInterval: enabled && connectionId ? 10_000 : false,
+    staleTime: 15_000,
+    refetchInterval: false,
     retry: false,
   });
 }
@@ -259,7 +475,15 @@ type SnapshotQuery = {
   isFetching: boolean;
   isError: boolean;
   dataUpdatedAt: number;
+  error?: unknown;
 };
+
+function withoutRevokedSnapshot(snapshot: SnapshotQuery, connectionId: string): SnapshotQuery {
+  return revokedConnections.has(connectionId) ||
+    (snapshot.isError && accessWasRevoked(snapshot.error))
+    ? { ...snapshot, data: undefined }
+    : snapshot;
+}
 
 export type OverviewSourceSnapshot = {
   connection: Connection;
@@ -274,62 +498,85 @@ export type OverviewSourceSnapshot = {
 export function useOverviewSourceSnapshots(
   connections: Connection[],
   enabled: boolean,
+  refreshKey = '',
 ): OverviewSourceSnapshot[] {
   const activeConnections = connections.filter((connection) => connection.active);
+  useSyncExternalStore(subscribeRemoteAccess, remoteAccessSnapshot, remoteAccessSnapshot);
   const results = useQueries({
     queries: activeConnections.flatMap((connection) => {
       const id = connection.id;
       const options = {
-        enabled: enabled && connection.active,
+        enabled: enabled && connection.active && !revokedConnections.has(id),
         staleTime: 5_000,
-        refetchInterval: enabled && connection.active ? 10_000 : false,
+        refetchInterval: enabled && connection.active ? configuredRefreshInterval(10) : false,
         refetchIntervalInBackground: false,
         retry: false,
       } as const;
       return [
         {
           ...options,
-          queryKey: ['overview-snapshot', 'instances', id],
-          queryFn: () => apiClient.instances(id, { limit: 200, status: 'all' }),
+          queryKey: ['overview-snapshot', 'instances', id, refreshKey, connectionScope(connection)],
+          queryFn: () =>
+            apiClient.instances(id, { limit: 200, status: 'all', include_deleted: false }),
         },
         {
           ...options,
-          queryKey: ['overview-snapshot', 'service-instances', id],
+          queryKey: ['overview-snapshot', 'service-instances', id, connectionScope(connection)],
           queryFn: () => apiClient.serviceInstances(id, { limit: 100, offset: 0 }),
         },
         {
           ...options,
-          queryKey: ['overview-snapshot', 'operations', id],
+          queryKey: [
+            'overview-snapshot',
+            'operations',
+            id,
+            refreshKey,
+            connectionScope(connection),
+          ],
           queryFn: () => apiClient.operations(id, { limit: 50 }),
         },
         {
           ...options,
-          queryKey: ['overview-snapshot', 'events', id],
-          queryFn: () => apiClient.events(id, { limit: 50 }),
+          queryKey: ['overview-snapshot', 'events', id, refreshKey, connectionScope(connection)],
+          queryFn: () =>
+            apiClient.events(id, { limit: 50, ...(refreshKey ? { refresh: refreshKey } : {}) }),
         },
         {
           ...options,
-          queryKey: ['overview-snapshot', 'workers', id],
+          queryKey: ['overview-snapshot', 'workers', id, refreshKey, connectionScope(connection)],
           queryFn: () => apiClient.workers(id),
         },
         {
           ...options,
-          queryKey: ['overview-snapshot', 'incidents', id],
-          queryFn: () => apiClient.incidents(id, { limit: 50 }),
+          queryKey: ['overview-snapshot', 'incidents', id, refreshKey, connectionScope(connection)],
+          queryFn: () =>
+            apiClient.incidents(id, { limit: 50, ...(refreshKey ? { refresh: refreshKey } : {}) }),
         },
       ];
     }),
   });
+  useEffect(() => {
+    activeConnections.forEach((connection, index) => {
+      const start = index * 6;
+      const hasUnauthorizedRead = results
+        .slice(start, start + 6)
+        .some(
+          (result) =>
+            result.isError && result.error instanceof ApiError && result.error.status === 401,
+        );
+      if (hasUnauthorizedRead) setConnectionRevoked(connection.id, true);
+    });
+  }, [activeConnections, results]);
   return activeConnections.map((connection, index) => {
     const start = index * 6;
     return {
       connection,
-      instances: results[start] as SnapshotQuery,
-      serviceInstances: results[start + 1] as SnapshotQuery,
-      operations: results[start + 2] as SnapshotQuery,
-      events: results[start + 3] as SnapshotQuery,
-      workers: results[start + 4] as SnapshotQuery,
-      incidents: results[start + 5] as SnapshotQuery,
+      instances: withoutRevokedSnapshot(results[start] as SnapshotQuery, connection.id),
+      serviceInstances: withoutRevokedSnapshot(results[start + 1] as SnapshotQuery, connection.id),
+      operations: withoutRevokedSnapshot(results[start + 2] as SnapshotQuery, connection.id),
+      events: withoutRevokedSnapshot(results[start + 3] as SnapshotQuery, connection.id),
+      workers: withoutRevokedSnapshot(results[start + 4] as SnapshotQuery, connection.id),
+      incidents: withoutRevokedSnapshot(results[start + 5] as SnapshotQuery, connection.id),
     };
   });
 }
