@@ -9,7 +9,9 @@ El usuario hará el redeploy manual en Portainer.
 
 ### Imagen publicada para actualizar manualmente
 
-- Commit de código incluido: `a8cad4f699cc5ee33679d3eea2aa92ded117a43e`.
+- Commit funcional: `28bf4cd` (`feat(operations): add IACP test campaign management`).
+- `org.opencontainers.image.revision` / `VCS_REF` del artefacto:
+  `a8cad4f699cc5ee33679d3eea2aa92ded117a43e`.
 - Tag: `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.1-a8cad4f699cc5ee33679d3eea2aa92ded117a43e`.
 - Digest verificado en el Registry, plataforma `linux/amd64`:
   `sha256:9c8f6769ce135d2a2f6e1503468ee8192226b51ec68d80f7774bc02183e49a48`.
