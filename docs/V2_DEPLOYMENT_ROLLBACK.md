@@ -5,27 +5,31 @@
 La candidata pasó validación en Docker y su imagen OCI está publicada y
 verificada por digest. No hay un entorno aislado de IACoC configurado. El
 Compose empresarial versionado declara el host `iacoc.cyberfuel.com`; la Stack
-no se desplegó ni modificó. El usuario hará el redeploy manual en Portainer.
+no se desplegó ni modificó. La imagen queda lista para el redeploy manual que
+el usuario realizará en Portainer.
 
 ### Imagen publicada para actualizar manualmente
 
 - Commit funcional / `org.opencontainers.image.revision` / `VCS_REF`:
-  `6d668aec3075267359366a0e80f3251d7eab869d`
-  (`feat(provisioning): add unified cloud marketplace wizard`).
-- Tag: `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.2-6d668aec3075267359366a0e80f3251d7eab869d`.
+  `d9fd2ec138805ef5d819e91a967adf814b330eed`
+  (`fix(provisioning): honor confirmed partial LIVE DEV scopes`).
+- Tag: `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.3-d9fd2ec138805ef5d819e91a967adf814b330eed`.
 - Digest del índice OCI verificado en el Registry:
-  `sha256:126dd0b9bbb53b24d65dbdfe84ae1ed0f55acc34b456132785c15f29b584f637`.
+  `sha256:0b823b1b39de1321c3581cd96baedae11a6c95516bea8c6c2e5858002293284f`.
 - Manifiesto de la plataforma `linux/amd64`:
-  `sha256:8b017b8a2d67cd36c6235a7df5f458a2b2a6496de155d7d103636aa3e1f8d8db`.
+  `sha256:cc361c2ffb030f7e41ff644f157bd1d8564a188bef82670108f10b524bc939b0`.
 - Valor recomendado para la variable de Stack `IACOC_IMAGE`:
-- `scm.cyberfuel.com/cyberfuel/iacoc@sha256:126dd0b9bbb53b24d65dbdfe84ae1ed0f55acc34b456132785c15f29b584f637`.
+  `scm.cyberfuel.com/cyberfuel/iacoc@sha256:0b823b1b39de1321c3581cd96baedae11a6c95516bea8c6c2e5858002293284f`.
 - Pull autenticado por el digest del índice: PASS. La etiqueta de la imagen
-  confirma `linux/amd64`, versión `2.0.0-rc.2` y la revisión funcional completa.
+  confirma `linux/amd64`, versión `2.0.0-rc.3` y la revisión funcional completa.
 - Smoke del contenedor final, red Docker `none`, root filesystem de solo
   lectura, `LIVE_ENABLED=false`: `/health/ready`, `/health/live` y `/`
   devolvieron HTTP 200. El contenedor efímero se detuvo y eliminó.
-- Verificación gráfica nativa: `NOT TESTED`; este host no expone X11 ni
-  Wayland. Las 89 pruebas Playwright pasan, pero no son una sesión GUI manual.
+- GUI remota Chromium: PASS para reproducir el bloqueo anterior en solo lectura;
+  no se envió una mutación. La verificación post-redeploy queda pendiente.
+- `./scripts/validate.sh`: PASS; 90 E2E. `validate-persistence.sh`: PASS,
+  38 pruebas. La evidencia está en
+  `docs/audits/IACOC_LIVE_GUI_DIAGNOSIS_2026-12-11.md`.
 
 ### Preparar el pull privado en Portainer
 
@@ -51,9 +55,12 @@ la referencia que siga usando el nombre antiguo. La
 [guía de Stacks de Portainer](https://docs.portainer.io/user/docker/stacks/add)
 explica cómo configurar variables y seleccionar registries para el despliegue.
 
-Al actualizar Portainer, conserva la imagen/digest anterior en el historial de
-la Stack como rollback. Mantén `LIVE_ENABLED=false` hasta registrar una
-conexión DEV autorizada desde la GUI y completar la lectura real aprobada.
+Antes del redeploy, conserva el digest previo indicado en rollback. No cambies
+el valor actual de `LIVE_ENABLED` ni la configuración de otras conexiones. La
+GUI ya tiene una conexión DEV autorizada en LIVE; PROD permanece bloqueado por
+la aplicación. Tras el redeploy, verifica que el wizard muestre la fuente DEV
+`active-partial · LIVE` sin el aviso incorrecto y que el botón de despliegue se
+habilite al completar el formulario.
 
 El repositorio no contiene workflow de Forgejo Actions. La cadena documentada
 Forgejo Actions → OCI Registry → Portainer aún no está automatizada aquí. El
@@ -84,7 +91,7 @@ a cambiar esos valores en la Stack empresarial ni a instalar recursos de proxy.
 Para construir una release linux/amd64 reproducible en otra revisión validada:
 
 ```sh
-APP_VERSION=2.0.0-rc.2
+APP_VERSION=2.0.0-rc.3
 VCS_REF="$(git rev-parse HEAD)"
 docker buildx build --platform linux/amd64 --target production \
   --build-arg "APP_VERSION=${APP_VERSION}" \
@@ -126,7 +133,7 @@ durante esta validación.
 1. Si falla readiness o la verificación funcional aislada, deshabilita LIVE en
    esa Stack y detén su tráfico por el mecanismo existente del entorno.
 2. Reasigna el digest OCI previo
-   `scm.cyberfuel.com/cyberfuel/iacoc@sha256:9c8f6769ce135d2a2f6e1503468ee8192226b51ec68d80f7774bc02183e49a48`
+   `scm.cyberfuel.com/cyberfuel/iacoc@sha256:126dd0b9bbb53b24d65dbdfe84ae1ed0f55acc34b456132785c15f29b584f637`
    en la Stack aislada y vuelve a desplegarla.
 3. Conserva los volúmenes actuales hasta confirmar la salud de la versión
    anterior. Si la candidata aplicó una migración SQLite incompatible, restaura

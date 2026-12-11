@@ -18,6 +18,14 @@
   PASS against the checked-in DEV snapshot.
 - Real DEV provisioning and lifecycle remain `NOT TESTED`; the new E2E response
   is a local fixture, and no IACP resource was created.
+- OCI `linux/amd64` published as
+  `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.3-d9fd2ec138805ef5d819e91a967adf814b330eed`.
+  Index digest: `sha256:0b823b1b39de1321c3581cd96baedae11a6c95516bea8c6c2e5858002293284f`;
+  AMD64 manifest: `sha256:cc361c2ffb030f7e41ff644f157bd1d8564a188bef82670108f10b524bc939b0`.
+  Authenticated pull and isolated smoke passed; the exact `IACOC_IMAGE` is in
+  `docs/V2_DEPLOYMENT_ROLLBACK.md`.
+- Portainer and `iacoc.cyberfuel.com` have not been redeployed. The Stack is
+  unchanged; the user will update it manually.
 
 ## 2026-12-11 · Cloud Marketplace and unified Provisioning Studio
 
