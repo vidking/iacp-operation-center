@@ -38,8 +38,10 @@
   X11 ni Wayland. Las pruebas Playwright sí abrieron las vistas en Chromium
   automatizado, pero no se registran como una sesión GUI interactiva.
 - Pruebas físicas de provisioning/lifecycle: NOT TESTED; no se crearon recursos.
-- Stack Portainer: no modificada. La imagen OCI se publica por separado para
-  actualización manual, con referencia inmutable por commit/digest.
+- OCI publicada para `linux/amd64` desde el commit de código
+  `a8cad4f699cc5ee33679d3eea2aa92ded117a43e`; digest e instrucciones manuales
+  están en `docs/V2_DEPLOYMENT_ROLLBACK.md`.
+- Stack Portainer: no modificada; el usuario hará el redeploy manual.
 
 Las lecturas remotas y la certificación física siguen bloqueadas hasta registrar
 por el flujo autorizado una credencial Bearer de laboratorio. La aplicación

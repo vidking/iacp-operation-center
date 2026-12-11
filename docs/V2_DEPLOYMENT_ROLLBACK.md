@@ -2,10 +2,28 @@
 
 ## Estado de esta candidata
 
-Esta revisión está validada localmente en Docker. No hay un entorno aislado de
-IACoC configurado y el Compose empresarial versionado declara el host
-`iacoc.cyberfuel.com`; no se debe usar para esta candidata porque es la ruta
-productiva. No se desplegó, publicó al Registry ni se modificó Portainer.
+La candidata pasó validación en Docker y su imagen OCI está publicada. No hay
+un entorno aislado de IACoC configurado. El Compose empresarial versionado
+declara el host `iacoc.cyberfuel.com`; la Stack no se desplegó ni modificó.
+El usuario hará el redeploy manual en Portainer.
+
+### Imagen publicada para actualizar manualmente
+
+- Commit de código incluido: `a8cad4f699cc5ee33679d3eea2aa92ded117a43e`.
+- Tag: `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.1-a8cad4f699cc5ee33679d3eea2aa92ded117a43e`.
+- Digest verificado en el Registry, plataforma `linux/amd64`:
+  `sha256:9c8f6769ce135d2a2f6e1503468ee8192226b51ec68d80f7774bc02183e49a48`.
+- Valor recomendado para la variable de Stack `IACOC_IMAGE`:
+  `scm.cyberfuel.com/cyberfuel/iacoc@sha256:9c8f6769ce135d2a2f6e1503468ee8192226b51ec68d80f7774bc02183e49a48`.
+- Runtime local de la imagen, red Docker `none`, `LIVE_ENABLED=false`:
+  `/health/live`, `/health/ready` y `/` devolvieron HTTP 200. El contenedor de
+  smoke se detuvo y eliminó automáticamente.
+- Verificación gráfica nativa: `NOT TESTED`; este host no expone X11 ni
+  Wayland. Las 87 pruebas Playwright pasan, pero no son una sesión GUI manual.
+
+Al actualizar Portainer, conserva la imagen/digest anterior en el historial de
+la Stack como rollback. Mantén `LIVE_ENABLED=false` hasta registrar una
+conexión DEV autorizada desde la GUI y completar la lectura real aprobada.
 
 El repositorio no contiene workflow de Forgejo Actions. La cadena documentada
 Forgejo Actions → OCI Registry → Portainer aún no está automatizada aquí. El
@@ -33,8 +51,7 @@ a cambiar esos valores en la Stack empresarial ni a instalar recursos de proxy.
 
 ## Preparación de imagen
 
-Después de las validaciones del repositorio, una release puede construir una
-imagen reproducible para el runtime Portainer:
+Para construir una release linux/amd64 reproducible en otra revisión validada:
 
 ```sh
 APP_VERSION=2.0.0-rc.1
@@ -46,10 +63,9 @@ docker buildx build --platform linux/amd64 --target production \
   --push .
 ```
 
-Registra el digest devuelto por el Registry y úsalo como
-`IACOC_IMAGE=...@sha256:...` en la Stack aislada. Conserva el digest anterior
-como referencia de rollback. Publicar una imagen no acredita una conexión
-empresarial ni despliega una Stack.
+El digest de esta candidata ya está registrado arriba. Usa el digest nuevo en
+`IACOC_IMAGE` y conserva el anterior como referencia de rollback. Publicar una
+imagen no acredita una conexión empresarial ni despliega una Stack.
 
 ## Preflight y verificación
 

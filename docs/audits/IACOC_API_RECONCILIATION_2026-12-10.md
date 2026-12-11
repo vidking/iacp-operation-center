@@ -154,13 +154,18 @@ aislado configurado.
 | Revisión gráfica nativa | NOT TESTED: el driver CUA informa X11 no alcanzable y `WAYLAND_DISPLAY` ausente en el host. E2E Playwright ejecutó Chromium automatizado, pero no equivale a GUI interactiva. |
 | Revisión de la Stack empresarial | NOT DEPLOYED: no se editó ni actualizó. |
 | Ejecución de operaciones autenticadas contra DEV | NOT TESTED: TLS público válido; falta un Bearer autorizado de laboratorio. |
-| Imagen OCI linux/amd64 publicada | Se publica después del commit validado; el digest se documenta en el reporte de entrega para actualización manual en Portainer. |
+| Imagen OCI linux/amd64 publicada | PASS: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:9c8f6769ce135d2a2f6e1503468ee8192226b51ec68d80f7774bc02183e49a48`; el Registry confirma `linux/amd64`. Portainer no se modificó. |
 
 El build muestra dos advertencias de anotaciones `@__PURE__` de Zod que Rollup
 quita y un chunk principal de 1,041.49 kB, por encima del umbral de 500 kB. No
 falló el build, pero el tamaño queda como deuda de rendimiento. Los E2E locales
 usan fixtures y reportaron solicitudes de proxy sin BFF para casos intencionales
 de error; esas solicitudes no sustituyen observabilidad ni pruebas remotas.
+
+La imagen publicada se ejecutó localmente con red Docker `none` y
+`LIVE_ENABLED=false`: `/health/live`, `/health/ready` y `/` respondieron HTTP
+200. Esto verifica el arranque aislado de la imagen, no una conexión empresarial
+ni un despliegue en Portainer.
 
 Las lecturas remotas se aíslan por conexión y se reinician al cambiar endpoint,
 ambiente, alcance o versión de credencial. Un upstream 401 oculta los snapshots
