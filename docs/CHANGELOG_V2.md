@@ -32,12 +32,21 @@
   domains and CRM modes. Captures are local fixtures, not DEV certification.
 - Build: PASS. The lazy wizard chunk is 114.87 KB minified; the app entry chunk
   remains 1,005.18 KB and keeps Vite's 500 KB warning. Zod emits two removable
-  annotation warnings. This is documented performance debt.
+  annotation warnings in the validation build. The production OCI build emits
+  a 62.62 KB wizard chunk and 687.49 KB app entry chunk; the entry still exceeds
+  the 500 KB warning threshold and remains performance debt.
 - Physical provisioning and lifecycle against DEV: `NOT TESTED`; no test
   resource was created. PROD received no mutation.
-- Portainer Stack and `iacoc.cyberfuel.com`: not modified. OCI publication,
-  digest and the manual redeploy instructions will be recorded after registry
-  verification.
+- OCI `linux/amd64` tag
+  `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.2-6d668aec3075267359366a0e80f3251d7eab869d`
+  published and verified. Index digest:
+  `sha256:126dd0b9bbb53b24d65dbdfe84ae1ed0f55acc34b456132785c15f29b584f637`;
+  platform manifest: `sha256:8b017b8a2d67cd36c6235a7df5f458a2b2a6496de155d7d103636aa3e1f8d8db`.
+  Authenticated digest pull and isolated image smoke: PASS (readiness,
+  liveness and `/` all HTTP 200). Manual Portainer value and rollback are in
+  `docs/V2_DEPLOYMENT_ROLLBACK.md`.
+- Portainer Stack and `iacoc.cyberfuel.com`: not modified; the user will perform
+  the manual redeploy.
 
 ## 2026-12-11 · candidata reconciliada y validada en Docker
 

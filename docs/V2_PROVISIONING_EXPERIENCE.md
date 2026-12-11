@@ -47,4 +47,8 @@ Playwright captures are in [`docs/evidence/provisioning/`](evidence/provisioning
 
 All screenshots and E2E request/response fixtures are local browser tests. They prove the UI wiring and rendering only; they are not evidence of a live IACP operation, an OAuth authorization, a valid provider key, DNS propagation, a TLS certificate or an agent inference. Live provisioning remains `NOT TESTED` until an authorized laboratory connection is registered through IACoC's approved GUI flow and a disposable test resource is explicitly authorized.
 
-The wizard is a separate ~112 KB minified lazy chunk in the current local build. The shared initial application chunk remains about 1,005 KB minified and triggers Vite's existing 500 KB warning; this release does not claim that the total console bundle has been optimized below that warning.
+In the validation build (`NODE_ENV=test`), the wizard lazy chunk is 114.87 KB
+minified and the shared initial application chunk is 1,005.18 KB. In the
+production OCI build, these are 62.62 KB and 687.49 KB respectively. The
+production entry chunk still exceeds Vite's 500 KB warning threshold; reducing
+the shared console bundle remains performance debt.
