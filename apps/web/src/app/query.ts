@@ -676,3 +676,29 @@ export function useRetainedAddresses(connectionId: string, enabled: boolean) {
     retry: false,
   });
 }
+
+export function useInstanceMaintenance(
+  connectionId: string,
+  instanceId: string,
+  view: 'capabilities' | 'metrics' | 'snapshots' | 'snapshotOperation' | 'sshKeys',
+  enabled: boolean,
+  value?: string,
+) {
+  return useRemoteQuery({
+    queryKey: ['instance-maintenance', connectionId, instanceId, view, value],
+    queryFn: ({ signal }) =>
+      apiClient.instanceMaintenance(connectionId, instanceId, view, signal, value),
+    enabled,
+    retry: false,
+    staleTime: view === 'capabilities' ? 60_000 : 15_000,
+    refetchInterval: (query) => {
+      if (query.state.error) return false;
+      if (view === 'metrics') return 60_000;
+      const state = query.state.data?.item.status;
+      return view === 'snapshotOperation' && ['queued', 'running'].includes(String(state))
+        ? 2500
+        : false;
+    },
+    refetchIntervalInBackground: false,
+  });
+}

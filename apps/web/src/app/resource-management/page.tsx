@@ -7,6 +7,8 @@ import { ServiceDomainsPanel } from '../domains';
 import { formatRemoteDate, statusLabel } from '../format';
 import { remoteText } from '../provisioning/model';
 import { RuntimeUsage } from './runtime-usage';
+import { InstanceMetrics, InstanceSnapshots } from './instance-maintenance';
+import { InstanceSshKeys } from './instance-ssh-keys';
 import { InstancePowerActions } from './instance-power-actions';
 import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
@@ -15,6 +17,7 @@ import { resourceSections, type ResourceSection } from './sections';
 import {
   useConnections,
   useInstance,
+  useInstanceMaintenance,
   useManagementRead,
   useServiceDetail,
   useSession,
@@ -64,6 +67,21 @@ function ResourceWorkspace({
   const instance = useInstance(apiConnection, instanceId, Boolean(instanceId));
   const instanceItem = instance.isError ? undefined : instance.data?.item;
   const resource = isService ? serviceItem : instanceItem;
+  const maintenanceAvailable =
+    connection?.kind === 'controlplane-v2' &&
+    connection.mode === 'LIVE' &&
+    connection.scopeConfirmed &&
+    connection.endpoint &&
+    new URL(connection.endpoint).hostname.replace(/\.$/, '') !== 'iac.cyberfuel.com' &&
+    instanceItem?.status === 'ready';
+  const maintenance = useInstanceMaintenance(
+    connectionId,
+    instanceId,
+    'capabilities',
+    Boolean(maintenanceAvailable),
+  );
+  const maintenanceCapabilities = maintenance.isError ? undefined : maintenance.data?.item;
+  const showSnapshots = maintenanceAvailable && maintenanceCapabilities?.snapshots === true;
   const queryClient = useQueryClient();
   const [operationId, setOperationId] = useState<string>();
   const [inventoryId, setInventoryId] = useState<string>();
@@ -190,6 +208,9 @@ function ResourceWorkspace({
             queryKey[2] === id &&
             queryKey[3] !== 'management',
         });
+        const keys = ['instance-maintenance', connectionId, instanceId, 'sshKeys'];
+        await queryClient.cancelQueries({ queryKey: keys });
+        queryClient.removeQueries({ queryKey: keys });
         setOperationId(undefined);
         setInventoryId(undefined);
         setComposeRead(undefined);
@@ -292,7 +313,9 @@ function ResourceWorkspace({
         <div className="resource-workspace">
           <nav className="resource-context" aria-label="Resource navigation">
             {resourceSections
-              .filter((name) => name !== 'Terminal' && name !== 'Backups & Snapshots')
+              .filter(
+                (name) => name !== 'Terminal' && (name !== 'Backups & Snapshots' || showSnapshots),
+              )
               .map((name) => (
                 <Link
                   key={name}
@@ -400,6 +423,16 @@ function ResourceWorkspace({
                 ]}
               />
             )}
+            {section === 'SSH Access' &&
+              maintenanceAvailable &&
+              maintenanceCapabilities?.sshKeys === true &&
+              (!isService || managed) && (
+                <InstanceSshKeys
+                  connectionId={connectionId}
+                  instanceId={instanceId}
+                  csrf={admin ? (csrf ?? undefined) : undefined}
+                />
+              )}
             {section === 'Domains & TLS' &&
               (isService ? (
                 <>
@@ -568,11 +601,23 @@ function ResourceWorkspace({
                 ))}
               </ul>
             )}
+            {section === 'Monitoring' &&
+              instanceId &&
+              maintenanceAvailable &&
+              maintenanceCapabilities?.metrics === true && (
+                <InstanceMetrics
+                  key={connectionId + ':' + instanceId}
+                  connectionId={connectionId}
+                  instanceId={instanceId}
+                />
+              )}
             {section === 'Monitoring' && (
               <>
                 <Facts
                   values={[
-                    ['Uptime', instanceItem?.uptime],
+                    ...(maintenanceCapabilities?.metrics === true
+                      ? []
+                      : [['Uptime', instanceItem?.uptime] as [string, unknown]]),
                     ['QEMU Guest Agent', instanceItem?.qga_status],
                     ['Estado de red', instanceItem?.network_status],
                   ]}
@@ -586,11 +631,13 @@ function ResourceWorkspace({
                     Consultar uso actual de Docker
                   </button>
                 )}
-                <RuntimeUsage
-                  inventory={inventory}
-                  observedAt={inventoryEvidence.data?.item.finished_at}
-                  failed={inventoryEvidence.isError}
-                />
+                {managed && capabilities.docker && (
+                  <RuntimeUsage
+                    inventory={inventory}
+                    observedAt={inventoryEvidence.data?.item.finished_at}
+                    failed={inventoryEvidence.isError}
+                  />
+                )}
               </>
             )}
             {section === 'Security' && (
@@ -628,8 +675,25 @@ function ResourceWorkspace({
                 )}
               </>
             )}
-            {['Terminal', 'Backups & Snapshots'].includes(section) && (
-              <Availability reason="Esta sección requiere un contrato publicado y compatible en la conexión DEV." />
+            {section === 'Backups & Snapshots' && instanceId && showSnapshots && (
+              <InstanceSnapshots
+                key={connectionId + ':' + instanceId}
+                connectionId={connectionId}
+                instanceId={instanceId}
+                csrf={admin ? (csrf ?? undefined) : undefined}
+              />
+            )}
+            {['Monitoring', 'Backups & Snapshots'].includes(section) &&
+              maintenanceAvailable &&
+              maintenance.isPending && <p role="status">Verificando capacidades de la KVM…</p>}
+            {section === 'Monitoring' && maintenanceAvailable && maintenance.isError && (
+              <Availability reason="No se pudieron verificar las capacidades de métricas de IACP." />
+            )}
+            {(section === 'Terminal' ||
+              (section === 'Backups & Snapshots' &&
+                !showSnapshots &&
+                !(maintenanceAvailable && maintenance.isPending))) && (
+              <Availability reason="Esta sección requiere un contrato compatible y una KVM disponible." />
             )}
             {notice && <p role="status">{notice}</p>}
             {operationId && managed && (

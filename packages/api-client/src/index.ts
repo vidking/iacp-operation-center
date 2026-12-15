@@ -585,6 +585,61 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  instanceMaintenance(
+    connectionId: string,
+    instanceId: string,
+    view: 'capabilities' | 'metrics' | 'snapshots' | 'snapshotOperation' | 'sshKeys',
+    signal: AbortSignal,
+    value?: string,
+  ) {
+    const route = '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/' + view;
+    const path = this.resourcePath(
+      view === 'snapshotOperation' ? route + '/' + encodeURIComponent(value ?? '') : route,
+      connectionId,
+    );
+    const suffix = view === 'metrics' && value ? '&timeframe=' + encodeURIComponent(value) : '';
+    return this.request<BffResourceItem<Record<string, unknown>>>(path + suffix, { signal });
+  }
+
+  changeSnapshot(
+    connectionId: string,
+    instanceId: string,
+    input: Record<string, unknown>,
+    csrfToken: string,
+    key: string,
+  ) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/snapshots',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken, 'idempotency-key': key },
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  changeSshKey(
+    connectionId: string,
+    instanceId: string,
+    input: { action: 'addSshKey'; publicKey: string } | { action: 'removeSshKey'; keyId: string },
+    csrfToken: string,
+  ) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/sshKeys',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ ...input, confirm: true }),
+      },
+    );
+  }
+
   retainedAddresses(connectionId: string, signal: AbortSignal) {
     return this.request<{ connectionId: string; items: RetainedAddress[] }>(
       this.resourcePath('/api/v2/network/retained-addresses', connectionId),

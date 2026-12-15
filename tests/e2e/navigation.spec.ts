@@ -1430,3 +1430,218 @@ test('controla energía desde el workspace de KVM y sigue la operación de IACP'
     fullPage: true,
   });
 });
+
+test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page }, testInfo) => {
+  const connectionId = 'dev-kvm-fixture';
+  const instanceId = 'kvm-maintenance';
+  const base = '/api/v2/instances/' + instanceId + '/maintenance/';
+  const snapshot = {
+    name: 'iacp_20261214195000',
+    description: 'Antes de mantenimiento',
+    created_at: '2026-12-14T19:50:00Z',
+  };
+  let sshPresent = false;
+  let present = false;
+  let action = '';
+  let polls = 0;
+  const requests: string[] = [];
+  await page.route('**/api/v2/connections', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: connectionId,
+          name: 'DEV fixture',
+          kind: 'controlplane-v2',
+          endpoint: 'https://dev.fixture.invalid',
+          active: true,
+          mode: 'LIVE',
+          scopeConfirmed: true,
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        item: {
+          instance_id: instanceId,
+          name: 'KVM de mantenimiento',
+          status: 'ready',
+          qga_status: 'running',
+        },
+      },
+    }),
+  );
+  await page.route('**' + base + '**', async (route) => {
+    const url = new URL(route.request().url());
+    const view = url.pathname.slice(base.length);
+    if (view === 'capabilities') {
+      await route.fulfill({
+        json: { connectionId, item: { metrics: true, snapshots: true, sshKeys: true } },
+      });
+      return;
+    }
+    if (view === 'sshKeys') {
+      if (route.request().method() === 'POST') {
+        const command = route.request().postDataJSON();
+        expect(command.confirm).toBe(true);
+        sshPresent = command.action === 'addSshKey';
+      }
+      await route.fulfill({
+        json: {
+          connectionId,
+          item: {
+            keys: sshPresent
+              ? [
+                  {
+                    key_id: 'a'.repeat(64),
+                    fingerprint: 'SHA256:' + 'a'.repeat(43),
+                    type: 'ssh-ed25519',
+                    comment: 'Clave de prueba',
+                    restricted: false,
+                  },
+                ]
+              : [],
+            capabilities: { add: true, remove: true },
+          },
+        },
+      });
+      return;
+    }
+    if (view === 'metrics') {
+      const period = url.searchParams.get('timeframe');
+      if (period === 'month') {
+        await route.fulfill({ status: 502, json: { code: 'METRICS_HYPERVISOR_UNAVAILABLE' } });
+        return;
+      }
+      await route.fulfill({
+        json: {
+          connectionId,
+          item: {
+            current: {
+              status: 'running',
+              cpu_percent: 0,
+              disk_total_bytes: 80000000000,
+              root_filesystem_used_bytes: null,
+              uptime_seconds: 0,
+            },
+            series:
+              period === 'day'
+                ? []
+                : [
+                    {
+                      time: '2026-12-14T19:45:00Z',
+                      cpu_percent: 0,
+                      memory_used_bytes: 2000000,
+                      network_in_bytes_per_second: 1000,
+                      network_out_bytes_per_second: 0,
+                      disk_read_bytes_per_second: null,
+                      disk_write_bytes_per_second: 2000,
+                    },
+                    {
+                      time: '2026-12-14T19:50:00Z',
+                      cpu_percent: 34,
+                      memory_used_bytes: 48000000,
+                      network_in_bytes_per_second: 8000,
+                      network_out_bytes_per_second: 1000,
+                      disk_read_bytes_per_second: 20000,
+                      disk_write_bytes_per_second: 28000,
+                    },
+                  ],
+          },
+        },
+      });
+      return;
+    }
+    const operation = (status: string) => ({
+      snapshot_operation_id: 'snapshot-' + action,
+      action,
+      snapshot_name: snapshot.name,
+      status,
+      created_at: snapshot.created_at,
+    });
+    if (view.startsWith('snapshotOperation/')) {
+      polls++;
+      if (polls > 1) present = action !== 'delete';
+      await route.fulfill({
+        json: { connectionId, item: operation(polls > 1 ? 'succeeded' : 'running') },
+      });
+    } else if (route.request().method() === 'POST') {
+      expect(route.request().headers()['idempotency-key']).toBeTruthy();
+      expect(route.request().postDataJSON().confirm).toBe(true);
+      action = route.request().postDataJSON().action as string;
+      requests.push(action);
+      polls = 0;
+      await route.fulfill({ status: 202, json: { connectionId, item: operation('queued') } });
+    } else {
+      await route.fulfill({
+        json: {
+          connectionId,
+          item: {
+            limit: 1,
+            snapshots: present ? [snapshot] : [],
+            last_operation: action ? operation(polls > 1 ? 'succeeded' : 'running') : null,
+            capabilities: { create: true, restore: true, delete: true, operation: true },
+          },
+        },
+      });
+    }
+  });
+  await page.goto(
+    '/app/resources/instance/' + instanceId + '?connection=' + connectionId + '&section=Monitoring',
+  );
+  const metrics = page.getByRole('region', { name: 'Métricas de la KVM' });
+  await expect(metrics.locator('dd').getByText('0 %', { exact: true })).toBeVisible();
+  await expect(metrics.getByText('80 GB', { exact: true })).toBeVisible();
+  await expect(metrics.getByText('Historial del intervalo')).toBeVisible();
+  await expect(metrics.getByText('No publicado', { exact: true }).first()).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath('kvm-monitoring-fixture.png'),
+    fullPage: true,
+  });
+
+  await metrics.getByLabel('Intervalo').selectOption('day');
+  await expect(
+    metrics.getByText('IACP no publicó muestras históricas', { exact: false }),
+  ).toBeVisible();
+  await metrics.getByLabel('Intervalo').selectOption('month');
+  await expect(metrics.getByRole('alert')).toHaveText('METRICS_HYPERVISOR_UNAVAILABLE');
+  await expect(metrics.getByText('80 GB')).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Backups & Snapshots' }).click();
+  const snapshots = page.getByRole('region', { name: 'Snapshots de la KVM' });
+  await snapshots.getByLabel('Descripción').fill(snapshot.description);
+  page.once('dialog', (dialog) => dialog.accept());
+  await snapshots.getByRole('button', { name: 'Crear snapshot' }).click();
+  await expect(snapshots.getByRole('button', { name: 'Crear snapshot' })).toBeDisabled();
+  await expect(snapshots.getByText(snapshot.description, { exact: false })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('kvm-snapshots-fixture.png'), fullPage: true });
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toContain('cambios posteriores');
+    return dialog.accept();
+  });
+  await snapshots.getByRole('button', { name: 'Restaurar' }).click();
+  await expect(snapshots.getByRole('button', { name: 'Eliminar snapshot' })).toBeEnabled();
+  page.once('dialog', (dialog) => dialog.accept());
+  await snapshots.getByRole('button', { name: 'Eliminar snapshot' }).click();
+  await expect(snapshots.getByText('IACP no reporta snapshots', { exact: false })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .toBe(true);
+  await page.getByRole('link', { name: 'SSH Access' }).click();
+  const sshKeys = page.getByRole('region', { name: 'Claves SSH de root' });
+  await sshKeys
+    .getByLabel('Clave pública SSH', { exact: true })
+    .fill('ssh-ed25519 ' + 'A'.repeat(55));
+  page.once('dialog', (dialog) => dialog.accept());
+  await sshKeys.getByRole('button', { name: 'Autorizar clave' }).click();
+  await expect(sshKeys.getByText('Clave de prueba', { exact: false })).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await sshKeys.getByRole('button', { name: 'Retirar clave' }).click();
+  await expect(sshKeys.getByText('IACP no reporta claves autorizadas.')).toBeVisible();
+  expect(requests).toEqual(['create', 'restore', 'delete']);
+});
