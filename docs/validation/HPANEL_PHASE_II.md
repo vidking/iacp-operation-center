@@ -53,3 +53,16 @@ El volumen SQLite local contiene cero conexiones y cero usuarios. La ruta autori
 Aplicar el digest de esta candidata en `IACOC_IMAGE` de la Stack Portainer, con la Registry privada `scm.cyberfuel.com` seleccionada. Conservar el volumen `configuration-v2`, el archivo indicado por `IACOC_KEYRING_HOST_FILE`, el `LIVE_ENABLED` vigente y la allowlist `IACP_ALLOWED_TARGETS`. El [procedimiento de Portainer y preflight](HPANEL_CERTIFICATION.md#validación-de-entrega-y-portainer) detalla red `proxy_network`, router `websecure`, TLS y backup de SQLite y keyring.
 
 Guardar el digest efectivo anterior antes de actualizar. Para volver atrás, restaurar ese valor en `IACOC_IMAGE`, redeplegar con los mismos volúmenes y comprobar readiness y login. Si la Stack está en RC4, su referencia es `scm.cyberfuel.com/cyberfuel/iacoc@sha256:4738298a294948269218103f49524366e16af125ce85b241491d3acd75ea29a9`. El código de fase II conserva el esquema SQLite de RC4.
+
+## Entrega OCI 2.0.0-rc.5
+
+- Commit funcional `1e0b6970565a31a899e971f904b91470534b7b47`, publicado en `feat/iacoc-hpanel-evolution`.
+- Tag `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.5-1e0b6970565a31a899e971f904b91470534b7b47`.
+- Digest del índice `sha256:5c1a58a0758b4ee2cfaeef09d19b445bbe46f64e098f3bb7b269dc49d771a30d`.
+- Manifiesto `linux/amd64` `sha256:d5897df7fc5972fd3ac1587b2b7fdf320cfc052e5ac62638f1b62df02c4e532f`.
+
+```dotenv
+IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:5c1a58a0758b4ee2cfaeef09d19b445bbe46f64e098f3bb7b269dc49d771a30d
+```
+
+Publicación mediante `docker buildx build --platform linux/amd64 --target production --push`. El inspect remoto del tag coincidió con el digest devuelto por Buildx. `docker buildx imagetools inspect --raw` confirmó el manifiesto amd64. El pull autenticado con `docker pull --platform linux/amd64` por digest y `docker image inspect` confirmaron arquitectura, versión y revisión. El smoke del artefacto remoto pasó en un contenedor aislado con red deshabilitada y LIVE apagado. Compose resolvió el digest publicado, filesystem de solo lectura y cero puertos publicados. La actualización empresarial queda a cargo del flujo manual de Portainer.
