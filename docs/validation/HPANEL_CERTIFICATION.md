@@ -49,3 +49,53 @@ IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:4738298a294948269218103f495
 ```
 
 Publicación con `docker buildx build --platform linux/amd64 --target production --push`. El digest devuelto por el build coincide con el inspect remoto del tag. `docker buildx imagetools inspect --raw` confirmó el manifiesto de plataforma. `docker pull --platform linux/amd64` autenticado por digest y `docker image inspect` confirmaron artefacto, arquitectura, versión y revisión. Se repitió el smoke con el digest remoto en red `none` y LIVE deshabilitado, con el mismo resultado PASS. Compose resolvió exactamente el digest sin puertos publicados. La Stack empresarial quedó fuera de la publicación OCI.
+
+## Fase III · laboratorio GUI aislado
+
+La fase continúa desde RC5 (`1e0b697`). El Compose [de certificación](../../deploy/certification/docker-compose.yml) crea el proyecto `iacoc-dev-certification` con red, SQLite y keyring independientes. Publica exclusivamente `http://localhost:5182` en loopback y permite únicamente IACP DEV. Se verificó la dirección de DEV en la resolución local y con TLS válido desde el host y desde el contenedor. El sitio productivo conserva su flujo de Portainer.
+
+### Acceso y autorización
+
+1. En la estación donde corre Compose, abrir [IaCoC de certificación](http://localhost:5182/login) con `laboratorio.admin`. Su contraseña local se guardó en el gestor Secret Service bajo `service=iacoc-dev-certification` y `account=laboratorio.admin`. Para pegarla directamente en Wayland, ejecutar `secret-tool lookup service iacoc-dev-certification account laboratorio.admin | tr -d '\n' | wl-copy --paste-once`. Esta contraseña solo abre IaCoC local.
+2. El contrato y `api/main.py::authorize` del orquestador comparan el Bearer de la petición con el Bearer configurado en el entorno. `docs/CONFIGURACION_RUNTIME.md` documenta custodia y separación DEV/PROD. El procedimiento publicado cubre acceso administrativo y no publica una emisión delegada por cliente o scope de laboratorio. El administrador de IACP debe autorizar y aprovisionar por su canal seguro un Bearer válido para **DEV y la campaña MNG**. Si la política no permite entregar el Bearer vigente a la integración, queda pendiente un mecanismo de acceso delegado del equipo de Control Plane. SSH al Control Plane se usó para inspección de revisión.
+3. En **Connectors → Preparar conexión DEV**, introducir el Bearer directamente en el campo de contraseña, pulsar **Agregar y validar** y revisar el único alcance remoto mostrado. Confirmar con **Confirmar y conectar**. Verificar `LIVE`, estado `active` o `active-partial`, ambiente `lab` y catálogo en **Descubrimiento DEV**. El servidor comprueba TLS, health, autorización de lectura de planes y observabilidad; los permisos de ejecución se verifican en la campaña con recursos nuevos. IaCoC cifra la credencial con su keyring separado.
+4. Para rotar localmente, seleccionar **Editar**, registrar el Bearer de reemplazo autorizado, validar y confirmar el alcance nuevamente. Una credencial anterior rechazada por IACP debe dejar de habilitar lecturas y operaciones. **Desconectar** revoca el uso LIVE local; **Eliminar** retira la credencial cifrada de IaCoC. La revocación efectiva de un Bearer de IACP compete al administrador del Control Plane.
+
+Se inicializaron el administrador y el keyring en sus volúmenes. Chromium confirmó login, sesión productiva en loopback y el formulario DEV con el endpoint esperado. La prueba de conectividad desde el contenedor devolvió HTTP 200 para readiness de DEV. [Evidencia del formulario sin credencial](../evidence/hpanel-phase-iii/desktop/dev-sin-credencial-blocked.png).
+
+### Revisión efectiva y evidencia de Control Plane
+
+DEV siguió sirviendo `2c55991` y el OpenAPI público conservó SHA-256 `fc8d9616e3fc3ca2fba443dd08b53a7905d36c06ebccb22d16495b9336d0bfa8`. Se inspeccionaron el contrato de portal, CLI, modelos, rutas y el diff de trabajo de `feat/plataforma-integral-dev` en lectura.
+
+| Capacidad de referencia hPanel | IACP efectivo y cambio observado | IaCoC fase III | Evidencia |
+| --- | --- | --- | --- |
+| Login y acceso a agentes | `ca99416` registra login nativo de Hermes 1.0.3 en KVM y acceso protegido. Chat/WebSocket y actualización física quedaron bloqueados por el cupo TLS. Staging puede terminar en `staging_tls_verified` sin habilitar administración | Acceso y estado de autenticación publicados, sin inferir funcionalidad. La certificación de acceso y chat permanece pendiente | Evidencia previa del Control Plane · `docs/auditorias/HERMES_INICIO_SESION_UNICO_DEV_20261214.md` |
+| Workspace y energía | Contratos de lectura y acciones fijas de energía de la instancia | Acciones rápidas contextualizadas y seguimiento de operación con estado de energía autorizado | LOCAL_PASS y CONTRACT_PASS |
+| Traspaso y propiedad | `DELETE /v1/service-instances/{service_id}/management`. IACP borra su custodia de variables y Compose y mantiene los servicios en la VM | Acción con confirmación en Security, validación BFF, invalidación de evidencia y protección tras el traspaso | Pruebas negativas de rol, CSRF y mutaciones posteriores |
+| Eliminación e IPAM | `GET /v1/network/retained-addresses` y retención por DNS/TTL. `9709d60` documentó liberación automática previa | Operations muestra retenciones, motivo y próxima revisión solo a Administrator. Una lista vacía representa la evidencia actual del contrato | Prueba BFF y Chromium. Verificar liberación junto con estado terminal en cada campaña |
+| Docker y persistencia | Compose e inventario gestionados por IACP. El borrado preserva volúmenes por defecto; `pull` y `redeploy` se limitan a proyectos personalizados | BFF comprueba el registro del proyecto antes de enviar operaciones genéricas que actualizan imágenes | Prueba negativa de proyecto administrado. LIVE_GUI_BLOCKED para persistencia tras borrado |
+| Application Management, variables y dominios | Contratos y comportamiento incorporados en RC5 | Interfaces y seguimiento preservados. Reautenticación del agente entregado al propietario se rechaza en el BFF | LOCAL_PASS de RBAC y protección; LIVE_GUI_BLOCKED |
+| Métricas históricas y snapshots | En el árbol en desarrollo aparecen `GET /v1/instances/{id}/metrics` con intervalos, snapshots y consulta de operaciones propias. El OpenAPI DEV observado aún carece de esas rutas | Uso puntual y evidencia vigente. Las secciones pendientes se documentan y las acciones esperan el contrato desplegado | BACKEND_PENDING |
+| Actualización administrada, Multi-CA, terminal, firewall y backups | Sin contrato efectivo de ejecución compatible en DEV | Evidencia TLS/ACME publicada y dependencias abiertas | BACKEND_PENDING |
+
+### Campaña, evidencias y criterios
+
+| Producto | Estado físico IaCoC | Primera verificación cuando esté autorizado |
+| --- | --- | --- |
+| KVM | LIVE_GUI_BLOCKED | Un aprovisionamiento, energía, red y eliminación, luego verificar VMID, DNS e IPAM |
+| n8n | LIVE_GUI_BLOCKED | Acceso web, Docker y persistencia de un volumen exclusivo tras eliminación del proyecto |
+| Nextcloud | LIVE_GUI_BLOCKED | Acceso y archivo de prueba, dominio y TLS antes y después del lifecycle |
+| Hermes Agent | LIVE_GUI_BLOCKED | OAuth autorizado, login único nativo y conversación funcional con evidencia. Coordinar cupo TLS con Control Plane |
+| OpenClaw | LIVE_GUI_BLOCKED | Pairing y estado del gateway, acceso y verificación funcional con proveedor autorizado |
+
+El bloqueo común es la autorización y entrega del Bearer DEV al entorno aislado, seguida de una ventana MNG coordinada con el equipo de Control Plane. El smoke empieza con concurrencia uno. `scripts/live-portal-gui-matrix.mjs` conserva las opciones `IACOC_GUI_CASE_LIMIT=1`, `IACOC_GUI_MAX_CONCURRENCY=1` e `IACOC_GUI_BASE_URL=http://localhost:5182`; para ejecutar Chromium en Docker sobre loopback, usar el runner con `--network host`. El script recibe usuario y contraseña local por stdin. Seleccionar solo recursos desechables del run y comprobar la limpieza en Operations. Las pruebas del orquestador mediante CLI o Docs conservan su atribución original.
+
+Las capturas de escritorio, tablet y móvil están clasificadas en la [evidencia de fase III](../evidence/hpanel-phase-iii/README.md). La revisión visual usa como referencia la jerarquía del [Overview y navegación de hPanel](https://www.hostinger.com/support/5726606-how-to-use-the-vps-dashboard-in-hostinger/), la agrupación de [Docker Projects](https://www.hostinger.com/support/hostinger-vps-how-to-manage-your-docker-projects/) y la [configuración de Contabo](https://help.contabo.com/en/support/solutions/articles/103000394299-how-to-order-a-contabo-product).
+
+### Resultados de validación de fase III
+
+- `./scripts/validate.sh` alcanzó `V2_VALIDATION_PASS` con 66 pruebas de workspace y 100 escenarios Playwright. La suite cubre cinco viewports y la prueba existente de navegación con upstream lento.
+- Tras inspeccionar la captura móvil, se confinó el desbordamiento de retenciones a su tabla. El código final pasó `npm run lint`, `npm run check` y los cinco escenarios de Operations con medición del ancho del documento.
+- `./scripts/validate-persistence.sh` alcanzó `V2_PERSISTENCE_PASS` con 40 pruebas BFF. Las pruebas cubren rechazo por sesión, rol, CSRF, PROD, contrato, proyectos protegidos y acciones tras el traspaso.
+- El detector de OpenAPI sobre DEV devolvió `OPENAPI_DRIFT_CLEAR`. El build OCI local y smoke con red deshabilitada aprobaron liveness, readiness, sesión y rutas SPA; el endpoint operativo devolvió 401 sin sesión. El chunk inicial de producción permanece por encima de 500 kB.
+- `LIVE_GUI_BLOCKED` para KVM, n8n, Nextcloud, Hermes y OpenClaw. Permanece pendiente una conexión DEV autorizada para la campaña en el laboratorio ya desplegado.

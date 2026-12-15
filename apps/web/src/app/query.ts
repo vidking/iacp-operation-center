@@ -667,3 +667,12 @@ export function useManagementRead(
     refetchIntervalInBackground: false,
   });
 }
+
+export function useRetainedAddresses(connectionId: string, enabled: boolean) {
+  return useRemoteQuery({
+    queryKey: ['retained-addresses', connectionId],
+    queryFn: ({ signal }) => apiClient.retainedAddresses(connectionId, signal),
+    enabled,
+    retry: false,
+  });
+}

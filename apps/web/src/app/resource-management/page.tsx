@@ -7,6 +7,7 @@ import { ServiceDomainsPanel } from '../domains';
 import { formatRemoteDate, statusLabel } from '../format';
 import { remoteText } from '../provisioning/model';
 import { RuntimeUsage } from './runtime-usage';
+import { InstancePowerActions } from './instance-power-actions';
 import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
 import { Facts, records, type ManagementRun } from './evidence';
@@ -144,7 +145,8 @@ function ResourceWorkspace({
   const actions = Array.isArray(policy?.actions) ? policy.actions : [];
 
   async function run(command: Command, body: Record<string, unknown>) {
-    if (!csrf || !canRequest || !capabilities[command] || submitting.current) return false;
+    const authorized = command === 'revokeManagement' ? admin && managed && !pending : canRequest;
+    if (!csrf || !authorized || !capabilities[command] || submitting.current) return false;
     submitting.current = true;
     setBusy(true);
     setNotice('');
@@ -175,6 +177,27 @@ function ResourceWorkspace({
         key,
       );
       intent.current = undefined;
+      if (command === 'revokeManagement' && item.mode === 'self_managed') {
+        await queryClient.cancelQueries({ queryKey: ['resource-management', connectionId, id] });
+        queryClient.setQueryData(
+          ['resource-management', connectionId, id, 'management', undefined],
+          { connectionId, item },
+        );
+        queryClient.removeQueries({
+          predicate: ({ queryKey }) =>
+            queryKey[0] === 'resource-management' &&
+            queryKey[1] === connectionId &&
+            queryKey[2] === id &&
+            queryKey[3] !== 'management',
+        });
+        setOperationId(undefined);
+        setInventoryId(undefined);
+        setComposeRead(undefined);
+        setComposeValidation(undefined);
+        void queryClient.invalidateQueries({ queryKey: ['service-detail', connectionId, id] });
+        setNotice('IACP confirmó el traspaso a administración del propietario.');
+        return true;
+      }
       if (typeof item.guest_operation_id === 'string') {
         setOperationId(item.guest_operation_id);
         if (body.action === 'inventory' && command === 'docker')
@@ -268,17 +291,19 @@ function ResourceWorkspace({
       ) : (
         <div className="resource-workspace">
           <nav className="resource-context" aria-label="Resource navigation">
-            {resourceSections.map((name) => (
-              <Link
-                key={name}
-                to="/app/resources/$kind/$resourceId"
-                params={{ kind, resourceId: id }}
-                search={{ connection: connectionId, section: name }}
-                aria-current={section === name ? 'page' : undefined}
-              >
-                {name}
-              </Link>
-            ))}
+            {resourceSections
+              .filter((name) => name !== 'Terminal' && name !== 'Backups & Snapshots')
+              .map((name) => (
+                <Link
+                  key={name}
+                  to="/app/resources/$kind/$resourceId"
+                  params={{ kind, resourceId: id }}
+                  search={{ connection: connectionId, section: name }}
+                  aria-current={section === name ? 'page' : undefined}
+                >
+                  {name}
+                </Link>
+              ))}
           </nav>
           <section className="glass-surface resource-workspace-panel">
             <h2>{section}</h2>
@@ -323,7 +348,15 @@ function ResourceWorkspace({
                       Abrir aplicación
                     </a>
                   )}
-                  {['Docker Manager', 'Domains & TLS', 'Logs', 'Activity'].map((view) => (
+                  {(isService
+                    ? [
+                        ...(managed && capabilities.docker ? ['Docker Manager'] : []),
+                        'Domains & TLS',
+                        ...(managed && capabilities.application ? ['Logs'] : []),
+                        'Activity',
+                      ]
+                    : ['Infrastructure', 'Monitoring', 'Activity']
+                  ).map((view) => (
                     <Link
                       key={view}
                       className="button button-small"
@@ -335,6 +368,15 @@ function ResourceWorkspace({
                     </Link>
                   ))}
                 </div>
+                {instanceItem && instanceId && (
+                  <InstancePowerActions
+                    key={instanceId}
+                    connectionId={connectionId}
+                    instanceId={instanceId}
+                    csrf={admin ? (csrf ?? undefined) : undefined}
+                    ready={instanceItem.status === 'ready'}
+                  />
+                )}
               </>
             )}
             {(section === 'Infrastructure' ||
@@ -551,8 +593,43 @@ function ResourceWorkspace({
                 />
               </>
             )}
-            {['Security', 'Terminal', 'Backups & Snapshots'].includes(section) && (
-              <Availability reason="Esta sección requiere un contrato de IACP para administrar el recurso." />
+            {section === 'Security' && (
+              <>
+                <Facts
+                  values={[
+                    ['Modalidad de aplicación', policy?.mode],
+                    [
+                      'Operaciones de invitado',
+                      policy?.available === true
+                        ? 'Disponibles según sus permisos'
+                        : policy?.unavailable_reason,
+                    ],
+                  ]}
+                />
+                {managed && capabilities.revokeManagement && admin && (
+                  <button
+                    className="button button-small button-danger"
+                    disabled={
+                      busy ||
+                      Boolean(pending) ||
+                      records(policy?.operations).some((item) => item.status === 'running')
+                    }
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `¿Traspasar la administración de ${title} al propietario? IACP perderá la custodia de variables y proyectos registrados. Los servicios seguirán en la instancia y el traspaso es definitivo.`,
+                        )
+                      )
+                        void run('revokeManagement', { confirm: true });
+                    }}
+                  >
+                    Traspasar administración al propietario
+                  </button>
+                )}
+              </>
+            )}
+            {['Terminal', 'Backups & Snapshots'].includes(section) && (
+              <Availability reason="Esta sección requiere un contrato publicado y compatible en la conexión DEV." />
             )}
             {notice && <p role="status">{notice}</p>}
             {operationId && managed && (

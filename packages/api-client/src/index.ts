@@ -1,3 +1,4 @@
+import type { RetainedAddress } from '@iacoc/contracts';
 import type {
   ActivationRequest,
   AgentConnections,
@@ -584,6 +585,13 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  retainedAddresses(connectionId: string, signal: AbortSignal) {
+    return this.request<{ connectionId: string; items: RetainedAddress[] }>(
+      this.resourcePath('/api/v2/network/retained-addresses', connectionId),
+      { signal },
+    );
+  }
+
   managementRead(
     connectionId: string,
     serviceId: string,
@@ -614,7 +622,8 @@ export class IacocApiClient implements BffContract {
       | 'createProject'
       | 'updateProject'
       | 'removeProject'
-      | 'applyDomain',
+      | 'applyDomain'
+      | 'revokeManagement',
     input: unknown,
     csrfToken: string,
     idempotencyKey: string,

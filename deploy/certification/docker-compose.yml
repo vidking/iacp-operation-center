@@ -1,0 +1,40 @@
+name: iacoc-dev-certification
+
+services:
+  portal:
+    image: ${IACOC_CERT_IMAGE:-scm.cyberfuel.com/cyberfuel/iacoc@sha256:5c1a58a0758b4ee2cfaeef09d19b445bbe46f64e098f3bb7b269dc49d771a30d}
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - '127.0.0.1:5182:4100'
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: '4100'
+      PUBLIC_ORIGIN: http://localhost:5182
+      LIVE_ENABLED: 'true'
+      IACP_ALLOWED_TARGETS: '[{"origin":"https://dev-iac.cyberfuel.com","addresses":["${IACOC_DEV_ADDRESS:?Set the approved DEV IP}"]}]'
+      IACOC_V2_DB_PATH: /var/lib/iacoc-v2/iacoc.sqlite
+      IACOC_KEYRING_FILE: /run/iacoc-secrets/keyring.json
+    volumes:
+      - data:/var/lib/iacoc-v2
+      - keyring:/run/iacoc-secrets
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    healthcheck:
+      test:
+        [
+          CMD,
+          node,
+          -e,
+          "fetch('http://127.0.0.1:4100/health/ready',{signal:AbortSignal.timeout(3000)}).then(response=>{if(!response.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+
+volumes:
+  data:
+  keyring:

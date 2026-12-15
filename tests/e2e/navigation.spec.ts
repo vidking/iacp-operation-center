@@ -310,6 +310,9 @@ test('muestra una sola confirmación y no reinicia el alcance pendiente', async 
     });
   });
 
+  await page.route('**/api/v2/plans?**', (route) =>
+    route.fulfill({ json: { items: [{ plan_id: 'fixture-kvm' }] } }),
+  );
   await page.goto('/app/connectors');
   await expect(page.getByText('Conector existente')).toBeVisible();
   await page.getByRole('button', { name: 'Preparar conexión DEV' }).click();
@@ -338,6 +341,9 @@ test('muestra una sola confirmación y no reinicia el alcance pendiente', async 
     page.getByText('Alcance single-tenant confirmado. La conexión quedó activa'),
   ).toBeVisible();
   expect(activationBody).toEqual({ action: 'activate', confirmSingleTenant: true });
+  const discovery = page.getByRole('region', { name: 'Descubrimiento DEV' });
+  await expect(discovery.getByText('Ambientes: lab')).toBeVisible();
+  await expect(discovery.getByText('Planes publicados: 1')).toBeVisible();
 });
 
 test('muestra los seis workers en una grilla uniforme y abre su detalle', async ({ page }) => {
@@ -467,7 +473,7 @@ test('muestra los seis workers en una grilla uniforme y abre su detalle', async 
 
 test('presenta Operations como historial compacto y abre el detalle correlacionado', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.unroute('**/api/v2/connections');
   const connection = {
     id: 'controlplane-v2-operations-test',
@@ -536,8 +542,35 @@ test('presenta Operations como historial compacto y abre el detalle correlaciona
     });
   });
 
+  await page.route('**/api/v2/network/retained-addresses?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        items: [
+          {
+            address: '192.0.2.10',
+            instance_id: 'instance-card-1',
+            name: 'fixture-retirada',
+            domains: ['cliente.example.test'],
+            reason: 'external_dns_pointing',
+            escalated: false,
+            next_check_at: null,
+          },
+        ],
+      },
+    }),
+  );
   await page.goto('/app/operations');
   await expect(page.locator('.remote-record-card')).toHaveCount(1);
+  await page.getByText('Direcciones pendientes de liberación', { exact: true }).click();
+  await expect(page.getByRole('cell', { name: '192.0.2.10' })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath('retained-addresses-fixture.png'),
+    fullPage: true,
+  });
   await page.locator('.remote-record-card').click();
   const operationDialog = page.getByRole('dialog');
   await expect(operationDialog).toBeVisible();
@@ -1186,6 +1219,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
           validateEnvironment: true,
           applyEnvironment: true,
           applyDomain: true,
+          revokeManagement: true,
           validateProject: true,
           createProject: true,
           updateProject: true,
@@ -1213,6 +1247,10 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
         compose: 'services: {}',
       });
       item = { valid: false, code: 'COMPOSE_SERVICE_REQUIRED', path: 'services' };
+    } else if (path.endsWith('/revokeManagement')) {
+      expect(route.request().postDataJSON()).toEqual({ confirm: true });
+      managed = false;
+      item = { service_id: service.service_id, mode: 'self_managed' };
     } else if (path.endsWith('/applyDomain')) {
       expect(route.request().postDataJSON()).toEqual({
         domainId: 'fixture-domain',
@@ -1315,9 +1353,80 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
     .toBe(true);
-  managed = false;
-  await page.reload();
+  if (testInfo.project.name === 'desktop') {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
+    await nav.getByRole('link', { name: 'Overview' }).click();
+    await page.screenshot({
+      path: testInfo.outputPath('resource-light-1440x900-fixture.png'),
+      fullPage: true,
+    });
+  }
+  await nav.getByRole('link', { name: 'Security' }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Traspasar administración al propietario' }).click();
+  await expect(
+    page.getByText('IACP confirmó el traspaso a administración del propietario.'),
+  ).toBeVisible();
   await nav.getByRole('link', { name: 'Docker Manager' }).click();
   await expect(page.getByText('Capacidad no disponible')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Consultar inventario Docker' })).toHaveCount(0);
+});
+
+test('controla energía desde el workspace de KVM y sigue la operación de IACP', async ({
+  page,
+}, testInfo) => {
+  const connection = {
+    id: 'dev-kvm-fixture',
+    kind: 'controlplane-v2',
+    mode: 'LIVE',
+    scopeConfirmed: true,
+    active: true,
+    status: 'active-partial',
+    name: 'DEV fixture',
+  };
+  const instanceId = 'fixture-kvm-policy';
+  let state = 'stopped';
+  let submitted = false;
+  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
+  await page.route('**/api/v2/instances/' + instanceId + '?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: { instance_id: instanceId, name: 'KVM Certification Lab', status: 'ready' },
+      },
+    }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '/power?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: { power_state: state, mutations_available: true },
+      },
+    }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '/power/start?**', (route) => {
+    expect(route.request().method()).toBe('POST');
+    submitted = true;
+    state = 'running';
+    return route.fulfill({
+      status: 202,
+      json: { status: 202, result: { operation_id: 'fixture-kvm-power' } },
+    });
+  });
+  await page.route('**/api/v2/operations/fixture-kvm-power?**', (route) =>
+    route.fulfill({ json: { connectionId: connection.id, item: { status: 'succeeded' } } }),
+  );
+  await page.goto('/app/resources/instance/' + instanceId + '?connection=' + connection.id);
+  const power = page.getByRole('region', { name: 'Energía de la instancia' });
+  await expect(power.getByRole('button', { name: 'Apagar' })).toBeDisabled();
+  page.once('dialog', (dialog) => dialog.accept());
+  await power.getByRole('button', { name: 'Encender' }).click();
+  await expect(power.getByText('Operación Completada · fixture-kvm-power')).toBeVisible();
+  await expect(power.getByRole('button', { name: 'Apagar' })).toBeEnabled();
+  expect(submitted).toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath('resource-power-fixture.png'),
+    fullPage: true,
+  });
 });

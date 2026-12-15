@@ -54,6 +54,7 @@ import {
   useConnections,
   useApplications,
   useEvents,
+  useEnvironments,
   useIncidents,
   useInstance,
   useInstanceDetail,
@@ -87,6 +88,7 @@ import {
   Pagination,
   UnavailableState,
 } from './components';
+import { RetainedAddresses } from './retained-addresses';
 import { ServiceDomainsPanel } from './domains';
 import { stringOptions } from './provisioning/model';
 import { formatRemoteDate, statusLabel } from './format';
@@ -3102,12 +3104,17 @@ function RemoteModulePage({
     );
   return (
     <PageFrame eyebrow={eyebrow} title={title} description={description} onRefresh={refreshHistory}>
-      <GlassSurface className="module-surface">
+      <GlassSurface className="module-surface history-surface">
         <ActiveConnectionRequired
           connections={connections.data ?? []}
           connectionId={connectionId}
           onChange={setConnectionId}
         />
+        {kind === 'operations' &&
+          selectedConnection?.active &&
+          session.data?.user?.role === 'Administrador' && (
+            <RetainedAddresses key={selectedConnection.id} connectionId={selectedConnection.id} />
+          )}
         <div className="module-toolbar history-toolbar">
           <form
             className="history-correlation"
@@ -5010,6 +5017,11 @@ export function ConnectorsPage() {
     connections.data?.find((connection) => connection.id === editingConnectionId) ?? null;
   const csrfToken = session.data?.csrfToken;
   const isAdmin = session.data?.user?.role === 'Administrador';
+  const activeDev =
+    selected?.kind === 'controlplane-v2' && selected.active && selected.mode === 'LIVE';
+  const devSourceId = activeDev ? selected.id : null;
+  const discoveredEnvironments = useEnvironments(devSourceId, Boolean(isAdmin && activeDev));
+  const discoveredPlans = usePlans(devSourceId, Boolean(isAdmin && activeDev));
 
   useEffect(() => {
     if (selected) setSelectedEnvironment(selected.kind);
@@ -5431,6 +5443,29 @@ export function ConnectorsPage() {
                   ) : null}
                 </div>
               ))
+            )}
+            {isAdmin && activeDev && (
+              <section className="detail-callout" aria-label="Descubrimiento DEV">
+                <strong>Descubrimiento tras activar DEV</strong>
+                <p>
+                  Ambientes:{' '}
+                  {discoveredEnvironments.isError
+                    ? 'Consulta rechazada por la fuente'
+                    : discoveredEnvironments.data?.environments
+                        .map((item) => remoteText(item, ['environment', 'id', 'name']))
+                        .join(', ') || 'Pendiente de evidencia'}
+                </p>
+                <p>
+                  Planes publicados:{' '}
+                  {discoveredPlans.isError
+                    ? 'Consulta rechazada por la fuente'
+                    : (discoveredPlans.data?.items.length ?? 'Pendiente de evidencia')}
+                </p>
+                <p className="muted-copy">
+                  IACP decide los permisos de ejecución y la disponibilidad al solicitar cada
+                  operación.
+                </p>
+              </section>
             )}
             {selected && isAdmin ? (
               <div className="connection-environment-editor">

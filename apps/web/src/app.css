@@ -8061,3 +8061,18 @@ input[type='checkbox'] {
 .compose-diff ins {
   color: var(--accent-strong);
 }
+
+.history-surface {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.retained-addresses,
+.retained-addresses .resource-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.retained-addresses .resource-table {
+  min-width: 32rem;
+  overflow-wrap: anywhere;
+}
