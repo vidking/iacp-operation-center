@@ -10,8 +10,6 @@ import {
   LogOut,
   Menu,
   Moon,
-  PanelLeftClose,
-  PanelLeftOpen,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -20,30 +18,16 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { createPortal } from 'react-dom';
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PropsWithChildren,
-  type ReactNode,
-} from 'react';
-import { Link, Outlet, useLocation, useNavigate } from '@tanstack/react-router';
-import { GlassSurface, StatusDot } from '@iacoc/ui';
+import { useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
+import { Link, Outlet, useNavigate } from '@tanstack/react-router';
+import { GlassSurface } from '@iacoc/ui';
 import { apiClient } from '@iacoc/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { navigationItems } from './navigation';
-import { clearSessionScopedQueryState, useSession, useSettings } from './query';
+import { advancedNavigation, navigationItems, portalNavigation } from './navigation';
+import { clearSessionScopedQueryState, useConnections, useSession, useSettings } from './query';
 
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [expanded, setExpanded] = useState(
-    () => window.localStorage.getItem('iacoc-nav-expanded') === 'true',
-  );
-  function toggleSidebar() {
-    window.localStorage.setItem('iacoc-nav-expanded', String(!expanded));
-    setExpanded(!expanded);
-  }
   useEffect(() => {
     if (!mobileOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -53,32 +37,16 @@ export function AppShell() {
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [mobileOpen]);
   return (
-    <div className={expanded ? 'app-shell sidebar-expanded' : 'app-shell'}>
+    <div className="portal-shell">
       <PreferenceApplier />
-      <button
-        className="mobile-menu-button"
-        aria-label={mobileOpen ? 'Cerrar navegación' : 'Abrir navegación'}
-        aria-controls="app-navigation"
-        aria-expanded={mobileOpen}
-        onClick={() => setMobileOpen((open) => !open)}
-      >
-        {mobileOpen ? <X size={18} /> : <Menu size={18} />}
-      </button>
-      {mobileOpen ? (
-        <button
-          className="sidebar-backdrop"
-          type="button"
-          aria-label="Cerrar navegación"
-          onClick={() => setMobileOpen(false)}
-        />
-      ) : null}
-      <Sidebar mobileOpen={mobileOpen} onNavigate={() => setMobileOpen(false)} />
-      <div className="shell-main">
-        <Topbar expanded={expanded} onToggle={toggleSidebar} />
-        <main className="page-region">
-          <Outlet />
-        </main>
-      </div>
+      <Topbar
+        mobileOpen={mobileOpen}
+        onToggle={() => setMobileOpen((open) => !open)}
+        onNavigate={() => setMobileOpen(false)}
+      />
+      <main className="portal-main">
+        <Outlet />
+      </main>
       <CommandPalette />
     </div>
   );
@@ -129,108 +97,72 @@ function PreferenceApplier() {
   return null;
 }
 
-function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: () => void }) {
-  const navigate = useNavigate();
-  const grouped = useMemo(
-    () =>
-      ['Cloud Platform', 'Operations Center', 'Integration & Certification', 'Administration']
-        .map((section) => ({
-          section,
-          items: navigationItems.filter((item) => item.section === section),
-        }))
-        .filter((group) => group.items.length > 0),
-    [],
-  );
+function Topbar({
+  mobileOpen,
+  onToggle,
+  onNavigate,
+}: {
+  mobileOpen: boolean;
+  onToggle: () => void;
+  onNavigate: () => void;
+}) {
+  const { data } = useSession();
+  const connections = useConnections(Boolean(data?.authenticated));
+  const active = connections.data?.filter((item) => item.active) ?? [];
+  const environment =
+    active.length === 1
+      ? active[0]?.kind === 'controlplane-v2'
+        ? 'DEV'
+        : 'PROD'
+      : active.length > 1
+        ? `${active.length} conexiones`
+        : undefined;
   return (
-    <aside
-      className={['sidebar', mobileOpen ? 'sidebar-open' : ''].join(' ')}
-      id="app-navigation"
-      aria-label="Navegación principal"
-    >
-      <div className="brand-block">
-        <img src="/branding/iacp-mark.svg" alt="" className="brand-mark" />
-        <div>
-          <strong>Infrastructure as Code</strong>
-          <span>Operation Center</span>
-        </div>
-      </div>
-      <img
-        src="/branding/cyberfuel-wordmark.svg"
-        alt="Cyberfuel.com"
-        className="cyberfuel-wordmark"
-      />
-      {grouped.map(({ section, items }) => (
-        <nav className="nav-group" aria-label={section} key={section}>
-          <span className="nav-label">{section}</span>
-          {items.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.to}
-                aria-label={item.label}
-                title={item.label}
-                to={item.to as never}
-                activeProps={{ className: 'nav-item nav-item-active' }}
-                inactiveProps={{ className: 'nav-item' }}
-                onClick={(event) => {
-                  event.preventDefault();
-                  onNavigate();
-                  void navigate({ to: item.to as never });
-                }}
-              >
-                <Icon size={16} strokeWidth={1.8} />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-      ))}
-      <div className="sidebar-footer" title="Runtime real">
-        <ShieldCheck size={16} aria-label="Runtime real" />
-      </div>
-    </aside>
-  );
-}
-
-function Topbar({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
-  const { data, isPending } = useSession();
-  const pathname = useLocation({ select: (location) => location.pathname });
-  const section = navigationItems.find((entry) => entry.to === pathname)?.label;
-  return (
-    <header className="topbar">
-      <div className="breadcrumbs">
+    <header className="portal-header">
+      <div className="portal-header-inner">
         <button
-          className="icon-button desktop-nav-toggle"
           type="button"
-          aria-label={expanded ? 'Contraer navegación' : 'Expandir navegación'}
+          className="portal-menu-toggle"
+          aria-label={mobileOpen ? 'Cerrar navegación' : 'Abrir navegación'}
           aria-controls="app-navigation"
-          aria-expanded={expanded}
+          aria-expanded={mobileOpen}
           onClick={onToggle}
         >
-          {expanded ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
+          {mobileOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
-        <strong>IaCoC</strong>
-        {section ? (
-          <>
-            <span className="breadcrumb-separator">/</span>
-            <span>{section}</span>
-          </>
-        ) : null}
-      </div>
-      <div className="topbar-actions">
-        <button
-          className="command-trigger"
-          onClick={() => window.dispatchEvent(new Event('open-command-palette'))}
+        <Link className="portal-brand" to="/app/overview" onClick={onNavigate}>
+          <img src="/branding/iacp-mark.svg" alt="" />
+          <strong>Cyberfuel Cloud</strong>
+        </Link>
+        <nav
+          className="portal-nav"
+          id="app-navigation"
+          data-open={mobileOpen}
+          aria-label="Navegación principal"
         >
-          <Search size={15} />
-          <span>Buscar...</span>
-          <kbd>⌘ K</kbd>
-        </button>
-        <span className="connection-indicator">
-          <StatusDot tone={data?.authenticated ? 'success' : 'muted'} />
-          {isPending ? 'Verificando sesión' : data?.authenticated ? 'Sesión activa' : 'Sin sesión'}
-        </span>
-        <ProfileMenu />
+          {portalNavigation.map(({ label, to, icon: Icon }) => (
+            <Link key={to} to={to} activeOptions={{ exact: true }} onClick={onNavigate}>
+              <Icon size={17} aria-hidden="true" />
+              <span>{label}</span>
+            </Link>
+          ))}
+        </nav>
+        <div className="portal-tools">
+          {environment && (
+            <Link className="portal-environment" to="/app/connectors">
+              {environment}
+            </Link>
+          )}
+          <button
+            className="portal-search"
+            type="button"
+            aria-label="Buscar en el portal"
+            onClick={() => window.dispatchEvent(new Event('open-command-palette'))}
+          >
+            <Search size={19} />
+          </button>
+          <ProfileMenu />
+        </div>
       </div>
     </header>
   );
@@ -283,6 +215,12 @@ function ProfileMenu() {
           <strong>{data?.user?.username ?? 'Sesión local'}</strong>
           <span>{data?.user?.role ?? 'Autenticación requerida'}</span>
         </div>
+        <Link className="portal-account-link" to="/app/settings">
+          Configuración
+        </Link>
+        <Link className="portal-account-link" to={advancedNavigation[0].to}>
+          Administración avanzada
+        </Link>
         <button className="popover-action" onClick={() => void toggleTheme()}>
           {theme === 'graphite' ? <Sun size={15} /> : <Moon size={15} />}
           Tema {theme === 'graphite' ? 'Glass Light' : 'Graphite Glass'}

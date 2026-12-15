@@ -648,11 +648,19 @@ export function useManagementRead(
   view: 'management' | 'projects' | 'environment' | 'applicationSchema' | 'operation',
   enabled: boolean,
   operationId?: string,
+  target: 'service' | 'instance' = 'service',
 ) {
   return useRemoteQuery({
-    queryKey: ['resource-management', connectionId, serviceId, view, operationId],
+    queryKey: [
+      'resource-management',
+      connectionId,
+      serviceId,
+      view,
+      operationId,
+      ...(target === 'instance' ? [target] : []),
+    ],
     queryFn: ({ signal }) =>
-      apiClient.managementRead(connectionId, serviceId, view, signal, operationId),
+      apiClient.managementRead(connectionId, serviceId, view, signal, operationId, target),
     enabled: Boolean(connectionId && serviceId && enabled && (view !== 'operation' || operationId)),
     retry: false,
     refetchInterval: (query) => {
@@ -660,7 +668,8 @@ export function useManagementRead(
         const error = query.state.error;
         return error instanceof ApiError && error.status < 500 ? false : 15000;
       }
-      if (view === 'management') return configuredRefreshInterval(15);
+      if (view === 'management')
+        return target === 'service' ? configuredRefreshInterval(15) : false;
       const status = query.state.data?.item.status;
       return view === 'operation' && (status === 'queued' || status === 'running') ? 2500 : false;
     },

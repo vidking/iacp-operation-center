@@ -1,6 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
 
 const connection = {
   id: 'dev-catalog-e2e',
@@ -107,7 +105,7 @@ function application(
             enabled: true,
             status: 'available',
             auth_modes: ['api_key'],
-            models: ['gpt-5.4-mini', 'gpt-5.4'],
+            models: ['gpt-5.4-mini', 'gpt-5.4', 'fixture-a', 'fixture-b', 'fixture-c', 'fixture-d'],
           },
         ]
       : [],
@@ -443,14 +441,56 @@ async function installProvisioningFixtures(page: Page) {
   );
 }
 
+const portalVisualSizes = [
+  { width: 1920, height: 1080 },
+  { width: 1440, height: 900 },
+  { width: 1280, height: 800 },
+  { width: 768, height: 900 },
+  { width: 390, height: 844 },
+];
+const responsiveVisuals = new Set([
+  'kvm-product-selection.png',
+  'kvm-plan-selection-1440.png',
+  'kvm-image-selection-1440.png',
+  'kvm-review-portal.png',
+  'provisioning-timeline-running-fixture.png',
+  'deployment-result-ready-fixture.png',
+  'hermes-oauth-agent-configuration.png',
+  'hermes-byok-empty-secret.png',
+  'provider-selection.png',
+  'openclaw-agent-configuration.png',
+  'hermes-managed-custom-domain.png',
+]);
+
 async function screenshot(page: Page, name: string) {
-  const directory = resolve(process.cwd(), 'docs/evidence/provisioning');
-  await mkdir(directory, { recursive: true });
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await page.evaluate(
     () => new Promise<void>((resolveFrame) => requestAnimationFrame(() => resolveFrame())),
   );
-  await page.screenshot({ path: resolve(directory, name), fullPage: true, animations: 'disabled' });
+  if (!responsiveVisuals.has(name)) {
+    await page.screenshot({
+      path: test.info().outputPath(name),
+      fullPage: true,
+      animations: 'disabled',
+    });
+    return;
+  }
+  const previous = page.viewportSize();
+  try {
+    for (const size of portalVisualSizes) {
+      await page.setViewportSize(size);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        size.width,
+      );
+      await page.screenshot({
+        path: test.info().outputPath(`${size.width}x${size.height}-${name}`),
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+  } finally {
+    if (previous) await page.setViewportSize(previous);
+  }
 }
 
 async function chooseProduct(page: Page, productId: string) {
@@ -482,6 +522,9 @@ test('Marketplace shows dynamic products, categories and responsive reference ca
   await screenshot(page, 'marketplace-desktop-1920-graphite.png');
   await page.setViewportSize({ width: 1440, height: 900 });
   await screenshot(page, 'marketplace-desktop-1440-graphite.png');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await screenshot(page, 'marketplace-desktop-1280-graphite.png');
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator('html').evaluate((element) => element.setAttribute('data-theme', 'light'));
   await screenshot(page, 'marketplace-desktop-1440-light.png');
   await page.setViewportSize({ width: 768, height: 1024 });
@@ -502,6 +545,7 @@ test('Marketplace shows dynamic products, categories and responsive reference ca
 test('KVM flow filters actual plan images, redacts credentials and tracks a persisted operation', async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   let operationStatus = 'running';
   let createPayload: Record<string, unknown> | null = null;
   let requestKey = '';
@@ -548,6 +592,8 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
   );
 
   await page.goto('/app/provisioning?product=kvm');
+  await expect(page.getByTestId('product-card-kvm')).toBeVisible();
+  await screenshot(page, 'kvm-product-selection.png');
   await page.getByTestId('product-card-kvm').click();
   await expect(page.getByTestId('wizard-plan-stage')).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -567,6 +613,7 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
   await page.getByLabel('Root password').fill('fixture-root-secret');
   await page.getByRole('button', { name: /Review & deploy/ }).click();
   await expect(page.getByTestId('wizard-review-stage')).toBeVisible();
+  await screenshot(page, 'kvm-review-portal.png');
   await page.locator('.technical-request-preview summary').click();
   await expect(page.locator('.technical-request-preview')).toContainText('[REDACTADO]');
   await expect(page.locator('.technical-request-preview')).not.toContainText('fixture-root-secret');
@@ -657,6 +704,7 @@ test('confirmed LIVE DEV connection remains usable when IACP does not publish te
 test('application and AI agent flows expose only catalog fields, OAuth, BYOK, domains and technical redaction', async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   const byokSecret = 'fixture-agent-secret-never-rendered';
   let servicePayload: Record<string, unknown> | null = null;
   let requestKey = '';
@@ -714,16 +762,19 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST fixture@example.invalid');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByTestId('wizard-agent-stage')).toBeVisible();
-  await expect(page.getByRole('button', { name: /OAuth subscription/ })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: /Conectar mi cuenta/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await screenshot(page, 'hermes-oauth-agent-configuration.png');
 
-  await page.getByRole('button', { name: /API key · BYOK/ }).click();
+  await page.getByRole('button', { name: /Utilizar mi propia API key/ }).click();
   await expect(page.getByLabel('Provider API key')).toBeVisible();
   await screenshot(page, 'hermes-byok-empty-secret.png');
   await page.getByRole('button', { name: 'OpenAI' }).click();
+  await page.getByLabel('Buscar modelo').fill('gpt-5.4-mini');
+  await expect(page.getByRole('button', { name: 'fixture-a' })).toHaveCount(0);
+  await screenshot(page, 'provider-selection.png');
   await page.getByRole('button', { name: 'gpt-5.4-mini' }).click();
   await page.getByLabel('Provider API key').fill(byokSecret);
   await page.getByLabel('Agent display name').fill('Hermes QA');

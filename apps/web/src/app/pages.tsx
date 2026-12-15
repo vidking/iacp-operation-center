@@ -131,22 +131,17 @@ export function LoginPage() {
   }
 
   return (
-    <div className="login-shell">
+    <div className="login-shell portal-login">
       <div className="login-brand">
         <img src="/branding/iacp-mark.svg" alt="" className="brand-mark large" />
-        <span className="eyebrow">Infrastructure as Code</span>
-        <h1>Operation Center</h1>
-        <p>Una consola técnica para observar y solicitar acciones autorizadas por IACP.</p>
+        <h1>Cyberfuel Cloud</h1>
+        <p>Servidor, aplicaciones y agentes en un solo lugar.</p>
       </div>
       <GlassSurface className="login-card">
         <div className="card-icon">
           <LockKeyhole size={20} />
         </div>
-        <span className="eyebrow">Sesión local</span>
-        <h2>Entrar al workspace</h2>
-        <p className="muted-copy">
-          No existen usuarios predeterminados. Usa una identidad creada por el administrador.
-        </p>
+        <h2>Accede a tu portal</h2>
         <form onSubmit={handleSubmit(submit)} className="form-stack">
           <label>
             Usuario
@@ -2118,6 +2113,10 @@ export function ProvisioningPage({
 
 export function CloudMarketplacePage() {
   return <ProvisioningPage source="marketplace" />;
+}
+
+export function AgentsPage() {
+  return <ApplicationsPage agentOnly />;
 }
 
 export function ApplicationsPage({ agentOnly = false }: { agentOnly?: boolean } = {}) {

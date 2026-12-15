@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -313,6 +314,15 @@ function optionId(option: Record<string, unknown>, source: string) {
 }
 
 function optionLabel(option: Record<string, unknown>, source: string) {
+  if (source === 'auth_modes') {
+    const id = optionId(option, source);
+    const labels: Record<string, string> = {
+      oauth: 'Conectar mi cuenta',
+      api_key: 'Utilizar mi propia API key',
+      managed_credits: 'Usar acceso administrado',
+    };
+    if (labels[id]) return labels[id];
+  }
   return String(
     option.label ??
       option.display_name ??
@@ -386,6 +396,13 @@ function CatalogFieldInput({
   const type = String(field.type ?? 'text');
   const source = String(field.enum_source ?? '');
   const options = schemaFieldOptions(field, application, catalogValues, modelOptions);
+  const [modelSearch, setModelSearch] = useState('');
+  const showModelSearch = source === 'models' && options.length > 5;
+  const visibleOptions = showModelSearch
+    ? options.filter((option) =>
+        (option.label + ' ' + option.id).toLowerCase().includes(modelSearch.trim().toLowerCase()),
+      )
+    : options;
   const isVisualChoice =
     ['auth_modes', 'providers', 'models'].includes(source) ||
     path.endsWith('.auth_mode') ||
@@ -420,7 +437,10 @@ function CatalogFieldInput({
                   />
                   <span>
                     <strong>{remoteText(channel, ['label', 'id'])}</strong>
-                    <small>{remoteText(channel, ['status'], 'Status not published')}</small>
+                    <small>
+                      {optionStatusLabel(channel.status) ||
+                        (supported ? 'Configurable' : 'No disponible')}
+                    </small>
                   </span>
                 </label>
                 {active
@@ -431,6 +451,12 @@ function CatalogFieldInput({
                         <label key={key}>
                           {String(item.label ?? humanize(key))}
                           <input
+                            type={
+                              item.sensitive === true ||
+                              ['secret', 'password'].includes(String(item.type))
+                                ? 'password'
+                                : 'text'
+                            }
                             value={typeof current === 'string' ? current : ''}
                             required={item.required === true}
                             onChange={(event) =>
@@ -473,8 +499,19 @@ function CatalogFieldInput({
       <fieldset className="schema-field-block" key={path}>
         <legend>{title}</legend>
         {help ? <p>{help}</p> : null}
+        {showModelSearch && (
+          <label className="schema-field">
+            Buscar modelo
+            <input
+              type="search"
+              value={modelSearch}
+              onChange={(event) => setModelSearch(event.target.value)}
+            />
+          </label>
+        )}
+        {showModelSearch && visibleOptions.length === 0 && <p>Sin modelos para esta búsqueda.</p>}
         <div className="schema-choice-grid">
-          {options.map((option) => (
+          {visibleOptions.map((option) => (
             <button
               type="button"
               key={option.id}
@@ -493,7 +530,7 @@ function CatalogFieldInput({
               <strong>{option.label}</strong>
               <small>
                 {option.detail ||
-                  option.status ||
+                  optionStatusLabel(option.status) ||
                   (source === 'auth_modes' ? authModeDescription(option.id) : 'Published by IACP')}
               </small>
             </button>
@@ -515,7 +552,7 @@ function CatalogFieldInput({
           {options.map((option) => (
             <option key={option.id} value={option.id} disabled={option.disabled}>
               {option.label}
-              {option.status ? ` · ${option.status}` : ''}
+              {option.status ? ` · ${optionStatusLabel(option.status)}` : ''}
             </option>
           ))}
         </select>
@@ -578,6 +615,19 @@ function CatalogFieldInput({
       ) : null}
     </label>
   );
+}
+
+function optionStatusLabel(status: unknown) {
+  const labels: Record<string, string> = {
+    available: 'Disponible',
+    enabled: 'Disponible',
+    disabled: 'Deshabilitada',
+    implemented_pending_customer_credentials: 'Requiere credenciales de tu cuenta',
+    experimental_phase_2: 'En evaluación',
+  };
+  return typeof status === 'string' && status
+    ? (labels[status] ?? 'Disponibilidad por confirmar')
+    : '';
 }
 
 function authModeDescription(value: string) {
@@ -875,6 +925,16 @@ function ProvisioningExperience({
   const root = objectValue(record?.item) ?? objectValue(record) ?? {};
   const status = remoteText(root, ['status', 'state', 'phase'], 'Awaiting published status');
   const normalized = String(status).toLowerCase();
+  const stages: Record<string, string> = {
+    queued: 'Solicitud en cola',
+    pending: 'Esperando el inicio de la instalación',
+    waiting_vm: 'Preparando tu servidor',
+    running: 'Instalación en curso',
+    installing: 'Instalando la aplicación',
+    waiting_auth: 'Esperando autorización de tu cuenta',
+    ready: 'Ready',
+  };
+  const displayStatus = stages[normalized.replaceAll(' ', '_')] ?? statusText(status);
   const terminal = [
     'completed',
     'succeeded',
@@ -946,7 +1006,7 @@ function ProvisioningExperience({
           <div className="provisioning-timeline-heading">
             <h3>Operation timeline</h3>
             <span className={`operation-state-pill state-${statusTone(status)}`}>
-              {statusText(status)}
+              {displayStatus}
             </span>
           </div>
           <ol className="provisioning-timeline">
@@ -993,7 +1053,7 @@ function ProvisioningExperience({
                   <Activity size={12} />
                 </span>
                 <span>
-                  <strong>{statusText(status)}</strong>
+                  <strong>{displayStatus}</strong>
                   <small>
                     {remoteText(
                       root,
@@ -1033,12 +1093,25 @@ function ProvisioningExperience({
           </div>
           <h3>{name}</h3>
           <p>{tracking.productName}</p>
-          <SummaryRow label="Resource ID" value={resourceId} />
-          <SummaryRow label="Operation ID" value={tracking.operationId ?? 'Not published'} />
-          <SummaryRow
-            label="HTTP idempotency key"
-            value={tracking.idempotencyKey ?? 'Managed by BFF'}
-          />
+          <details className="portal-deployment-details">
+            <summary>Detalles técnicos</summary>
+            <SummaryRow label="Resource ID" value={resourceId} />
+            <SummaryRow label="Operation ID" value={tracking.operationId ?? 'Not published'} />
+            <SummaryRow
+              label="HTTP idempotency key"
+              value={tracking.idempotencyKey ?? 'Managed by BFF'}
+            />
+          </details>
+          {success && tracking.resourceId && (
+            <Link
+              className="button button-primary"
+              to="/app/resources/$kind/$resourceId"
+              params={{ kind: tracking.kind, resourceId: tracking.resourceId }}
+              search={{ connection: tracking.connectionId, section: 'Overview' }}
+            >
+              {tracking.kind === 'instance' ? 'Administrar servidor' : 'Administrar aplicación'}
+            </Link>
+          )}
           {externalUrl ? (
             <a
               className="button button-secondary"
@@ -1081,18 +1154,12 @@ function ProvisioningExperience({
         </form>
       </details>
       <div className="provisioning-result-actions">
-        <a className="button button-secondary" href="/app/operations">
-          View operations
-        </a>
-        {tracking.kind === 'instance' ? (
-          <a className="button button-secondary" href="/app/instances">
-            View instances
-          </a>
-        ) : (
-          <a className="button button-secondary" href="/app/applications">
-            Manage application
-          </a>
-        )}
+        <Link
+          className="button button-secondary"
+          to={tracking.kind === 'instance' ? '/app/instances' : '/app/applications'}
+        >
+          Volver al inventario
+        </Link>
       </div>
     </section>
   );
@@ -1872,41 +1939,47 @@ export function UnifiedProvisioningWizard({
           </div>
         </div>
       ) : null}
-      <div className="wizard-connection-strip">
-        <label>
-          IACP connection
-          <select
-            value={connectionId ?? ''}
-            onChange={(event) => onConnectionChange(event.target.value)}
-          >
-            <option value="">Select an active connection</option>
-            {connections
-              .filter((item) => item.active)
-              .map((item) => (
-                <option value={item.id} key={item.id}>
-                  {item.name} · {item.kind === 'controlplane-v2' ? 'DEV' : 'PROD'}
-                </option>
-              ))}
-          </select>
-        </label>
-        {connection ? (
-          <span
-            className={[
-              'wizard-connection-status',
-              connectionReady && isDevConnection ? 'connection-dev-ready' : '',
-            ].join(' ')}
-          >
-            <span />
-            {connection.kind === 'controlplane-v2' ? 'DEV' : 'PROD'} · {connection.status} ·{' '}
-            {connection.mode}
-          </span>
-        ) : null}
-        {source === 'crm' && presentation === 'technical' ? (
-          <span className="technical-mode-label">
-            <TerminalSquare size={14} /> Technical Integration
-          </span>
-        ) : null}
-      </div>
+      <details
+        className="portal-wizard-source"
+        open={source === 'crm' || connections.filter((item) => item.active).length > 1}
+      >
+        <summary>{connection ? 'Conexión · ' + connection.name : 'Seleccionar conexión'}</summary>
+        <div className="wizard-connection-strip">
+          <label>
+            IACP connection
+            <select
+              value={connectionId ?? ''}
+              onChange={(event) => onConnectionChange(event.target.value)}
+            >
+              <option value="">Select an active connection</option>
+              {connections
+                .filter((item) => item.active)
+                .map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name} · {item.kind === 'controlplane-v2' ? 'DEV' : 'PROD'}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {connection ? (
+            <span
+              className={[
+                'wizard-connection-status',
+                connectionReady && isDevConnection ? 'connection-dev-ready' : '',
+              ].join(' ')}
+            >
+              <span />
+              {connection.kind === 'controlplane-v2' ? 'DEV' : 'PROD'} · {connection.status} ·{' '}
+              {connection.mode}
+            </span>
+          ) : null}
+          {source === 'crm' && presentation === 'technical' ? (
+            <span className="technical-mode-label">
+              <TerminalSquare size={14} /> Technical Integration
+            </span>
+          ) : null}
+        </div>
+      </details>
       {connection && (!isDevConnection || !connectionReady) ? (
         <EvidenceState
           title={
@@ -1947,6 +2020,7 @@ export function UnifiedProvisioningWizard({
       <div
         className={[
           'provisioning-wizard-layout',
+          source === 'marketplace' && effectiveStep === 'product' ? 'portal-catalog' : '',
           presentation === 'technical' ? 'wizard-technical-mode' : '',
         ].join(' ')}
       >
@@ -2642,28 +2716,13 @@ export function UnifiedProvisioningWizard({
                   </small>
                 </label>
               )}
-              {presentation === 'technical' || source !== 'crm' ? (
-                <RequestPreview
-                  payload={request ? redactRequestPayload(request) : {}}
-                  endpoint={endpoint}
-                  method="POST"
-                  idempotencyKey={idempotencyKey}
-                  catalogVersion={applications.data?.catalogVersion}
-                />
-              ) : (
-                <details className="technical-request-preview">
-                  <summary>
-                    <TerminalSquare size={15} /> Show technical request
-                  </summary>
-                  <RequestPreview
-                    payload={request ? redactRequestPayload(request) : {}}
-                    endpoint={endpoint}
-                    method="POST"
-                    idempotencyKey={idempotencyKey}
-                    catalogVersion={applications.data?.catalogVersion}
-                  />
-                </details>
-              )}
+              <RequestPreview
+                payload={request ? redactRequestPayload(request) : {}}
+                endpoint={endpoint}
+                method="POST"
+                idempotencyKey={idempotencyKey}
+                catalogVersion={applications.data?.catalogVersion}
+              />
               {error ? (
                 <p className="form-error" role="alert">
                   {error}

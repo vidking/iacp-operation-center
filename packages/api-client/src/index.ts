@@ -653,12 +653,18 @@ export class IacocApiClient implements BffContract {
     view: 'management' | 'projects' | 'environment' | 'applicationSchema' | 'operation',
     signal: AbortSignal,
     operationId?: string,
+    target: 'service' | 'instance' = 'service',
   ) {
     const suffix =
       view === 'operation' ? '/operation/' + encodeURIComponent(operationId ?? '') : '/' + view;
     return this.request<BffResourceItem<Record<string, unknown>>>(
       this.resourcePath(
-        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/manage' + suffix,
+        '/api/v2/' +
+          (target === 'service' ? 'service-instances' : 'instances') +
+          '/' +
+          encodeURIComponent(serviceId) +
+          '/manage' +
+          suffix,
         connectionId,
       ),
       { signal },
@@ -682,10 +688,16 @@ export class IacocApiClient implements BffContract {
     input: unknown,
     csrfToken: string,
     idempotencyKey: string,
+    target: 'service' | 'instance' = 'service',
   ) {
     return this.request<BffResourceItem<Record<string, unknown>>>(
       this.resourcePath(
-        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/manage/' + command,
+        '/api/v2/' +
+          (target === 'service' ? 'service-instances' : 'instances') +
+          '/' +
+          encodeURIComponent(serviceId) +
+          '/manage/' +
+          command,
         connectionId,
       ),
       {

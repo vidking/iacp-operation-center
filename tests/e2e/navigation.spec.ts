@@ -43,18 +43,18 @@ test.beforeEach(async ({ page }) => {
 
 test('cambia de sección al primer clic aunque el upstream sea lento', async ({ page }) => {
   await page.goto('/app/overview');
-  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-  if ((page.viewportSize()?.width ?? 1440) < 700) {
+  await expect(page.getByRole('heading', { name: 'Tu espacio cloud' })).toBeVisible();
+  if (await page.getByRole('button', { name: 'Abrir navegación' }).isVisible()) {
     await page.getByRole('button', { name: 'Abrir navegación' }).click();
   }
   const elapsed = await page.evaluate(() => {
-    const link = document.querySelector('a[href="/app/operations"]');
-    if (!(link instanceof HTMLElement)) throw new Error('Operations link is not available');
+    const link = document.querySelector('a[href="/app/instances"]');
+    if (!(link instanceof HTMLElement)) throw new Error('VPS link is not available');
     const started = performance.now();
     link.click();
     return new Promise<number>((resolve, reject) => {
       const check = () => {
-        if (window.location.pathname === '/app/operations') {
+        if (window.location.pathname === '/app/instances') {
           resolve(performance.now() - started);
           return;
         }
@@ -70,15 +70,15 @@ test('cambia de sección al primer clic aunque el upstream sea lento', async ({ 
   // Keep the assertion below the perceptible transition budget while allowing
   // the container scheduler a small amount of jitter on the largest viewport.
   expect(elapsed).toBeLessThan(300);
-  await expect(page.getByRole('heading', { name: 'Operations' })).toBeVisible();
+  await expect(page).toHaveURL(/\/app\/instances$/);
 });
 
 test('abre el módulo AI Agents desde la navegación', async ({ page }) => {
   await page.goto('/app/overview');
-  if ((page.viewportSize()?.width ?? 1440) < 700) {
+  if (await page.getByRole('button', { name: 'Abrir navegación' }).isVisible()) {
     await page.getByRole('button', { name: 'Abrir navegación' }).click();
   }
-  await page.getByRole('link', { name: 'AI Agents' }).click();
+  await page.getByRole('link', { name: 'Agentes IA' }).click();
   await expect(page).toHaveURL(/\/app\/agents$/);
   await expect(page.getByRole('heading', { name: 'AI Agents' })).toBeVisible();
 });
@@ -101,6 +101,63 @@ test('captura el shell responsive con datos de prueba identificados', async ({
   await page.goto('/app/overview');
   await expect(page.getByText('Sin fuentes activas', { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('overview-fixture.png'), fullPage: true });
+  const connectionId = 'portal-home-fixture';
+  await page.route('**/api/v2/connections', (route) =>
+    route.fulfill({
+      json: [{ id: connectionId, name: 'Laboratorio', kind: 'controlplane-v2', active: true }],
+    }),
+  );
+  await page.route('**/api/v2/instances?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        items: [
+          {
+            instance_id: 'portal-server-fixture',
+            name: 'Atlas VPS',
+            plan_id: 'KVM 2',
+            status: 'ready',
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v2/service-instances?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        items: [
+          {
+            service_id: 'portal-app-fixture',
+            name: 'Automatización',
+            application_id: 'n8n',
+            status: 'ready',
+            publication: { fqdn: 'automation.example.test' },
+          },
+          {
+            service_id: 'portal-agent-fixture',
+            name: 'Asistente',
+            application_id: 'openclaw',
+            status: 'ready',
+          },
+        ],
+      },
+    }),
+  );
+  await page.reload();
+  await expect(page.getByRole('link', { name: /Atlas VPS/ })).toHaveAttribute(
+    'href',
+    /resources\/instance\/portal-server-fixture/,
+  );
+  await expect(page.getByRole('link', { name: /Automatización/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Asistente/ })).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Navegación principal' }).getByText('Operations'),
+  ).toHaveCount(0);
+  await page.screenshot({
+    path: testInfo.outputPath('portal-home-populated-fixture.png'),
+    fullPage: true,
+  });
 });
 
 test('abre el ciclo de vida de una instancia con IP y acceso publicados', async ({
@@ -1294,14 +1351,14 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   });
 
   await page.goto('/app/resources/service/qa-resource?connection=' + connection.id);
-  await expect(page.getByRole('heading', { name: 'Automation Lab' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Automation Lab', level: 1 })).toBeVisible();
   await expect(page.getByText('IACP administra las operaciones publicadas')).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('resource-overview-fixture.png'),
     fullPage: true,
   });
   const nav = page.getByRole('navigation', { name: 'Resource navigation' });
-  await nav.getByRole('link', { name: 'Docker Manager' }).click();
+  await nav.getByRole('link', { name: 'Proyectos Docker' }).click();
   await page.getByRole('button', { name: 'Consultar inventario Docker' }).click();
   await expect(
     page
@@ -1313,6 +1370,11 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     fullPage: true,
   });
   expect(commands).toBe(1);
+  await page.getByText('Contenedores y acciones').click();
+  await page.screenshot({
+    path: testInfo.outputPath('docker-project-expanded-fixture.png'),
+    fullPage: true,
+  });
   await page.getByText('Editar proyecto Compose').click();
   await page.locator('details[open]').getByLabel('Compose YAML').fill('services: {}');
   await page.getByRole('button', { name: 'Validar Compose', exact: true }).click();
@@ -1322,7 +1384,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     path: testInfo.outputPath('compose-editor-fixture.png'),
     fullPage: true,
   });
-  await nav.getByRole('link', { name: 'Environment Variables' }).click();
+  await nav.getByRole('link', { name: 'Variables y secretos' }).click();
   await expect(page.getByText('APP_TOKEN')).toBeVisible();
   await page.getByRole('button', { name: 'N8N_LOG_LEVEL' }).click();
   await expect(page.getByRole('option', { name: 'debug' })).toBeAttached();
@@ -1335,8 +1397,17 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     'Security',
     'Activity',
   ]) {
-    await nav.getByRole('link', { name: section }).click();
-    await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible();
+    const label =
+      {
+        'Application Settings': 'Administrar aplicación',
+        'Domains & TLS': 'Dominios y TLS',
+        Logs: 'Registros',
+        Monitoring: 'Monitorización',
+        Security: 'Seguridad',
+        Activity: 'Actividad',
+      }[section] ?? section;
+    await nav.getByRole('link', { name: label }).click();
+    await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible();
     if (section === 'Domains & TLS') {
       await expect(page.getByText('Estado TLS', { exact: true })).toBeVisible();
       page.once('dialog', (dialog) => dialog.accept());
@@ -1356,19 +1427,22 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   if (testInfo.project.name === 'desktop') {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
-    await nav.getByRole('link', { name: 'Overview' }).click();
+    await nav.getByRole('link', { name: 'Resumen' }).click();
     await page.screenshot({
       path: testInfo.outputPath('resource-light-1440x900-fixture.png'),
       fullPage: true,
     });
   }
-  await nav.getByRole('link', { name: 'Security' }).click();
+  await nav.getByRole('link', { name: 'Seguridad' }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Traspasar administración al propietario' }).click();
   await expect(
     page.getByText('IACP confirmó el traspaso a administración del propietario.'),
   ).toBeVisible();
-  await nav.getByRole('link', { name: 'Docker Manager' }).click();
+  await expect(nav.getByRole('link', { name: 'Proyectos Docker' })).toHaveCount(0);
+  await page.goto(
+    '/app/resources/service/qa-resource?connection=' + connection.id + '&section=Docker%20Manager',
+  );
   await expect(page.getByText('Capacidad no disponible')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Consultar inventario Docker' })).toHaveCount(0);
 });
@@ -1604,6 +1678,14 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
     fullPage: true,
   });
 
+  const resourceNav = page.getByRole('navigation', { name: 'Resource navigation' });
+  await resourceNav.getByRole('link', { name: 'Resumen' }).click();
+  await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible();
+  await expect(page.locator('.portal-usage-grid')).toContainText('0 %');
+  await page.screenshot({ path: testInfo.outputPath('vps-overview-fixture.png'), fullPage: true });
+  await resourceNav.getByRole('link', { name: 'Monitorización' }).click();
+  await expect(metrics.getByLabel('Intervalo')).toBeVisible();
+
   await metrics.getByLabel('Intervalo').selectOption('day');
   await expect(
     metrics.getByText('IACP no publicó muestras históricas', { exact: false }),
@@ -1612,7 +1694,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect(metrics.getByRole('alert')).toHaveText('METRICS_HYPERVISOR_UNAVAILABLE');
   await expect(metrics.getByText('80 GB')).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'Backups & Snapshots' }).click();
+  await page.getByRole('link', { name: 'Snapshots' }).click();
   const snapshots = page.getByRole('region', { name: 'Snapshots de la KVM' });
   await snapshots.getByLabel('Descripción').fill(snapshot.description);
   page.once('dialog', (dialog) => dialog.accept());
@@ -1632,7 +1714,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     .toBe(true);
-  await page.getByRole('link', { name: 'SSH Access' }).click();
+  await page.getByRole('link', { name: 'Acceso SSH' }).click();
   const sshKeys = page.getByRole('region', { name: 'Claves SSH de root' });
   await sshKeys
     .getByLabel('Clave pública SSH', { exact: true })
@@ -1640,8 +1722,88 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   page.once('dialog', (dialog) => dialog.accept());
   await sshKeys.getByRole('button', { name: 'Autorizar clave' }).click();
   await expect(sshKeys.getByText('Clave de prueba', { exact: false })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('ssh-access-fixture.png'), fullPage: true });
   page.once('dialog', (dialog) => dialog.accept());
   await sshKeys.getByRole('button', { name: 'Retirar clave' }).click();
   await expect(sshKeys.getByText('IACP no reporta claves autorizadas.')).toBeVisible();
   expect(requests).toEqual(['create', 'restore', 'delete']);
+});
+
+test('administra Docker de una KVM mediante su propio contrato DEV', async ({ page }, testInfo) => {
+  test.skip(
+    testInfo.project.name !== 'desktop',
+    'El flujo visual se cubre en los cinco tamaños con Docker de aplicación.',
+  );
+  const connectionId = 'dev-bare-docker-fixture';
+  const instanceId = 'bare-kvm-fixture';
+  const root = '/api/v2/instances/' + instanceId;
+  let requests = 0;
+  await page.route('**/api/v2/connections', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: connectionId,
+          name: 'DEV',
+          kind: 'controlplane-v2',
+          endpoint: 'https://dev.fixture.invalid',
+          active: true,
+          mode: 'LIVE',
+          scopeConfirmed: true,
+        },
+      ],
+    }),
+  );
+  await page.route('**' + root + '?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        item: {
+          instance_id: instanceId,
+          name: 'VPS Docker',
+          image_id: 'ubuntu-2404',
+          status: 'ready',
+        },
+      },
+    }),
+  );
+  await page.route('**' + root + '/maintenance/capabilities?**', (route) =>
+    route.fulfill({
+      json: { connectionId, item: { metrics: false, snapshots: false, sshKeys: false } },
+    }),
+  );
+  await page.route('**' + root + '/manage/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    let item: Record<string, unknown> = {
+      available: true,
+      capabilities: { docker: true, operation: true, projects: true },
+    };
+    if (path.endsWith('/projects')) item = { projects: [] };
+    if (path.endsWith('/docker')) {
+      requests++;
+      expect(route.request().postDataJSON()).toEqual({ action: 'install' });
+      expect(route.request().headers()['idempotency-key']).toBeTruthy();
+      item = { guest_operation_id: 'install-docker-fixture', status: 'queued' };
+    }
+    if (path.endsWith('/install-docker-fixture')) {
+      item = {
+        instance_id: instanceId,
+        guest_operation_id: 'install-docker-fixture',
+        action: 'docker_install',
+        status: 'succeeded',
+      };
+    }
+    await route.fulfill({ json: { connectionId, item } });
+  });
+  await page.goto(
+    '/app/resources/instance/' +
+      instanceId +
+      '?connection=' +
+      connectionId +
+      '&section=Docker%20Manager',
+  );
+  await expect(page.getByRole('heading', { name: 'Proyectos Docker' })).toHaveCount(2);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Instalar Docker' }).click();
+  await expect(page.getByText('Completada', { exact: false }).first()).toBeVisible();
+  expect(requests).toBe(1);
 });

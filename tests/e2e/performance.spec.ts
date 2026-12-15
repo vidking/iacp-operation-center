@@ -25,15 +25,15 @@ test('cambia de ruta al primer clic con upstream entre 100 ms y 10 s', async ({ 
     });
 
     await page.goto('/app/overview');
-    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tu espacio cloud' })).toBeVisible();
     const elapsed = await page.evaluate(() => {
-      const link = document.querySelector('a[href="/app/operations"]');
-      if (!(link instanceof HTMLElement)) throw new Error('Operations link is not available');
+      const link = document.querySelector('a[href="/app/instances"]');
+      if (!(link instanceof HTMLElement)) throw new Error('VPS link is not available');
       const started = performance.now();
       link.click();
       return new Promise<number>((resolve, reject) => {
         const check = () => {
-          if (window.location.pathname === '/app/operations') {
+          if (window.location.pathname === '/app/instances') {
             resolve(performance.now() - started);
             return;
           }

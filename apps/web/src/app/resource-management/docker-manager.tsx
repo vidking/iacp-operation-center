@@ -15,6 +15,7 @@ export function DockerPanel({
   run,
   enabled,
   canCreate,
+  canInstall,
 }: {
   inventory?: Record<string, unknown>;
   observedAt?: unknown;
@@ -27,6 +28,7 @@ export function DockerPanel({
   run: ManagementRun;
   enabled: boolean;
   canCreate: boolean;
+  canInstall?: boolean;
 }) {
   const containers = records(inventory?.containers);
   const details = result?.result as Record<string, unknown> | undefined;
@@ -49,70 +51,122 @@ export function DockerPanel({
           ])}
         />
       )}
-      <h3>Compose Projects</h3>
+      <header className="portal-docker-heading">
+        <h3>Proyectos Docker</h3>
+        {canInstall && (
+          <button
+            className="button button-small"
+            disabled={!enabled}
+            onClick={() => {
+              if (window.confirm('¿Instalar Docker en este servidor Ubuntu?'))
+                void run('docker', { action: 'install' });
+            }}
+          >
+            Instalar Docker
+          </button>
+        )}
+      </header>
       {Array.isArray(projects) && projects.length === 0 && (
         <p>IACP no registra proyectos personalizados.</p>
       )}
       <ul className="resource-activity">
-        {records(projects).map((project) => (
-          <li key={String(project.name)}>
-            <strong>{String(project.name)}</strong> · revisión {String(project.revision)}
-            <div className="resource-actions">
-              {['start', 'stop', 'restart', 'recreate', 'pull', 'redeploy', 'compose'].map(
-                (action) => (
-                  <button
-                    key={action}
-                    className="button button-small"
-                    disabled={!enabled}
-                    onClick={() => {
-                      if (
-                        action === 'compose' ||
-                        window.confirm(
-                          '¿Solicitar ' + action + ' para ' + String(project.name) + '?',
+        {records(projects).map((project) => {
+          const members = containers.filter((container) => container.project === project.name);
+          const runtime = runtimeProjects.find(
+            (entry) => entry.name === project.name || entry.project === project.name,
+          );
+          return (
+            <li key={String(project.name)} className="portal-docker-project">
+              <header>
+                <strong>{String(project.name)}</strong>
+                <small>
+                  {remoteText(runtime, ['status', 'state'], 'Estado sin publicar')} · Revisión{' '}
+                  {String(project.revision)}
+                </small>
+              </header>
+              <details className="portal-docker-actions">
+                <summary>Contenedores y acciones</summary>
+                {inventory &&
+                  (members.length > 0 ? (
+                    <ul className="portal-project-containers">
+                      {members.map((container) => (
+                        <li key={String(container.name)}>
+                          <strong>{remoteText(container, ['name'])}</strong>
+                          <span>{remoteText(container, ['status', 'state'])}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>Sin contenedores asociados en el inventario publicado.</p>
+                  ))}
+                <div className="resource-actions">
+                  {['start', 'stop', 'restart', 'recreate', 'pull', 'redeploy', 'compose'].map(
+                    (action) => (
+                      <button
+                        key={action}
+                        className="button button-small"
+                        disabled={!enabled}
+                        onClick={() => {
+                          if (
+                            action === 'compose' ||
+                            window.confirm(
+                              '¿Solicitar ' + action + ' para ' + String(project.name) + '?',
+                            )
+                          )
+                            void run('docker', { action, project: project.name });
+                        }}
+                      >
+                        {
+                          {
+                            start: 'Iniciar',
+                            stop: 'Detener',
+                            restart: 'Reiniciar',
+                            recreate: 'Recrear',
+                            pull: 'Actualizar imágenes',
+                            redeploy: 'Desplegar de nuevo',
+                            compose: 'Ver Compose',
+                          }[action]
+                        }
+                      </button>
+                    ),
+                  )}
+                  {canRemove && (
+                    <button
+                      className="button button-small button-danger"
+                      disabled={!enabled}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `¿Eliminar ${String(project.name)}? IACP conservará los volúmenes.`,
+                          )
                         )
-                      )
-                        void run('docker', { action, project: project.name });
-                    }}
-                  >
-                    {action}
-                  </button>
-                ),
-              )}
-              {canRemove && (
-                <button
-                  className="button button-small button-danger"
-                  disabled={!enabled}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        `¿Eliminar ${String(project.name)}? IACP conservará los volúmenes.`,
-                      )
-                    )
-                      void run('removeProject', { name: project.name });
-                  }}
-                >
-                  Eliminar proyecto
-                </button>
-              )}
-            </div>
-            {canUpdate &&
-              typeof project.name === 'string' &&
-              typeof project.revision === 'number' && (
-                <ProjectForm
-                  key={project.revision}
-                  run={run}
-                  enabled={enabled}
-                  existing={{ name: project.name, revision: project.revision }}
-                  reference={
-                    composeProject === project.name
-                      ? files.map((file) => String(file.content ?? '')).join('\n')
-                      : undefined
-                  }
-                  validation={composeValidation}
-                />
-              )}
-          </li>
-        ))}
+                          void run('removeProject', { name: project.name });
+                      }}
+                    >
+                      Eliminar proyecto
+                    </button>
+                  )}
+                </div>
+              </details>
+              {canUpdate &&
+                typeof project.name === 'string' &&
+                typeof project.revision === 'number' && (
+                  <ProjectForm
+                    key={project.revision}
+                    run={run}
+                    enabled={enabled}
+                    existing={{ name: project.name, revision: project.revision }}
+                    reference={
+                      composeProject === project.name
+                        ? files.map((file) => String(file.content ?? '')).join('\n')
+                        : undefined
+                    }
+                    validation={composeValidation}
+                  />
+                )}
+            </li>
+          );
+        })}
       </ul>
       {canCreate && <ProjectForm run={run} enabled={enabled} validation={composeValidation} />}
       {runtimeProjects.some((project) => project.kind !== 'custom') && (

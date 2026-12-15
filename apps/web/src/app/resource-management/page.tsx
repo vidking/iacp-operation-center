@@ -1,4 +1,6 @@
 import { Link, useParams, useSearch } from '@tanstack/react-router';
+import { Activity, Boxes, ChevronDown, Server, ShieldCheck } from 'lucide-react';
+import { ProductLogo } from '../provisioning/catalog-components';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
@@ -13,7 +15,7 @@ import { InstancePowerActions } from './instance-power-actions';
 import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
 import { Facts, records, type ManagementRun } from './evidence';
-import { resourceSections, type ResourceSection } from './sections';
+import { type ResourceSection } from './sections';
 import {
   useConnections,
   useInstance,
@@ -21,7 +23,95 @@ import {
   useManagementRead,
   useServiceDetail,
   useSession,
+  useServiceInstances,
 } from '../query';
+
+const resourceGroups = [
+  {
+    title: 'Servidor',
+    icon: Server,
+    sections: ['Overview', 'Infrastructure', 'OS & Software', 'SSH Access'],
+  },
+  {
+    title: 'Aplicaciones',
+    icon: Boxes,
+    sections: ['Docker Manager', 'Application Settings', 'Environment Variables', 'Logs'],
+  },
+  {
+    title: 'Uso y recuperación',
+    icon: Activity,
+    sections: ['Monitoring', 'Backups & Snapshots', 'Activity'],
+  },
+  { title: 'Acceso y publicación', icon: ShieldCheck, sections: ['Security', 'Domains & TLS'] },
+] as const satisfies readonly {
+  title: string;
+  icon: typeof Server;
+  sections: readonly ResourceSection[];
+}[];
+
+const resourceLabels: Partial<Record<ResourceSection, string>> = {
+  Overview: 'Resumen',
+  Infrastructure: 'Infraestructura',
+  'OS & Software': 'Sistema operativo',
+  'SSH Access': 'Acceso SSH',
+  'Docker Manager': 'Proyectos Docker',
+  'Application Settings': 'Administrar aplicación',
+  'Environment Variables': 'Variables y secretos',
+  Logs: 'Registros',
+  Monitoring: 'Monitorización',
+  'Backups & Snapshots': 'Snapshots',
+  Activity: 'Actividad',
+  Security: 'Seguridad',
+  'Domains & TLS': 'Dominios y TLS',
+};
+
+function UsageCards({ current }: { current?: Record<string, unknown> }) {
+  const bytes = (value: unknown) =>
+    typeof value === 'number'
+      ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2 }).format(value / 1e9) + ' GB'
+      : undefined;
+  const ratio = (value: unknown, total: unknown) =>
+    typeof value === 'number' && typeof total === 'number' && total > 0
+      ? (100 * value) / total
+      : undefined;
+  const cpu = typeof current?.cpu_percent === 'number' ? current.cpu_percent : undefined;
+  const diskUsed = bytes(current?.root_filesystem_used_bytes);
+  const diskTotal = bytes(current?.root_filesystem_size_bytes);
+  const rx = bytes(current?.network_in_bytes);
+  const tx = bytes(current?.network_out_bytes);
+  const usage = [
+    { label: 'CPU', text: cpu === undefined ? undefined : cpu + ' %', percent: cpu },
+    {
+      label: 'Memoria',
+      text: bytes(current?.memory_used_bytes),
+      percent: ratio(current?.memory_used_bytes, current?.memory_total_bytes),
+    },
+    {
+      label: 'Disco',
+      text: diskUsed && diskTotal ? diskUsed + ' / ' + diskTotal : diskUsed,
+      percent: ratio(current?.root_filesystem_used_bytes, current?.root_filesystem_size_bytes),
+    },
+    { label: 'Tráfico de red', text: rx || tx ? `↓ ${rx ?? '—'} · ↑ ${tx ?? '—'}` : undefined },
+  ];
+  return (
+    <div className="portal-usage-grid">
+      {usage.map(({ label, text, percent }) => (
+        <div key={label}>
+          <span>{label}</span>
+          <strong>{text ?? 'Sin datos'}</strong>
+          {percent !== undefined && (
+            <meter
+              min={0}
+              max={100}
+              value={Math.max(0, Math.min(100, percent))}
+              aria-label={label}
+            />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 type Command = Parameters<typeof apiClient.managementCommand>[2];
 function Availability({ reason }: { reason: string }) {
@@ -82,6 +172,25 @@ function ResourceWorkspace({
   );
   const maintenanceCapabilities = maintenance.isError ? undefined : maintenance.data?.item;
   const showSnapshots = maintenanceAvailable && maintenanceCapabilities?.snapshots === true;
+  const overviewMetrics = useInstanceMaintenance(
+    connectionId,
+    instanceId,
+    'metrics',
+    Boolean(
+      section === 'Overview' && maintenanceAvailable && maintenanceCapabilities?.metrics === true,
+    ),
+    'hour',
+  );
+  const related = useServiceInstances(
+    apiConnection,
+    !isService && Boolean(resource) && section === 'Overview',
+  );
+  const relatedApplications =
+    isService && serviceItem
+      ? [serviceItem]
+      : related.isError
+        ? []
+        : (related.data?.items ?? []).filter((item) => item.instance_id === instanceId);
   const queryClient = useQueryClient();
   const [operationId, setOperationId] = useState<string>();
   const [inventoryId, setInventoryId] = useState<string>();
@@ -104,16 +213,22 @@ function ResourceWorkspace({
     connectionId,
     id,
     'management',
-    Boolean(resource && isService),
+    Boolean(resource && (isService || maintenanceAvailable)),
+    undefined,
+    isService ? 'service' : 'instance',
   );
   const policy = management.isError ? undefined : management.data?.item;
   const capabilities = (policy?.capabilities ?? {}) as Record<string, boolean>;
   const managed = policy?.mode === 'managed';
+  const dockerAvailable = Boolean((managed || !isService) && capabilities.docker);
+  const managementTarget = isService ? 'service' : 'instance';
   const projects = useManagementRead(
     connectionId,
     id,
     'projects',
-    Boolean(managed && capabilities.projects && section === 'Docker Manager'),
+    Boolean(dockerAvailable && capabilities.projects && section === 'Docker Manager'),
+    undefined,
+    managementTarget,
   );
   const environment = useManagementRead(
     connectionId,
@@ -135,22 +250,24 @@ function ResourceWorkspace({
     connectionId,
     id,
     'operation',
-    Boolean(managed && capabilities.operation),
+    Boolean((managed || dockerAvailable) && capabilities.operation),
     operationId,
+    managementTarget,
   );
   const inventoryEvidence = useManagementRead(
     connectionId,
     id,
     'operation',
     Boolean(
-      managed &&
-      capabilities.docker &&
+      dockerAvailable &&
       capabilities.operation &&
       ['Docker Manager', 'Monitoring'].includes(section),
     ),
     inventoryId,
+    managementTarget,
   );
-  const operationItem = operation.isError || !managed ? undefined : operation.data?.item;
+  const operationItem =
+    operation.isError || (!managed && !dockerAvailable) ? undefined : operation.data?.item;
   const operationStatus = operationItem?.status;
   const pending =
     operationId &&
@@ -158,7 +275,12 @@ function ResourceWorkspace({
       operationStatus === 'queued' ||
       operationStatus === 'running');
   const canRequest = Boolean(
-    admin && managed && policy?.available === true && capabilities.operation && !busy && !pending,
+    admin &&
+    (managed || dockerAvailable) &&
+    policy?.available === true &&
+    capabilities.operation &&
+    !busy &&
+    !pending,
   );
   const actions = Array.isArray(policy?.actions) ? policy.actions : [];
 
@@ -193,6 +315,7 @@ function ResourceWorkspace({
         body,
         csrf,
         key,
+        managementTarget,
       );
       intent.current = undefined;
       if (command === 'revokeManagement' && item.mode === 'self_managed') {
@@ -267,9 +390,26 @@ function ResourceWorkspace({
       }
     },
   );
+  const access = instanceItem?.access as Record<string, unknown> | undefined;
+  const firstAddress = Array.isArray(instanceItem?.ip_addresses)
+    ? instanceItem.ip_addresses[0]
+    : undefined;
+  const address = firstAddress ?? instanceItem?.ip_address;
+  const username = access?.username;
+  const port = Number(instanceItem?.ssh_port ?? access?.ssh_port);
+  const sshCommand =
+    typeof username === 'string' &&
+    /^[a-z_][a-z0-9_-]{0,31}$/i.test(username) &&
+    typeof address === 'string' &&
+    /^[a-z0-9:.][a-z0-9.:-]{0,252}$/i.test(address) &&
+    Number.isInteger(port) &&
+    port > 0 &&
+    port <= 65535
+      ? `ssh -p ${port} ${username}@${address}`
+      : null;
   const result = operationItem?.result as Record<string, unknown> | undefined;
   const inventory =
-    managed && !inventoryEvidence.isError
+    dockerAvailable && !inventoryEvidence.isError
       ? (inventoryEvidence.data?.item.result as Record<string, unknown> | undefined)
       : undefined;
   useEffect(() => {
@@ -312,36 +452,154 @@ function ResourceWorkspace({
       ) : (
         <div className="resource-workspace">
           <nav className="resource-context" aria-label="Resource navigation">
-            {resourceSections
-              .filter(
-                (name) => name !== 'Terminal' && (name !== 'Backups & Snapshots' || showSnapshots),
-              )
-              .map((name) => (
-                <Link
-                  key={name}
-                  to="/app/resources/$kind/$resourceId"
-                  params={{ kind, resourceId: id }}
-                  search={{ connection: connectionId, section: name }}
-                  aria-current={section === name ? 'page' : undefined}
-                >
-                  {name}
-                </Link>
-              ))}
+            <div className="resource-nav-identity">
+              <Server size={21} />
+              <span>
+                <strong>{title}</strong>
+                <small>{statusLabel(resource.normalized_status ?? resource.status)}</small>
+              </span>
+            </div>
+            {resourceGroups.map(({ title: group, icon: Icon, sections }) => {
+              const visible = sections.filter((name) => {
+                switch (name) {
+                  case 'Backups & Snapshots':
+                    return showSnapshots;
+                  case 'Docker Manager':
+                    return dockerAvailable;
+                  case 'Application Settings':
+                  case 'Logs':
+                    return isService && managed && capabilities.application;
+                  case 'Environment Variables':
+                    return isService && managed && capabilities.environment;
+                  case 'Domains & TLS':
+                    return isService;
+                  default:
+                    return true;
+                }
+              });
+              if (!visible.length) return null;
+              return (
+                <details key={group} open>
+                  <summary>
+                    <Icon size={17} />
+                    <span>{group}</span>
+                    <ChevronDown size={15} />
+                  </summary>
+                  {visible.map((name) => (
+                    <Link
+                      key={name}
+                      to="/app/resources/$kind/$resourceId"
+                      params={{ kind, resourceId: id }}
+                      search={{ connection: connectionId, section: name }}
+                      aria-current={section === name ? 'page' : undefined}
+                    >
+                      {resourceLabels[name] ?? name}
+                    </Link>
+                  ))}
+                </details>
+              );
+            })}
           </nav>
           <section className="glass-surface resource-workspace-panel">
-            <h2>{section}</h2>
+            <h2>{resourceLabels[section] ?? section}</h2>
             {section === 'Overview' && (
               <>
-                <Facts
-                  values={[
-                    ['Producto', isService ? resource.application_id : 'KVM'],
-                    ['Estado', statusLabel(resource.normalized_status ?? resource.status)],
-                    ['Modalidad', policy?.mode],
-                    ['Infraestructura', instanceItem?.status],
-                    ['Dominio', resource.domain],
-                    ['TLS', resource.tls_status],
-                  ]}
-                />
+                {relatedApplications.length > 0 && (
+                  <div className="portal-resource-apps">
+                    <h3>Aplicaciones del servidor</h3>
+                    {relatedApplications.map((app) => {
+                      const product = remoteText(app, ['application_id']);
+                      const label = remoteText(app, ['display_name', 'name', 'application_id']);
+                      const serviceId = app.service_id;
+                      if (typeof serviceId !== 'string') return null;
+                      return (
+                        <article key={serviceId}>
+                          <ProductLogo productId={product} label={label} />
+                          <span>
+                            <strong>{label}</strong>
+                            <small>{statusLabel(app.normalized_status ?? app.status)}</small>
+                          </span>
+                          {!isService && (
+                            <Link
+                              to="/app/resources/$kind/$resourceId"
+                              params={{ kind: 'service', resourceId: serviceId }}
+                              search={{ connection: connectionId, section: 'Overview' }}
+                            >
+                              Administrar
+                            </Link>
+                          )}
+                          {isService && appUrl && (
+                            <a href={appUrl} target="_blank" rel="noreferrer">
+                              Abrir aplicación
+                            </a>
+                          )}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+                <section className="portal-server-card">
+                  <header>
+                    <div>
+                      <Server size={22} />
+                      <span>
+                        <h3>{title}</h3>
+                        <small>
+                          {statusLabel(
+                            instanceItem?.power_state ??
+                              resource.normalized_status ??
+                              resource.status,
+                          )}
+                        </small>
+                      </span>
+                    </div>
+                    {instanceItem && instanceId && (
+                      <InstancePowerActions
+                        key={instanceId}
+                        connectionId={connectionId}
+                        instanceId={instanceId}
+                        csrf={admin ? (csrf ?? undefined) : undefined}
+                        ready={instanceItem.status === 'ready'}
+                      />
+                    )}
+                  </header>
+                  <UsageCards
+                    current={
+                      overviewMetrics.isError
+                        ? undefined
+                        : (overviewMetrics.data?.item.current as
+                            Record<string, unknown> | undefined)
+                    }
+                  />
+                  <Facts
+                    values={[
+                      ['Plan', instanceItem?.plan_id],
+                      [
+                        'IP',
+                        Array.isArray(instanceItem?.ip_addresses)
+                          ? instanceItem.ip_addresses.join(', ')
+                          : instanceItem?.ip_address,
+                      ],
+                      [
+                        'Sistema operativo',
+                        instanceItem?.operating_system ?? instanceItem?.image_id,
+                      ],
+                      [
+                        'Modalidad de administración',
+                        policy?.mode === 'managed'
+                          ? 'Administrada'
+                          : policy?.mode === 'self_managed'
+                            ? 'Autoadministrada'
+                            : undefined,
+                      ],
+                      ['Dominio', publication?.fqdn ?? resource.domain],
+                      [
+                        'Estado de la infraestructura',
+                        instanceItem?.status ? statusLabel(instanceItem.status) : undefined,
+                      ],
+                    ]}
+                  />
+                </section>
                 {policy?.mode === 'managed' && (
                   <p>IACP administra las operaciones publicadas para esta aplicación.</p>
                 )}
@@ -391,15 +649,6 @@ function ResourceWorkspace({
                     </Link>
                   ))}
                 </div>
-                {instanceItem && instanceId && (
-                  <InstancePowerActions
-                    key={instanceId}
-                    connectionId={connectionId}
-                    instanceId={instanceId}
-                    csrf={admin ? (csrf ?? undefined) : undefined}
-                    ready={instanceItem.status === 'ready'}
-                  />
-                )}
               </>
             )}
             {(section === 'Infrastructure' ||
@@ -422,6 +671,23 @@ function ResourceWorkspace({
                   ['Disco (GB)', instanceItem?.disk_gb],
                 ]}
               />
+            )}
+            {section === 'SSH Access' && sshCommand && (
+              <div className="portal-ssh-connect">
+                <code>{sshCommand}</code>
+                <button
+                  className="button button-small"
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(sshCommand).then(
+                      () => setNotice('Comando SSH copiado.'),
+                      () => setNotice('Selecciona el comando para copiarlo.'),
+                    );
+                  }}
+                >
+                  Copiar comando SSH
+                </button>
+              </div>
             )}
             {section === 'SSH Access' &&
               maintenanceAvailable &&
@@ -466,8 +732,14 @@ function ResourceWorkspace({
                 <Availability reason="La gestión de dominios se publica por servicio." />
               ))}
             {section === 'Docker Manager' &&
-              (managed && capabilities.docker && capabilities.operation ? (
+              (dockerAvailable && capabilities.operation ? (
                 <DockerPanel
+                  canInstall={
+                    !isService &&
+                    String(instanceItem?.image_id ?? instanceItem?.operating_system ?? '')
+                      .toLowerCase()
+                      .includes('ubuntu')
+                  }
                   inventory={inventory}
                   observedAt={inventoryEvidence.data?.item.finished_at}
                   result={operationItem}
@@ -696,7 +968,7 @@ function ResourceWorkspace({
               <Availability reason="Esta sección requiere un contrato compatible y una KVM disponible." />
             )}
             {notice && <p role="status">{notice}</p>}
-            {operationId && managed && (
+            {operationId && (managed || dockerAvailable) && (
               <div className="resource-operation" aria-live="polite">
                 <strong>
                   Operación{' '}

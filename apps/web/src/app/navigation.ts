@@ -16,6 +16,8 @@ import {
   Settings2,
   Users,
   Workflow,
+  Globe,
+  Wrench,
 } from 'lucide-react';
 
 export type NavigationItem = {
@@ -69,3 +71,17 @@ export const navigationItems: NavigationItem[] = [
   },
   { label: 'Settings', to: '/app/settings', icon: Settings2, section: 'Administration' },
 ];
+
+export const portalNavigation = [
+  { label: 'Inicio', to: '/app/overview', icon: LayoutDashboard },
+  { label: 'VPS', to: '/app/instances', icon: Boxes },
+  { label: 'Aplicaciones', to: '/app/applications', icon: AppWindow },
+  { label: 'Agentes IA', to: '/app/agents', icon: Bot },
+  { label: 'Dominios', to: '/app/domains', icon: Globe },
+  { label: 'Marketplace', to: '/app/marketplace', icon: LayoutGrid },
+] as const;
+
+export const advancedNavigation = [
+  { label: 'Administración avanzada', to: '/app/advanced', icon: Wrench },
+  ...navigationItems.filter(({ section }) => section !== 'Cloud Platform'),
+] as const;
