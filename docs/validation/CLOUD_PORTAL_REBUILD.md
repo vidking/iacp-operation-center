@@ -1,0 +1,60 @@
+# Cyberfuel Cloud · reconstrucción visual
+
+## Diseño y comparación
+
+La rama `feat/iacoc-hpanel-visual-rebuild` parte del HEAD RC7 `cf511f7`. La captura aportada en el encargo muestra un concepto con navegación global reducida, zonas de administración por servidor y una vista principal que prioriza aplicaciones y consumo. El benchmark consultó la organización de los módulos de VPS y proyectos Docker en Hostinger, y el orden de configuración de recursos en Contabo. [VPS en Hostinger](https://www.hostinger.com/support/5726606-how-to-use-the-vps-dashboard-in-hostinger/) · [Proyectos Docker](https://www.hostinger.com/support/hostinger-vps-how-to-manage-your-docker-projects/) · [Configuración en Contabo](https://help.contabo.com/en/support/solutions/articles/103000394299-how-to-order-a-contabo-product)
+
+| Aspecto | RC7 | Ejemplo del encargo | Cyberfuel Cloud |
+| --- | --- | --- | --- |
+| Navegación global | Rail operativo con workers, eventos y campañas al mismo nivel | Rail corto orientado a productos | Cabecera horizontal para Inicio, VPS, Aplicaciones, Agentes IA, Dominios y Marketplace. La cuenta abre Configuración y Administración avanzada. |
+| Contexto | Lista plana de secciones dentro de la página | Sidebar contextual con identidad del servidor | Sidebar de 220 px en escritorio, grupos expandibles según evidencia y un panel desplazable acotado en móvil. La URL conserva conexión, recurso y sección. |
+| Resumen | Campos técnicos y accesos sueltos | Aplicaciones y consumo en tarjetas | Aplicaciones asociadas, tarjeta de KVM con acciones, consumo de IACP y ficha en dos columnas. |
+| Configuración | Tres columnas con pasos en un rail lateral | Configurador de servidor | Pasos arriba, área de configuración más ancha y resumen lateral. Catálogo usa todo el ancho. La revisión guarda el request redactado bajo un detalle. |
+| Apariencia | Azul de consola, contrastes de panel denso | Neutro oscuro con acento violeta | Neutros minerales, acento verde, encabezado compacto, contenido limitado a 1420 px e identidad Cyberfuel. |
+
+Comparación visual del baseline disponible en [RC7 · Monitoring](../evidence/hpanel-rc7/desktop/kvm-monitoring-fixture.png). Las capturas de esta fase se identifican como **LOCAL FIXTURE**. Renderizan la misma aplicación en Chromium a su escala normal con respuestas de prueba interceptadas por Playwright.
+
+## Matriz pantalla → acción → contrato
+
+Los paths `I` y `S` representan `/v1/instances/{instance_id}` y `/v1/service-instances/{service_id}`. IaCoC usa sesión local y acceso por conexión/recurso. Las mutaciones de mantenimiento aplican Administrator, origen y CSRF, endpoint permitido y protección DEV/PROD. IACP decide ownership, admisión, capacidad y resultado.
+
+| Pantalla y acción | Operaciones IACP | Schema, datos y resultado | Estado |
+| --- | --- | --- | --- |
+| Inicio y dominios · consultar | GET `/v1/instances`, `/v1/service-instances` | Inventario paginado por conexión. Identificadores únicamente en navegación, sin exposición en las tarjetas. Los dominios visibles salen de `publication.fqdn`. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED |
+| Marketplace · revisar compatibilidad | GET `/v1/applications`, `/v1/plans`, `/v1/images`, `/v1/network-profiles`, `/v1/environments` | Catálogo y perfiles remotos. Los IDs se mantienen para el payload. Los productos indisponibles conservan la explicación devuelta por catálogo. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED |
+| Wizard · desplegar VPS, aplicación o agente | POST `/v1/instances`, `/v1/service-instances` | `InstanceCreateRequest`, `ServiceCreateRequest`. Ejemplo de campos técnicos de instancia `{"name":"vps-ejemplo","plan_id":"<publicado>","image_id":"<publicada>"}`. Configuración y credenciales se envían por la ruta protegida. Preview redactado e idempotencia por intención. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED, LIVE_GUI_BLOCKED |
+| Instalación · consultar y continuar | GET `/v1/operations/{operation_id}`, `S/provisioning` | Estado y eventos publicados. Identificadores en detalles técnicos. El resultado enlaza al recurso cuando IACP publica su ID. El polling se detiene en estados terminales. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED |
+| Resumen VPS · consultar estado y reiniciar | GET `I`, `I/power`; POST `I/power/{start,shutdown,reboot}` | Estado publicado, solicitud idempotente y seguimiento de operación. Confirmación para acciones de energía. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED |
+| Monitorización · consultar | GET `I/metrics?timeframe=hour` | Selector validado contra los cinco intervalos. CPU en porcentaje, almacenamiento y RAM en bytes, tasas históricas en bytes/s. Los valores nulos se distinguen de cero. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED, CONTRACT_PASS |
+| Snapshots · listar, crear, restaurar, eliminar | GET y POST `I/snapshots`; POST `I/snapshots/{name}/restore`; DELETE `I/snapshots/{name}`; GET `I/snapshot-operations/{operation_id}` | `SnapshotRequest`, por ejemplo `{"description":"Antes del mantenimiento"}`. Confirmaciones, idempotencia, tracking y actualización del inventario. Backup independiente requiere su propio contrato. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED, CONTRACT_PASS |
+| SSH · consultar, autorizar o retirar | GET y POST `I/ssh-keys`; DELETE `I/ssh-keys/{key_id}` | `SshKeyRequest` acepta clave pública. La baja usa huella. IACP bloquea administración de invitado tras revocación. La orden para copiar exige usuario, dirección y puerto publicados. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED, CONTRACT_PASS |
+| Docker · inventario, Compose y lifecycle | GET `S/docker/projects`; POST `S/docker/operations`, `S/docker/projects/validate`, `S/docker/projects`; PUT y DELETE `S/docker/projects/{name}`; GET `/v1/guest-operations/{guest_operation_id}` | `DockerOperationRequest`, `DockerProjectRequest`. Proyectos registrados, acciones sobre contenedores y detalle redactado. El BFF comprueba proyecto personalizado antes de cambiar o eliminar. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED |
+| Docker · KVM sin aplicación | Las mismas rutas de proyectos y operaciones bajo `I/docker` | DEV `feb694d`, esquema 18. `{"action":"install"}` se permite solo en la ruta KVM y se muestra para Ubuntu. Preflight de disponibilidad de la instancia, semántica de proyectos existentes y seguimiento por `instance_id` más UUID de operación. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED, CONTRACT_PASS, LIVE_GUI_BLOCKED |
+| Aplicaciones · estado, configuración, logs y traspaso | GET y DELETE `S/management`; POST `S/guest-operations`; GET `/v1/guest-operations/{guest_operation_id}`; GET `/v1/application-schemas/{application_id}`; GET/PATCH `S/environment`; POST `S/environment/validate` | `GuestOperationRequest`, `EnvironmentChangeRequest`. Las rutas dependen del contrato y modalidad. El cambio de modalidad elimina evidencia de gestión local. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED |
+| Dominios · DNS, BYOD, alias, TLS | GET/POST `S/domains`; POST `S/domains/{id}/verify`, `S/domains/{id}/apply` | Cambio restringido a opciones publicadas. El detalle representa DNS, TLS y evidencia ACME. La elección de emisor sigue la política de IACP. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED |
+| Agentes · conexión de cuenta y configuración | POST `S/connections`, `S/reauthenticate`; GET `/v1/service-jobs/{id}/device-login` | Opciones de catálogo y credenciales bajo rutas protegidas. El modo y el proveedor conservan su identificador técnico en el payload. | BACKEND_AVAILABLE, BFF_IMPLEMENTED, UI_IMPLEMENTED, LIVE_GUI_BLOCKED |
+| Seguridad y recuperación | Firewall, backups, terminal y actualización administrada por producto | Sin contrato ejecutable en OpenAPI DEV al verificar. El catálogo y las capacidades autorizadas gobiernan las rutas visibles. | BACKEND_PENDING |
+
+El OpenAPI de Docker por KVM publica además lectura directa de un proyecto y modificación de su entorno. El portal usa la lectura redactada por operación de Compose y el editor de proyectos existente. La edición específica de variables de proyecto queda pendiente de una vista y pruebas dedicadas. La cobertura física de los flujos nuevos sigue separada del resultado local.
+
+## Certificación física
+
+El laboratorio RC7 respondió con login persistido y cero conexiones. El código publicado de DEV y la documentación de integración describen un Bearer de entorno y su configuración en el runtime. Para la campaña, el administrador de IACP debe autorizar y entregar mediante su gestor seguro un Bearer vigente para el entorno DEV y confirmar el alcance MNG. Si el procedimiento organizacional requiere un token delegado, el equipo de Control Plane debe aprovisionar ese mecanismo.
+
+En el laboratorio, abrir **Cuenta → Administración avanzada → Connectors → Preparar conexión DEV**. Pegar la credencial en el campo Bearer de la GUI, ejecutar **Agregar y validar**, revisar el alcance remoto y pulsar **Confirmar y conectar**. La conexión está preparada cuando muestra `LIVE` con estado `active` o `active-partial`, ambiente `lab` y catálogo publicado en Descubrimiento DEV. Después de coordinar la ventana con Claude, empezar con una KVM nueva y concurrencia uno. El procedimiento y la limpieza quedan en la [certificación hPanel](HPANEL_CERTIFICATION.md#fase-iii--laboratorio-gui-aislado).
+
+## Validación, publicación y rollback
+
+- `./scripts/validate.sh` ejecutó lint, TypeScript, 68 pruebas de workspace, build y Playwright. Docker registró código 0 para el runner y **106 escenarios aprobados**. Las cuatro omisiones corresponden únicamente al nuevo caso Docker de KVM, ejecutado en escritorio. Tras la corrección de proporciones se volvieron a ejecutar los cinco escenarios del configurador, con cinco aprobados.
+- `./scripts/validate-persistence.sh`: `V2_PERSISTENCE_PASS`, 42 pruebas BFF. OpenAPI: `OPENAPI_GENERATION_PASS` y `OPENAPI_DRIFT_CLEAR`. Las comprobaciones incluyen sesión, CSRF, RBAC, idempotencia, aislamiento de recurso, compatibilidad de contrato y redacción.
+- [Galería de Chromium](../evidence/portal-rebuild/README.md) con las cinco resoluciones y la comparación visual. El chunk de entrada de producción bajó de 696,03 kB minificados en RC7 a 413,01 kB en RC8, según los builds OCI. El build del runner aún emite el aviso de tamaño de Vite. El código de Marketplace, administración avanzada y workspace contextual se carga por ruta.
+- Commits incrementales enviados a `feat/iacoc-hpanel-visual-rebuild`. Commit funcional y HEAD verificado antes del commit documental: `a9ed4ad4d9bd990e86e614c0315e2afaf35fd09c`.
+- Build `git archive` y `docker buildx build --platform linux/amd64 --target production --push`. Tag `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.8-a9ed4ad4d9bd990e86e614c0315e2afaf35fd09c`. Manifiesto de plataforma `sha256:c70ad655364730855121d0b1afe24c35547d730bb26c1f502f82a6887da41a32`. Manifiesto remoto, pull autenticado, verificación de etiquetas y smoke por digest aprobados.
+- Compose empresarial resolvió el digest esperado, filesystem de solo lectura, router TLS `websecure` y ausencia de puertos publicados. El preflight de destino y el redeploy manual quedan en [publicación y rollback](../V2_DEPLOYMENT_ROLLBACK.md).
+- Laboratorio actualizado preservando `iacoc-dev-certification_data` y `iacoc-dev-certification_keyring`. Aprobados liveness, readiness, login persistido y formulario DEV mediante Chromium. La consulta autenticada devolvió cero conexiones después de la actualización.
+
+```dotenv
+IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:e4060ee27f83f30c9b8cae22301c493b1a095e95ce89b388f5ceef4954c04fbc
+```
+
+Para revertir Portainer restaura el digest efectivo anterior. El baseline de esta entrega es RC7, `scm.cyberfuel.com/cyberfuel/iacoc@sha256:d8a2d06c6422bf1d6afa7570cc5c4dc092989065ab4b9eabfdec94bf238e26fa`. En el laboratorio selecciona ese digest mediante `IACOC_CERT_IMAGE`, conserva ambos volúmenes y usa la IP DEV aprobada al volver a iniciar el servicio Compose. La candidata conserva el esquema SQLite de RC7. Valida readiness e inicio de sesión después del cambio.

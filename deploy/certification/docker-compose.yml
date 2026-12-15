@@ -2,7 +2,7 @@ name: iacoc-dev-certification
 
 services:
   portal:
-    image: ${IACOC_CERT_IMAGE:-scm.cyberfuel.com/cyberfuel/iacoc@sha256:d8a2d06c6422bf1d6afa7570cc5c4dc092989065ab4b9eabfdec94bf238e26fa}
+    image: ${IACOC_CERT_IMAGE:-scm.cyberfuel.com/cyberfuel/iacoc@sha256:e4060ee27f83f30c9b8cae22301c493b1a095e95ce89b388f5ceef4954c04fbc}
     init: true
     read_only: true
     cap_drop: [ALL]

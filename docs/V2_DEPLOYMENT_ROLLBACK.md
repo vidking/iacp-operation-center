@@ -1,6 +1,6 @@
 # Publicación y rollback de IACoC V2
 
-La candidata de integración vigente es [RC7](validation/HPANEL_CERTIFICATION.md#entrega-oci-y-rollback-de-rc7). Su rollback directo es [RC6, fase III](validation/HPANEL_CERTIFICATION.md#entrega-oci-y-rollback-de-fase-iii).
+La candidata del portal reconstruido es [RC8](validation/CLOUD_PORTAL_REBUILD.md#validación-publicación-y-rollback). Su baseline y rollback directo es [RC7](validation/HPANEL_CERTIFICATION.md#entrega-oci-y-rollback-de-rc7).
 
 La entrega anterior está en [RC5, fase II](validation/HPANEL_PHASE_II.md#entrega-oci-200-rc5). Incluye el digest para Portainer, el rollback y la clasificación de evidencia física.
 

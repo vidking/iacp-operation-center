@@ -1,5 +1,7 @@
 # Matriz IACP → IaCoC
 
+La [matriz vigente del portal Cyberfuel Cloud](../validation/CLOUD_PORTAL_REBUILD.md#matriz-pantalla--acción--contrato) incorpora el contrato DEV de Docker para KVM y las rutas consumidas por RC8.
+
 Esta tabla registra la integración de RC4. La [matriz de fase II](../validation/HPANEL_PHASE_II.md#matriz-de-equivalencia) incorpora las capacidades de la siguiente candidata. La [fase III](../validation/HPANEL_CERTIFICATION.md#revisión-efectiva-y-evidencia-de-control-plane) actualiza energía, traspaso, retenciones y contratos pendientes.
 
 Contrato público observado el 14 de diciembre de 2026 en DEV. Los paths abreviados `S` y `I` corresponden a `/v1/service-instances/{service_id}` y `/v1/instances/{instance_id}`. Los cuatro servicios publicados en el catálogo corresponden a Nextcloud, n8n, Hermes Agent y OpenClaw. La disponibilidad efectiva depende del recurso, la conexión y la política devuelta por IACP.

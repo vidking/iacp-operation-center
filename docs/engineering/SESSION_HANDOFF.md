@@ -2,6 +2,19 @@
 
 Actualizado el 14 de diciembre de 2026 (Costa Rica).
 
+## Reconstrucción del portal cloud
+
+- RC8 publicada. Commit funcional y HEAD local/remoto verificados antes del commit documental: `a9ed4ad4d9bd990e86e614c0315e2afaf35fd09c`. Imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:e4060ee27f83f30c9b8cae22301c493b1a095e95ce89b388f5ceef4954c04fbc`; plataforma `linux/amd64` `sha256:c70ad655364730855121d0b1afe24c35547d730bb26c1f502f82a6887da41a32`.
+- Laboratorio `http://localhost:5182` saludable sobre RC8. Conserva SQLite, keyring y el administrador. Chromium confirmó login, configuración DEV disponible y cero conexiones. El redeploy empresarial es manual.
+- Validación final: 68 pruebas de workspace, 42 pruebas de persistencia/BFF, 106 Playwright aprobadas, deriva OpenAPI limpia, pull remoto y smoke OCI. [Capturas](../evidence/portal-rebuild/README.md) y [digest y rollback](../validation/CLOUD_PORTAL_REBUILD.md#validación-publicación-y-rollback).
+- Siguiente tarea física tras autorizar la credencial: validar DEV/MNG en GUI, coordinar ventana, ejecutar una KVM nueva con concurrencia uno, confirmar limpieza, y repetir por producto. Pendientes: variables Docker por proyecto y contratos de firewall, backup, terminal y actualizaciones administradas.
+
+- Rama dedicada: `feat/iacoc-hpanel-visual-rebuild`, creada desde `cf511f7`. El baseline RC7 permanece en `feat/iacoc-hpanel-evolution`.
+- DEV observado: `feb694d0d07dc6b27a5c761e35843a98cdcab666`, OpenAPI `1.0.0`, esquema 18. El contrato añade Docker a KVM sin aplicación y mantiene los módulos de RC7. OpenAPI efectivo SHA-256 `07b5ba56377f74b984311855ddda44d657d75a5f2dc8a1838f3dc365253c6355`.
+- App shell orientado a productos, inicio con inventarios y dominios, herramientas operativas bajo Administración avanzada, carátula de servidor con consumo y navegación contextual agrupada. Marketplace y wizard comparten el motor anterior y reorganizan la selección, la revisión y el seguimiento. Docker usa proyectos expandibles y reutiliza el editor existente.
+- Contrato nuevo consumido: instalación Docker en KVM Ubuntu sin aplicación, inventario, Compose y lifecycle según disponibilidad. El BFF valida las huellas, mantiene compatibilidad con el esquema Docker de RC7 para servicios y vincula el seguimiento a UUID de operación e instancia.
+- El [benchmark visual, matriz y procedimiento DEV](../validation/CLOUD_PORTAL_REBUILD.md) documentan pantallas, endpoints, autorización y dependencias. El estado físico es `LIVE_GUI_BLOCKED` hasta registrar el Bearer autorizado en el laboratorio. Se confirmó login persistido, formulario DEV disponible y cero conexiones antes del cambio.
+
 ## Cierre de RC7
 
 - Versión publicada: `2.0.0-rc.7`. Commit funcional y HEAD local/remoto verificados antes del commit documental: `86d9086af3db636d217018bfaed4765a0308c018` en `feat/iacoc-hpanel-evolution`.
