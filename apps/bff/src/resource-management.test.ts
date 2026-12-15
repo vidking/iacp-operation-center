@@ -9,11 +9,16 @@ import { activateConnection, createConnection, validateConnection } from './conn
 import { openDatabase } from './db';
 import { createApp } from './server';
 import { managementRoutes, operationFingerprint } from './resource-management';
+import { instanceMaintenanceRoutes } from './instance-maintenance';
+import { instanceMaintenanceFingerprints } from './instance-maintenance-fingerprints';
 import { managementFingerprints } from './resource-management-fingerprints';
 
 const published = JSON.parse(
   readFileSync(
-    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-14.json', import.meta.url),
+    new URL(
+      '../../../docs/audits/IACP_DEV_OPENAPI_2026-12-14_INSTANCE_FEATURES.json',
+      import.meta.url,
+    ),
     'utf8',
   ),
 );
@@ -32,6 +37,17 @@ it('detecta cambios de contrato en operaciones y en sus schemas referenciados', 
   expect(operationFingerprint(incompatible, ...managementRoutes.management)).toBe(
     managementFingerprints.management,
   );
+});
+
+it('comprueba las operaciones de métricas, snapshots y claves SSH publicadas en DEV', () => {
+  for (const name of Object.keys(
+    instanceMaintenanceRoutes,
+  ) as (keyof typeof instanceMaintenanceRoutes)[]) {
+    const [method, path] = instanceMaintenanceRoutes[name];
+    expect(operationFingerprint(published, method, path)).toBe(
+      instanceMaintenanceFingerprints[name],
+    );
+  }
 });
 
 it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revocación', async () => {
@@ -67,6 +83,22 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let operationService = serviceId;
   let sent = 0;
   const bearer = 'fixture-management-bearer';
+  const snapshotName = 'iacp_20261214195000';
+  const timestamp = '2026-12-14T19:50:00+00:00';
+  let snapshotStatus: 'queued' | 'succeeded' = 'queued';
+  let maintenanceRejected = false;
+  let maintenanceDrift = false;
+  const snapshotRequests: string[] = [];
+  const sshKey = 'a'.repeat(64);
+  let sshPresent = false;
+  const snapshotResult = (action: string) => ({
+    snapshot_operation_id: operationId,
+    snapshot_name: snapshotName,
+    status: snapshotStatus,
+    action,
+    error: snapshotStatus === 'queued' ? '' : null,
+    created_at: timestamp,
+  });
   const stub = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const path = new URL(String(input)).pathname;
     if (path === '/health/live' || path === '/health/ready')
@@ -75,7 +107,96 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     if (path === '/v1/observability')
       return Response.json({ tenant_id: 'remote-fixture', dependencies: {} });
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer ' + bearer);
-    if (path === '/openapi.json') return Response.json(published);
+    if (path === '/openapi.json') {
+      if (!maintenanceDrift) return Response.json(published);
+      const modified = structuredClone(published);
+      delete modified.paths[instanceMaintenanceRoutes.metrics[1]];
+      return Response.json(modified);
+    }
+    const resource = '/v1/instances/' + serviceId;
+    if (path.startsWith(resource + '/ssh-keys')) {
+      if (revoked)
+        return Response.json({ detail: 'SERVICE_MANAGEMENT_NOT_GRANTED' }, { status: 409 });
+      if (init?.method === 'POST') {
+        expect(JSON.parse(String(init.body)).public_key).toMatch(/^ssh-ed25519 /);
+        expect(new Headers(init.headers).has('Idempotency-Key')).toBe(false);
+        sshPresent = true;
+      }
+      if (init?.method === 'DELETE') {
+        expect(path).toBe(resource + '/ssh-keys/' + sshKey);
+        sshPresent = false;
+      }
+      return Response.json({
+        instance_id: serviceId,
+        user: 'root',
+        keys: sshPresent
+          ? [
+              {
+                key_id: sshKey,
+                fingerprint: 'SHA256:' + 'a'.repeat(43),
+                type: 'ssh-ed25519',
+                comment: bearer,
+                restricted: false,
+                public_key: 'unexpected-value',
+              },
+            ]
+          : [],
+      });
+    }
+    if (path === resource + '/metrics') {
+      if (maintenanceRejected)
+        return Response.json({ detail: 'INSTANCE_NOT_READY' }, { status: 409 });
+      return Response.json({
+        instance_id: serviceId,
+        timeframe: new URL(String(input)).searchParams.get('timeframe'),
+        current: {
+          status: 'running',
+          uptime_seconds: 0,
+          cpu_percent: 0,
+          cpus: 2,
+          memory_used_bytes: 0,
+          memory_total_bytes: 4096,
+          disk_total_bytes: 8000,
+          root_filesystem_used_bytes: null,
+          root_filesystem_size_bytes: null,
+          network_in_bytes: 0,
+          network_out_bytes: 0,
+        },
+        series: [
+          {
+            time: timestamp,
+            cpu_percent: 0,
+            memory_used_bytes: null,
+            network_in_bytes_per_second: 3,
+            network_out_bytes_per_second: 4,
+            disk_read_bytes_per_second: 5,
+            disk_write_bytes_per_second: 6,
+          },
+        ],
+      });
+    }
+    if (path === resource + '/snapshots' && init?.method === 'GET')
+      return Response.json({
+        instance_id: serviceId,
+        limit: 1,
+        last_operation: snapshotResult('create'),
+        snapshots: [{ name: snapshotName, description: bearer, created_at: timestamp }],
+      });
+    if (path === resource + '/snapshot-operations/' + operationId)
+      return Response.json(snapshotResult('create'));
+    if (path.startsWith(resource + '/snapshots')) {
+      expect(new Headers(init?.headers).get('Idempotency-Key')).toBe(intent);
+      const action = path.endsWith('/restore')
+        ? 'restore'
+        : init?.method === 'DELETE'
+          ? 'delete'
+          : 'create';
+      if (action === 'create')
+        expect(JSON.parse(String(init?.body))).toEqual({ description: 'Prueba' });
+      else expect(init?.body).toBeUndefined();
+      snapshotRequests.push(action);
+      return Response.json(snapshotResult(action), { status: 202 });
+    }
     if (path.endsWith('/management') && init?.method === 'DELETE') {
       expect(init.body).toBeUndefined();
       expect(new Headers(init.headers).get('Idempotency-Key')).toBe(intent);
@@ -347,6 +468,39 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
       payload: { action: 'pull', project: 'iacp-managed' },
     };
     expect((await app.inject(dockerCommand)).json().code).toBe('CUSTOM_PROJECT_NOT_AVAILABLE');
+    const sshUrl = '/api/v2/instances/' + serviceId + '/maintenance/sshKeys' + query;
+    const sshAdd = {
+      method: 'POST' as const,
+      url: sshUrl,
+      headers: admin,
+      payload: { action: 'addSshKey', publicKey: 'ssh-ed25519 ' + 'A'.repeat(55), confirm: true },
+    };
+    expect((await app.inject({ ...sshAdd, headers: operator })).statusCode).toBe(403);
+    expect(
+      (await app.inject({ ...sshAdd, headers: { ...admin, 'x-csrf-token': 'invalid' } }))
+        .statusCode,
+    ).toBe(403);
+    expect(
+      (await app.inject({ ...sshAdd, payload: { ...sshAdd.payload, publicKey: 'invalid' } }))
+        .statusCode,
+    ).toBe(400);
+    expect((await app.inject(sshAdd)).json().item.keys).toEqual([
+      {
+        key_id: sshKey,
+        fingerprint: 'SHA256:' + 'a'.repeat(43),
+        type: 'ssh-ed25519',
+        comment: '[oculto]',
+        restricted: false,
+      },
+    ]);
+    expect(
+      (
+        await app.inject({
+          ...sshAdd,
+          payload: { action: 'removeSshKey', keyId: sshKey, confirm: true },
+        })
+      ).json().item.keys,
+    ).toEqual([]);
     const transfer = {
       ...cleanup,
       url: root + 'revokeManagement' + query,
@@ -363,6 +517,9 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
       mode: 'self_managed',
     });
     expect((await app.inject(transfer)).statusCode).toBe(200);
+    expect((await app.inject({ url: sshUrl, headers: admin })).json().code).toBe(
+      'SERVICE_MANAGEMENT_NOT_GRANTED',
+    );
     expect(revocations).toBe(1);
     expect((await app.inject(read)).statusCode).toBe(409);
     expect((await app.inject(dockerCommand)).json().code).toBe('MANAGEMENT_UNAVAILABLE');
@@ -397,6 +554,75 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     expect((await app.inject({ ...cleanup, payload: { name: 'custom-tools' } })).statusCode).toBe(
       409,
     );
+    const maintenance = '/api/v2/instances/' + serviceId + '/maintenance/';
+    const metrics = { url: maintenance + 'metrics' + query + '&timeframe=day', headers: admin };
+    const response = await app.inject(metrics);
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json().item).toMatchObject({
+      timeframe: 'day',
+      current: { cpu_percent: 0, root_filesystem_used_bytes: null },
+      series: [{ time: timestamp, memory_used_bytes: null, disk_write_bytes_per_second: 6 }],
+    });
+    expect((await app.inject({ ...metrics, headers: {} })).statusCode).toBe(401);
+    expect(
+      (await app.inject({ ...metrics, url: metrics.url.replace('day', 'minute') })).statusCode,
+    ).toBe(400);
+    maintenanceRejected = true;
+    expect((await app.inject(metrics)).json().code).toBe('INSTANCE_NOT_READY');
+    maintenanceDrift = true;
+    expect((await app.inject(metrics)).json().code).toBe(
+      'INSTANCE_MAINTENANCE_CONTRACT_UNAVAILABLE',
+    );
+    maintenanceDrift = false;
+    const snapshotCommand = {
+      method: 'POST' as const,
+      url: maintenance + 'snapshots' + query,
+      headers: admin,
+      payload: { action: 'create', description: 'Prueba', confirm: true },
+    };
+    expect((await app.inject({ ...snapshotCommand, headers: operator })).statusCode).toBe(403);
+    expect(
+      (await app.inject({ ...snapshotCommand, headers: { ...admin, 'x-csrf-token': 'invalid' } }))
+        .statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await app.inject({
+          ...snapshotCommand,
+          url: maintenance + 'snapshots?connectionId=' + mislabeledProduction.id,
+        })
+      ).json().code,
+    ).toBe('PROD_MUTATIONS_DISABLED');
+    expect(
+      (
+        await app.inject({
+          ...snapshotCommand,
+          payload: { ...snapshotCommand.payload, confirm: false },
+        })
+      ).statusCode,
+    ).toBe(400);
+    for (const action of ['create', 'create', 'restore', 'delete']) {
+      const accepted = await app.inject({
+        ...snapshotCommand,
+        payload:
+          action === 'create'
+            ? snapshotCommand.payload
+            : { action, name: snapshotName, confirm: true },
+      });
+      expect(accepted.statusCode).toBe(202);
+      expect(accepted.json().item.snapshot_operation_id).toBe(operationId);
+    }
+    expect(snapshotRequests).toEqual(['create', 'create', 'restore', 'delete']);
+    snapshotStatus = 'succeeded';
+    const tracking = await app.inject({
+      url: maintenance + 'snapshotOperation/' + operationId + query,
+      headers: admin,
+    });
+    expect(tracking.json().item.status).toBe('succeeded');
+    const snapshots = await app.inject({ url: snapshotCommand.url, headers: admin });
+    expect(snapshots.json().item.snapshots[0].description).toBe('[oculto]');
+    expect(snapshots.body).not.toContain(bearer);
     expect({ sent, domainWrites, projectRemovals }).toEqual({
       sent: 1,
       domainWrites: 1,

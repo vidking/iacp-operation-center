@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const baselinePath = resolve('docs/audits/IACP_DEV_OPENAPI_2026-12-14.json');
+const baselinePath = resolve('docs/audits/IACP_DEV_OPENAPI_2026-12-14_INSTANCE_FEATURES.json');
 const methods = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head', 'trace']);
 
 function canonical(value) {

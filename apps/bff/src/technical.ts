@@ -1,4 +1,13 @@
 import {
+  instanceMaintenanceRoutes,
+  instanceMetrics,
+  snapshotInventory,
+  snapshotOperation,
+  sshKeyInventory,
+  type InstanceMaintenanceRoute,
+} from './instance-maintenance';
+import { instanceMaintenanceFingerprints } from './instance-maintenance-fingerprints';
+import {
   environmentEvidence,
   applicationSchemaEvidence,
   domainChange,
@@ -1725,4 +1734,125 @@ export async function listRetainedAddresses(
   if (!parsed.success)
     throw new UpstreamPolicyError('IACP no devolvió evidencia válida de direcciones retenidas.');
   return parsed.data.addresses;
+}
+
+export async function requestInstanceMaintenance(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  instanceId: string,
+  route: InstanceMaintenanceRoute | 'capabilities',
+  options: {
+    timeframe?: string;
+    operationId?: string;
+    name?: string;
+    description?: string;
+    key?: string;
+    keyId?: string;
+    publicKey?: string;
+  },
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  if (
+    connection.kind !== 'controlplane-v2' ||
+    new URL(connection.endpoint).hostname.replace(/\.$/, '') === 'iac.cyberfuel.com'
+  )
+    throw new UpstreamResponseError(403, { detail: 'INSTANCE_MAINTENANCE_DEV_ONLY' });
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  const supported = (name: InstanceMaintenanceRoute) => {
+    const [method, template] = instanceMaintenanceRoutes[name];
+    return (
+      operationFingerprint(document, method, template) === instanceMaintenanceFingerprints[name]
+    );
+  };
+  if (route === 'capabilities') {
+    return {
+      metrics: supported('metrics'),
+      snapshots: supported('snapshots'),
+      sshKeys: supported('sshKeys'),
+    };
+  }
+  if (
+    !supported(route) ||
+    (options.key && (!supported('snapshots') || !supported('snapshotOperation')))
+  )
+    throw new UpstreamResponseError(409, { detail: 'INSTANCE_MAINTENANCE_CONTRACT_UNAVAILABLE' });
+  const [method, template] = instanceMaintenanceRoutes[route];
+  const path = template
+    .replace('{instance_id}', encodeURIComponent(instanceId))
+    .replace('{operation_id}', encodeURIComponent(options.operationId ?? ''))
+    .replace('{name}', encodeURIComponent(options.name ?? ''))
+    .replace('{key_id}', encodeURIComponent(options.keyId ?? ''));
+  let body: unknown;
+  try {
+    ({ body } = await requestIacpJson(
+      config,
+      connection.endpoint,
+      route === 'metrics'
+        ? path + '?timeframe=' + encodeURIComponent(options.timeframe ?? 'hour')
+        : path,
+      bearer,
+      {
+        method,
+        ...(options.key ? { idempotencyKey: options.key } : {}),
+        ...(route === 'addSshKey' ? { body: { public_key: options.publicKey } } : {}),
+        ...(route === 'create' ? { body: { description: options.description ?? '' } } : {}),
+      },
+    ));
+  } catch (cause) {
+    if (!(cause instanceof UpstreamResponseError)) throw cause;
+    const detail = recordValue(cause.body)?.detail;
+    throw new UpstreamResponseError(
+      cause.status,
+      typeof detail === 'string' &&
+        /^(?:IACP|INSTANCE|METRICS|SNAPSHOT|IDEMPOTENCY|GUEST|SERVICE)_[A-Z0-9_]{1,75}$/.test(
+          detail,
+        ) &&
+        !detail.includes(bearer)
+        ? { detail }
+        : null,
+    );
+  }
+  const sanitized = withoutRemoteSecrets(body, [bearer]);
+  if (route === 'sshKeys' || route === 'addSshKey' || route === 'removeSshKey') {
+    const parsed = sshKeyInventory.safeParse(sanitized);
+    if (!parsed.success || parsed.data.instance_id !== instanceId)
+      throw new UpstreamResponseError(502, { detail: 'INSTANCE_MAINTENANCE_INVALID_EVIDENCE' });
+    return {
+      ...parsed.data,
+      capabilities: { add: supported('addSshKey'), remove: supported('removeSshKey') },
+    };
+  }
+  if (route === 'metrics' || route === 'snapshots') {
+    const parsed = (route === 'metrics' ? instanceMetrics : snapshotInventory).safeParse(sanitized);
+    if (!parsed.success)
+      throw new UpstreamResponseError(502, { detail: 'INSTANCE_MAINTENANCE_INVALID_EVIDENCE' });
+    const item = parsed.data;
+    if (
+      item.instance_id !== instanceId ||
+      ('timeframe' in item && item.timeframe !== (options.timeframe ?? 'hour'))
+    )
+      throw new UpstreamResponseError(502, { detail: 'INSTANCE_EVIDENCE_MISMATCH' });
+    return route === 'snapshots'
+      ? {
+          ...item,
+          capabilities: {
+            create: supported('create'),
+            restore: supported('restore'),
+            delete: supported('delete'),
+            operation: supported('snapshotOperation'),
+          },
+        }
+      : item;
+  }
+  const parsed = snapshotOperation.safeParse(sanitized);
+  if (
+    !parsed.success ||
+    (route === 'snapshotOperation' && parsed.data.snapshot_operation_id !== options.operationId) ||
+    (options.key &&
+      (parsed.data.action !== route ||
+        (options.name && parsed.data.snapshot_name !== options.name)))
+  )
+    throw new UpstreamResponseError(502, { detail: 'INSTANCE_MAINTENANCE_INVALID_EVIDENCE' });
+  return parsed.data;
 }

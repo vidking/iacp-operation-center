@@ -48,8 +48,8 @@ WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=4100
 COPY --from=runtime-dependencies /workspace/node_modules ./node_modules
 COPY --from=build /workspace/package.json ./package.json
-COPY --from=build /workspace/apps/bff ./apps/bff
-COPY --from=build /workspace/packages ./packages
+COPY --from=build --exclude=**/*.test.* --exclude=**/vitest.config.* /workspace/apps/bff ./apps/bff
+COPY --from=build --exclude=**/*.test.* --exclude=**/vitest.config.* /workspace/packages ./packages
 COPY --from=build /workspace/.artifacts/v2-web ./web
 RUN mkdir -p /var/lib/iacoc-v2 /run/iacoc-secrets \
   && chown -R node:node /var/lib/iacoc-v2 /run/iacoc-secrets

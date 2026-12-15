@@ -1,3 +1,4 @@
+import { metricInterval, snapshotChange, sshKeyChange } from './instance-maintenance';
 import { z } from 'zod';
 import {
   applicationAction,
@@ -95,6 +96,7 @@ import {
   executeApiExplorerRead,
   getServiceResource,
   listRetainedAddresses,
+  requestInstanceMaintenance,
   serviceManagementRequest,
   getInstance,
   getOperation,
@@ -1296,6 +1298,135 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return remoteError(reply, request, cause);
     }
   });
+
+  const maintenancePath = '/api/v2/instances/:instanceId/maintenance';
+  for (const view of [
+    'capabilities',
+    'metrics',
+    'snapshots',
+    'snapshotOperation',
+    'sshKeys',
+  ] as const) {
+    app.get(
+      maintenancePath + '/' + view + (view === 'snapshotOperation' ? '/:operationId' : ''),
+      async (request, reply) => {
+        const appRequest = request as AppRequest;
+        await requireSession(appRequest, reply, database);
+        if (reply.sent) return;
+        const params = z
+          .object({ instanceId: z.uuid(), operationId: z.uuid().optional() })
+          .safeParse(request.params);
+        const query = connectionResourceQuerySchema
+          .extend({ timeframe: metricInterval.default('hour') })
+          .strict()
+          .safeParse(request.query);
+        if (!params.success || !query.success)
+          return error(
+            reply,
+            400,
+            'INVALID_REQUEST',
+            'Instancia, conexión o intervalo inválidos.',
+            request,
+          );
+        const { instanceId, operationId } = params.data;
+        const { connectionId, timeframe } = query.data;
+        if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId)))
+          return;
+        try {
+          const item = await requestInstanceMaintenance(
+            database,
+            config,
+            connectionId,
+            instanceId,
+            view,
+            { operationId, timeframe },
+          );
+          return reply.header('cache-control', 'no-store').send({ connectionId, item });
+        } catch (cause) {
+          return remoteError(reply, request, cause);
+        }
+      },
+    );
+  }
+
+  for (const target of ['snapshots', 'sshKeys'] as const) {
+    app.post(maintenancePath + '/' + target, async (request, reply) => {
+      const appRequest = request as AppRequest;
+      await requireSession(appRequest, reply, database);
+      if (reply.sent) return;
+      if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+        return error(
+          reply,
+          403,
+          'CSRF_REJECTED',
+          'La protección CSRF rechazó la solicitud.',
+          request,
+        );
+      await requireAdministrator(appRequest, reply, database);
+      if (reply.sent) return;
+      const params = z.object({ instanceId: z.uuid() }).safeParse(request.params);
+      const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+      const command = (target === 'snapshots' ? snapshotChange : sshKeyChange).safeParse(
+        request.body,
+      );
+      const key = z.uuid().optional().safeParse(request.headers['idempotency-key']);
+      if (
+        !params.success ||
+        !query.success ||
+        !command.success ||
+        !key.success ||
+        (target === 'snapshots' && !key.data)
+      )
+        return error(
+          reply,
+          400,
+          'INVALID_REQUEST',
+          'La operación de mantenimiento no cumple el contrato.',
+          request,
+        );
+      const { instanceId } = params.data;
+      const { connectionId } = query.data;
+      if (
+        !(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId, true))
+      )
+        return;
+      const input = command.data;
+      try {
+        const item = await requestInstanceMaintenance(
+          database,
+          config,
+          connectionId,
+          instanceId,
+          input.action,
+          {
+            name: 'name' in input ? input.name : undefined,
+            description: 'description' in input ? input.description : undefined,
+            key: target === 'snapshots' ? key.data : undefined,
+            publicKey: 'publicKey' in input ? input.publicKey : undefined,
+            keyId: 'keyId' in input ? input.keyId : undefined,
+          },
+        );
+        database
+          .prepare(
+            'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .run(
+            randomUUID(),
+            appRequest.sessionUser?.id ?? null,
+            target === 'snapshots' ? 'snapshot-' + input.action : input.action,
+            'instance:' + instanceId,
+            correlationId(request),
+            new Date().toISOString(),
+          );
+        return reply
+          .header('cache-control', 'no-store')
+          .code(target === 'snapshots' ? 202 : 200)
+          .send({ connectionId, item });
+      } catch (cause) {
+        return remoteError(reply, request, cause);
+      }
+    });
+  }
 
   app.get('/api/v2/network/retained-addresses', async (request, reply) => {
     const appRequest = request as AppRequest;
