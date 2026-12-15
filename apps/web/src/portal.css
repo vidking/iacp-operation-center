@@ -492,12 +492,15 @@ body {
 }
 .portal-shell .wizard-stepper nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 7px;
   overflow-x: auto;
   padding: 3px 0 8px;
 }
 .portal-shell .wizard-step {
-  flex: 1 0 auto;
+  flex: 1 0 max-content;
+  width: auto;
+  padding-inline: 12px;
   min-height: 43px;
   background: var(--bg-raised);
   border: 1px solid var(--line);
@@ -660,9 +663,10 @@ body {
   color: var(--accent);
 }
 .portal-shell .provisioning-experience {
-  max-width: 1060px;
+  width: min(100%, 980px);
+  max-width: none;
   margin-inline: auto;
-  background: var(--surface);
+  background: transparent;
   box-shadow: none;
 }
 .portal-shell .provisioning-experience-head {
