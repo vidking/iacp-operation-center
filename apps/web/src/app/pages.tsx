@@ -63,6 +63,7 @@ import {
   useInstance,
   useInstanceDetail,
   useInstanceNetwork,
+  useImages,
   useInstancePower,
   useInstances,
   useOperation,
@@ -95,6 +96,7 @@ import {
 } from './components';
 import { RetainedAddresses } from './retained-addresses';
 import { ServiceDomainsPanel } from './domains';
+import { ProductLogo } from './provisioning/catalog-components';
 import { stringOptions } from './provisioning/model';
 import { formatRemoteDate, statusLabel } from './format';
 export { ApiExplorerPage } from './api-explorer';
@@ -1096,7 +1098,142 @@ function energyLabel(value: unknown): string {
   return statusLabel(value);
 }
 
-function ServiceInventoryRow({
+function publishedCatalogName(
+  catalog: Record<string, unknown>[],
+  id: unknown,
+  keys: string[],
+  fallback: string,
+): string {
+  if (typeof id !== 'string' || !id) return fallback;
+  const item = catalog.find(
+    (entry) => String(entry.image_id ?? entry.plan_id ?? entry.id ?? '') === id,
+  );
+  if (!item) return fallback;
+  return remoteText(item, keys, fallback);
+}
+
+function InventoryFact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="hpanel-inventory-fact">
+      <span>{label}</span>
+      <strong>{children}</strong>
+    </div>
+  );
+}
+
+function InstanceInventoryCard({
+  item,
+  connectionId,
+  imageCatalog,
+  planCatalog,
+  onDetails,
+}: {
+  item: Record<string, unknown>;
+  connectionId: string | null;
+  imageCatalog: Record<string, unknown>[];
+  planCatalog: Record<string, unknown>[];
+  onDetails: (item: Record<string, unknown>) => void;
+}) {
+  const instanceId = String(item.instance_id ?? item.id ?? '');
+  const name = remoteText(item, ['display_name', 'name', 'instance_name'], 'Servidor VPS');
+  const planId = firstRemoteValue(item, ['plan_id']);
+  const imageId = firstRemoteValue(item, ['image_id', 'image']);
+  const planName = publishedCatalogName(
+    planCatalog,
+    planId,
+    ['display_name', 'name', 'label'],
+    'Plan publicado',
+  );
+  const imageName = publishedCatalogName(
+    imageCatalog,
+    imageId,
+    ['display_name', 'name', 'label', 'os_name'],
+    'Sistema operativo publicado',
+  );
+  const latest = record(item.latest_operation ?? item.latest_execution);
+  const spec = {
+    ...record(planCatalog.find((plan) => plan.plan_id === planId)),
+    ...record(item.spec),
+  };
+  const cpu = firstRemoteValue(spec, ['vcpus', 'cpu_cores', 'cores']);
+  const memoryGb = firstRemoteValue(spec, ['memory_gb', 'ram_gb']);
+  const memoryMb = firstRemoteValue(spec, ['memory_mb', 'ram_mb']);
+  const memory = memoryGb ?? (typeof memoryMb === 'number' ? `${memoryMb / 1024} GB` : null);
+  const disk = firstRemoteValue(spec, ['disk_gb', 'storage_gb']);
+  const power = firstRemoteValue(item, ['power_state', 'power']);
+  const status = normalizedStatus(item);
+  return (
+    <article className="hpanel-inventory-card hpanel-vps-card">
+      <header className="hpanel-inventory-card-heading">
+        <div className="hpanel-inventory-product">
+          <ProductLogo productId="kvm" label="Servidor VPS" />
+          <div>
+            <h3>{name}</h3>
+            <span>{planName}</span>
+          </div>
+        </div>
+        <div className="hpanel-inventory-states" aria-label="Estado del servidor">
+          <span
+            className={['state-chip', statusClass(status)].join(' ')}
+            title="Estado de infraestructura"
+          >
+            {statusLabel(status)}
+          </span>
+          <span className="hpanel-power-state" title="Estado de energía">
+            {energyLabel(power)}
+          </span>
+        </div>
+      </header>
+      {(cpu !== null || memory !== null || disk !== null) && (
+        <div className="hpanel-vps-resources" aria-label="Recursos asignados">
+          {cpu !== null && <InventoryFact label="CPU asignada">{String(cpu)} vCPU</InventoryFact>}
+          {memory !== null && (
+            <InventoryFact label="Memoria asignada">{String(memory)}</InventoryFact>
+          )}
+          {disk !== null && <InventoryFact label="Disco asignado">{String(disk)} GB</InventoryFact>}
+        </div>
+      )}
+      <div className="hpanel-vps-details">
+        <InventoryFact label="Sistema operativo">{imageName}</InventoryFact>
+        <InventoryFact label="Ubicación">{remoteText(item, ['node', 'target_node'])}</InventoryFact>
+        <InventoryFact label="VMID">{remoteText(item, ['vmid'])}</InventoryFact>
+        <InventoryFact label="IP pública">
+          <InstanceIpCell item={item} connectionId={connectionId} />
+        </InventoryFact>
+      </div>
+      <div className="hpanel-inventory-operation">
+        <span>Actividad reciente</span>
+        <strong>
+          {item.latest_operation || item.latest_execution
+            ? operationTitle(latest)
+            : 'Sin actividad publicada'}
+        </strong>
+        <small>
+          {item.latest_operation || item.latest_execution
+            ? `${statusLabel(normalizedStatus(latest))} · ${formatRemoteDate(firstRemoteValue(latest, ['finished_at', 'updated_at', 'created_at']))}`
+            : 'IACP no ha publicado una operación reciente.'}
+        </small>
+      </div>
+      <footer className="hpanel-inventory-actions">
+        {instanceId ? (
+          <Link
+            className="button button-primary button-small"
+            to="/app/resources/$kind/$resourceId"
+            params={{ kind: 'instance', resourceId: instanceId }}
+            search={{ connection: connectionId ?? '', section: 'Overview' }}
+          >
+            Administrar VPS
+          </Link>
+        ) : null}
+        <button className="button button-small" type="button" onClick={() => onDetails(item)}>
+          Detalles y acciones
+        </button>
+      </footer>
+    </article>
+  );
+}
+
+function ServiceInventoryCard({
   item,
   connectionId,
   instances,
@@ -1129,37 +1266,109 @@ function ServiceInventoryRow({
     'display_name',
     'application_id',
   ]);
-
+  const serviceName = remoteText(item, ['name', 'service_name'], application);
+  const infrastructureName = remoteText(
+    associated ?? {},
+    ['display_name', 'name', 'instance_name'],
+    'Servidor no disponible',
+  );
+  const serviceStatus = statusLabel(item.normalized_status ?? item.status);
+  const infrastructureState = infrastructureStatus
+    ? statusLabel(infrastructureStatus)
+    : 'No publicado';
+  const jobId = String(item.job_id ?? job.job_id ?? '');
   return (
-    <div className="data-table-row service-inventory-grid" role="row">
-      <div className="primary-cell">
-        <strong>{remoteText(item, ['name'], 'Instancia sin nombre')}</strong>
-        <span>{application}</span>
+    <article className="hpanel-inventory-card hpanel-service-card">
+      <header className="hpanel-inventory-card-heading">
+        <div className="hpanel-inventory-product">
+          <ProductLogo
+            productId={String(item.application_id ?? 'application')}
+            label={application}
+          />
+          <div>
+            <h3>{application}</h3>
+            <span>{serviceName}</span>
+          </div>
+        </div>
+        <span className={['state-chip', statusClass(normalizedStatus(item))].join(' ')}>
+          {serviceStatus}
+        </span>
+      </header>
+      <div className="hpanel-service-statuses" aria-label="Estados de aplicación e infraestructura">
+        <InventoryFact label="Aplicación">{serviceStatus}</InventoryFact>
+        <InventoryFact label="Infraestructura">{infrastructureState}</InventoryFact>
+        <InventoryFact label="Energía">
+          {associated
+            ? energyLabel(firstRemoteValue(associated, ['power_state', 'power']))
+            : 'No publicada'}
+        </InventoryFact>
+      </div>
+      <div className="hpanel-service-host">
+        <span>Servidor asociado</span>
+        {instanceId && associated ? (
+          <>
+            <Link
+              to="/app/resources/$kind/$resourceId"
+              params={{ kind: 'instance', resourceId: instanceId }}
+              search={{ connection: connectionId ?? '', section: 'Overview' }}
+            >
+              {infrastructureName}
+            </Link>
+            <div className="hpanel-service-host-facts">
+              <InventoryFact label="Nodo">{remoteText(row, ['node', 'target_node'])}</InventoryFact>
+              <InventoryFact label="VMID">{remoteText(row, ['vmid'])}</InventoryFact>
+              <InventoryFact label="IP pública">
+                <InstanceIpCell item={row} connectionId={connectionId} />
+              </InventoryFact>
+            </div>
+          </>
+        ) : !instanceId ? (
+          <p>IACP no publicó una asociación de servidor para esta aplicación.</p>
+        ) : detail.isPending ? (
+          <p>Resolviendo el servidor asociado en IACP…</p>
+        ) : detail.isError ? (
+          <p>
+            No se pudo consultar el servidor asociado. La relación publicada se conserva sin
+            inferencias.
+          </p>
+        ) : (
+          <p>La instancia asociada no está disponible en el inventario actual.</p>
+        )}
+      </div>
+      <div className="hpanel-inventory-operation">
+        <span>Actividad reciente</span>
+        <strong>{jobStatus ? statusLabel(jobStatus) : 'Sin actividad publicada'}</strong>
+        <small>
+          {jobDate
+            ? formatRemoteDate(jobDate)
+            : jobId
+              ? `Trabajo ${jobId}`
+              : 'IACP no ha publicado actividad reciente.'}
+        </small>
+      </div>
+      <footer className="hpanel-inventory-actions">
         {serviceId && connectionId ? (
           <Link
+            className="button button-primary button-small"
             to="/app/resources/$kind/$resourceId"
             params={{ kind: 'service', resourceId: serviceId }}
             search={{ connection: connectionId, section: 'Overview' }}
           >
-            Administrar
+            Administrar aplicación
           </Link>
         ) : null}
-      </div>
-      <span className={['state-chip', statusClass(item.status)].join(' ')}>
-        {statusLabel(item.normalized_status ?? item.status)}
-      </span>
-      <div className="primary-cell service-host-cell">
-        <strong>{statusLabel(infrastructureStatus)}</strong>
-        <small>{energyLabel(firstRemoteValue(associated ?? {}, ['power_state', 'power']))}</small>
-      </div>
-      <span className="value-cell">{remoteText(row, ['node', 'target_node'])}</span>
-      <span className="value-cell">{remoteText(row, ['vmid'])}</span>
-      <InstanceIpCell item={row} connectionId={connectionId} />
-      <div className="primary-cell operation-cell">
-        <strong>{jobStatus ? statusLabel(jobStatus) : 'Sin actividad publicada'}</strong>
-        <span>{jobDate ? formatRemoteDate(jobDate) : 'Última operación no publicada'}</span>
-      </div>
-    </div>
+        {instanceId && associated && connectionId ? (
+          <Link
+            className="button button-small"
+            to="/app/resources/$kind/$resourceId"
+            params={{ kind: 'instance', resourceId: instanceId }}
+            search={{ connection: connectionId, section: 'Overview' }}
+          >
+            Abrir VPS
+          </Link>
+        ) : null}
+      </footer>
+    </article>
   );
 }
 
@@ -1221,6 +1430,11 @@ export function InstancesPage() {
     Boolean(session.data?.authenticated),
     serviceOffset,
   );
+  const imageCatalog = useImages(
+    connectionId,
+    Boolean(connectionId && session.data?.authenticated),
+  );
+  const planCatalog = usePlans(connectionId, Boolean(connectionId && session.data?.authenticated));
   const serviceItems = (services.data?.items ?? []).filter((item) => {
     if (!name.trim()) return true;
     return [item.name, item.application_id, item.display_name].some((value) =>
@@ -1332,7 +1546,7 @@ export function InstancesPage() {
         return queryClient.invalidateQueries({ queryKey: ['instances', connectionId] });
       }}
     >
-      <div className="instances-portal-surface">
+      <div className="instances-portal-surface hpanel-instance-list">
         <ActiveConnectionRequired
           connections={connections.data ?? []}
           connectionId={connectionId}
@@ -1341,7 +1555,7 @@ export function InstancesPage() {
         <div className="filter-bar">
           <label>
             <Filter size={15} />
-            Estado
+            Estado del servidor
             <select value={status} onChange={(event) => setStatus(event.target.value)}>
               <option value="ready">Activas / listas</option>
               <option value="active">Todas no eliminadas</option>
@@ -1407,84 +1621,32 @@ export function InstancesPage() {
             reason="La fuente respondió correctamente, pero no publicó registros que coincidan."
           />
         ) : null}
-        <div className="data-table fleet-table" role="table" aria-label="Inventario de instancias">
-          <div className="data-table-head instance-grid" role="row">
-            <span>Instancia</span>
-            <span>Estado</span>
-            <span>Energía</span>
-            <span>Nodo</span>
-            <span>VMID</span>
-            <span>IP publicada</span>
-            <span>Última ejecución</span>
-            <span aria-label="Abrir detalle" />
+        <section className="hpanel-inventory-section" aria-labelledby="vps-inventory-heading">
+          <div className="hpanel-inventory-section-heading">
+            <div>
+              <span className="eyebrow">SERVIDORES VPS</span>
+              <h2 id="vps-inventory-heading">Mis servidores</h2>
+              <p>Estado, recursos asignados e información de conexión de cada servidor.</p>
+            </div>
+            <span className="live-caption">
+              {visibleInstances.length} servidores en esta página
+            </span>
           </div>
-          {visibleInstances.map((item, index) => {
-            const latest = item.latest_operation;
-            const latestRecord =
-              latest && typeof latest === 'object' ? (latest as Record<string, unknown>) : item;
-            const instanceStatus = remoteText(item, ['status']);
-            const powerState = firstRemoteValue(item, ['power_state']);
-            return (
-              <div
-                className="data-table-row instance-grid instance-row-button"
-                role="row"
-                key={String(item.instance_id ?? index)}
-                onClick={() => setSelectedInstance(item)}
-              >
-                <div className="primary-cell">
-                  <button
-                    className="instance-detail-trigger"
-                    type="button"
-                    onClick={() => setSelectedInstance(item)}
-                  >
-                    {remoteText(item, ['name', 'instance_name'], 'Instancia sin nombre')}
-                  </button>
-                  <small title={remoteText(item, ['instance_id'])}>
-                    {remoteText(item, ['image_id', 'image'], 'Imagen no publicada')}
-                  </small>
-                </div>
-                <span className={['state-chip', statusClass(instanceStatus)].join(' ')}>
-                  {statusLabel(instanceStatus)}
-                </span>
-                <span className="value-cell">{energyLabel(powerState)}</span>
-                <span className="value-cell">{remoteText(item, ['node', 'target_node'])}</span>
-                <span className="value-cell">{remoteText(item, ['vmid'], 'No publicado')}</span>
-                {Array.isArray(item.ip_addresses) && item.ip_addresses.length > 0 ? (
-                  <span className="value-cell ip-cell">
-                    <IpAddressList item={item} conflictAddresses={conflictAddresses} />
-                  </span>
-                ) : (
-                  <InstanceIpCell item={item} connectionId={connectionId} />
-                )}
-                <div className="primary-cell operation-cell">
-                  <strong>
-                    {latest ? operationTitle(latestRecord) : 'Sin ejecución publicada'}
-                  </strong>
-                  <span>
-                    {latest ? `${statusLabel(normalizedStatus(latestRecord))} · ` : ''}
-                    {latest
-                      ? formatRemoteDate(
-                          firstRemoteValue(latestRecord, [
-                            'finished_at',
-                            'updated_at',
-                            'created_at',
-                          ]),
-                        )
-                      : ''}
-                  </span>
-                </div>
-                <button
-                  className="icon-button instance-open"
-                  type="button"
-                  aria-label={`Administrar ${remoteText(item, ['name', 'instance_id'])}`}
-                  onClick={() => setSelectedInstance(item)}
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            );
-          })}
-        </div>
+          {visibleInstances.length > 0 ? (
+            <div className="hpanel-inventory-grid hpanel-vps-grid">
+              {visibleInstances.map((item, index) => (
+                <InstanceInventoryCard
+                  key={String(item.instance_id ?? index)}
+                  item={item}
+                  connectionId={connectionId}
+                  imageCatalog={imageCatalog.data?.items ?? []}
+                  planCatalog={planCatalog.data?.items ?? []}
+                  onDetails={setSelectedInstance}
+                />
+              ))}
+            </div>
+          ) : null}
+        </section>
         <Pagination
           page={instances.data?.page}
           count={instances.data?.items.length ?? 0}
@@ -1492,19 +1654,17 @@ export function InstancesPage() {
           busy={instances.isFetching}
           onPage={setOffset}
         />
-        <section className="instances-service-section" aria-labelledby="service-inventory-heading">
-          <div className="panel-heading">
+        <section className="hpanel-inventory-section" aria-labelledby="service-inventory-heading">
+          <div className="hpanel-inventory-section-heading">
             <div>
               <span className="eyebrow">APLICACIONES Y AGENTES</span>
-              <h2 id="service-inventory-heading">Aplicaciones y agentes</h2>
+              <h2 id="service-inventory-heading">Mis aplicaciones</h2>
+              <p>Administra cada aplicación y abre el VPS al que IACP la asoció.</p>
             </div>
             <span className="live-caption">
-              <Activity size={14} /> {serviceItems.length} recursos publicados
+              <Activity size={14} /> {serviceItems.length} aplicaciones en esta página
             </span>
           </div>
-          <p className="service-table-scroll-hint">
-            Desliza la tabla horizontalmente para ver nodo, VMID, IP y actividad.
-          </p>
           {services.isError ? (
             <EvidenceState
               title="Inventario de aplicaciones no disponible"
@@ -1527,21 +1687,11 @@ export function InstancesPage() {
           ) : null}
           {serviceItems.length > 0 ? (
             <div
-              className="data-table service-inventory-table"
-              role="table"
+              className="hpanel-inventory-grid hpanel-application-grid"
               aria-label="Aplicaciones y agentes"
             >
-              <div className="data-table-head service-inventory-grid" role="row">
-                <span>Instancia / aplicación</span>
-                <span>Estado del servicio</span>
-                <span>Estado KVM / energía</span>
-                <span>Nodo</span>
-                <span>VMID</span>
-                <span>IP publicada</span>
-                <span>Actividad reciente</span>
-              </div>
               {serviceItems.map((item, index) => (
-                <ServiceInventoryRow
+                <ServiceInventoryCard
                   key={String(item.service_id ?? index)}
                   item={item}
                   connectionId={connectionId}

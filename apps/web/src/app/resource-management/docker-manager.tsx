@@ -1,8 +1,10 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
+import { statusLabel } from '../format';
 import { useManagementRead } from '../query';
 import { EnvironmentPanel } from './environment';
 import { remoteText } from '../provisioning/model';
-import { Facts, records, type ManagementRun } from './evidence';
+import { records, type ManagementRun } from './evidence';
 import { RuntimeUsage } from './runtime-usage';
 
 const ComposeYamlEditor = lazy(() => import('./compose-yaml-editor'));
@@ -12,16 +14,21 @@ export function DockerPanel({
   inventory,
   observedAt,
   result,
+  logsContainer,
   canUpdate,
   canRemove,
   composeValidation,
   composeProject,
+  composePending,
   composeEvidence,
   projects,
   run,
   enabled,
   canCreate,
   canInstall,
+  selectedProject,
+  onManageProject,
+  onCloseProject,
 }: {
   projectScope?: {
     connectionId: string;
@@ -32,307 +39,1245 @@ export function DockerPanel({
   inventory?: Record<string, unknown>;
   observedAt?: unknown;
   result?: Record<string, unknown>;
+  logsContainer?: string;
   canUpdate: boolean;
   canRemove: boolean;
   composeValidation?: Record<string, unknown>;
   composeProject?: string;
+  composePending: boolean;
   composeEvidence?: Record<string, unknown>;
   projects: unknown;
   run: ManagementRun;
   enabled: boolean;
   canCreate: boolean;
   canInstall?: boolean;
+  selectedProject?: string;
+  onManageProject: (project: string) => void;
+  onCloseProject: () => void;
 }) {
-  const containers = records(inventory?.containers);
-  const details = result?.result as Record<string, unknown> | undefined;
+  const usage = records(inventory?.usage);
+  const containers = records(inventory?.containers).map((container): Record<string, unknown> => ({
+    ...container,
+    usage: usage.find((entry) => entry.name === container.name),
+  }));
   const activeCompose = composeEvidence?.result as Record<string, unknown> | undefined;
-  const files = composeEvidence?.action === 'docker_compose' ? records(activeCompose?.files) : [];
+  const files =
+    composeProject === selectedProject && composeEvidence?.action === 'docker_compose'
+      ? records(activeCompose?.files)
+      : [];
   const runtimeProjects = records(inventory?.projects);
+  const registered = records(projects);
+  const visibleProjects = [
+    ...registered,
+    ...runtimeProjects.filter(
+      (entry) =>
+        entry.kind !== 'custom' &&
+        !registered.some(
+          (project) => project.name === entry.project || project.name === entry.name,
+        ),
+    ),
+  ];
+  function runtimeFor(name: unknown) {
+    return (
+      runtimeProjects.find((entry) => entry.project === name) ??
+      runtimeProjects.find((entry) => entry.name === name)
+    );
+  }
+  function membersFor(name: unknown) {
+    const runtimeName = runtimeFor(name)?.name ?? name;
+    return containers.filter((container) => container.project === runtimeName);
+  }
+  const [expandedProject, setExpandedProject] = useState<string>();
+  const [showCreate, setShowCreate] = useState(false);
+  const [logSelection, setLogSelection] = useState<{ project: string; container: string }>();
+  const selected = records(projects).find((project) => project.name === selectedProject);
+  const selectedMembers = membersFor(selectedProject);
+  const selectedRuntime = runtimeFor(selectedProject);
+  const composeFile =
+    files.length === 1 && /\.(?:ya?ml|json)$/i.test(String(files[0]?.name)) ? files[0] : undefined;
+  const activeComposeText = typeof composeFile?.content === 'string' ? composeFile.content : '';
+  const inspection = result?.action === 'docker_inspect' ? resultRecord(result) : undefined;
+  const logsResult = result?.action === 'docker_logs' ? resultRecord(result) : undefined;
+  const logs = typeof logsResult?.logs === 'string' ? logsResult.logs : undefined;
+
+  if (selectedProject) {
+    return (
+      <ProjectWorkspace
+        key={selectedProject}
+        project={selected}
+        projectName={selectedProject}
+        runtime={selectedRuntime}
+        containers={selectedMembers}
+        inventoryAvailable={Boolean(inventory)}
+        inspection={inspection}
+        scope={selected ? projectScope : undefined}
+        composeText={activeComposeText}
+        composeFile={composeFile}
+        composePending={composeProject === selectedProject && composePending}
+        composeValidation={composeValidation}
+        result={result}
+        logs={logs}
+        logsContainer={logsContainer}
+        initialContainer={
+          logSelection?.project === selectedProject ? logSelection?.container : undefined
+        }
+        run={run}
+        enabled={enabled}
+        canUpdate={canUpdate && Boolean(selected)}
+        canRemove={canRemove && Boolean(selected)}
+        onBack={onCloseProject}
+      />
+    );
+  }
+
   return (
     <>
-      <button
-        className="button button-small"
-        disabled={!enabled}
-        onClick={() => void run('docker', { action: 'inventory' })}
-      >
-        Consultar inventario Docker
-      </button>
-      {inventory && (
-        <Facts
-          values={['containers', 'images', 'networks', 'volumes'].map((key) => [
-            key,
-            Array.isArray(inventory[key]) ? inventory[key].length : undefined,
-          ])}
-        />
-      )}
-      <header className="portal-docker-heading">
-        <h3>Proyectos Docker</h3>
-        {canInstall && (
+      <header className="docker-page-heading">
+        <div>
+          <p>Proyectos y contenedores publicados por IACP para este servidor.</p>
+        </div>
+        <div className="docker-heading-actions">
           <button
             className="button button-small"
             disabled={!enabled}
-            onClick={() => {
-              if (window.confirm('¿Instalar Docker en este servidor Ubuntu?'))
-                void run('docker', { action: 'install' });
-            }}
+            onClick={() => void run('docker', { action: 'inventory' })}
           >
-            Instalar Docker
+            Actualizar inventario
           </button>
-        )}
+          {canInstall && (
+            <button
+              className="button button-small"
+              disabled={!enabled}
+              onClick={() => {
+                if (window.confirm('¿Solicitar la instalación de Docker en este servidor Ubuntu?'))
+                  void run('docker', { action: 'install' });
+              }}
+            >
+              Instalar Docker
+            </button>
+          )}
+        </div>
       </header>
-      {Array.isArray(projects) && projects.length === 0 && (
-        <p>IACP no registra proyectos personalizados.</p>
-      )}
-      <ul className="resource-activity">
-        {records(projects).map((project) => {
-          const members = containers.filter((container) => container.project === project.name);
-          const runtime = runtimeProjects.find(
-            (entry) => entry.name === project.name || entry.project === project.name,
-          );
-          return (
-            <li key={String(project.name)} className="portal-docker-project">
-              <header>
-                <strong>{String(project.name)}</strong>
-                <small>
-                  {remoteText(runtime, ['status', 'state'], 'Estado sin publicar')}
-                  {inventory && ` · ${members.length} contenedores`} · Revisión{' '}
-                  {String(project.revision)}
-                </small>
-              </header>
-              <details className="portal-docker-actions">
-                <summary>Contenedores y acciones</summary>
-                {inventory &&
-                  (members.length > 0 ? (
-                    <ul className="portal-project-containers">
-                      {members.map((container) => (
-                        <li key={String(container.name)}>
-                          <strong>{remoteText(container, ['name'])}</strong>
-                          <span>{remoteText(container, ['status', 'state'])}</span>
-                          <button
-                            className="button button-small"
-                            disabled={!enabled}
-                            onClick={() =>
-                              void run('docker', {
-                                action: 'logs',
-                                container: container.name,
-                                tail: 100,
-                              })
-                            }
-                          >
-                            Logs
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p>Sin contenedores asociados en el inventario publicado.</p>
-                  ))}
-                <div className="resource-actions">
-                  {['start', 'stop', 'restart', 'recreate', 'pull', 'redeploy', 'compose'].map(
-                    (action) => (
-                      <button
-                        key={action}
-                        className="button button-small"
-                        disabled={!enabled}
-                        onClick={() => {
-                          if (
-                            action === 'compose' ||
-                            window.confirm(
-                              '¿Solicitar ' + action + ' para ' + String(project.name) + '?',
-                            )
+      <section className="docker-projects-card" aria-labelledby="docker-projects-title">
+        <header className="docker-card-heading">
+          <div>
+            <h3 id="docker-projects-title">Proyectos de Docker</h3>
+            <p>Consulta los servicios activos y administra la configuración de cada proyecto.</p>
+          </div>
+          {canCreate && (
+            <details className="docker-compose-menu">
+              <summary className="button button-primary button-small">Componer⌄</summary>
+              <div>
+                <button type="button" onClick={() => setShowCreate((open) => !open)}>
+                  Crear proyecto Compose
+                </button>
+              </div>
+            </details>
+          )}
+        </header>
+        {showCreate && canCreate && (
+          <ProjectForm
+            run={run}
+            enabled={enabled}
+            validation={composeValidation}
+            onCancel={() => setShowCreate(false)}
+          />
+        )}
+        {visibleProjects.length === 0 && (
+          <p className="docker-empty-state">IACP no registra proyectos personalizados.</p>
+        )}
+        {visibleProjects.length > 0 && (
+          <div
+            className="docker-project-table-wrap"
+            role="region"
+            aria-label="Desplazar proyectos"
+            tabIndex={0}
+          >
+            <table className="docker-project-table" aria-label="Proyectos de Docker">
+              <thead>
+                <tr>
+                  <th>Nombre del proyecto</th>
+                  <th>Estado</th>
+                  <th>Acceso</th>
+                  <th>Guía</th>
+                  <th aria-label="Administrar" />
+                </tr>
+              </thead>
+              <tbody>
+                {visibleProjects.map((project) => {
+                  if (typeof project.name !== 'string') return null;
+                  const members = membersFor(project.name);
+                  const runtime = runtimeFor(project.name);
+                  const custom = registered.includes(project);
+                  const actionable = custom || runtime?.kind === 'managed';
+                  const isExpanded = expandedProject === project.name;
+                  const accessUrl = publishedUrl(runtime?.access_url, runtime?.public_url);
+                  const guideUrl = publishedUrl(
+                    project.documentation_url,
+                    project.guide_url,
+                    project.quickstart_url,
+                  );
+                  const status = runtime
+                    ? statusLabel(remoteText(runtime, ['status', 'state']))
+                    : 'Estado sin publicar';
+                  return (
+                    <ProjectInventoryRows
+                      key={project.name}
+                      project={project}
+                      members={members}
+                      status={status}
+                      accessUrl={accessUrl}
+                      guideUrl={guideUrl}
+                      expanded={isExpanded}
+                      enabled={enabled}
+                      canRemove={canRemove && custom}
+                      actionable={actionable}
+                      inspection={inspection}
+                      onInspect={(name) =>
+                        void run('docker', { action: 'inspect', container: name })
+                      }
+                      custom={custom}
+                      inventoryAvailable={Boolean(inventory)}
+                      onToggle={() =>
+                        setExpandedProject(isExpanded ? undefined : (project.name as string))
+                      }
+                      onManage={() => {
+                        setLogSelection(undefined);
+                        onManageProject(project.name as string);
+                        if (enabled && composeProject !== project.name)
+                          void run('docker', { action: 'compose', project: project.name });
+                      }}
+                      onAction={(action) => void run('docker', { action, project: project.name })}
+                      onRemove={async () => {
+                        if (
+                          window.confirm(
+                            `¿Eliminar el proyecto ${project.name}? IACP validará el impacto sobre sus recursos persistentes.`,
                           )
-                            void run('docker', { action, project: project.name });
-                        }}
-                      >
-                        {
-                          {
-                            start: 'Iniciar',
-                            stop: 'Detener',
-                            restart: 'Reiniciar',
-                            recreate: 'Recrear',
-                            pull: 'Actualizar imágenes',
-                            redeploy: 'Desplegar de nuevo',
-                            compose: 'Ver Compose',
-                          }[action]
-                        }
-                      </button>
-                    ),
-                  )}
-                  {canRemove && (
+                        )
+                          await run('removeProject', { name: project.name });
+                      }}
+                      onContainerLogs={(container) => {
+                        if (typeof project.name !== 'string') return;
+                        setLogSelection({ project: project.name, container });
+                        onManageProject(project.name);
+                        void run('docker', { action: 'logs', container, tail: 200 });
+                      }}
+                    />
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      {inventory && (
+        <section className="docker-inventory-footnote" aria-label="Inventario de Docker">
+          <span>{containers.length} contenedores</span>
+          {(['images', 'networks', 'volumes'] as const).map(
+            (kind) =>
+              Array.isArray(inventory[kind]) && (
+                <details key={kind} className="resource-editor">
+                  <summary>
+                    {{ images: 'Imágenes', networks: 'Redes', volumes: 'Volúmenes' }[kind]} (
+                    {records(inventory[kind]).length})
+                  </summary>
+                  <ul>
+                    {records(inventory[kind]).map((entry, index) => (
+                      <li key={index}>
+                        {remoteText(entry, ['name', 'repository'])} ·{' '}
+                        {remoteText(entry, ['tag', 'driver'])}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ),
+          )}
+          <RuntimeUsage inventory={inventory} observedAt={observedAt} />
+        </section>
+      )}
+    </>
+  );
+}
+
+function ProjectInventoryRows({
+  project,
+  members,
+  status,
+  accessUrl,
+  guideUrl,
+  expanded,
+  enabled,
+  canRemove,
+  actionable,
+  inspection,
+  onInspect,
+  custom,
+  inventoryAvailable,
+  onToggle,
+  onManage,
+  onAction,
+  onRemove,
+  onContainerLogs,
+}: {
+  project: Record<string, unknown>;
+  members: Record<string, unknown>[];
+  status: string;
+  accessUrl?: string;
+  guideUrl?: string;
+  expanded: boolean;
+  enabled: boolean;
+  canRemove: boolean;
+  actionable: boolean;
+  inspection?: Record<string, unknown>;
+  onInspect: (name: string) => void;
+  custom: boolean;
+  inventoryAvailable: boolean;
+  onToggle: () => void;
+  onManage: () => void;
+  onAction: (action: 'start' | 'stop' | 'restart' | 'recreate' | 'pull' | 'redeploy') => void;
+  onRemove: () => void;
+  onContainerLogs: (container: string) => void;
+}) {
+  const projectName = String(project.name);
+  return (
+    <>
+      <tr className="docker-project-row">
+        <td>
+          <button
+            type="button"
+            className="docker-project-expander"
+            aria-expanded={expanded}
+            onClick={onToggle}
+          >
+            <span aria-hidden="true">{expanded ? '⌄' : '›'}</span>
+            <span>
+              <strong>{projectName}</strong>
+              <small>
+                {inventoryAvailable
+                  ? members.length + (members.length === 1 ? ' contenedor' : ' contenedores')
+                  : 'Inventario pendiente'}
+                {typeof project.revision === 'number' ? ' · Revisión ' + project.revision : ''}
+              </small>
+            </span>
+          </button>
+        </td>
+        <td>
+          <span className="docker-project-state">{status}</span>
+        </td>
+        <td>
+          {accessUrl ? (
+            <a href={accessUrl} target="_blank" rel="noreferrer">
+              Abrir ↗
+            </a>
+          ) : (
+            <span className="docker-unpublished">Sin acceso publicado</span>
+          )}
+        </td>
+        <td>
+          {guideUrl ? (
+            <a href={guideUrl} target="_blank" rel="noreferrer">
+              Documentación ↗
+            </a>
+          ) : (
+            <span className="docker-unpublished">Sin guía publicada</span>
+          )}
+        </td>
+        <td>
+          <div className="docker-row-actions">
+            <button
+              type="button"
+              className="button button-small"
+              disabled={!actionable}
+              onClick={onManage}
+            >
+              Administrar
+            </button>
+            <details className="docker-action-menu" hidden={!actionable}>
+              <summary aria-label={`Más acciones para ${projectName}`}>⋮</summary>
+              <div>
+                {(['start', 'stop', 'restart', 'recreate', 'pull', 'redeploy'] as const)
+                  .filter((action) => custom || !['pull', 'redeploy'].includes(action))
+                  .map((action) => (
                     <button
-                      className="button button-small button-danger"
+                      key={action}
+                      type="button"
                       disabled={!enabled}
                       onClick={() => {
                         if (
                           window.confirm(
-                            `¿Eliminar ${String(project.name)}? IACP conservará los volúmenes.`,
+                            `¿Solicitar ${dockerActionLabel(action).toLowerCase()} para ${projectName}?`,
                           )
                         )
-                          void run('removeProject', { name: project.name });
+                          onAction(action);
                       }}
                     >
-                      Eliminar proyecto
+                      {dockerActionLabel(action)}
                     </button>
-                  )}
-                </div>
-              </details>
-              {projectScope && typeof project.name === 'string' && (
-                <ProjectVariables
-                  name={project.name}
-                  scope={projectScope}
-                  enabled={enabled}
-                  run={run}
-                />
-              )}
-              {canUpdate &&
-                typeof project.name === 'string' &&
-                typeof project.revision === 'number' && (
-                  <ProjectForm
-                    key={project.revision}
-                    run={run}
-                    enabled={enabled}
-                    existing={{ name: project.name, revision: project.revision }}
-                    reference={
-                      composeProject === project.name
-                        ? files.map((file) => String(file.content ?? '')).join('\n')
-                        : undefined
-                    }
-                    validation={composeValidation}
-                  />
+                  ))}
+                {canRemove && (
+                  <button
+                    className="danger-text"
+                    type="button"
+                    disabled={!enabled}
+                    onClick={onRemove}
+                  >
+                    Eliminar proyecto
+                  </button>
                 )}
-            </li>
-          );
-        })}
-      </ul>
-      {canCreate && <ProjectForm run={run} enabled={enabled} validation={composeValidation} />}
-      {runtimeProjects.some((project) => project.kind !== 'custom') && (
-        <ul className="resource-activity">
-          {runtimeProjects
-            .filter((project) => project.kind !== 'custom')
-            .map((project) => (
-              <li key={String(project.name)}>
-                <strong>{String(project.name)}</strong> · {remoteText(project, ['status'])} ·{' '}
-                {project.kind === 'managed' ? 'Administrado por IACP' : 'Externo'}
-                {project.kind === 'managed' && (
-                  <div className="resource-actions">
-                    {['compose', 'start', 'stop', 'restart', 'recreate'].map((action) => (
-                      <button
-                        key={action}
-                        className="button button-small"
-                        disabled={!enabled}
-                        onClick={() => {
-                          if (
-                            action === 'compose' ||
-                            window.confirm(`¿Solicitar ${action} para ${String(project.name)}?`)
-                          )
-                            void run('docker', { action, project: project.project });
-                        }}
-                      >
-                        {action}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </li>
-            ))}
-        </ul>
-      )}
-      {composeEvidence?.action === 'docker_compose' &&
-        files.map((file) => (
-          <details key={String(file.name)} className="resource-editor">
-            <summary>{String(file.name)} · evidencia redactada</summary>
-            <pre className="resource-logs">{String(file.content ?? '')}</pre>
-          </details>
-        ))}
-      {result?.action === 'docker_inspect' && details && (
-        <Facts
-          values={[
-            ['Contenedor', details.name],
-            ['Imagen', details.image],
-            ['Salud', details.health],
-            ['Reinicios', details.restart_count],
-          ]}
-        />
-      )}
-      <h3>Contenedores</h3>
-      {containers.length > 0 ? (
-        <div
-          className="resource-table-scroll resource-runtime-table"
-          role="region"
-          aria-label="Desplazar inventario de contenedores"
-          tabIndex={0}
-        >
-          <table className="resource-table" aria-label="Inventario de contenedores">
-            <thead>
-              <tr>
-                <th>Nombre</th>
-                <th>Imagen</th>
-                <th>Estado</th>
-                <th>Proyecto</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {containers.map((item) => (
-                <tr key={String(item.name)}>
-                  <td>{remoteText(item, ['name'])}</td>
-                  <td>{remoteText(item, ['image'])}</td>
-                  <td>{remoteText(item, ['status', 'state'])}</td>
-                  <td>{remoteText(item, ['project'])}</td>
-                  <td>
-                    {(item.kind === 'managed' || item.kind === 'custom') && (
-                      <div className="resource-actions">
-                        <button
-                          className="button button-small"
-                          disabled={!enabled}
-                          onClick={() =>
-                            void run('docker', { action: 'inspect', container: item.name })
-                          }
-                        >
-                          Detalle
-                        </button>
-                        <button
-                          className="button button-small"
-                          disabled={!enabled}
-                          onClick={() =>
-                            void run('docker', { action: 'logs', container: item.name, tail: 100 })
-                          }
-                        >
-                          Logs
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p>Consulta el inventario para ver los contenedores publicados por IACP.</p>
-      )}
-      <RuntimeUsage inventory={inventory} observedAt={observedAt} />
-      {['images', 'networks', 'volumes'].map(
-        (key) =>
-          Array.isArray(inventory?.[key]) && (
-            <details key={key} className="resource-editor">
-              <summary>
-                {{ images: 'Imágenes', networks: 'Redes', volumes: 'Volúmenes' }[key]} (
-                {records(inventory[key]).length})
-              </summary>
-              <ul>
-                {records(inventory[key]).map((entry, index) => (
-                  <li key={index}>
-                    {remoteText(entry, ['name', 'repository'])} ·{' '}
-                    {remoteText(entry, ['tag', 'driver'])}
-                  </li>
-                ))}
-              </ul>
+              </div>
             </details>
-          ),
+          </div>
+        </td>
+      </tr>
+      {expanded && (
+        <tr className="docker-project-expanded-row">
+          <td colSpan={5}>
+            <div className="docker-expanded-heading">
+              <div>
+                <strong>Detalles del contenedor</strong>
+                <span>Los accesos y métricas aparecen solo si IACP los publica.</span>
+              </div>
+              <button
+                type="button"
+                className="button button-small"
+                disabled={!actionable}
+                onClick={onManage}
+              >
+                Administrar proyecto
+              </button>
+            </div>
+            {members.length ? (
+              <div className="docker-container-grid">
+                {members.map((container) => (
+                  <DockerContainerCard
+                    key={String(container.name)}
+                    container={container}
+                    onLogs={onContainerLogs}
+                    inspection={inspection}
+                    onInspect={onInspect}
+                    enabled={enabled && actionable}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className="docker-empty-state">
+                IACP no publicó contenedores asociados a este proyecto.
+              </p>
+            )}
+          </td>
+        </tr>
       )}
     </>
   );
+}
+
+function DockerContainerCard({
+  container,
+  inspection,
+  onInspect,
+  onLogs,
+  enabled,
+}: {
+  container: Record<string, unknown>;
+  inspection?: Record<string, unknown>;
+  onInspect: (name: string) => void;
+  onLogs: (name: string) => void;
+  enabled: boolean;
+}) {
+  const usage =
+    container.usage && typeof container.usage === 'object'
+      ? (container.usage as Record<string, unknown>)
+      : undefined;
+  const accessUrl = publishedUrl(container.access_url, container.public_url);
+  const network = typeof usage?.network === 'string' ? usage.network.split(' / ') : [];
+  const inspectionPorts =
+    inspection?.name === container.name && inspection?.ports && typeof inspection.ports === 'object'
+      ? Object.entries(inspection.ports).flatMap(([port, bindings]) =>
+          records(bindings).flatMap((binding) =>
+            typeof binding.HostPort === 'string' &&
+            /^\d+$/.test(binding.HostPort) &&
+            /^\d+\/(tcp|udp|sctp)$/.test(port)
+              ? [binding.HostPort + ':' + port]
+              : [],
+          ),
+        )
+      : [];
+  const ports =
+    inspectionPorts.join(', ') ||
+    (typeof container.ports === 'string' ? container.ports : undefined);
+  return (
+    <article className="docker-container-card">
+      <header>
+        <div>
+          <strong>{remoteText(container, ['name'])}</strong>
+          <small>{remoteText(container, ['image'])}</small>
+        </div>
+        <span className="docker-container-state">
+          {container.status || container.state
+            ? statusLabel(container.status ?? container.state)
+            : 'Estado sin publicar'}
+        </span>
+      </header>
+      <dl>
+        <div>
+          <dt>Salud</dt>
+          <dd>{remoteText(container, ['health'], 'Sin dato')}</dd>
+        </div>
+        <div>
+          <dt>Puertos publicados</dt>
+          <dd>{ports ?? 'Sin dato'}</dd>
+        </div>
+        <div>
+          <dt>CPU</dt>
+          <dd>{remoteText(usage, ['cpu', 'cpu_percent'], 'Sin dato')}</dd>
+        </div>
+        <div>
+          <dt>RAM</dt>
+          <dd>{remoteText(usage, ['memory', 'memory_usage'], 'Sin dato')}</dd>
+        </div>
+        <div>
+          <dt>Tráfico entrante</dt>
+          <dd>{network[0] ?? 'Sin dato'}</dd>
+        </div>
+        <div>
+          <dt>Tráfico saliente</dt>
+          <dd>{network[1] ?? 'Sin dato'}</dd>
+        </div>
+      </dl>
+      <footer>
+        {typeof container.name === 'string' && (
+          <button
+            type="button"
+            className="button button-small"
+            disabled={!enabled}
+            onClick={() => onInspect(String(container.name))}
+          >
+            Inspeccionar
+          </button>
+        )}
+        {accessUrl && (
+          <a href={accessUrl} target="_blank" rel="noreferrer">
+            Abrir acceso publicado ↗
+          </a>
+        )}
+        {typeof container.name === 'string' && (
+          <button
+            type="button"
+            className="button button-small"
+            disabled={!enabled}
+            onClick={() => onLogs(container.name as string)}
+          >
+            Registros
+          </button>
+        )}
+      </footer>
+    </article>
+  );
+}
+
+function ProjectWorkspace({
+  project,
+  projectName,
+  runtime,
+  containers,
+  inventoryAvailable,
+  inspection,
+  scope,
+  composeText,
+  composeFile,
+  composePending,
+  composeValidation,
+  result,
+  logs,
+  logsContainer,
+  initialContainer,
+  run,
+  enabled,
+  canUpdate,
+  canRemove,
+  onBack,
+}: {
+  project?: Record<string, unknown>;
+  projectName: string;
+  runtime?: Record<string, unknown>;
+  containers: Record<string, unknown>[];
+  inventoryAvailable: boolean;
+  inspection?: Record<string, unknown>;
+  scope?: NonNullable<Parameters<typeof DockerPanel>[0]['projectScope']>;
+  composeText: string;
+  composeFile?: Record<string, unknown>;
+  composePending: boolean;
+  composeValidation?: Record<string, unknown>;
+  result?: Record<string, unknown>;
+  logs?: string;
+  logsContainer?: string;
+  initialContainer?: string;
+  run: ManagementRun;
+  enabled: boolean;
+  canUpdate: boolean;
+  canRemove: boolean;
+  onBack: () => void;
+}) {
+  const [tab, setTab] = useState<'visual' | 'yaml' | 'logs'>(initialContainer ? 'logs' : 'visual');
+  const [draft, setDraft] = useState('');
+  const [validated, setValidated] = useState<string>();
+  const [validationAttempted, setValidationAttempted] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [logContainer, setLogContainer] = useState(initialContainer ?? '');
+  const [logSearch, setLogSearch] = useState('');
+  const [logsPaused, setLogsPaused] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const draftRevision = useRef<number | undefined>(undefined);
+  const revision = typeof project?.revision === 'number' ? project.revision : undefined;
+  const loadedCompose = typeof composeFile?.content === 'string' ? composeText : '';
+  const source = dirty ? draft : loadedCompose;
+  const parsed = useMemo(() => parseComposeServices(source), [source]);
+  const validation =
+    validationAttempted && composeValidation?.project === projectName
+      ? composeValidation
+      : undefined;
+  const canApply = Boolean(
+    enabled &&
+    canUpdate &&
+    revision !== undefined &&
+    dirty &&
+    validated === draft &&
+    validation?.valid === true,
+  );
+
+  useEffect(() => {
+    if (!containers.length) {
+      setLogContainer('');
+      return;
+    }
+    setLogContainer((current) =>
+      containers.some((container) => container.name === current)
+        ? current
+        : String(containers[0]?.name ?? ''),
+    );
+  }, [containers]);
+
+  function changeDraft(value: string) {
+    if (!dirty) draftRevision.current = revision;
+    setDirty(true);
+    setDraft(value);
+    setValidated(undefined);
+    setValidationAttempted(false);
+    setNotice('');
+  }
+
+  async function validateDraft() {
+    setValidationAttempted(true);
+    const ok = await run('validateProject', { name: projectName, compose: draft });
+    setValidated(ok ? draft : undefined);
+  }
+
+  async function applyDraft() {
+    if (!canApply || revision === undefined) return;
+    if (
+      !window.confirm(
+        `¿Aplicar Compose al proyecto ${projectName}? IACP puede recrear sus servicios.`,
+      )
+    )
+      return;
+    const accepted = await run('updateProject', {
+      name: projectName,
+      compose: draft,
+      expected_revision: revision,
+    });
+    if (accepted) {
+      setNotice(
+        'IACP aceptó la solicitud. La revisión aplicada y los contenedores se confirmarán con evidencia actualizada.',
+      );
+      setValidated(undefined);
+    }
+  }
+
+  const searchedLogs = (logsContainer === logContainer ? logs : undefined)
+    ?.split('\n')
+    .filter((line) => !logSearch || line.toLowerCase().includes(logSearch.toLowerCase()))
+    .join('\n');
+
+  return (
+    <section className="docker-project-workspace" aria-label={`Proyecto ${projectName}`}>
+      <header className="docker-workspace-heading">
+        <button
+          type="button"
+          className="button button-small"
+          onClick={() => {
+            if (!dirty || window.confirm('¿Descartar el borrador Compose?')) onBack();
+          }}
+        >
+          ← Proyectos
+        </button>
+        <div className="docker-workspace-title">
+          <span>Administrador de Docker / Proyecto</span>
+          <h3>{projectName}</h3>
+          <p>
+            {remoteText(runtime, ['status', 'state'], 'Estado sin publicar')}
+            {revision === undefined ? '' : ` · Revisión ${revision}`}
+            {typeof composeFile?.name === 'string' ? ` · ${composeFile.name}` : ''}
+          </p>
+        </div>
+        <div className="docker-workspace-actions">
+          {dirty && <span className="docker-draft-state">Cambios sin guardar</span>}
+          {canRemove && (
+            <button
+              type="button"
+              className="button button-small button-danger"
+              disabled={!enabled}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `¿Eliminar el proyecto ${projectName}? IACP validará la operación.`,
+                  )
+                )
+                  void run('removeProject', { name: projectName }).then((ok) => ok && onBack());
+              }}
+            >
+              Eliminar
+            </button>
+          )}
+          <button
+            type="button"
+            className="button button-small"
+            disabled={!dirty}
+            onClick={() => {
+              setDirty(false);
+              setDraft('');
+              setValidated(undefined);
+              setValidationAttempted(false);
+              setNotice('Se descartaron los cambios locales.');
+            }}
+          >
+            Cancelar cambios
+          </button>
+          <button
+            type="button"
+            className="button button-primary button-small"
+            disabled={!canApply}
+            onClick={() => void applyDraft()}
+          >
+            Aplicar
+          </button>
+        </div>
+      </header>
+      {(containers.length > 0 || !inventoryAvailable) && (
+        <section className="docker-container-band" aria-label="Contenedores del proyecto">
+          <strong>Contenedores del proyecto</strong>
+          {containers.length > 0 ? (
+            <div className="docker-container-grid">
+              {containers.map((container) => (
+                <DockerContainerCard
+                  key={String(container.name)}
+                  container={container}
+                  inspection={inspection}
+                  onInspect={(name) => void run('docker', { action: 'inspect', container: name })}
+                  enabled={enabled}
+                  onLogs={(name) => {
+                    setLogContainer(name);
+                    setTab('logs');
+                  }}
+                />
+              ))}
+            </div>
+          ) : (
+            <p>
+              <button
+                type="button"
+                className="button button-small"
+                disabled={!enabled}
+                onClick={() => void run('docker', { action: 'inventory' })}
+              >
+                Actualizar inventario
+              </button>
+            </p>
+          )}
+        </section>
+      )}
+      <div className="docker-project-tabs" role="tablist" aria-label="Configuración del proyecto">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'visual'}
+          onClick={() => setTab('visual')}
+        >
+          Editor visual
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'yaml'}
+          onClick={() => setTab('yaml')}
+        >
+          Editor .yaml
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'logs'}
+          onClick={() => setTab('logs')}
+        >
+          Registros
+        </button>
+      </div>
+      {composePending && (
+        <p className="docker-workspace-message" role="status">
+          Consultando la configuración Compose activa en IACP…
+        </p>
+      )}
+      {!composePending && !loadedCompose && (
+        <p className="docker-workspace-message" role="status">
+          IACP todavía no publicó el archivo Compose para este proyecto. La configuración no se
+          sustituirá por una plantilla.
+          <button
+            type="button"
+            className="button button-small"
+            disabled={!enabled}
+            onClick={() => void run('docker', { action: 'compose', project: projectName })}
+          >
+            Consultar de nuevo
+          </button>
+        </p>
+      )}
+      {tab !== 'logs' && (
+        <div className="docker-workspace-editor">
+          {tab === 'visual' ? (
+            <VisualComposeEditor
+              source={source}
+              parsed={parsed}
+              containers={containers}
+              editable={enabled && canUpdate && dirty}
+              onChange={changeDraft}
+            />
+          ) : (
+            <>
+              <div className="docker-editor-intro">
+                <h4>Gestiona el proyecto con el editor .yaml</h4>
+                <p>
+                  El borrador se comparte con el editor visual. Los campos Compose que no se
+                  representan se conservan.
+                </p>
+              </div>
+              <Suspense fallback={<p role="status">Cargando editor YAML…</p>}>
+                {!dirty && loadedCompose && (
+                  <p>
+                    Vista redactada. Pega el archivo fuente completo como borrador para editarlo y
+                    validarlo.
+                  </p>
+                )}
+                {!dirty && loadedCompose && canUpdate && (
+                  <button
+                    type="button"
+                    className="button button-small"
+                    disabled={!enabled}
+                    onClick={() => changeDraft('')}
+                  >
+                    Introducir borrador
+                  </button>
+                )}
+                <ComposeYamlEditor
+                  value={source}
+                  disabled={!enabled || !canUpdate || Boolean(loadedCompose && !dirty)}
+                  onChange={changeDraft}
+                />
+              </Suspense>
+              {parsed.error && (
+                <p className="form-error" role="alert">
+                  {parsed.error}
+                </p>
+              )}
+            </>
+          )}
+          {dirty && loadedCompose && (
+            <details>
+              <summary>Comparar con la revisión activa redactada</summary>
+              <ComposeDifference reference={loadedCompose} proposed={draft} />
+            </details>
+          )}
+          <section className="docker-environment-workspace">
+            <h4>Entorno del proyecto</h4>
+            <p>
+              Las variables se consultan y guardan por el contrato de entorno de proyectos de IACP;
+              los valores protegidos no se vuelven a revelar.
+            </p>
+            {scope ? (
+              <ProjectVariables
+                name={projectName}
+                scope={scope}
+                enabled={enabled && scope.canApply}
+                run={run}
+              />
+            ) : (
+              <p>IACP no publica un adaptador de variables para este alcance.</p>
+            )}
+          </section>
+          <div className="docker-validation-row">
+            <div>
+              {validation?.valid === true && validated === draft && (
+                <span role="status">Compose validado por IACP</span>
+              )}
+              {validation?.valid === false && (
+                <span className="form-error" role="alert">
+                  {[validation.code, validation.path]
+                    .filter((part) => typeof part === 'string')
+                    .join(' · ') || 'IACP no confirmó la validación.'}
+                </span>
+              )}
+              {notice && <span role="status">{notice}</span>}
+              {dirty && draftRevision.current !== revision && (
+                <span role="status">
+                  La revisión cambió en IACP. Descarta el borrador y vuelve a consultar antes de
+                  editar.
+                </span>
+              )}
+              {revision === undefined && (
+                <span>IACP no publicó una revisión para aplicar cambios.</span>
+              )}
+            </div>
+            <button
+              type="button"
+              className="button button-small"
+              disabled={
+                !enabled ||
+                !canUpdate ||
+                !draft.trim() ||
+                Boolean(parsed.error) ||
+                draft.length > 16384
+              }
+              onClick={() => void validateDraft()}
+            >
+              Validar Compose
+            </button>
+          </div>
+        </div>
+      )}
+      {tab === 'logs' && (
+        <section className="docker-logs-workspace">
+          <header>
+            <label>
+              Contenedor
+              <select
+                value={logContainer}
+                onChange={(event) => setLogContainer(event.target.value)}
+              >
+                <option value="">Seleccionar contenedor</option>
+                {containers.map((container) => (
+                  <option key={String(container.name)} value={String(container.name)}>
+                    {String(container.name)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Buscar en registros
+              <input
+                value={logSearch}
+                onChange={(event) => setLogSearch(event.target.value)}
+                placeholder="Texto o código"
+              />
+            </label>
+            <button
+              type="button"
+              className="button button-small"
+              disabled={!enabled || !logContainer || logsPaused}
+              onClick={() =>
+                void run('docker', { action: 'logs', container: logContainer, tail: 200 })
+              }
+            >
+              Actualizar
+            </button>
+            <button
+              type="button"
+              className="button button-small"
+              onClick={() => setLogsPaused((paused) => !paused)}
+            >
+              {logsPaused ? 'Reanudar actualización' : 'Pausar'}
+            </button>
+          </header>
+          {typeof searchedLogs === 'string' ? (
+            <pre className="resource-logs docker-logs-output">
+              {searchedLogs || 'No hay líneas que coincidan con la búsqueda.'}
+            </pre>
+          ) : (
+            <p className="docker-empty-state">
+              Selecciona un contenedor y actualiza para consultar los registros publicados por IACP.
+            </p>
+          )}
+          {logsContainer === logContainer && result?.status === 'failed' && (
+            <p className="form-error" role="alert">
+              IACP no pudo completar la consulta de registros.
+            </p>
+          )}
+        </section>
+      )}
+    </section>
+  );
+}
+
+type ParsedCompose = {
+  error?: string;
+  visualLocked?: boolean;
+  services: {
+    name: string;
+    image?: string;
+    ports?: unknown;
+    volumes?: unknown;
+    environment?: unknown;
+    restart?: unknown;
+  }[];
+};
+
+function parseComposeServices(source: string): ParsedCompose {
+  if (source.length > 20_000)
+    return { error: 'El documento supera el tamaño de análisis del editor.', services: [] };
+  if (!source.trim())
+    return { error: 'El proyecto todavía no tiene un borrador Compose.', services: [] };
+  try {
+    const doc = parseDocument(source, { uniqueKeys: true, strict: true });
+    if (doc.errors.length)
+      return { error: 'YAML inválido. Revisa la sintaxis y las claves duplicadas.', services: [] };
+    let visualLocked = doc.warnings.length > 0;
+    visit(doc, (_key, node) => {
+      if (
+        isAlias(node) ||
+        ((isScalar(node) || isMap(node) || isSeq(node)) && (node.anchor || node.tag))
+      )
+        visualLocked = true;
+    });
+    const servicesNode = doc.getIn(['services'], true);
+    if (!isMap(servicesNode))
+      return { error: 'La clave services debe contener un mapa Compose.', services: [] };
+    const services = servicesNode.items.flatMap((pair) => {
+      if (!isScalar(pair.key) || typeof pair.key.value !== 'string' || !isMap(pair.value))
+        return [];
+      const entry = pair.value;
+      const read = (key: string) => entry.get(key, true);
+      const image = read('image');
+      return [
+        {
+          name: pair.key.value,
+          ...(isScalar(image) && typeof image.value === 'string' ? { image: image.value } : {}),
+          ports: read('ports'),
+          volumes: read('volumes'),
+          environment: read('environment'),
+          restart: read('restart'),
+        },
+      ];
+    });
+    return { services, visualLocked };
+  } catch {
+    return { error: 'No se pudo interpretar este YAML sin modificar su contenido.', services: [] };
+  }
+}
+
+function VisualComposeEditor({
+  source,
+  parsed,
+  containers,
+  editable,
+  onChange,
+}: {
+  source: string;
+  parsed: ParsedCompose;
+  containers: Record<string, unknown>[];
+  editable: boolean;
+  onChange: (source: string) => void;
+}) {
+  const [newName, setNewName] = useState('');
+  const [newImage, setNewImage] = useState('');
+  const [serviceError, setServiceError] = useState('');
+  if (parsed.error)
+    return (
+      <p className="docker-workspace-message" role="status">
+        {parsed.error} El YAML permanece disponible en su pestaña y no se ha descartado ningún
+        campo.
+      </p>
+    );
+  const mutable = editable && !parsed.visualLocked;
+  function setImage(name: string, image: string) {
+    if (!mutable || !image.trim()) return;
+    const doc = parseDocument(source, { uniqueKeys: true, strict: true });
+    if (doc.errors.length) return;
+    doc.setIn(['services', name, 'image'], image);
+    onChange(doc.toString({ lineWidth: 0 }));
+  }
+  function removeService(name: string) {
+    if (
+      !window.confirm(
+        `¿Quitar ${name} del borrador Compose? El cambio no se aplica hasta que IACP lo valide y se implemente.`,
+      )
+    )
+      return;
+    const doc = parseDocument(source, { uniqueKeys: true, strict: true });
+    if (doc.errors.length) return;
+    doc.deleteIn(['services', name]);
+    onChange(doc.toString({ lineWidth: 0 }));
+  }
+  function addService(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!mutable || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(newName) || !newImage.trim()) return;
+    const doc = parseDocument(source, { uniqueKeys: true, strict: true });
+    if (doc.errors.length) return;
+    if (doc.hasIn(['services', newName])) {
+      setServiceError('Ya existe un servicio con ese nombre.');
+      return;
+    }
+    setServiceError('');
+    doc.setIn(['services', newName], { image: newImage.trim() });
+    onChange(doc.toString({ lineWidth: 0 }));
+    setNewName('');
+    setNewImage('');
+  }
+  return (
+    <section className="docker-visual-editor">
+      <div className="docker-editor-intro">
+        <h4>Gestiona los contenedores con el editor visual</h4>
+        <p>Los campos avanzados y no representados se conservan en el YAML original.</p>
+      </div>
+      {parsed.visualLocked && (
+        <p role="status">
+          Este documento usa referencias o etiquetas YAML. Edítalo en la pestaña YAML para
+          conservarlas.
+        </p>
+      )}
+      <div className="docker-compose-service-grid">
+        {parsed.services.map((service) => {
+          const runtime = containers.find((container) => container.service === service.name);
+          return (
+            <article className="docker-compose-service-card" key={service.name}>
+              <header>
+                <div className="docker-service-symbol" aria-hidden="true">
+                  ⬡
+                </div>
+                <div>
+                  <strong>{service.name}</strong>
+                  <small>{service.image ?? 'Imagen no declarada'}</small>
+                </div>
+                <span>
+                  {runtime
+                    ? remoteText(runtime, ['status', 'state'], 'Estado sin publicar')
+                    : 'Sin estado asociado'}
+                </span>
+              </header>
+              <div className="docker-service-facts">
+                <span>
+                  {isSeq(service.ports)
+                    ? `${service.ports.items.length} puertos`
+                    : 'Puertos según Compose'}
+                </span>
+                <span>
+                  {isSeq(service.volumes)
+                    ? `${service.volumes.items.length} volúmenes`
+                    : 'Volúmenes según Compose'}
+                </span>
+                <span>{service.environment ? 'Variables declaradas' : 'Sin entorno inline'}</span>
+              </div>
+              <details className="docker-service-edit">
+                <summary>Editar servicio</summary>
+                <label>
+                  Imagen Docker
+                  <input
+                    defaultValue={service.image ?? ''}
+                    disabled={!mutable}
+                    placeholder="registry/imagen:tag"
+                    onBlur={(event) => {
+                      if (event.currentTarget.value !== (service.image ?? ''))
+                        setImage(service.name, event.currentTarget.value);
+                    }}
+                  />
+                </label>
+                <small>El resto de las opciones Compose permanece en el borrador YAML.</small>
+              </details>
+              <footer>
+                {mutable && (
+                  <button
+                    type="button"
+                    className="button button-small button-danger"
+                    onClick={() => removeService(service.name)}
+                  >
+                    Quitar del borrador
+                  </button>
+                )}
+              </footer>
+            </article>
+          );
+        })}
+        {parsed.services.length === 0 && (
+          <p className="docker-empty-state">No hay servicios Compose en el archivo publicado.</p>
+        )}
+      </div>
+      {mutable && (
+        <form className="docker-add-service" onSubmit={addService}>
+          <div>
+            <strong>Añadir nuevo contenedor</strong>
+            <span>La configuración se añade al borrador compartido con el editor YAML.</span>
+          </div>
+          <label>
+            Nombre del servicio
+            <input
+              value={newName}
+              onChange={(event) => setNewName(event.target.value)}
+              pattern="[A-Za-z0-9][A-Za-z0-9_.-]{0,63}"
+              required
+            />
+          </label>
+          <label>
+            Imagen Docker
+            <input
+              value={newImage}
+              onChange={(event) => setNewImage(event.target.value)}
+              placeholder="imagen:tag"
+              required
+            />
+          </label>
+          <button className="button button-primary button-small" type="submit">
+            + Contenedor
+          </button>
+          {serviceError && (
+            <p role="alert" className="form-error">
+              {serviceError}
+            </p>
+          )}
+        </form>
+      )}
+    </section>
+  );
+}
+
+function resultRecord(value?: Record<string, unknown>): Record<string, unknown> | undefined {
+  return value?.result && typeof value.result === 'object'
+    ? (value.result as Record<string, unknown>)
+    : undefined;
+}
+
+function dockerActionLabel(action: string) {
+  return (
+    (
+      {
+        start: 'Iniciar',
+        stop: 'Detener',
+        restart: 'Reiniciar',
+        recreate: 'Recrear',
+        pull: 'Actualizar imágenes',
+        redeploy: 'Desplegar de nuevo',
+      } as Record<string, string>
+    )[action] ?? action
+  );
+}
+
+function publishedUrl(...values: unknown[]): string | undefined {
+  return values.find((value): value is string => {
+    if (typeof value !== 'string') return false;
+    try {
+      const url = new URL(value);
+      return (
+        url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
+      );
+    } catch {
+      return false;
+    }
+  });
 }
 
 function ProjectVariables({
@@ -379,31 +1324,44 @@ function ProjectVariables({
 function ProjectForm({
   run,
   enabled,
-  existing,
-  reference,
   validation,
+  onCancel,
 }: {
   run: ManagementRun;
   enabled: boolean;
-  existing?: { name: string; revision: number };
-  reference?: string;
   validation?: Record<string, unknown>;
+  onCancel: () => void;
 }) {
-  const [name, setName] = useState(existing?.name ?? '');
-  const [compose, setCompose] = useState('');
+  const [name, setName] = useState('');
+  const [compose, setCompose] = useState('services: {}\n');
+  const [visual, setVisual] = useState(true);
+  const [fileError, setFileError] = useState('');
   const [validated, setValidated] = useState<{ name: string; compose: string }>();
   const [attempted, setAttempted] = useState(false);
+  const parsed = useMemo(() => parseComposeServices(compose), [compose]);
   const validatedDraft = validated?.name === name && validated.compose === compose;
   const currentValidation = attempted && validation?.project === name ? validation : undefined;
+
+  function change(value: string) {
+    setCompose(value);
+    setValidated(undefined);
+    setAttempted(false);
+  }
+
   return (
-    <details className="resource-editor compose-editor">
-      <summary>{existing ? 'Editar proyecto Compose' : 'Crear proyecto Compose'}</summary>
+    <section className="docker-workspace-editor" aria-label="Crear proyecto Compose">
+      <div className="docker-card-heading">
+        <h3>Crear proyecto Compose</h3>
+        <button type="button" className="button button-small" onClick={onCancel}>
+          Volver a proyectos
+        </button>
+      </div>
       <label>
-        Nombre{' '}
+        Nombre del proyecto
         <input
           value={name}
-          readOnly={Boolean(existing)}
           disabled={!enabled}
+          maxLength={31}
           onChange={(event) => {
             setName(event.target.value);
             setValidated(undefined);
@@ -411,41 +1369,78 @@ function ProjectForm({
           }}
         />
       </label>
-      <Suspense fallback={<p role="status">Cargando editor YAML…</p>}>
-        <ComposeYamlEditor
-          value={compose}
-          disabled={!enabled}
-          onChange={(value) => {
-            setCompose(value);
-            setValidated(undefined);
-            setAttempted(false);
-          }}
-        />
-      </Suspense>
-      {existing && (
-        <div className="resource-actions">
-          <button
-            className="button button-small"
+      <div className="resource-actions">
+        <button
+          type="button"
+          className="button button-small"
+          aria-pressed={visual}
+          onClick={() => setVisual(true)}
+        >
+          Editor visual
+        </button>
+        <button
+          type="button"
+          className="button button-small"
+          aria-pressed={!visual}
+          onClick={() => setVisual(false)}
+        >
+          Editor .yaml
+        </button>
+        <label>
+          Importar Compose
+          <input
+            type="file"
+            accept=".yaml,.yml,.json"
             disabled={!enabled}
-            onClick={() => void run('docker', { action: 'compose', project: existing.name })}
-          >
-            Consultar revisión activa
-          </button>
-          <small>Aplicar la propuesta recrea los servicios de este proyecto.</small>
-        </div>
+            onChange={async (event) => {
+              const input = event.currentTarget;
+              const file = input.files?.[0];
+              input.value = '';
+              if (!file) return;
+              setFileError('');
+              if (file.size > 65536) {
+                setFileError('El archivo supera el tamaño admitido.');
+                return;
+              }
+              try {
+                const value = await file.text();
+                if (value.length > 16384) {
+                  setFileError('El archivo supera los 16 384 caracteres admitidos.');
+                  return;
+                }
+                change(value);
+                setVisual(false);
+              } catch {
+                setFileError('No se pudo leer el archivo local.');
+              }
+            }}
+          />
+        </label>
+      </div>
+      {fileError && (
+        <p role="alert" className="form-error">
+          {fileError}
+        </p>
       )}
-      {compose.length > 16384 && (
-        <p role="alert">La definición supera los 16 384 caracteres admitidos por el portal.</p>
+      {visual ? (
+        <VisualComposeEditor
+          source={compose}
+          parsed={parsed}
+          containers={[]}
+          editable={enabled}
+          onChange={change}
+        />
+      ) : (
+        <Suspense fallback={<p role="status">Cargando editor YAML…</p>}>
+          <ComposeYamlEditor value={compose} disabled={!enabled} onChange={change} />
+        </Suspense>
       )}
-      {reference && compose && (
-        <details>
-          <summary>Comparar con la configuración activa redactada</summary>
-          <ComposeDifference reference={reference} proposed={compose} />
-        </details>
+      {parsed.error && !visual && (
+        <p role="alert" className="form-error">
+          {parsed.error}
+        </p>
       )}
-      {validatedDraft && Array.isArray(currentValidation?.services) && (
-        <p role="status">Servicios de la propuesta: {currentValidation.services.join(', ')}</p>
-      )}
+      {compose.length > 16384 && <p role="alert">Máximo 16 384 caracteres.</p>}
       {currentValidation?.valid === false && (
         <p className="form-error" role="alert">
           {[currentValidation.code, currentValidation.path]
@@ -455,11 +1450,12 @@ function ProjectForm({
       )}
       <div className="resource-actions">
         <button
+          type="button"
           className="button button-small"
           disabled={
             !enabled ||
             !/^[a-z][a-z0-9-]{0,30}$/.test(name) ||
-            !compose.trim() ||
+            Boolean(parsed.error) ||
             compose.length > 16384
           }
           onClick={async () => {
@@ -472,26 +1468,17 @@ function ProjectForm({
           Validar Compose
         </button>
         <button
-          className="button button-small"
+          type="button"
+          className="button button-primary button-small"
           disabled={!enabled || !validatedDraft}
           onClick={async () => {
-            if (existing && !window.confirm('¿Aplicar esta configuración a ' + existing.name + '?'))
-              return;
-            const accepted = existing
-              ? await run('updateProject', { name, compose, expected_revision: existing.revision })
-              : await run('createProject', { name, compose });
-            if (accepted) {
-              setCompose('');
-              if (!existing) setName('');
-              setValidated(undefined);
-              setAttempted(false);
-            }
+            if (await run('createProject', { name, compose })) onCancel();
           }}
         >
-          {existing ? 'Aplicar revisión' : 'Crear proyecto'}
+          Crear proyecto
         </button>
       </div>
-    </details>
+    </section>
   );
 }
 

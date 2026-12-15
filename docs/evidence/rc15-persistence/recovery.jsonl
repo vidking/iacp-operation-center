@@ -1,0 +1,1 @@
+{"backup":"VACUUM INTO","integrity":"ok","foreignKeys":"ok","authentication":"ok","session":"ok","csrf":"ok","preferences":"ok","grants":"ok","credential":"ok","secondWriter":"locked while transaction held, available after rollback","bytes":249856}

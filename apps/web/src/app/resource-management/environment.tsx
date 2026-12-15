@@ -2,6 +2,11 @@ import { useRef, useState, type FormEvent } from 'react';
 import { statusLabel } from '../format';
 import { records, type ManagementRun } from './evidence';
 
+type EnvironmentChange =
+  | { name: string; action: 'remove' }
+  | { name: string; action: 'generate' }
+  | { name: string; action: 'set'; value: string; sensitive: boolean };
+
 export function EnvironmentPanel({
   data,
   schema,
@@ -21,6 +26,9 @@ export function EnvironmentPanel({
   const [remove, setRemove] = useState(false);
   const [generate, setGenerate] = useState(false);
   const [validated, setValidated] = useState<number>();
+  const [queued, setQueued] = useState<EnvironmentChange[]>([]);
+  const [queueRevision, setQueueRevision] = useState<number>();
+  const [acceptedRevision, setAcceptedRevision] = useState<number>();
   const revision = data?.revision;
   const variables = records(data?.variables);
   const allFields = records(schema?.fields);
@@ -67,16 +75,39 @@ export function EnvironmentPanel({
   }
   const lastChange = data?.last_change as Record<string, unknown> | undefined;
 
+  function currentChange(): EnvironmentChange | undefined {
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) || reserved) return;
+    if (remove) return { name, action: 'remove' };
+    if (canGenerate && generate) return { name, action: 'generate' };
+    if (!value.length || value.length > 8192) return;
+    return { name, action: 'set', value, sensitive: sensitive || declaredSensitive };
+  }
+
+  const current = currentChange();
+  const batch = current
+    ? [...queued.filter((change) => change.name !== current.name), current]
+    : queued;
+  const stale = queued.length > 0 && queueRevision !== revision;
+  const ready =
+    enabled &&
+    data?.available === true &&
+    typeof revision === 'number' &&
+    !stale &&
+    batch.length > 0 &&
+    batch.length <= 64 &&
+    (!name || Boolean(current)) &&
+    !batch.some((change) => isProtected(change.name));
+
+  function stageVariable() {
+    if (!current || !ready || typeof revision !== 'number') return;
+    setQueued(batch);
+    setQueueRevision(revision);
+    selectVariable('', '', true);
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (
-      typeof revision !== 'number' ||
-      !enabled ||
-      data?.available !== true ||
-      reserved ||
-      !name.trim()
-    )
-      return;
+    if (!ready || typeof revision !== 'number') return;
     const applying =
       Boolean(projectName) ||
       (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'apply';
@@ -85,20 +116,21 @@ export function EnvironmentPanel({
       ((!projectName && validated !== revision) ||
         !window.confirm(
           projectName
-            ? '¿Aplicar el cambio y recrear los servicios del proyecto?'
-            : '¿Aplicar el cambio y recrear la aplicación?',
+            ? '¿Aplicar los cambios y recrear los servicios del proyecto?'
+            : '¿Aplicar los cambios y recrear la aplicación?',
         ))
     )
       return;
     const body = {
       expected_revision: revision,
       ...(projectName ? { name: projectName } : {}),
-      set: remove
-        ? []
-        : canGenerate && generate
-          ? [{ name, generate: true, sensitive: true }]
-          : [{ name, value, sensitive: sensitive || declaredSensitive }],
-      unset: remove ? [name] : [],
+      set: batch.flatMap<Record<string, unknown>>((change) => {
+        if (change.action === 'remove') return [];
+        if (change.action === 'generate')
+          return [{ name: change.name, generate: true, sensitive: true }];
+        return [{ name: change.name, value: change.value, sensitive: change.sensitive }];
+      }),
+      unset: batch.filter((change) => change.action === 'remove').map((change) => change.name),
     };
     const submittedVersion = draftVersion.current;
     void run(
@@ -107,18 +139,66 @@ export function EnvironmentPanel({
     ).then((accepted) => {
       if (submittedVersion !== draftVersion.current) return;
       if (applying && accepted) {
-        setValue('');
-        setValidated(undefined);
+        setAcceptedRevision(revision);
+        setQueued([]);
+        selectVariable('', '', true);
       } else if (!applying) setValidated(accepted ? revision : undefined);
     });
   }
   if (!data) return <p>Sin evidencia de variables disponible.</p>;
   return (
-    <>
+    <section
+      className="environment-panel"
+      aria-label={projectName ? 'Entorno del proyecto' : 'Entorno de la aplicación'}
+    >
       <p>
-        Revisión aplicada {String(revision)}
+        {typeof revision === 'number' ? 'Revisión aplicada ' + revision : 'Revisión sin publicar'}
         {lastChange ? ' · último cambio ' + statusLabel(lastChange.status) : ''}
       </p>
+      {acceptedRevision !== undefined && revision === acceptedRevision && (
+        <p role="status">
+          IACP aún publica la misma revisión. Consulta la operación y actualiza la evidencia para
+          confirmar el cambio.
+        </p>
+      )}
+      {stale && (
+        <p role="alert">
+          La revisión del entorno cambió. Retira los cambios pendientes y revisa los valores
+          aplicados.
+        </p>
+      )}
+      {queued.length > 0 && (
+        <section aria-label="Cambios de entorno pendientes">
+          <h4>Borrador de entorno</h4>
+          <ul className="environment-draft-list">
+            {queued.map((change) => (
+              <li key={change.name}>
+                <code>{change.name}</code>
+                <span>
+                  {change.action === 'remove'
+                    ? 'Eliminar'
+                    : change.action === 'generate'
+                      ? 'Generar o rotar'
+                      : change.sensitive
+                        ? 'Actualizar secreto'
+                        : 'Actualizar valor'}
+                </span>
+                <button
+                  type="button"
+                  className="button button-small"
+                  aria-label={'Retirar ' + change.name}
+                  onClick={() => {
+                    setQueued((items) => items.filter((item) => item.name !== change.name));
+                    invalidateDraft();
+                  }}
+                >
+                  Retirar
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {data.available !== true && typeof data.unavailable_reason === 'string' && (
         <p role="status">IACP restringe los cambios: {data.unavailable_reason}</p>
       )}
@@ -138,7 +218,8 @@ export function EnvironmentPanel({
             <tbody>
               {variables.map((item) => {
                 const definition = allFields.find((entry) => entry.name === item.name);
-                const masked = item.sensitive === true || item.masked === true;
+                const masked =
+                  definition?.sensitive === true || item.sensitive === true || item.masked === true;
                 const protectedVariable = isProtected(String(item.name));
                 return (
                   <tr key={String(item.name)}>
@@ -204,7 +285,6 @@ export function EnvironmentPanel({
               setGenerate(false);
               setSensitive(true);
             }}
-            required
             pattern="[A-Za-z_][A-Za-z0-9_]{0,127}"
           />
         </label>
@@ -240,7 +320,6 @@ export function EnvironmentPanel({
                 <select
                   value={value}
                   disabled={!enabled}
-                  required
                   onChange={(event) => setValue(event.target.value)}
                 >
                   <option value="">Selecciona un valor publicado</option>
@@ -255,7 +334,6 @@ export function EnvironmentPanel({
                   value={value}
                   disabled={!enabled}
                   onChange={(event) => setValue(event.target.value)}
-                  required
                 />
               )}
             </label>
@@ -271,10 +349,18 @@ export function EnvironmentPanel({
           </>
         )}
         <div className="resource-actions">
+          <button
+            className="button button-small"
+            type="button"
+            disabled={!current || !ready}
+            onClick={stageVariable}
+          >
+            + Guardar en el borrador
+          </button>
           {!projectName && (
             <button
               className="button button-small"
-              disabled={!enabled || reserved || data.available !== true}
+              disabled={!ready}
               type="submit"
               value="validate"
             >
@@ -283,12 +369,7 @@ export function EnvironmentPanel({
           )}
           <button
             className="button button-small"
-            disabled={
-              !enabled ||
-              reserved ||
-              data.available !== true ||
-              (!projectName && validated !== revision)
-            }
+            disabled={!ready || (!projectName && validated !== revision)}
             type="submit"
             value="apply"
           >
@@ -296,6 +377,6 @@ export function EnvironmentPanel({
           </button>
         </div>
       </form>
-    </>
+    </section>
   );
 }

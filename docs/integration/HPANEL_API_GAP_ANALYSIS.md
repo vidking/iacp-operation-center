@@ -1,5 +1,24 @@
 # Matriz de paridad de administración de VPS
 
+## Corte RC15 — Workspace Docker y preparación
+
+`/docs`, `/swagger` y `/openapi.json` de DEV devolvieron 200. El SHA-256 del contrato efectivo sigue en `0c5540a080b1b3caad8d4bb1a9f9030b2f70297168957e3cd30c51c18d578f94`. El ref remoto `feat/plataforma-integral-dev` avanzó a `fca5f38` con documentación de la receta DEV. Se contrastó `worker/guest_docker.py` de `20b4c2a` para interpretar proyectos, nombres Docker, métricas observadas y Compose redactado.
+
+Los estados indican preparación por capacidad. La verificación de contrato y las pruebas Chromium con fixtures son independientes de LIVE y de la aprobación visual.
+
+| Referencia | Pantalla y componentes | Frontend | Adaptador y contrato | LIVE y certificación | Dependencia IACP |
+| --- | --- | --- | --- | --- | --- |
+| Resumen | Tarjetas de aplicaciones, servidor, métricas, información y ayuda | UI_READY para la composición base | CONTRACT_INTEGRATED para datos publicados y energía | Sin nueva campaña. VISUAL_APPROVED pendiente | Consola, cambio root y política de backups |
+| Inventario de proyectos | Tabla y tarjetas expandibles. Asociación por nombre Docker del inventario | UI_READY | ADAPTER_READY y CONTRACT_INTEGRATED. BFF `manage/projects`, `manage/docker` y lectura de operación | LIVE_VERIFIED pendiente | Publicación estructurada de URL de acceso, terminal y guía de proyecto |
+| Contenedores | CPU, RAM, red, salud y puertos presentes en evidencia | UI_READY para datos del inventario | CONTRACT_INTEGRATED. Las cifras se vinculan por nombre de contenedor y la red usa el orden Rx/Tx de Docker | LIVE_VERIFIED pendiente | Métricas normalizadas, unidad y periodo. Sesión terminal autorizada |
+| Workspace Compose | Editor visual y CodeMirror, borrador compartido, comparación y validación | UI_READY para alta, edición de imagen y eliminación en borrador | CONTRACT_INTEGRATED para creación, validación, reemplazo por revisión esperada y consulta redactada | LIVE_VERIFIED pendiente | Fuente canónica apta para edición segura. Publicar capacidades por campo y semántica para aplicar parches que preserven valores protegidos |
+| Entorno | Tabla de valores aplicados y edición por lotes. Secretos protegidos | UI_READY para lotes y seguimiento de revisión | CONTRACT_INTEGRATED. Contratos separados de aplicación y proyecto | LIVE_VERIFIED pendiente | Acreditar revisión aplicada ante fallo o recreación. Contrato de configuración por servicio cuando proceda |
+| Registros | Pestaña de contenedor con búsqueda y pausa manual | UI_READY para consulta puntual | CONTRACT_INTEGRATED para salida acotada y redactada | LIVE_VERIFIED pendiente | Descarga, cursores, streaming y filtros estructurados |
+| Proveedor IA | Acceso contextual a ajustes del agente desde Docker | UI_READY para navegación | CONTRACT_INTEGRATED para descubrimiento existente | Certificación real de proveedor pendiente | AI Router y evidencia de inferencia por recurso |
+| Credenciales y catálogo | Vistas contextuales con estado de disponibilidad | Estructura inicial | BACKEND_PENDING | Acciones deshabilitadas. VISUAL_APPROVED pendiente | CRUD seguro de credenciales de registro e instalación en VPS existente |
+
+**Contrato Compose pendiente de edición asistida.** El resultado de `docker_compose` puede truncar el archivo, redactar valores y publicar varios archivos. Una definición así no puede actuar como fuente de escritura. Para cerrar el recorrido, publicar un documento realmente editable sin secretos o una mutación de cambios estructurados por revisión que preserve el Compose canónico, overlays y valores protegidos. La aceptación debe demostrar control de versión, validación previa, protección de proyectos administrados y confirmación de la revisión observada tras recrear.
+
 ## Corte RC14 — 15 de diciembre de 2026
 
 Comprobación de solo lectura a las 19:00 UTC: `GET /health/live` respondió 200 y publicó la revisión `a6cb7500ee082687d7833e421a6ba7d4aa1644c1`. El ref local `origin/feat/plataforma-integral-dev` apunta al mismo commit; el checkout del Control Plane tiene modificaciones locales sin commit, que no se consideran parte del runtime ni se modifican. `/docs` y `/swagger` respondieron 200. El OpenAPI actual mantiene versión 1.0.0, 93 rutas, 112 operaciones y SHA-256 `0c5540a080b1b3caad8d4bb1a9f9030b2f70297168957e3cd30c51c18d578f94`.

@@ -60,6 +60,10 @@ const resourceRoute = createRoute({
   validateSearch: (search: Record<string, unknown>) => ({
     connection: typeof search.connection === 'string' ? search.connection : '',
     ...(typeof search.service === 'string' ? { service: search.service } : {}),
+    ...(typeof search.dockerProject === 'string' &&
+    /^[a-z0-9][a-z0-9_-]{0,62}$/.test(search.dockerProject)
+      ? { dockerProject: search.dockerProject }
+      : {}),
     section:
       resourceSections.find((section) => section === search.section) ??
       ('Overview' as ResourceSection),

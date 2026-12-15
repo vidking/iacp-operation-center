@@ -166,7 +166,9 @@ function Availability({ reason }: { reason: string }) {
 
 export function ResourceManagementPage() {
   const { kind, resourceId } = useParams({ from: '/app/resources/$kind/$resourceId' });
-  const { connection, section, service } = useSearch({ from: '/app/resources/$kind/$resourceId' });
+  const { connection, section, service, dockerProject } = useSearch({
+    from: '/app/resources/$kind/$resourceId',
+  });
   return (
     <ResourceWorkspace
       key={JSON.stringify([kind, resourceId, connection])}
@@ -175,6 +177,7 @@ export function ResourceManagementPage() {
       connectionId={connection}
       section={section}
       selectedServiceId={service}
+      dockerProject={dockerProject}
     />
   );
 }
@@ -185,12 +188,14 @@ function ResourceWorkspace({
   connectionId,
   section,
   selectedServiceId,
+  dockerProject,
 }: {
   kind: string;
   id: string;
   connectionId: string;
   section: ResourceSection;
   selectedServiceId?: string;
+  dockerProject?: string;
 }) {
   const activeNavGroup = resourceGroups.find(({ sections }) =>
     (sections as readonly ResourceSection[]).includes(section),
@@ -307,6 +312,7 @@ function ResourceWorkspace({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [operationId, setOperationId] = useState<string>();
+  const [logTarget, setLogTarget] = useState<{ operationId: string; container: string }>();
   const [inventoryId, setInventoryId] = useState<string>();
   const [composeRead, setComposeRead] = useState<{ project: string; operationId: string }>();
   const [composeValidation, setComposeValidation] = useState<Record<string, unknown>>();
@@ -488,6 +494,8 @@ function ResourceWorkspace({
       }
       if (typeof item.guest_operation_id === 'string') {
         setOperationId(item.guest_operation_id);
+        if (command === 'docker' && body.action === 'logs' && typeof body.container === 'string')
+          setLogTarget({ operationId: item.guest_operation_id, container: body.container });
         if (body.action === 'inventory' && command === 'docker')
           setInventoryId(item.guest_operation_id);
         if (body.action === 'compose' && command === 'docker' && typeof body.project === 'string')
@@ -584,7 +592,7 @@ function ResourceWorkspace({
         queryKey: ['resource-management', connectionId, managementResourceId, 'environment'],
       });
     }
-  }, [connectionId, managementResourceId, operationStatus, queryClient, serviceId]);
+  }, [connectionId, managementResourceId, operationId, operationStatus, queryClient, serviceId]);
   const logs =
     operationItem?.action === 'logs' || operationItem?.action === 'docker_logs'
       ? result?.logs
@@ -722,7 +730,11 @@ function ResourceWorkspace({
             })}
           </nav>
           <section className="resource-workspace-panel">
-            <h2>{resourceLabels[section] ?? section}</h2>
+            <h2>
+              {section === 'Docker Manager'
+                ? 'Administrador de Docker'
+                : (resourceLabels[section] ?? section)}
+            </h2>
             {!isService && relatedServices.isPending && (
               <p role="status">Resolviendo las aplicaciones asociadas publicadas por IACP…</p>
             )}
@@ -792,58 +804,71 @@ function ResourceWorkspace({
             )}
             {section === 'Overview' && (
               <>
-                {relatedApplications.length > 0 && (
-                  <div className="portal-resource-apps">
-                    <h3>Mis aplicaciones</h3>
-                    {relatedApplications.map((app) => {
-                      const product = remoteText(app, ['application_id']);
-                      const label = remoteText(app, ['display_name', 'name', 'application_id']);
-                      const serviceId = app.service_id;
-                      if (typeof serviceId !== 'string') return null;
-                      const state = terminalServiceState(app);
-                      const openUrl = state
-                        ? undefined
-                        : ((serviceId === serviceItem?.service_id ? appUrl : undefined) ??
-                          publishedHttps([app.access_url, app.application_url, app.public_url]));
-                      const docsUrl = publishedHttps([app.documentation_url]);
-                      return (
-                        <article key={serviceId}>
-                          <ProductLogo productId={product} label={label} />
-                          <span>
-                            <strong>{label}</strong>
-                            <small className="portal-app-status">
-                              {statusLabel(
-                                state ??
-                                  app.application_status ??
-                                  app.normalized_status ??
-                                  app.status,
-                              )}
-                            </small>
-                          </span>
-                          {!isService && (
-                            <Link
-                              to="/app/resources/$kind/$resourceId"
-                              params={{ kind: 'service', resourceId: serviceId }}
-                              search={{ connection: connectionId, section: 'Overview' }}
-                            >
-                              Administrar
-                            </Link>
+                <div className="portal-resource-apps">
+                  <h3>Mis aplicaciones</h3>
+                  {relatedApplications.map((app) => {
+                    const product = remoteText(app, ['application_id']);
+                    const label = remoteText(app, ['display_name', 'name', 'application_id']);
+                    const serviceId = app.service_id;
+                    if (typeof serviceId !== 'string') return null;
+                    const state = terminalServiceState(app);
+                    const openUrl = state
+                      ? undefined
+                      : ((serviceId === serviceItem?.service_id ? appUrl : undefined) ??
+                        publishedHttps([app.access_url, app.application_url, app.public_url]));
+                    const docsUrl = publishedHttps([app.documentation_url]);
+                    return (
+                      <article key={serviceId}>
+                        <ProductLogo productId={product} label={label} />
+                        <span>
+                          <strong>{label}</strong>
+                          {typeof app.container_count === 'number' && (
+                            <small>{app.container_count} contenedores</small>
                           )}
-                          {openUrl && (
-                            <a href={openUrl} target="_blank" rel="noreferrer">
-                              Abrir aplicación
-                            </a>
-                          )}
-                          {docsUrl && (
-                            <a href={docsUrl} target="_blank" rel="noreferrer">
-                              Documentación
-                            </a>
-                          )}
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
+                          <small className="portal-app-status">
+                            {statusLabel(
+                              state ??
+                                app.application_status ??
+                                app.normalized_status ??
+                                app.status,
+                            )}
+                          </small>
+                        </span>
+                        {
+                          <Link
+                            to="/app/resources/$kind/$resourceId"
+                            params={{ kind: 'service', resourceId: serviceId }}
+                            search={{ connection: connectionId, section: 'Application Settings' }}
+                          >
+                            Administrar
+                          </Link>
+                        }
+                        {openUrl && (
+                          <a href={openUrl} target="_blank" rel="noreferrer">
+                            Abrir aplicación
+                          </a>
+                        )}
+                        {docsUrl && (
+                          <a href={docsUrl} target="_blank" rel="noreferrer">
+                            Documentación
+                          </a>
+                        )}
+                      </article>
+                    );
+                  })}
+                  <Link
+                    className="portal-application-add"
+                    to="/app/resources/$kind/$resourceId"
+                    params={{ kind, resourceId: id }}
+                    search={{
+                      connection: connectionId,
+                      section: 'Docker Catalog',
+                      service: serviceId || undefined,
+                    }}
+                  >
+                    + Aplicaciones para este VPS
+                  </Link>
+                </div>
                 <section className="portal-server-card" aria-label="Servidor">
                   <header>
                     <div>
@@ -1048,16 +1073,39 @@ function ResourceWorkspace({
               </section>
             )}
             {section === 'Docker Credentials' && (
-              <EvidenceState
-                title="Credenciales de registro"
-                reason="IACP aún no publica un contrato para vincular credenciales de registros privados a este servidor."
-              />
+              <section className="portal-resource-help">
+                <div className="portal-section-heading">
+                  <h3>Registros privados</h3>
+                  <button type="button" className="button button-small" disabled>
+                    Agregar registro
+                  </button>
+                </div>
+                <EvidenceState
+                  title="Integración pendiente"
+                  reason="El registro de credenciales estará disponible cuando IACP publique un contrato para este VPS."
+                />
+              </section>
             )}
             {section === 'Docker Catalog' && (
-              <EvidenceState
-                title="Instalar en este servidor"
-                reason="IACP aún no publica un catálogo para instalar aplicaciones adicionales en un VPS existente. Puedes administrar los proyectos Compose autorizados desde Proyectos Docker."
-              />
+              <section className="portal-resource-help">
+                <h3>Instalar en este servidor</h3>
+                <p>
+                  El catálogo requiere un contrato de instalación de aplicaciones en un VPS
+                  existente.
+                </p>
+                <Link
+                  className="button button-small"
+                  to="/app/resources/$kind/$resourceId"
+                  params={{ kind, resourceId: id }}
+                  search={{
+                    connection: connectionId,
+                    section: 'Docker Manager',
+                    service: serviceId || undefined,
+                  }}
+                >
+                  Ver proyectos de Docker
+                </Link>
+              </section>
             )}
             {section === 'Infrastructure' && (
               <Facts
@@ -1239,10 +1287,19 @@ function ResourceWorkspace({
                   inventory={inventory}
                   observedAt={inventoryEvidence.data?.item.finished_at}
                   result={operationItem}
+                  logsContainer={
+                    logTarget?.operationId === operationId ? logTarget?.container : undefined
+                  }
                   canUpdate={Boolean(capabilities.validateProject && capabilities.updateProject)}
                   canRemove={Boolean(capabilities.removeProject)}
                   composeValidation={composeValidation}
                   composeProject={composeRead?.project}
+                  composePending={Boolean(
+                    composeRead &&
+                    !composeOperation.isError &&
+                    (composeOperation.isPending ||
+                      ['queued', 'running'].includes(String(composeOperation.data?.item.status))),
+                  )}
                   composeEvidence={
                     composeOperation.isError ? undefined : composeOperation.data?.item
                   }
@@ -1250,6 +1307,31 @@ function ResourceWorkspace({
                   run={run}
                   enabled={canRequest}
                   canCreate={Boolean(capabilities.validateProject && capabilities.createProject)}
+                  selectedProject={dockerProject}
+                  onManageProject={(project) =>
+                    void navigate({
+                      to: '/app/resources/$kind/$resourceId',
+                      params: { kind, resourceId: id },
+                      search: {
+                        connection: connectionId,
+                        section: 'Docker Manager',
+                        service: serviceId || undefined,
+                        dockerProject: project,
+                      },
+                    })
+                  }
+                  onCloseProject={() =>
+                    void navigate({
+                      to: '/app/resources/$kind/$resourceId',
+                      params: { kind, resourceId: id },
+                      search: {
+                        connection: connectionId,
+                        section: 'Docker Manager',
+                        service: serviceId || undefined,
+                        dockerProject: undefined,
+                      },
+                    })
+                  }
                 />
               ) : (
                 <Availability
@@ -1259,6 +1341,26 @@ function ResourceWorkspace({
                   )}
                 />
               ))}
+            {section === 'Docker Manager' &&
+              !dockerProject &&
+              (agentApplication === 'hermes' || agentApplication === 'openclaw') && (
+                <section className="portal-resource-help">
+                  <h3>Proveedor de IA</h3>
+                  <p>Consulta el proveedor, modelo y autenticación del agente asociado.</p>
+                  <Link
+                    className="button button-small"
+                    to="/app/resources/$kind/$resourceId"
+                    params={{ kind, resourceId: id }}
+                    search={{
+                      connection: connectionId,
+                      section: 'Application Settings',
+                      service: serviceId,
+                    }}
+                  >
+                    Gestionar proveedor
+                  </Link>
+                </section>
+              )}
             {section === 'Environment Variables' &&
               (managed && capabilities.environment ? (
                 <EnvironmentPanel
@@ -1670,7 +1772,16 @@ function ResourceWorkspace({
             {operationId && (managed || dockerAvailable) && (
               <div className="resource-operation" aria-live="polite">
                 <strong>
-                  Operación{' '}
+                  {operationItem?.action === 'docker_apply'
+                    ? 'Operación Docker: aplicar configuración'
+                    : operationItem?.action === 'docker_inventory'
+                      ? 'Consulta de inventario Docker'
+                      : operationItem?.action === 'docker_compose'
+                        ? 'Consulta de Compose'
+                        : operationItem?.action === 'docker_logs'
+                          ? 'Consulta de registros Docker'
+                          : 'Operación'}
+                  {' · '}
                   {operationStatus ? statusLabel(operationStatus) : 'pendiente de lectura'}
                 </strong>
                 {operation.isError && (
@@ -1694,7 +1805,7 @@ function ResourceWorkspace({
                     {formatRemoteDate(operationItem?.finished_at ?? operationItem?.created_at)}
                   </small>
                 </details>
-                {typeof logs === 'string' && ['Logs', 'Docker Manager'].includes(section) && (
+                {typeof logs === 'string' && section === 'Logs' && (
                   <pre className="resource-logs">{logs}</pre>
                 )}
                 {operationStatus === 'succeeded' && (

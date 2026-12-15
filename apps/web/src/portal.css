@@ -1574,3 +1574,681 @@ body {
     display: block;
   }
 }
+
+/* Customer cloud inventory: cards are the entry point to the persistent VPS workspace. */
+.portal-body > .portal-main:has(.hpanel-instance-list) {
+  max-width: 1460px;
+  padding: clamp(20px, 2.6vw, 38px) clamp(16px, 3vw, 42px) 56px;
+}
+.portal-main:has(.hpanel-instance-list) .page-frame {
+  gap: 20px;
+}
+.portal-main:has(.hpanel-instance-list) .page-heading {
+  margin-bottom: 0;
+}
+.portal-main:has(.hpanel-instance-list) .page-heading h1 {
+  font-size: clamp(22px, 1.8vw, 26px);
+}
+.instances-portal-surface.hpanel-instance-list {
+  gap: 22px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.hpanel-instance-list > .filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.hpanel-instance-list > .filter-bar label {
+  min-width: min(100%, 180px);
+  font-size: 12px;
+}
+.hpanel-instance-list > .filter-bar label.filter-search {
+  flex: 1 1 230px;
+}
+.hpanel-instance-list > .filter-bar input,
+.hpanel-instance-list > .filter-bar select {
+  min-height: 40px;
+  font-size: 14px;
+}
+.hpanel-instance-list > .filter-bar .live-caption {
+  min-height: 40px;
+  align-items: center;
+  font-size: 12px;
+}
+.hpanel-inventory-section {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.hpanel-inventory-section + .hpanel-inventory-section {
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.hpanel-inventory-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 18px;
+}
+.hpanel-inventory-section-heading h2 {
+  margin: 4px 0 0;
+  font-size: 20px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.hpanel-inventory-section-heading p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.hpanel-inventory-section-heading > .live-caption {
+  white-space: nowrap;
+  font-size: 12px;
+}
+.hpanel-inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+.hpanel-inventory-card {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: none;
+}
+.hpanel-inventory-card-heading,
+.hpanel-inventory-product,
+.hpanel-inventory-states,
+.hpanel-inventory-actions {
+  display: flex;
+  align-items: center;
+}
+.hpanel-inventory-card-heading {
+  justify-content: space-between;
+  gap: 12px;
+}
+.hpanel-inventory-product {
+  min-width: 0;
+  gap: 11px;
+}
+.hpanel-inventory-product > div {
+  min-width: 0;
+}
+.hpanel-inventory-product .market-product-logo {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+}
+.hpanel-inventory-product h3 {
+  overflow: hidden;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hpanel-inventory-product > div > span {
+  display: block;
+  overflow: hidden;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hpanel-inventory-states {
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 7px;
+}
+.hpanel-power-state {
+  padding: 4px 8px;
+  color: var(--muted-strong);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.hpanel-vps-resources {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.hpanel-vps-resources .hpanel-inventory-fact {
+  padding: 10px 11px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.hpanel-vps-details,
+.hpanel-service-statuses,
+.hpanel-service-host-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+  min-width: 0;
+}
+.hpanel-service-statuses {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.hpanel-inventory-fact {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  min-width: 0;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.hpanel-inventory-fact > span:first-child {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.hpanel-inventory-fact > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 550;
+}
+.hpanel-inventory-fact .instance-ip {
+  display: block;
+  min-height: 0;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+}
+.hpanel-inventory-fact .instance-ip small {
+  color: var(--muted);
+}
+.hpanel-inventory-operation {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--surface-soft);
+  border-radius: 8px;
+}
+.hpanel-inventory-operation > span,
+.hpanel-inventory-operation > small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.hpanel-inventory-operation > strong {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 600;
+}
+.hpanel-inventory-actions {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+.hpanel-inventory-actions .button {
+  min-height: 34px;
+  padding: 7px 11px;
+  font-size: 12px;
+}
+.hpanel-service-host {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 11px 12px 4px;
+  background: var(--surface-soft);
+  border-radius: 8px;
+}
+.hpanel-service-host > span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.hpanel-service-host > a {
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hpanel-service-host > p {
+  margin: 0 0 7px;
+  color: var(--muted-strong);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.hpanel-application-grid .hpanel-inventory-card {
+  gap: 11px;
+}
+@media (max-width: 1000px) {
+  .hpanel-inventory-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .portal-body > .portal-main:has(.hpanel-instance-list) {
+    padding: 18px 12px 32px;
+  }
+  .hpanel-instance-list > .filter-bar {
+    align-items: stretch;
+  }
+  .hpanel-instance-list > .filter-bar label,
+  .hpanel-instance-list > .filter-bar input,
+  .hpanel-instance-list > .filter-bar select {
+    width: 100%;
+  }
+  .hpanel-inventory-section-heading {
+    align-items: start;
+    flex-direction: column;
+  }
+  .hpanel-inventory-section-heading > .live-caption {
+    white-space: normal;
+  }
+  .hpanel-inventory-card-heading {
+    align-items: start;
+    flex-direction: column;
+  }
+  .hpanel-inventory-states {
+    justify-content: start;
+  }
+  .hpanel-vps-details,
+  .hpanel-service-statuses,
+  .hpanel-service-host-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hpanel-vps-resources {
+    gap: 6px;
+  }
+  .hpanel-vps-resources .hpanel-inventory-fact {
+    padding: 8px;
+  }
+}
+
+.docker-projects-card,
+.docker-project-workspace,
+.environment-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.docker-page-heading,
+.docker-card-heading,
+.docker-workspace-heading,
+.docker-expanded-heading,
+.docker-validation-row,
+.docker-container-card header,
+.docker-container-card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.docker-card-heading,
+.docker-workspace-heading,
+.docker-project-tabs,
+.docker-workspace-editor,
+.docker-logs-workspace,
+.environment-panel {
+  padding: clamp(14px, 2vw, 24px);
+}
+
+.docker-page-heading {
+  margin-bottom: 16px;
+}
+.docker-card-heading h3,
+.docker-workspace-title h3,
+.docker-editor-intro h4 {
+  margin: 0;
+}
+.docker-page-heading p,
+.docker-card-heading p,
+.docker-workspace-title p,
+.docker-editor-intro p {
+  margin: 4px 0 0;
+  color: var(--muted-strong);
+}
+.docker-heading-actions,
+.docker-row-actions,
+.docker-workspace-actions,
+.docker-project-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.docker-project-table-wrap {
+  overflow-x: auto;
+  border-radius: 0 0 16px 16px;
+}
+.docker-project-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  min-width: 42rem;
+}
+.docker-project-table :is(th, td) {
+  padding: 14px;
+  border-top: 1px solid var(--line);
+  text-align: start;
+}
+.docker-project-table th {
+  color: var(--muted-strong);
+  font-size: 0.83rem;
+  background: var(--surface-soft);
+}
+.docker-project-table a,
+.docker-container-card a {
+  color: var(--accent);
+  font-weight: 600;
+}
+.docker-project-expander {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.docker-project-expander > span:first-child {
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: 8px;
+  background: var(--surface-strong);
+}
+.docker-project-expander small,
+.docker-container-card small,
+.docker-workspace-title > span,
+.docker-expanded-heading span,
+.docker-compose-service-card small,
+.docker-add-service span {
+  display: block;
+  color: var(--muted-strong);
+}
+.docker-action-menu summary,
+.docker-compose-menu summary {
+  cursor: pointer;
+  list-style: none;
+}
+.docker-action-menu summary {
+  border: 1px solid var(--line);
+  padding: 4px 9px;
+  border-radius: 8px;
+}
+.docker-action-menu > div,
+.docker-compose-menu > div {
+  display: grid;
+  gap: 4px;
+  padding-block: 6px;
+}
+.docker-action-menu button,
+.docker-compose-menu button {
+  text-align: start;
+  padding: 5px 8px;
+}
+.docker-unpublished {
+  color: var(--muted-strong);
+  font-size: 0.83rem;
+}
+.docker-project-state,
+.docker-container-state,
+.docker-draft-state {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 0.78rem;
+}
+.docker-project-expanded-row td,
+.docker-container-band {
+  background: var(--surface-soft);
+}
+.docker-container-band {
+  padding: 16px;
+}
+.docker-container-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.docker-container-card,
+.docker-compose-service-card,
+.docker-add-service,
+.docker-environment-workspace {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--surface);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.docker-container-card dl {
+  margin-block: 12px;
+  padding-block: 8px;
+  border-block: 1px solid var(--line);
+}
+.docker-container-card dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block: 4px;
+}
+.docker-container-card dt {
+  color: var(--muted-strong);
+}
+.docker-container-card dd {
+  margin: 0;
+  text-align: end;
+}
+.docker-inventory-footnote {
+  color: var(--muted-strong);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 0;
+}
+.docker-inventory-footnote > :not(span) {
+  width: 100%;
+}
+.docker-workspace-heading {
+  border-bottom: 1px solid var(--line);
+}
+.docker-workspace-title {
+  margin-inline-end: auto;
+}
+.docker-project-tabs {
+  padding-bottom: 0;
+}
+.docker-project-tabs button {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+.docker-project-tabs button[aria-selected='true'] {
+  color: var(--accent);
+  background: var(--surface-strong);
+  border-color: var(--accent);
+}
+.docker-visual-editor,
+.docker-workspace-editor,
+.docker-compose-service-grid,
+.docker-logs-workspace {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.docker-compose-service-card header,
+.docker-add-service,
+.docker-logs-workspace header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.docker-service-symbol {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  border-radius: 8px;
+  background: var(--surface-strong);
+  color: var(--accent);
+}
+.docker-service-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--muted-strong);
+  font-size: 0.82rem;
+  margin-block: 8px;
+}
+.docker-add-service label,
+.docker-service-edit label,
+.docker-logs-workspace label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.docker-workspace-message,
+.docker-empty-state {
+  padding: 12px 16px;
+  color: var(--muted-strong);
+}
+.docker-workspace-message .button {
+  margin-inline-start: 8px;
+}
+.docker-logs-output {
+  max-height: 28rem;
+  overflow: auto;
+}
+.environment-panel form {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+.environment-panel label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.environment-panel .resource-table {
+  min-width: 28rem;
+}
+.environment-panel .resource-table-scroll {
+  overflow-x: auto;
+}
+@media (max-width: 760px) {
+  .docker-row-actions {
+    flex-wrap: nowrap;
+  }
+  .docker-project-table-wrap {
+    max-width: 100%;
+  }
+}
+
+.environment-draft-list {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+.environment-draft-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.environment-draft-list span {
+  color: var(--muted-strong);
+}
+.environment-draft-list button {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 920px) {
+  .docker-project-table,
+  .docker-project-table tbody,
+  .docker-project-row,
+  .docker-project-expanded-row,
+  .docker-project-table td {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .docker-project-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .docker-project-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    padding: 12px 14px;
+    gap: 8px 12px;
+    border-top: 1px solid var(--line);
+  }
+  .docker-project-table td {
+    border: 0;
+    padding: 0;
+  }
+  .docker-project-row td:last-child {
+    grid-column: 1 / -1;
+    margin-top: 4px;
+  }
+  .docker-project-expanded-row td {
+    padding: 14px;
+  }
+  .docker-project-state {
+    display: inline-block;
+  }
+  .docker-project-expander {
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.portal-application-add {
+  display: grid;
+  place-items: center;
+  min-height: 76px;
+  padding: 12px;
+  color: var(--accent);
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  text-align: center;
+  font-weight: 600;
+}
