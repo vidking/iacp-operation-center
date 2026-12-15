@@ -1143,6 +1143,13 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         'La consulta del API Explorer no cumple el contrato.',
         request,
       );
+    if (
+      parsed.data.operationId ===
+      'get_service_device_login_v1_service_jobs__job_id__device_login_get'
+    ) {
+      await requireAdministrator(appRequest, reply, database);
+      if (reply.sent) return;
+    }
     const { connectionId } = parsed.data;
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
     try {
@@ -1940,8 +1947,16 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         'La intención de servicio no cumple el contrato.',
         request,
       );
-    const { connectionId, ...input } = parsed.data;
+    const { connectionId, testCampaignRunId, ...input } = parsed.data;
     if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+    if (testCampaignRunId && !hasAcceptedTestCampaign(database, connectionId, testCampaignRunId))
+      return error(
+        reply,
+        409,
+        'TEST_CAMPAIGN_UNCONFIRMED',
+        'Confirma la campaña en Administración avanzada antes de asociar el servicio.',
+        request,
+      );
     const idempotencyHeader = request.headers['idempotency-key'];
     if (
       idempotencyHeader !== undefined &&
@@ -1962,6 +1977,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         connectionId,
         input,
         idempotencyHeader,
+        testCampaignRunId,
       );
       await database
         .prepare(

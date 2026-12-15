@@ -1199,6 +1199,7 @@ export function UnifiedProvisioningWizard({
     contract.isError ? undefined : contract.data?.document,
   );
   const [managementMode, setManagementMode] = useState('');
+  const [campaignRunId, setCampaignRunId] = useState('');
   const [productId, setProductId] = useState(initialProduct);
   const [category, setCategory] = useState<CatalogCategory>('All products');
   const [search, setSearch] = useState('');
@@ -1564,8 +1565,10 @@ export function UnifiedProvisioningWizard({
   function currentPayload() {
     if (!selectedProduct || !selectedPlan || !selectedImage || !connectionId || !selectedProfile)
       return null;
+    const campaign = isDevConnection && campaignRunId ? { testCampaignRunId: campaignRunId } : {};
     if (isKvm) {
       return {
+        ...campaign,
         name,
         planId,
         imageId: String(selectedImage.image_id),
@@ -1578,6 +1581,7 @@ export function UnifiedProvisioningWizard({
       };
     }
     const payload: Record<string, unknown> = {
+      ...campaign,
       connectionId,
       application_id: productId,
       ...(managementModes.find((mode) => mode === managementMode)
@@ -1688,6 +1692,10 @@ export function UnifiedProvisioningWizard({
       !selectedProfile
     )
       return;
+    if (campaignRunId && !/^[0-9]{1,14}$/u.test(campaignRunId)) {
+      setError('El identificador de campaña debe contener de 1 a 14 dígitos.');
+      return;
+    }
     const payload = currentPayload();
     if (!payload) return;
     setBusy(true);
@@ -2715,6 +2723,24 @@ export function UnifiedProvisioningWizard({
                     después de la entrega.
                   </small>
                 </label>
+              )}
+              {isAdmin && isDevConnection && (
+                <details>
+                  <summary>Campaña de certificación DEV</summary>
+                  <label>
+                    Identificador de campaña
+                    <input
+                      value={campaignRunId}
+                      onChange={(event) => setCampaignRunId(event.target.value.trim())}
+                      inputMode="numeric"
+                      maxLength={14}
+                    />
+                  </label>
+                  <p>
+                    Usa una campaña admitida desde Administración avanzada y el nombre reservado
+                    para este producto.
+                  </p>
+                </details>
               )}
               <RequestPreview
                 payload={request ? redactRequestPayload(request) : {}}

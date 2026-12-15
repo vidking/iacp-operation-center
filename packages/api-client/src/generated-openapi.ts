@@ -368,6 +368,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/instances/{instance_id}/firewall': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['getInstanceFirewall'];
+    put: operations['setInstanceFirewall'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/instances/{instance_id}/firewall/rules': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['addInstanceFirewallRule'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/instances/{instance_id}/firewall/rules/{rule_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['updateInstanceFirewallRule'];
+    post?: never;
+    delete: operations['removeInstanceFirewallRule'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/instances/{instance_id}/metrics': {
     parameters: {
       query?: never;
@@ -490,6 +538,38 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['reconcileInstance'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/instances/{instance_id}/reinstall': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['reinstallInstance'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/instances/{instance_id}/reinstall/{operation_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['getReinstall'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2264,6 +2344,37 @@ export interface components {
       /** Domain */
       domain: string;
     };
+    /** FirewallRuleRequest */
+    FirewallRuleRequest: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: 'accept' | 'drop';
+      /**
+       * Comment
+       * @default
+       */
+      comment: string;
+      /** Port */
+      port: number;
+      /** Port End */
+      port_end?: number | null;
+      /**
+       * Protocol
+       * @enum {string}
+       */
+      protocol: 'tcp' | 'udp';
+      /** Source */
+      source?: string | null;
+    };
+    /** FirewallSettingsRequest */
+    FirewallSettingsRequest: {
+      /** Default Inbound */
+      default_inbound?: ('accept' | 'drop') | null;
+      /** Enabled */
+      enabled?: boolean | null;
+    };
     /** GuestDomainAction */
     GuestDomainAction: {
       /** Application */
@@ -2728,6 +2839,14 @@ export interface components {
        * @default false
        */
       previous_execution_stopped: boolean;
+    };
+    /** ReinstallRequest */
+    ReinstallRequest: {
+      access: components['schemas']['AccessRequest'];
+      /** Confirm Name */
+      confirm_name: string;
+      /** Image Id */
+      image_id?: string | null;
     };
     /** ReleaseCapability */
     ReleaseCapability: {
@@ -3704,6 +3823,165 @@ export interface operations {
       };
     };
   };
+  getInstanceFirewall: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  setInstanceFirewall: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FirewallSettingsRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  addInstanceFirewallRule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FirewallRuleRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  updateInstanceFirewallRule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+        rule_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FirewallRuleRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  removeInstanceFirewallRule: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+        rule_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   getInstanceMetrics: {
     parameters: {
       query?: {
@@ -3935,6 +4213,71 @@ export interface operations {
     requestBody?: never;
     responses: {
       202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reinstallInstance: {
+    parameters: {
+      query?: never;
+      header: {
+        'Idempotency-Key': string;
+      };
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReinstallRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  getReinstall: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+        operation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
         headers: {
           [name: string]: unknown;
         };

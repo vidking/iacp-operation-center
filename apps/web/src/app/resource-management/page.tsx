@@ -1,10 +1,11 @@
-import { Link, useParams, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { Activity, Boxes, ChevronDown, Server, ShieldCheck } from 'lucide-react';
 import { ProductLogo } from '../provisioning/catalog-components';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
 import { PageFrame, EvidenceState } from '../components';
+import { AgentOAuthContinuation } from '../agent-oauth-continuation';
 import { ServiceDomainsPanel } from '../domains';
 import { formatRemoteDate, statusLabel } from '../format';
 import { remoteText } from '../provisioning/model';
@@ -21,10 +22,16 @@ import {
   useInstance,
   useInstanceMaintenance,
   useManagementRead,
+  useImages,
+  usePlans,
   useServiceDetail,
+  useServiceProvisioning,
+  useServiceJob,
+  useServiceInstancesForInstance,
   useSession,
-  useServiceInstances,
+  useInstanceNetwork,
 } from '../query';
+import { observedIpv4Addresses, publishedResourceValue, resolveServiceContext } from './context';
 
 const resourceGroups = [
   {
@@ -120,7 +127,7 @@ function Availability({ reason }: { reason: string }) {
 
 export function ResourceManagementPage() {
   const { kind, resourceId } = useParams({ from: '/app/resources/$kind/$resourceId' });
-  const { connection, section } = useSearch({ from: '/app/resources/$kind/$resourceId' });
+  const { connection, section, service } = useSearch({ from: '/app/resources/$kind/$resourceId' });
   return (
     <ResourceWorkspace
       key={JSON.stringify([kind, resourceId, connection])}
@@ -128,6 +135,7 @@ export function ResourceManagementPage() {
       id={resourceId}
       connectionId={connection}
       section={section}
+      selectedServiceId={service}
     />
   );
 }
@@ -137,38 +145,87 @@ function ResourceWorkspace({
   id,
   connectionId,
   section,
+  selectedServiceId,
 }: {
   kind: string;
   id: string;
   connectionId: string;
   section: ResourceSection;
+  selectedServiceId?: string;
 }) {
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
   const connection = connections.data?.find((item) => item.id === connectionId && item.active);
   const isService = kind === 'service';
   const apiConnection = connection ? connectionId : null;
-  const service = useServiceDetail(isService ? apiConnection : null, id);
+  const relatedServices = useServiceInstancesForInstance(
+    apiConnection,
+    id,
+    !isService && Boolean(connection),
+  );
+  const serviceContext = resolveServiceContext(relatedServices.data ?? [], id, selectedServiceId);
+  const serviceId = isService ? id : String(serviceContext.selected?.service_id ?? '');
+  const service = useServiceDetail(serviceId ? apiConnection : null, serviceId);
   const serviceItem = service.isError ? undefined : service.data?.item;
+  const serviceProvisioning = useServiceProvisioning(
+    apiConnection,
+    serviceId,
+    Boolean(serviceItem && ['Overview', 'Application Settings'].includes(section)),
+  );
+  const provisioningTrace = serviceProvisioning.data?.item;
+  const traceError =
+    provisioningTrace?.error && typeof provisioningTrace.error === 'object'
+      ? (provisioningTrace.error as Record<string, unknown>)
+      : undefined;
+  const provisioningErrorCode = [
+    traceError?.code,
+    provisioningTrace?.error_code,
+    provisioningTrace?.failure_code,
+  ].find(
+    (value): value is string => typeof value === 'string' && /^[A-Z][A-Z0-9_]{2,100}$/u.test(value),
+  );
   const publication = serviceItem?.publication as Record<string, unknown> | undefined;
   const tlsObservation = publication?.tls_observation as Record<string, unknown> | undefined;
   const acmeSchedule = publication?.acme_schedule as Record<string, unknown> | undefined;
+  const embeddedJobs = records(serviceItem?.jobs);
+  const latestEmbeddedJob =
+    embeddedJobs.at(-1) ??
+    (serviceItem?.latest_job && typeof serviceItem.latest_job === 'object'
+      ? (serviceItem.latest_job as Record<string, unknown>)
+      : serviceItem?.job && typeof serviceItem.job === 'object'
+        ? (serviceItem.job as Record<string, unknown>)
+        : {});
+  const contextualJobId = String(
+    latestEmbeddedJob.job_id ?? serviceItem?.job_id ?? serviceProvisioning.data?.item.job_id ?? '',
+  );
+  const contextualJobQuery = useServiceJob(apiConnection, contextualJobId);
+  const contextualJob = contextualJobQuery.data?.item ?? latestEmbeddedJob;
   const instanceId = isService ? String(serviceItem?.instance_id ?? '') : id;
   const instance = useInstance(apiConnection, instanceId, Boolean(instanceId));
   const instanceItem = instance.isError ? undefined : instance.data?.item;
   const resource = isService ? serviceItem : instanceItem;
-  const maintenanceAvailable =
+  const plans = usePlans(apiConnection, Boolean(instanceItem));
+  const images = useImages(apiConnection, Boolean(instanceItem));
+  const network = useInstanceNetwork(apiConnection, instanceId, Boolean(instanceItem));
+  const networkItem = network.isError ? undefined : network.data?.item;
+  const publishedPlan = (plans.data?.items ?? []).find(
+    (item) => String(item.plan_id ?? item.id ?? '') === String(instanceItem?.plan_id ?? ''),
+  );
+  const publishedImage = (images.data?.items ?? []).find(
+    (item) => String(item.image_id ?? item.id ?? '') === String(instanceItem?.image_id ?? ''),
+  );
+  const maintenanceConnectionAvailable =
     connection?.kind === 'controlplane-v2' &&
     connection.mode === 'LIVE' &&
     connection.scopeConfirmed &&
     connection.endpoint &&
-    new URL(connection.endpoint).hostname.replace(/\.$/, '') !== 'iac.cyberfuel.com' &&
-    instanceItem?.status === 'ready';
+    new URL(connection.endpoint).hostname.replace(/\.$/, '') !== 'iac.cyberfuel.com';
+  const maintenanceAvailable = maintenanceConnectionAvailable && instanceItem?.status === 'ready';
   const maintenance = useInstanceMaintenance(
     connectionId,
     instanceId,
     'capabilities',
-    Boolean(maintenanceAvailable),
+    Boolean(maintenanceConnectionAvailable),
   );
   const maintenanceCapabilities = maintenance.isError ? undefined : maintenance.data?.item;
   const showSnapshots = maintenanceAvailable && maintenanceCapabilities?.snapshots === true;
@@ -181,16 +238,13 @@ function ResourceWorkspace({
     ),
     'hour',
   );
-  const related = useServiceInstances(
-    apiConnection,
-    !isService && Boolean(resource) && section === 'Overview',
-  );
   const relatedApplications =
     isService && serviceItem
       ? [serviceItem]
-      : related.isError
+      : relatedServices.isError
         ? []
-        : (related.data?.items ?? []).filter((item) => item.instance_id === instanceId);
+        : serviceContext.services;
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [operationId, setOperationId] = useState<string>();
   const [inventoryId, setInventoryId] = useState<string>();
@@ -209,22 +263,31 @@ function ResourceWorkspace({
     connection.mode === 'LIVE' &&
     connection.scopeConfirmed,
   );
+  const bareInstanceManagementAvailable = Boolean(
+    !isService &&
+    !relatedServices.isPending &&
+    !relatedServices.isError &&
+    serviceContext.services.length === 0 &&
+    maintenanceAvailable,
+  );
   const management = useManagementRead(
     connectionId,
-    id,
+    serviceId || id,
     'management',
-    Boolean(resource && (isService || maintenanceAvailable)),
+    Boolean(resource && (serviceId || bareInstanceManagementAvailable)),
     undefined,
-    isService ? 'service' : 'instance',
+    serviceId ? 'service' : 'instance',
   );
   const policy = management.isError ? undefined : management.data?.item;
   const capabilities = (policy?.capabilities ?? {}) as Record<string, boolean>;
-  const managed = policy?.mode === 'managed';
-  const dockerAvailable = Boolean((managed || !isService) && capabilities.docker);
-  const managementTarget = isService ? 'service' : 'instance';
+  const managed = policy?.mode === 'managed' && policy.available === true;
+  const managementGranted = policy?.available === true;
+  const dockerAvailable = Boolean(managementGranted && capabilities.docker);
+  const managementTarget = serviceId ? 'service' : 'instance';
+  const managementResourceId = serviceId || id;
   const projects = useManagementRead(
     connectionId,
-    id,
+    managementResourceId,
     'projects',
     Boolean(dockerAvailable && capabilities.projects && section === 'Docker Manager'),
     undefined,
@@ -232,33 +295,44 @@ function ResourceWorkspace({
   );
   const environment = useManagementRead(
     connectionId,
-    id,
+    managementResourceId,
     'environment',
-    Boolean(managed && capabilities.environment && section === 'Environment Variables'),
+    Boolean(
+      managementTarget === 'service' &&
+      managed &&
+      capabilities.environment &&
+      section === 'Environment Variables',
+    ),
+    undefined,
+    managementTarget,
   );
   const applicationSchema = useManagementRead(
     connectionId,
-    id,
+    managementResourceId,
     'applicationSchema',
     Boolean(
       managed &&
+      managementTarget === 'service' &&
       capabilities.applicationSchema &&
       ['Application Settings', 'Environment Variables'].includes(section),
     ),
+    undefined,
+    managementTarget,
   );
   const operation = useManagementRead(
     connectionId,
-    id,
+    managementResourceId,
     'operation',
-    Boolean((managed || dockerAvailable) && capabilities.operation),
+    Boolean(managementGranted && capabilities.operation),
     operationId,
     managementTarget,
   );
   const inventoryEvidence = useManagementRead(
     connectionId,
-    id,
+    managementResourceId,
     'operation',
     Boolean(
+      managementGranted &&
       dockerAvailable &&
       capabilities.operation &&
       ['Docker Manager', 'Monitoring'].includes(section),
@@ -266,8 +340,7 @@ function ResourceWorkspace({
     inventoryId,
     managementTarget,
   );
-  const operationItem =
-    operation.isError || (!managed && !dockerAvailable) ? undefined : operation.data?.item;
+  const operationItem = operation.isError || !managementGranted ? undefined : operation.data?.item;
   const operationStatus = operationItem?.status;
   const pending =
     operationId &&
@@ -276,7 +349,7 @@ function ResourceWorkspace({
       operationStatus === 'running');
   const canRequest = Boolean(
     admin &&
-    (managed || dockerAvailable) &&
+    managementGranted &&
     policy?.available === true &&
     capabilities.operation &&
     !busy &&
@@ -310,7 +383,7 @@ function ResourceWorkspace({
       intent.current = { command, key, signature };
       const { item } = await apiClient.managementCommand(
         connectionId,
-        id,
+        managementResourceId,
         command,
         body,
         csrf,
@@ -319,16 +392,18 @@ function ResourceWorkspace({
       );
       intent.current = undefined;
       if (command === 'revokeManagement' && item.mode === 'self_managed') {
-        await queryClient.cancelQueries({ queryKey: ['resource-management', connectionId, id] });
+        await queryClient.cancelQueries({
+          queryKey: ['resource-management', connectionId, managementResourceId],
+        });
         queryClient.setQueryData(
-          ['resource-management', connectionId, id, 'management', undefined],
+          ['resource-management', connectionId, managementResourceId, 'management', undefined],
           { connectionId, item },
         );
         queryClient.removeQueries({
           predicate: ({ queryKey }) =>
             queryKey[0] === 'resource-management' &&
             queryKey[1] === connectionId &&
-            queryKey[2] === id &&
+            queryKey[2] === managementResourceId &&
             queryKey[3] !== 'management',
         });
         const keys = ['instance-maintenance', connectionId, instanceId, 'sshKeys'];
@@ -338,7 +413,9 @@ function ResourceWorkspace({
         setInventoryId(undefined);
         setComposeRead(undefined);
         setComposeValidation(undefined);
-        void queryClient.invalidateQueries({ queryKey: ['service-detail', connectionId, id] });
+        void queryClient.invalidateQueries({
+          queryKey: ['service-detail', connectionId, managementResourceId],
+        });
         setNotice('IACP confirmó el traspaso a administración del propietario.');
         return true;
       }
@@ -375,7 +452,7 @@ function ResourceWorkspace({
   }
 
   const title = resource
-    ? remoteText(resource, ['name', 'service_id', 'instance_id'])
+    ? remoteText(resource, ['name', 'display_name'], isService ? 'Aplicación' : 'Servidor')
     : 'Resource Management';
   const appUrl = [resource?.access_url, resource?.application_url, resource?.public_url].find(
     (value): value is string => {
@@ -391,10 +468,8 @@ function ResourceWorkspace({
     },
   );
   const access = instanceItem?.access as Record<string, unknown> | undefined;
-  const firstAddress = Array.isArray(instanceItem?.ip_addresses)
-    ? instanceItem.ip_addresses[0]
-    : undefined;
-  const address = firstAddress ?? instanceItem?.ip_address;
+  const observedAddresses = observedIpv4Addresses(networkItem);
+  const address = observedAddresses[0];
   const username = access?.username;
   const port = Number(instanceItem?.ssh_port ?? access?.ssh_port);
   const sshCommand =
@@ -414,20 +489,46 @@ function ResourceWorkspace({
       : undefined;
   useEffect(() => {
     if (operationStatus === 'succeeded' || operationStatus === 'failed') {
-      void queryClient.invalidateQueries({ queryKey: ['service-domains', connectionId, id] });
-      void queryClient.invalidateQueries({ queryKey: ['service-detail', connectionId, id] });
+      if (serviceId) {
+        void queryClient.invalidateQueries({
+          queryKey: ['service-domains', connectionId, serviceId],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ['service-detail', connectionId, serviceId],
+        });
+      }
       void queryClient.invalidateQueries({
-        queryKey: ['resource-management', connectionId, id, 'projects'],
+        queryKey: ['resource-management', connectionId, managementResourceId, 'projects'],
       });
       void queryClient.invalidateQueries({
-        queryKey: ['resource-management', connectionId, id, 'environment'],
+        queryKey: ['resource-management', connectionId, managementResourceId, 'environment'],
       });
     }
-  }, [connectionId, id, operationStatus, queryClient]);
+  }, [connectionId, managementResourceId, operationStatus, queryClient, serviceId]);
   const logs =
     operationItem?.action === 'logs' || operationItem?.action === 'docker_logs'
       ? result?.logs
       : undefined;
+  const planLabel = remoteText(publishedPlan, ['display_name', 'name', 'plan_id', 'id']);
+  const imageLabel = remoteText(publishedImage, [
+    'display_name',
+    'name',
+    'label',
+    'image_id',
+    'id',
+  ]);
+  const allocation = networkItem?.network_allocation ?? instanceItem?.network_allocation;
+  const assignedAddress =
+    allocation &&
+    typeof allocation === 'object' &&
+    'status' in allocation &&
+    allocation.status === 'allocated' &&
+    'address' in allocation &&
+    typeof allocation.address === 'string'
+      ? allocation.address
+      : undefined;
+  const resourceError = isService ? service.error : instance.error;
+  const publishedDomain = publication?.fqdn;
 
   return (
     <PageFrame
@@ -437,16 +538,22 @@ function ResourceWorkspace({
     >
       <div className="resource-breadcrumb">
         <Link to={isService ? '/app/applications' : '/app/instances'}>
-          {isService ? 'Applications' : 'Virtual Machines'}
+          {isService ? 'Aplicaciones' : 'Servidores VPS'}
         </Link>{' '}
         / {title}
       </div>
       {!resource ? (
         <Availability
           reason={
-            connection
-              ? 'Esperando detalle autorizado de IACP.'
-              : 'Selecciona una conexión activa desde el inventario.'
+            !connection
+              ? 'Selecciona una conexión activa desde el inventario.'
+              : resourceError instanceof ApiError && resourceError.status === 404
+                ? 'El recurso solicitado ya no figura en el inventario activo de IACP.'
+                : resourceError instanceof ApiError && [401, 403].includes(resourceError.status)
+                  ? 'La conexión no tiene permiso para consultar este recurso.'
+                  : resourceError
+                    ? 'No se pudo consultar el recurso. Vuelve al inventario y actualiza la conexión.'
+                    : 'Cargando el recurso desde IACP.'
           }
         />
       ) : (
@@ -467,12 +574,13 @@ function ResourceWorkspace({
                   case 'Docker Manager':
                     return dockerAvailable;
                   case 'Application Settings':
+                    return Boolean(serviceId && serviceItem);
                   case 'Logs':
-                    return isService && managed && capabilities.application;
+                    return Boolean(serviceId && managed && capabilities.application);
                   case 'Environment Variables':
-                    return isService && managed && capabilities.environment;
+                    return Boolean(serviceId && managed && capabilities.environment);
                   case 'Domains & TLS':
-                    return isService;
+                    return Boolean(serviceId && serviceItem);
                   default:
                     return true;
                 }
@@ -490,7 +598,11 @@ function ResourceWorkspace({
                       key={name}
                       to="/app/resources/$kind/$resourceId"
                       params={{ kind, resourceId: id }}
-                      search={{ connection: connectionId, section: name }}
+                      search={{
+                        connection: connectionId,
+                        section: name,
+                        service: serviceId || undefined,
+                      }}
                       aria-current={section === name ? 'page' : undefined}
                     >
                       {resourceLabels[name] ?? name}
@@ -502,6 +614,73 @@ function ResourceWorkspace({
           </nav>
           <section className="glass-surface resource-workspace-panel">
             <h2>{resourceLabels[section] ?? section}</h2>
+            {!isService && relatedServices.isPending && (
+              <p role="status">Resolviendo las aplicaciones asociadas publicadas por IACP…</p>
+            )}
+            {!isService && relatedServices.isError && (
+              <EvidenceState
+                title="No se pudo comprobar la relación de aplicaciones"
+                tone="warning"
+                reason="IACP no devolvió el inventario paginado de servicios. Las aplicaciones no se asociarán por nombre, IP ni dominio."
+              />
+            )}
+            {!isService && serviceContext.selectionInvalid && (
+              <EvidenceState
+                title="La selección de servicio ya no está asociada"
+                tone="warning"
+                reason="Actualiza el inventario o elige uno de los servicios que IACP relaciona con esta instancia."
+              />
+            )}
+            {!isService &&
+              (serviceContext.selectionRequired || serviceContext.selectionInvalid) && (
+                <label className="resource-service-selector">
+                  Servicio asociado
+                  <select
+                    value=""
+                    onChange={(event) =>
+                      void navigate({
+                        to: '/app/resources/$kind/$resourceId',
+                        params: { kind, resourceId: id },
+                        search: {
+                          connection: connectionId,
+                          section,
+                          service: event.target.value,
+                        },
+                      })
+                    }
+                  >
+                    <option value="" disabled>
+                      Selecciona un servicio publicado
+                    </option>
+                    {serviceContext.services.map((item) => (
+                      <option key={String(item.service_id)} value={String(item.service_id)}>
+                        {remoteText(item, ['display_name', 'name', 'application_id'])} ·{' '}
+                        {statusLabel(item.normalized_status ?? item.status)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            {!isService && serviceContext.selected && serviceItem && (
+              <div className="resource-service-context" aria-label="Servicio asociado">
+                <ProductLogo
+                  productId={remoteText(serviceItem, ['application_id'])}
+                  label={remoteText(serviceItem, ['name', 'application_id'])}
+                />
+                <span>
+                  <strong>{remoteText(serviceItem, ['name', 'application_id'])}</strong>
+                  <small>
+                    {statusLabel(serviceItem.normalized_status ?? serviceItem.status)} ·{' '}
+                    {serviceItem.management_mode === 'self_managed' ||
+                    policy?.mode === 'self_managed'
+                      ? 'Autoadministrada'
+                      : managed
+                        ? 'Administrada'
+                        : 'Modalidad sin confirmar'}
+                  </small>
+                </span>
+              </div>
+            )}
             {section === 'Overview' && (
               <>
                 {relatedApplications.length > 0 && (
@@ -517,7 +696,12 @@ function ResourceWorkspace({
                           <ProductLogo productId={product} label={label} />
                           <span>
                             <strong>{label}</strong>
-                            <small>{statusLabel(app.normalized_status ?? app.status)}</small>
+                            <small>
+                              Servicio {statusLabel(app.normalized_status ?? app.status)}
+                              {typeof app.infrastructure_status === 'string'
+                                ? ` · Infraestructura ${statusLabel(app.infrastructure_status)}`
+                                : ''}
+                            </small>
                           </span>
                           {!isService && (
                             <Link
@@ -573,17 +757,10 @@ function ResourceWorkspace({
                   />
                   <Facts
                     values={[
-                      ['Plan', instanceItem?.plan_id],
-                      [
-                        'IP',
-                        Array.isArray(instanceItem?.ip_addresses)
-                          ? instanceItem.ip_addresses.join(', ')
-                          : instanceItem?.ip_address,
-                      ],
-                      [
-                        'Sistema operativo',
-                        instanceItem?.operating_system ?? instanceItem?.image_id,
-                      ],
+                      ['Plan', planLabel],
+                      ['IP asignada por IACP', assignedAddress],
+                      ['IP observada por IACP', observedAddresses.join(', ') || undefined],
+                      ['Sistema operativo', imageLabel],
                       [
                         'Modalidad de administración',
                         policy?.mode === 'managed'
@@ -592,7 +769,7 @@ function ResourceWorkspace({
                             ? 'Autoadministrada'
                             : undefined,
                       ],
-                      ['Dominio', publication?.fqdn ?? resource.domain],
+                      ['Dominio publicado', publishedDomain ?? resource.domain],
                       [
                         'Estado de la infraestructura',
                         instanceItem?.status ? statusLabel(instanceItem.status) : undefined,
@@ -645,7 +822,7 @@ function ResourceWorkspace({
                       params={{ kind, resourceId: id }}
                       search={{ connection: connectionId, section: view as ResourceSection }}
                     >
-                      {view}
+                      {resourceLabels[view as ResourceSection] ?? view}
                     </Link>
                   ))}
                 </div>
@@ -656,21 +833,38 @@ function ResourceWorkspace({
               section === 'SSH Access') && (
               <Facts
                 values={[
-                  ['Instancia', instanceId],
-                  ['VMID', instanceItem?.vmid],
-                  ['Imagen', instanceItem?.image_id],
-                  ['Sistema operativo', instanceItem?.operating_system],
+                  ['Sistema operativo', imageLabel],
+                  ['IP asignada por IACP', assignedAddress],
+                  ['IP observada por IACP', observedAddresses.join(', ') || undefined],
+                  ['vCPU', publishedResourceValue(instanceItem, publishedPlan, 'vcpus')],
+                  ['RAM (MB)', publishedResourceValue(instanceItem, publishedPlan, 'memory_mb')],
+                  ['Disco (GB)', publishedResourceValue(instanceItem, publishedPlan, 'disk_gb')],
+                  ['Estado de red', networkItem?.status],
+                  ['Procedencia de red', networkItem?.source],
+                  ['Última observación de red', formatRemoteDate(networkItem?.observed_at)],
+                  ['Usuario SSH', username],
                   [
-                    'IP',
-                    Array.isArray(instanceItem?.ip_addresses)
-                      ? instanceItem.ip_addresses.join(', ')
-                      : instanceItem?.ip_address,
+                    'Modalidad',
+                    policy?.mode === 'managed'
+                      ? 'Administrada'
+                      : policy?.mode === 'self_managed'
+                        ? 'Autoadministrada'
+                        : undefined,
                   ],
-                  ['vCPU', instanceItem?.vcpus],
-                  ['RAM (MB)', instanceItem?.memory_mb],
-                  ['Disco (GB)', instanceItem?.disk_gb],
                 ]}
               />
+            )}
+            {section === 'Infrastructure' && (
+              <details className="resource-technical-details">
+                <summary>Identificadores técnicos</summary>
+                <Facts
+                  values={[
+                    ['Instancia', instanceId],
+                    ['VMID', instanceItem?.vmid],
+                    ['ID de imagen', instanceItem?.image_id],
+                  ]}
+                />
+              </details>
             )}
             {section === 'SSH Access' && sshCommand && (
               <div className="portal-ssh-connect">
@@ -690,23 +884,41 @@ function ResourceWorkspace({
               </div>
             )}
             {section === 'SSH Access' &&
-              maintenanceAvailable &&
-              maintenanceCapabilities?.sshKeys === true &&
-              (!isService || managed) && (
+              maintenanceConnectionAvailable &&
+              maintenanceCapabilities?.sshKeys === true && (
                 <InstanceSshKeys
                   connectionId={connectionId}
                   instanceId={instanceId}
                   csrf={admin ? (csrf ?? undefined) : undefined}
                 />
               )}
+            {section === 'SSH Access' &&
+              maintenanceConnectionAvailable &&
+              maintenance.isPending && (
+                <p role="status">Verificando el contrato de acceso SSH con IACP…</p>
+              )}
+            {section === 'SSH Access' && maintenanceConnectionAvailable && maintenance.isError && (
+              <Availability reason="IACoC no pudo verificar si IACP publica la gestión de claves SSH para esta conexión." />
+            )}
+            {section === 'SSH Access' &&
+              maintenanceConnectionAvailable &&
+              !maintenance.isPending &&
+              !maintenance.isError &&
+              maintenanceCapabilities?.sshKeys !== true && (
+                <Availability reason="IACP no publica un contrato compatible de gestión de claves SSH para esta conexión." />
+              )}
             {section === 'Domains & TLS' &&
-              (isService ? (
+              (serviceId && serviceItem ? (
                 <>
+                  <h3>Publicación de la aplicación</h3>
                   <Facts
                     values={[
                       ['Publicación', publication?.fqdn],
-                      ['Estado DNS', publication?.dns_status],
-                      ['Estado TLS', publication?.tls_status],
+                      ['Estado DNS', statusLabel(publication?.dns_status)],
+                      ['Estado TLS', statusLabel(publication?.tls_status)],
+                      ['URL HTTPS disponible', appUrl],
+                      ['Estado de acceso web', publication?.web_access_status],
+                      ['Estado de autenticación', publication?.authentication_status],
                       ['Vencimiento observado', formatRemoteDate(tlsObservation?.valid_until)],
                       ['Renovación observada', formatRemoteDate(tlsObservation?.renewed_at)],
                       ['Última observación TLS', formatRemoteDate(tlsObservation?.observed_at)],
@@ -717,7 +929,7 @@ function ResourceWorkspace({
                   />
                   <ServiceDomainsPanel
                     connectionId={connectionId}
-                    serviceId={id}
+                    serviceId={serviceId}
                     canOperate={admin && managed}
                     managed={managed}
                     operationPending={Boolean(pending || busy)}
@@ -727,9 +939,30 @@ function ResourceWorkspace({
                         : undefined
                     }
                   />
+                  {(!appUrl || publication?.tls_status !== 'valid') && (
+                    <EvidenceState
+                      title="El dominio todavía no acredita acceso seguro listo"
+                      tone="warning"
+                      reason={
+                        appUrl
+                          ? 'IACP publica el dominio, pero no reporta TLS como válido. La URL no se presenta como lista.'
+                          : 'IACP publica un nombre DNS, pero no una URL de aplicación HTTPS lista. El dominio por sí solo no confirma el bootstrap ni la autenticación.'
+                      }
+                    />
+                  )}
                 </>
               ) : (
-                <Availability reason="La gestión de dominios se publica por servicio." />
+                <Availability
+                  reason={
+                    relatedServices.isError
+                      ? 'No se pudo consultar el inventario de servicios de IACP; no se inferirá un servicio usando IP o dominio.'
+                      : relatedServices.isPending
+                        ? 'Consultando servicios asociados a la instancia…'
+                        : serviceContext.selectionRequired
+                          ? 'Selecciona el servicio asociado para consultar su publicación y dominios.'
+                          : 'IACP no publica un servicio asociado ni un contrato de dominios para esta instancia.'
+                  }
+                />
               ))}
             {section === 'Docker Manager' &&
               (dockerAvailable && capabilities.operation ? (
@@ -779,21 +1012,89 @@ function ResourceWorkspace({
                 <Availability reason="IACP requiere una aplicación administrada y un contrato de variables compatible." />
               ))}
             {(section === 'Application Settings' || section === 'Logs') &&
-              (managed && capabilities.application ? (
+              (section === 'Application Settings' ? (
                 <>
-                  {section === 'Application Settings' && publication && (
+                  {serviceProvisioning.isPending && (
+                    <p role="status">Consultando el estado de instalación publicado por IACP…</p>
+                  )}
+                  {!serviceProvisioning.isError && serviceProvisioning.data?.item && (
                     <Facts
                       values={[
-                        ['Estado de aplicación', publication.application_status],
-                        ['Acceso web', publication.web_access_status],
-                        ['Autenticación', publication.authentication_status],
-                        ['Inferencia', publication.inference_status],
-                        ['Proveedor', publication.provider_summary],
-                        ['Modelo', publication.model_summary],
+                        [
+                          'Estado de instalación',
+                          statusLabel(
+                            serviceProvisioning.data.item.status ??
+                              serviceProvisioning.data.item.state,
+                          ),
+                        ],
+                        ['Fase', serviceProvisioning.data.item.phase],
+                        [
+                          'Salud funcional',
+                          serviceProvisioning.data.item.functional_status ??
+                            serviceProvisioning.data.item.agent_health,
+                        ],
                       ]}
                     />
                   )}
-                  {section === 'Application Settings' &&
+                  {provisioningErrorCode && (
+                    <EvidenceState
+                      title="IACP reporta una condición que bloquea la aplicación"
+                      tone="warning"
+                      reason="La infraestructura puede estar lista mientras el bootstrap de la aplicación permanece detenido. Consulta el código publicado en los detalles técnicos."
+                    />
+                  )}
+                  {provisioningErrorCode && (
+                    <details>
+                      <summary>Detalle técnico publicado por IACP</summary>
+                      <code>{provisioningErrorCode}</code>
+                    </details>
+                  )}
+                  {serviceProvisioning.isError && (
+                    <EvidenceState
+                      title="Estado de instalación desconocido"
+                      tone="warning"
+                      reason="IACP no devolvió la traza de bootstrap. No se infiere readiness a partir de la infraestructura o el dominio."
+                    />
+                  )}
+                  {serviceItem && (
+                    <Facts
+                      values={[
+                        ['Infraestructura', statusLabel(serviceItem?.infrastructure_status)],
+                        [
+                          'Servicio',
+                          statusLabel(serviceItem?.normalized_status ?? serviceItem?.status),
+                        ],
+                        ['Estado de aplicación', publication?.application_status],
+                        ['Acceso web', publication?.web_access_status],
+                        ['Autenticación', publication?.authentication_status],
+                        ['Inferencia', publication?.inference_status],
+                        ['Proveedor', publication?.provider_summary],
+                        ['Modelo', publication?.model_summary],
+                      ]}
+                    />
+                  )}
+                  <AgentOAuthContinuation
+                    connectionId={apiConnection}
+                    serviceId={serviceId}
+                    applicationId={String(serviceItem?.application_id ?? '')}
+                    jobId={contextualJobId}
+                    job={contextualJob}
+                    authorized={admin && managementGranted}
+                    csrf={csrf ?? undefined}
+                    onChanged={() => {
+                      void queryClient.invalidateQueries({
+                        queryKey: ['service-job', connectionId, contextualJobId],
+                      });
+                      void queryClient.invalidateQueries({
+                        queryKey: ['service-provisioning', connectionId, serviceId],
+                      });
+                      void queryClient.invalidateQueries({
+                        queryKey: ['service-detail', connectionId, serviceId],
+                      });
+                    }}
+                  />
+                  {managed &&
+                    capabilities.application &&
                     applicationSchema.data?.item &&
                     !applicationSchema.isError && (
                       <section aria-label="Configuración publicada">
@@ -822,18 +1123,24 @@ function ResourceWorkspace({
                         <Link
                           to="/app/resources/$kind/$resourceId"
                           params={{ kind, resourceId: id }}
-                          search={{ connection: connectionId, section: 'Environment Variables' }}
+                          search={{
+                            connection: connectionId,
+                            section: 'Environment Variables',
+                            service: serviceId || undefined,
+                          }}
                         >
                           Administrar variables publicadas
                         </Link>
                       </section>
                     )}
-                  <ApplicationActions
-                    section={section}
-                    actions={actions}
-                    run={run}
-                    enabled={canRequest}
-                  />
+                  {managed && capabilities.application && (
+                    <ApplicationActions
+                      section={section}
+                      actions={actions}
+                      run={run}
+                      enabled={canRequest}
+                    />
+                  )}
                   {section === 'Application Settings' && operationItem?.action === 'status' && (
                     <Facts
                       values={[
@@ -849,9 +1156,45 @@ function ResourceWorkspace({
                       ]}
                     />
                   )}
+                  {management.isPending && (
+                    <p role="status">Verificando los permisos publicados por IACP…</p>
+                  )}
+                  {management.isError && (
+                    <EvidenceState
+                      title="No se pudo verificar la administración de la aplicación"
+                      tone="warning"
+                      reason="El estado de autorización es desconocido por un error de consulta. No se habilitan acciones ni se interpreta como permiso denegado."
+                    />
+                  )}
+                  {!management.isPending && !management.isError && !managed && (
+                    <EvidenceState
+                      title="Administración de aplicación no concedida"
+                      tone="warning"
+                      reason={
+                        policy?.mode === 'self_managed'
+                          ? 'El servicio está en modalidad autoadministrada. IACP publica el estado y la publicación; los cambios requieren que el propietario vuelva a conceder administración.'
+                          : String(
+                              policy?.unavailable_reason ??
+                                'IACP no confirmó permisos de administración para este servicio.',
+                            )
+                      }
+                    />
+                  )}
                 </>
+              ) : managed && capabilities.application ? (
+                <ApplicationActions
+                  section={section}
+                  actions={actions}
+                  run={run}
+                  enabled={canRequest}
+                />
               ) : (
-                <Availability reason="IACP requiere una aplicación administrada y un contrato compatible." />
+                <Availability
+                  reason={String(
+                    policy?.unavailable_reason ??
+                      'Los registros requieren permiso de administración de aplicación publicado por IACP.',
+                  )}
+                />
               ))}
             {section === 'Activity' && (
               <ul className="resource-activity">
@@ -980,10 +1323,13 @@ function ResourceWorkspace({
                   </p>
                 )}
                 {operationItem?.error ? <p>{String(operationItem.error)}</p> : null}
-                <small>
-                  {operationId} ·{' '}
-                  {formatRemoteDate(operationItem?.finished_at ?? operationItem?.created_at)}
-                </small>
+                <details className="resource-technical-details">
+                  <summary>Detalles de la operación</summary>
+                  <small>
+                    {operationId} ·{' '}
+                    {formatRemoteDate(operationItem?.finished_at ?? operationItem?.created_at)}
+                  </small>
+                </details>
                 {typeof logs === 'string' && ['Logs', 'Docker Manager'].includes(section) && (
                   <pre className="resource-logs">{logs}</pre>
                 )}

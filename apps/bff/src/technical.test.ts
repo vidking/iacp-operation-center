@@ -497,12 +497,16 @@ describe('adaptador técnico ControlPlaneV2', () => {
       connection.id,
       input,
       intentKey,
+      '123456789',
     );
     expect(result.status).toBe(202);
     expect(JSON.stringify(result)).not.toContain('redact-me');
     const post = calls.find((call) => call.path === '/v1/service-instances' && call.body);
     expect(JSON.parse(post?.body ?? '{}')).toEqual(input);
-    expect(post?.headers).toMatchObject({ 'Idempotency-Key': intentKey });
+    expect(post?.headers).toMatchObject({
+      'Idempotency-Key': intentKey,
+      'X-IACP-Test-Campaign': '123456789',
+    });
     const advanced = {
       ...input,
       application_id: 'hermes' as const,
@@ -856,7 +860,15 @@ describe('adaptador técnico ControlPlaneV2', () => {
       if (path === '/v1/plans')
         return new Response(JSON.stringify({ plans: [{ plan_id: 'kvm-1', vcpus: 1 }] }));
       if (path === '/v1/images')
-        return new Response(JSON.stringify([{ image_id: 'ubuntu-2404', authorized: true }]));
+        return new Response(
+          JSON.stringify([
+            {
+              image_id: 'ubuntu-2404',
+              display_name: 'Ubuntu 24.04 LTS Noble Numbat',
+              authorized: true,
+            },
+          ]),
+        );
       void init;
       return new Response('{}');
     });
@@ -878,7 +890,10 @@ describe('adaptador técnico ControlPlaneV2', () => {
     const [plan] = await listPlans(database, serverConfig, first.id);
     const [image] = await listImages(database, serverConfig, second.id);
     expect(plan?.plan_id).toBe('kvm-1');
-    expect(image?.image_id).toBe('ubuntu-2404');
+    expect(image).toMatchObject({
+      image_id: 'ubuntu-2404',
+      display_name: 'Ubuntu 24.04 LTS Noble Numbat',
+    });
     expect(fetchMock).toHaveBeenCalled();
     expect(
       database.prepare('SELECT COUNT(*) AS count FROM connections WHERE active = 1').get(),

@@ -36,6 +36,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { GlassSurface } from '@iacoc/ui';
 import { ApiError, apiClient } from '@iacoc/api-client';
+import { AgentOAuthContinuation } from './agent-oauth-continuation';
 import { applicationProvisioningImages, isProvisionableApplicationId } from '@iacoc/contracts';
 import type {
   Connection,
@@ -63,6 +64,7 @@ import {
   useInstances,
   useOperation,
   useInstanceEvidence,
+  useManagementRead,
   useServiceDetail,
   useServiceProvisioning,
   useServiceJob,
@@ -2775,8 +2777,20 @@ function ServiceDetailContent({
     item: Record<string, unknown>,
   ) => Promise<void>;
 }) {
+  const queryClient = useQueryClient();
+  const session = useSession();
   const detail = useServiceDetail(connectionId, serviceId);
   const service = detail.data?.item ?? summary;
+  const management = useManagementRead(
+    connectionId ?? '',
+    serviceId,
+    'management',
+    Boolean(connectionId && detail.data),
+    undefined,
+    'service',
+  );
+  const managementPolicy = management.isError ? undefined : management.data?.item;
+  const authorizedOperate = Boolean(canOperate && managementPolicy?.available === true);
   const instanceId = String(service.instance_id ?? '');
   const instance = useInstance(connectionId, instanceId, Boolean(instanceId));
   const infra = instance.data?.item ?? {};
@@ -2830,8 +2844,50 @@ function ServiceDetailContent({
         application={application}
         connectionId={connectionId}
         serviceId={serviceId}
-        canOperate={canOperate}
+        canOperate={authorizedOperate}
       />
+      <AgentOAuthContinuation
+        connectionId={connectionId}
+        serviceId={serviceId}
+        applicationId={String(service.application_id ?? '')}
+        jobId={String(latestJob.job_id ?? '')}
+        job={latestJob}
+        authorized={authorizedOperate}
+        csrf={session.data?.csrfToken ?? undefined}
+        onChanged={() => {
+          void queryClient.invalidateQueries({
+            queryKey: ['service-job', connectionId, latestJob.job_id],
+          });
+          void queryClient.invalidateQueries({
+            queryKey: ['service-provisioning', connectionId, serviceId],
+          });
+          void queryClient.invalidateQueries({
+            queryKey: ['service-detail', connectionId, serviceId],
+          });
+        }}
+      />
+      {management.isPending ? (
+        <p role="status">Verificando permisos de administración publicados por IACP…</p>
+      ) : management.isError ? (
+        <EvidenceState
+          title="No se pudo verificar la administración del servicio"
+          reason="Las acciones se mantienen bloqueadas mientras la autorización de IACP sea desconocida."
+          tone="warning"
+        />
+      ) : managementPolicy?.available !== true ? (
+        <EvidenceState
+          title={
+            managementPolicy?.mode === 'self_managed'
+              ? 'El propietario administra este servicio'
+              : 'La administración del servicio no está disponible'
+          }
+          reason={String(
+            managementPolicy?.unavailable_reason ??
+              'IACP no ha concedido permisos de administración para esta aplicación.',
+          )}
+          tone="warning"
+        />
+      ) : null}
       <section className="detail-section">
         <div className="detail-section-heading">
           <span className="eyebrow">APLICACIÓN</span>
@@ -2876,7 +2932,7 @@ function ServiceDetailContent({
             tone="warning"
           />
         ) : null}
-        {canOperate &&
+        {authorizedOperate &&
         detail.data &&
         !detail.isError &&
         isProvisionableApplicationId(service.application_id) ? (
@@ -3001,7 +3057,7 @@ function ServiceDetailContent({
           key={connectionId + ':' + serviceId}
           connectionId={connectionId}
           serviceId={serviceId}
-          canOperate={canManageDomains}
+          canOperate={canManageDomains && authorizedOperate}
         />
       ) : null}
     </>

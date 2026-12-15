@@ -234,6 +234,40 @@ export function useServiceInstances(connectionId: string | null, enabled: boolea
   });
 }
 
+export function useServiceInstancesForInstance(
+  connectionId: string | null,
+  instanceId: string,
+  enabled: boolean,
+) {
+  return useRemoteQuery({
+    queryKey: ['service-instances-by-instance', connectionId, instanceId],
+    queryFn: async ({ signal }) => {
+      const items: Record<string, unknown>[] = [];
+      const visited = new Set<number>();
+      let offset = 0;
+      while (true) {
+        if (visited.has(offset)) throw new Error('INVALID_SERVICE_PAGINATION');
+        visited.add(offset);
+        const page = await apiClient.serviceInstances(
+          connectionId as string,
+          { limit: 100, offset },
+          signal,
+        );
+        items.push(...page.items);
+        const nextOffset = page.page?.nextOffset ?? null;
+        if (nextOffset === null) break;
+        if (!Number.isInteger(nextOffset) || nextOffset <= offset)
+          throw new Error('INVALID_SERVICE_PAGINATION');
+        offset = nextOffset;
+      }
+      return items.filter((item) => item.instance_id === instanceId);
+    },
+    enabled: Boolean(connectionId && instanceId && enabled),
+    staleTime: 15_000,
+    retry: false,
+  });
+}
+
 export function useServiceWorkers(connectionId: string | null, enabled: boolean) {
   return useRemoteQuery({
     queryKey: ['service-workers', connectionId],

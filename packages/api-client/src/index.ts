@@ -963,9 +963,10 @@ export class IacocApiClient implements BffContract {
     );
   }
 
-  serviceInstances(connectionId: string, query: ResourceQuery = {}) {
+  serviceInstances(connectionId: string, query: ResourceQuery = {}, signal?: AbortSignal) {
     return this.request<BffApplicationsEnvelope>(
       this.resourcePath('/api/v2/service-instances', connectionId, query),
+      { signal },
     );
   }
 

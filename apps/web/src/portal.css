@@ -427,6 +427,27 @@ body {
 .portal-server-card header small {
   color: var(--muted);
 }
+.agent-device-challenge {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-block: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.agent-device-challenge p,
+.agent-device-challenge small {
+  margin: 0;
+}
+.agent-device-challenge code {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--bg-raised);
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+}
 .portal-usage-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -764,5 +785,26 @@ body {
 @media (max-width: 900px) {
   .portal-shell .deployment-summary {
     order: 0;
+  }
+}
+
+.portal-main .page-frame:has(.resource-breadcrumb) .page-heading {
+  margin-block-end: 4px;
+}
+.portal-main .resource-breadcrumb {
+  margin-block: 0 8px;
+}
+.resource-technical-details {
+  margin-block: 12px;
+  color: var(--muted-strong);
+  overflow-wrap: anywhere;
+}
+.resource-technical-details summary {
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .portal-shell .resource-context {
+    max-height: none;
+    overflow: visible;
   }
 }

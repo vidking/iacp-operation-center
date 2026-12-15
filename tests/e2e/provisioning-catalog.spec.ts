@@ -793,11 +793,14 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await page.locator('.technical-request-preview summary').click();
   await expect(page.locator('.technical-request-preview')).toContainText('[REDACTADO]');
   await expect(page.locator('.technical-request-preview')).not.toContainText(byokSecret);
+  await page.getByText('Campaña de certificación DEV', { exact: true }).click();
+  await page.getByLabel('Identificador de campaña').fill('123456789');
   await page.getByTestId('deploy-button').click();
   await expect.poll(() => servicePayload).not.toBeNull();
   expect(requestKey).toMatch(/^[0-9a-f-]{36}$/i);
   expect(servicePayload).toMatchObject({
     application_id: 'hermes',
+    testCampaignRunId: '123456789',
     instance: { name: 'qa-hermes-cloud', environment: 'lab' },
     configuration: {
       agent_bootstrap: {

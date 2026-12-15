@@ -59,6 +59,7 @@ const resourceRoute = createRoute({
   path: 'resources/$kind/$resourceId',
   validateSearch: (search: Record<string, unknown>) => ({
     connection: typeof search.connection === 'string' ? search.connection : '',
+    ...(typeof search.service === 'string' ? { service: search.service } : {}),
     section:
       resourceSections.find((section) => section === search.section) ??
       ('Overview' as ResourceSection),

@@ -688,6 +688,14 @@ test('presenta los dominios del servicio y sus registros DNS sin desbordar', asy
   await page.route('**/api/v2/service-instances/fixture-service?**', (route) =>
     route.fulfill({ json: { connectionId: connection.id, item: service } }),
   );
+  await page.route('**/api/v2/service-instances/fixture-service/manage/management?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: { mode: 'managed', available: true, actions: [], capabilities: {} },
+      },
+    }),
+  );
   await page.route('**/api/v2/service-instances/fixture-service/domains?**', (route) =>
     route.fulfill({
       json: {
@@ -1447,6 +1455,172 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await expect(page.getByRole('button', { name: 'Consultar inventario Docker' })).toHaveCount(0);
 });
 
+test('resuelve servicio asociado desde KVM por instance_id y conserva restricciones self-managed', async ({
+  page,
+}) => {
+  const connectionId = 'service-context-fixture';
+  const instanceId = 'kvm-context-fixture';
+  const serviceId = 'service-context-fixture-id';
+  const service = {
+    service_id: serviceId,
+    instance_id: instanceId,
+    name: 'Hermes Context Lab',
+    application_id: 'hermes',
+    status: 'blocked',
+    infrastructure_status: 'ready',
+    publication: {
+      fqdn: 'hermes-context.example.test',
+      dns_status: 'published',
+      tls_status: 'unknown',
+      authentication_status: 'configured',
+    },
+  };
+  await page.route('**/api/v2/connections', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: connectionId,
+          kind: 'controlplane-v2',
+          mode: 'LIVE',
+          endpoint: 'https://dev-iac.cyberfuel.com',
+          active: true,
+          scopeConfirmed: true,
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/v2/service-instances?**', async (route) => {
+    const offset = new URL(route.request().url()).searchParams.get('offset');
+    if (offset === '0') {
+      await route.fulfill({
+        json: {
+          connectionId,
+          items: [{ service_id: 'unrelated', instance_id: 'other-kvm', name: service.name }],
+          page: { total: 2, limit: 100, offset: 0, nextOffset: 100 },
+        },
+      });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        connectionId,
+        items: [service],
+        page: { total: 2, limit: 100, offset: 100, nextOffset: null },
+      },
+    });
+  });
+  await page.route('**/api/v2/instances/' + instanceId + '?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        item: {
+          instance_id: instanceId,
+          name: 'KVM Context Lab',
+          status: 'stopped',
+          plan_id: 'plan-context',
+          image_id: 'ubuntu-2404',
+          spec: { vcpus: 4, memory_mb: 8192, disk_gb: 100 },
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v2/plans?**', (route) =>
+    route.fulfill({ json: { connectionId, items: [{ plan_id: 'plan-context', name: 'KVM 4' }] } }),
+  );
+  await page.route('**/api/v2/images?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        items: [{ image_id: 'ubuntu-2404', display_name: 'Ubuntu 24.04 LTS' }],
+      },
+    }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '/network?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        item: {
+          status: 'published',
+          remote_status: 'observed',
+          source: 'guest_agent',
+          observed_at: '2026-12-14T00:00:00Z',
+          observed_ipv4: ['192.0.2.44'],
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '/power?**', (route) =>
+    route.fulfill({ json: { connectionId, item: { power_state: 'running' } } }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '/maintenance/capabilities?**', (route) =>
+    route.fulfill({
+      json: { connectionId, item: { metrics: true, snapshots: true, sshKeys: true } },
+    }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '/maintenance/sshKeys?**', (route) =>
+    route.fulfill({ status: 403, json: { code: 'SERVICE_MANAGEMENT_NOT_GRANTED' } }),
+  );
+  await page.route('**/api/v2/service-instances/' + serviceId + '?**', (route) =>
+    route.fulfill({ json: { connectionId, item: service } }),
+  );
+  await page.route('**/api/v2/service-instances/' + serviceId + '/provisioning?**', (route) =>
+    route.fulfill({ json: { connectionId, item: { status: 'blocked', phase: 'recovery' } } }),
+  );
+  await page.route('**/api/v2/service-instances/' + serviceId + '/domains?**', (route) =>
+    route.fulfill({ json: { connectionId, item: { domains: [] } } }),
+  );
+  await page.route('**/api/v2/service-instances/' + serviceId + '/manage/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/management')) {
+      return route.fulfill({
+        json: {
+          connectionId,
+          item: {
+            mode: 'self_managed',
+            available: false,
+            unavailable_reason: 'SERVICE_NOT_MANAGED',
+            actions: ['status', 'logs', 'restart'],
+            capabilities: { application: true, docker: true, environment: true, operation: true },
+          },
+        },
+      });
+    }
+    return route.fulfill({ status: 403, json: { code: 'SERVICE_MANAGEMENT_NOT_GRANTED' } });
+  });
+
+  await page.goto(`/app/resources/instance/${instanceId}?connection=${connectionId}`);
+  await expect(page.getByRole('heading', { name: 'KVM Context Lab', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Administrar aplicación' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Dominios y TLS' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Proyectos Docker' })).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Infraestructura', exact: true }).click();
+  const facts = page.locator('.resource-facts').first();
+  await expect(facts).toContainText('Ubuntu 24.04 LTS');
+  await expect(facts).toContainText('192.0.2.44');
+  await expect(facts).toContainText('vCPU');
+  await expect(facts).toContainText('8192');
+  await expect(facts).toContainText('100');
+
+  await page.getByRole('link', { name: 'Dominios y TLS', exact: true }).click();
+  await expect(page.locator('.resource-facts').first()).toContainText(
+    'hermes-context.example.test',
+  );
+  await expect(page.getByText(/no acredita acceso seguro listo/i)).toBeVisible();
+
+  await page.getByRole('link', { name: 'Administrar aplicación', exact: true }).click();
+  await expect(
+    page.locator('.resource-facts').filter({ hasText: 'Infraestructura' }).first(),
+  ).toBeVisible();
+  await expect(page.getByText(/Administración de aplicación no concedida/i)).toBeVisible();
+
+  await page.getByRole('link', { name: 'Acceso SSH', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Claves SSH de root' })).toBeVisible();
+  await expect(page.getByText(/La gestión de claves SSH no está autorizada/i)).toBeVisible();
+  await page.getByText('Detalles técnicos').click();
+  await expect(page.getByText('SERVICE_MANAGEMENT_NOT_GRANTED')).toBeVisible();
+});
+
 test('controla energía desde el workspace de KVM y sigue la operación de IACP', async ({
   page,
 }, testInfo) => {
@@ -1730,10 +1904,6 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
 });
 
 test('administra Docker de una KVM mediante su propio contrato DEV', async ({ page }, testInfo) => {
-  test.skip(
-    testInfo.project.name !== 'desktop',
-    'El flujo visual se cubre en los cinco tamaños con Docker de aplicación.',
-  );
   const connectionId = 'dev-bare-docker-fixture';
   const instanceId = 'bare-kvm-fixture';
   const root = '/api/v2/instances/' + instanceId;
@@ -1751,6 +1921,15 @@ test('administra Docker de una KVM mediante su propio contrato DEV', async ({ pa
           scopeConfirmed: true,
         },
       ],
+    }),
+  );
+  await page.route('**/api/v2/service-instances?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        items: [],
+        page: { total: 0, limit: 100, offset: 0, nextOffset: null },
+      },
     }),
   );
   await page.route('**' + root + '?**', (route) =>
@@ -1806,4 +1985,8 @@ test('administra Docker de una KVM mediante su propio contrato DEV', async ({ pa
   await page.getByRole('button', { name: 'Instalar Docker' }).click();
   await expect(page.getByText('Completada', { exact: false }).first()).toBeVisible();
   expect(requests).toBe(1);
+  await page.screenshot({
+    path: testInfo.outputPath('bare-kvm-docker-fixture.png'),
+    fullPage: true,
+  });
 });

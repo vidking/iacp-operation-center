@@ -63,9 +63,32 @@ export function InstanceSshKeys({
       <h3>Claves SSH de root</h3>
       {listing.isPending && <p role="status">Consultando claves autorizadas…</p>}
       {listing.isError && (
-        <p role="alert">
-          {listing.error instanceof ApiError ? listing.error.code : 'Consulta de claves fallida.'}
-        </p>
+        <div role="alert" className="ssh-keys-denied">
+          <strong>
+            {listing.error instanceof ApiError &&
+            listing.error.code === 'SERVICE_MANAGEMENT_NOT_GRANTED'
+              ? 'La gestión de claves SSH no está autorizada para este servicio.'
+              : listing.error instanceof ApiError && listing.error.status === 403
+                ? 'Tu sesión no tiene permiso para consultar estas claves.'
+                : listing.error instanceof ApiError && listing.error.status === 404
+                  ? 'IACP no encontró esta instancia o su servicio asociado.'
+                  : 'No se pudieron consultar las claves SSH.'}
+          </strong>
+          {listing.error instanceof ApiError && (
+            <details>
+              <summary>Detalles técnicos</summary>
+              <code>{listing.error.code}</code>
+            </details>
+          )}
+          {listing.error instanceof ApiError &&
+            listing.error.code === 'SERVICE_MANAGEMENT_NOT_GRANTED' && (
+              <p>
+                El servicio figura como autoadministrado. La protección de IACP se mantiene; el
+                propietario debe conceder administración antes de que IACoC pueda administrar sus
+                claves. Las claves privadas nunca se solicitan.
+              </p>
+            )}
+        </div>
       )}
       {error && <p role="alert">{error}</p>}
       <button

@@ -265,6 +265,19 @@ describe('BFF V2', () => {
       });
       expect(explorerDenied.statusCode).toBe(403);
       expect(explorerDenied.json()).toMatchObject({ code: 'CONNECTION_ACCESS_DENIED' });
+      const deviceLoginDenied = await app.inject({
+        method: 'POST',
+        url: '/api/v2/api-explorer/read',
+        payload: {
+          connectionId: randomUUID(),
+          operationId: 'get_service_device_login_v1_service_jobs__job_id__device_login_get',
+          pathParams: { job_id: randomUUID() },
+          queryParams: {},
+        },
+        headers: { cookie: cookies, origin: 'http://localhost:5174', 'x-csrf-token': csrfToken },
+      });
+      expect(deviceLoginDenied.statusCode).toBe(403);
+      expect(deviceLoginDenied.json()).toMatchObject({ code: 'ADMIN_REQUIRED' });
       for (const action of ['connections', 'reauthenticate']) {
         const result = await app.inject({
           method: 'POST',

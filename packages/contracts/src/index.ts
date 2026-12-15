@@ -701,6 +701,7 @@ const secrets = z
 export const serviceCreateRequestSchema = z
   .object({
     connectionId: z.string().uuid(),
+    testCampaignRunId: testCampaignRunIdSchema.optional(),
     application_id: applicationId,
     instance: serviceInstanceRequestSchema.refine(
       (instance) =>

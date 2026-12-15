@@ -62,6 +62,7 @@ export type RemotePlan = {
 
 export type RemoteImage = {
   image_id: string;
+  display_name: string | null;
   distribution: string | null;
   version: string | null;
   operating_system: string | null;
@@ -212,6 +213,7 @@ function normalizeImage(value: unknown): RemoteImage | null {
   if (!imageId) return null;
   return {
     image_id: imageId,
+    display_name: stringValue(item.display_name ?? item.name),
     distribution: stringValue(item.distribution),
     version: stringValue(item.version),
     operating_system: stringValue(item.operating_system ?? item.distribution),
@@ -597,6 +599,7 @@ async function serviceMutation(
   method: 'POST' | 'DELETE',
   body?: unknown,
   requestedIdempotencyKey?: string,
+  testCampaignRunId?: string,
 ) {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   const idempotencyKey = requestedIdempotencyKey ?? randomUUID();
@@ -604,6 +607,7 @@ async function serviceMutation(
     method,
     idempotencyKey,
     ...(body === undefined ? {} : { body }),
+    ...(testCampaignRunId ? { testCampaignId: testCampaignRunId } : {}),
   });
   return { status: response.status, idempotencyKey, result: withoutRemoteSecrets(response.body) };
 }
@@ -612,8 +616,9 @@ export async function createServiceInstance(
   database: Database,
   config: ServerConfig,
   connectionId: string,
-  input: Omit<ServiceCreateRequest, 'connectionId'>,
+  input: Omit<ServiceCreateRequest, 'connectionId' | 'testCampaignRunId'>,
   idempotencyKey?: string,
+  testCampaignRunId?: string,
 ) {
   if (input.management) {
     const document = await getApiExplorerDocument(database, config, connectionId);
@@ -661,6 +666,7 @@ export async function createServiceInstance(
     input,
     submitted,
     idempotencyKey,
+    testCampaignRunId,
   );
 }
 
@@ -672,6 +678,7 @@ async function protectedServiceMutation(
   input: unknown,
   submitted: string[],
   idempotencyKey?: string,
+  testCampaignRunId?: string,
 ) {
   try {
     const result = await serviceMutation(
@@ -682,6 +689,7 @@ async function protectedServiceMutation(
       'POST',
       input,
       idempotencyKey,
+      testCampaignRunId,
     );
     return { ...result, result: withoutRemoteSecrets(result.result, submitted) };
   } catch (cause) {
@@ -689,7 +697,7 @@ async function protectedServiceMutation(
     const detail = (cause.body as { detail?: unknown } | null)?.detail;
     const safeDetail =
       typeof detail === 'string' &&
-      /^(?:SERVICE_|IACP_|INSTANCE_)[A-Z0-9_]{1,80}$/.test(detail) &&
+      /^(?:SERVICE_|IACP_|INSTANCE_|TEST_CAMPAIGN_)[A-Z0-9_]{1,80}$/.test(detail) &&
       !submitted.some((secret) => detail.includes(secret));
     throw new UpstreamResponseError(cause.status, safeDetail ? { detail } : null);
   }
