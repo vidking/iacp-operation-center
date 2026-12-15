@@ -1,3 +1,28 @@
+## Entrega QA RC12 · Descubrimiento de modelos de agentes
+
+Commit `c0546ec5eccd53ad354049fbeff4b0f18d05afd5` y tag `2.0.0-rc.12-qa-c0546ec` en `feat/iacoc-hpanel-visual-rebuild`.
+
+| Gate | Resultado |
+| --- | --- |
+| `UNIT_PASS` / lint / TypeScript | PASS; 80 pruebas de workspace: BFF 45, Web 20, API client 7, Contracts 8. |
+| `CONTRACT_PASS` | PASS; drift limpio contra OpenAPI DEV de 93 rutas/112 operaciones, SHA `0c5540a080b1b3caad8d4bb1a9f9030b2f70297168957e3cd30c51c18d578f94`. La ruta de discovery sigue sin schema de respuesta declarado. |
+| `MOCK_E2E_PASS` | PASS; 115/115 escenarios Playwright. Los casos de proveedor/modelo son fixtures y no se cuentan como LIVE. |
+| `OCI_PASS` | PASS; índice `sha256:ea4cb7414f459688ac89a2e35db4ed5acb6b86c88807d6e1524484234c22603d`; manifiesto linux/amd64 `sha256:c2ce60dd4112fe967fb5429a281f5855cffa12449aac4eed892f2112672c8cc1`. Pull autenticado, etiquetas y smoke por digest: health/readiness 200, ruta sin sesión 401. |
+| `OCI_GUI_SMOKE` | PASS; Chromium 1440×900 cargó la GUI del digest publicado en el laboratorio sin sesión. No verifica navegación autenticada. |
+| `LIVE_GUI_PASS` para listar modelos de proveedor | BLOCKED; falta una API key de proveedor autorizada. La Bearer de integración no se reutilizó. |
+| `LIVE_GUI_READ_PASS` / `LIVE_GUI_MUTATION_PASS` / `PHYSICAL_PASS` / `CLEANUP_PASS` | No aprobados en esta iteración. |
+| `VISUAL_PASS` | No declarado. Evidencia comparativa local disponible, pero el selector aún carece de logos y revisión autenticada con datos reales. |
+
+La ruta de IACP consumida es `POST /v1/agent-providers/models`; el BFF protege y limita la llamada, no almacena resultados ni secretos, y el wizard exige respuesta verificada para habilitar BYOK. La implementación y brechas de contrato están en [Descubrimiento dinámico de modelos](../integration/AI_PROVIDER_MODEL_DISCOVERY.md) y [brechas hPanel](../integration/HPANEL_API_GAP_ANALYSIS.md).
+
+```dotenv
+IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:ea4cb7414f459688ac89a2e35db4ed5acb6b86c88807d6e1524484234c22603d
+```
+
+El laboratorio `http://localhost:5183` se actualizó a ese digest preservando SQLite y keyring (`iacoc-acceptance-data`, `iacoc-acceptance-keyring`). Rollback OCI a RC11: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:efd25f4daec7a799d27e05a237d81ee111763281b6ac0dc9f5b8d3d1ec7c2ee4`. La Stack empresarial de Portainer no se modificó.
+
+`./scripts/validate.sh` quedó incompleto porque el build del runner se atascó en `npm ci`. Lint, TypeScript, unit, build y Playwright se completaron en el runner Docker ya provisionado; `./scripts/validate-persistence.sh` terminó 45/45.
+
 ## Entrega QA RC11 · Firewall del invitado
 
 Commit `24fd4595b3181584b8d8d12ca0663eceac4e4d74` en `feat/iacoc-hpanel-visual-rebuild`. La candidata añade la sección Security contextual para el firewall del sistema operativo invitado, gobernada por el contrato publicado en DEV. No modifica el Control Plane ni habilita firewall de hipervisor.

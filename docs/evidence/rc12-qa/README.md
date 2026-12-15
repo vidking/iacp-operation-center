@@ -29,6 +29,8 @@ El resultado de esta revisión es parcial. Las capturas no acreditan `VISUAL_PAS
 
 Estas capturas corresponden a Chromium al 100 % de zoom y usan fixtures locales identificados por la pantalla. No sustituyen respuestas LIVE de IACP. Las capturas publicadas se inspeccionaron una por una; se excluyeron los estados con credenciales de prueba ingresadas.
 
+La imagen del digest publicado se abrió en Chromium a 1440 × 900 contra el laboratorio local sin iniciar sesión. La GUI respondió HTTP 200 y mostró el estado de sesión requerida; no se reutilizó ni capturó una sesión autorizada. [Captura del digest RC12](rc12-digest-login-1440x900.png). Esto comprueba carga del frontend de la imagen publicada, no la navegación autenticada ni la integración LIVE con IACP.
+
 | Flujo | Evidencia |
 | --- | --- |
 | Configuración OAuth de OpenClaw en escritorio | [1920 × 1080](ai-model-discovery/openclaw-oauth-1920x1080-fixture.png) |
