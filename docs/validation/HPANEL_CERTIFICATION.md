@@ -35,3 +35,17 @@ El manifiesto [Docker Standalone](../../deploy/portainer/docker-compose.yml) int
 | `docker buildx build --platform linux/amd64 --target production --load` | PASS. La carga diferida del workspace resultó en 16,01 kB minificados. El chunk principal sigue sobre el umbral de aviso de Vite, con 690,45 kB minificados |
 | Smoke del contenedor con red `none` y LIVE deshabilitado | PASS. Readiness, liveness, sesión anónima y rutas SPA en HTTP 200. El endpoint administrativo devuelve HTTP 401 sin sesión |
 | `git diff --check`, inspección de Compose y búsqueda de patrones de credenciales | PASS. El manifiesto usa `IACOC_IMAGE` y la red externa prevista |
+
+## Entrega OCI 2.0.0-rc.4
+
+- Rama publicada `feat/iacoc-hpanel-evolution`.
+- Revisión funcional y etiqueta OCI `org.opencontainers.image.revision`: `be595e49d3e2f3f4823772a8d7021c2db367d1eb`.
+- Tag `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.4-be595e49d3e2f3f4823772a8d7021c2db367d1eb`.
+- Digest del índice `sha256:4738298a294948269218103f49524366e16af125ce85b241491d3acd75ea29a9`.
+- Manifiesto `linux/amd64` `sha256:7a3882d078af50c749d53d9b0180f3685796f667e634a25a6cedcf60d9d89f91`.
+
+```dotenv
+IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:4738298a294948269218103f49524366e16af125ce85b241491d3acd75ea29a9
+```
+
+Publicación con `docker buildx build --platform linux/amd64 --target production --push`. El digest devuelto por el build coincide con el inspect remoto del tag. `docker buildx imagetools inspect --raw` confirmó el manifiesto de plataforma. `docker pull --platform linux/amd64` autenticado por digest y `docker image inspect` confirmaron artefacto, arquitectura, versión y revisión. Se repitió el smoke con el digest remoto en red `none` y LIVE deshabilitado, con el mismo resultado PASS. Compose resolvió exactamente el digest sin puertos publicados. La Stack empresarial quedó fuera de la publicación OCI.

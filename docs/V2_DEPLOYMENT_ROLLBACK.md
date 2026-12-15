@@ -1,5 +1,7 @@
 # Publicación y rollback de IACoC V2
 
+La entrega de hPanel Evolution `2.0.0-rc.4` tiene su [propia ficha de certificación, digest y procedimiento de Portainer](validation/HPANEL_CERTIFICATION.md). Esta página conserva la entrega histórica `2.0.0-rc.3`.
+
 ## Estado de esta candidata
 
 La candidata pasó validación en Docker y su imagen OCI está publicada y
