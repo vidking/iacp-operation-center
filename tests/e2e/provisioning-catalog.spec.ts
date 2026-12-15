@@ -610,6 +610,11 @@ test('Marketplace shows dynamic products, categories and responsive reference ca
   await expect(page.getByRole('heading', { name: 'Marketplace en la nube' })).toBeVisible();
   for (const id of ['kvm', 'nextcloud', 'n8n', 'hermes', 'openclaw', 'future-product'])
     await expect(page.getByTestId(`product-card-${id}`)).toBeVisible();
+  const kvmLogo = page.getByTestId('product-card-kvm').locator('.market-product-logo img');
+  await expect(kvmLogo).toHaveAttribute('src', '/branding/products/kvm-virtual-machine.png');
+  await expect
+    .poll(() => kvmLogo.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
   await expect(page.getByTestId('product-card-future-product')).toContainText(
     'Request contract not supported',
   );
@@ -631,9 +636,9 @@ test('Marketplace shows dynamic products, categories and responsive reference ca
     .toBe(true);
   await screenshot(page, 'marketplace-mobile-390.png');
 
-  await page.getByRole('button', { name: 'Operating Systems' }).click();
+  await page.getByRole('button', { name: 'Sistemas operativos' }).click();
   await expect(page.getByRole('button', { name: /Ubuntu 24\.04 LTS/ })).toBeVisible();
-  await page.getByRole('button', { name: 'AI Agents' }).click();
+  await page.getByRole('button', { name: 'Agentes de IA' }).click();
   await expect(page.getByTestId('product-card-hermes')).toBeVisible();
   await expect(page.getByTestId('product-card-nextcloud')).toHaveCount(0);
 });

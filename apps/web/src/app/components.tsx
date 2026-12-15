@@ -232,7 +232,7 @@ function ProfileMenu() {
         </Link>
         <button className="popover-action" onClick={() => void toggleTheme()}>
           {theme === 'graphite' ? <Sun size={15} /> : <Moon size={15} />}
-          Tema {theme === 'graphite' ? 'Glass Light' : 'Graphite Glass'}
+          {theme === 'graphite' ? 'Activar modo claro' : 'Activar modo oscuro'}
         </button>
         {data?.authenticated ? (
           <button className="popover-action" onClick={logout}>

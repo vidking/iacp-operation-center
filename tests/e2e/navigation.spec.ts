@@ -91,7 +91,7 @@ test('abre command palette y cambia tema con teclado y menú', async ({ page }) 
   await page.getByRole('button', { name: /Events/ }).click();
   await expect(page).toHaveURL(/\/app\/events$/);
   await page.locator('.profile-menu summary').click();
-  await page.getByRole('button', { name: /Tema/ }).click();
+  await page.getByRole('button', { name: /modo (claro|oscuro)/i }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', /light|graphite/);
 });
 
@@ -822,6 +822,154 @@ test('correlaciona el VMID del inventario en eventos sin VMID duplicado', async 
   ).toHaveText('ControlPlaneV2 dev');
 });
 
+test('completa nodo e IP de aplicaciones solo mediante instance_id publicado', async ({
+  page,
+}, testInfo) => {
+  const connectionId = 'service-inventory-exact-link-test';
+  await page.unroute('**/api/v2/connections');
+  await page.route('**/api/v2/connections', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: connectionId,
+          name: 'Laboratorio DEV',
+          endpoint: 'https://dev-iac.fixture.invalid',
+          kind: 'controlplane-v2',
+          status: 'active',
+          active: true,
+          scopeConfirmed: true,
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/v2/instances?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        items: [
+          {
+            instance_id: 'instance-exact-1',
+            name: 'orion-managed',
+            status: 'ready',
+            power_state: 'running',
+            node: 'mng01',
+            vmid: 40087,
+            ip_addresses: ['203.0.113.82'],
+          },
+          {
+            instance_id: 'instance-same-name-only',
+            name: 'legacy-guess',
+            status: 'ready',
+            power_state: 'running',
+            node: 'mng02',
+            vmid: 40088,
+            ip_addresses: ['203.0.113.83'],
+          },
+        ],
+        page: { limit: 25, offset: 0, total: 2, hasMore: false },
+      },
+    }),
+  );
+  await page.route('**/api/v2/service-instances?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        items: [
+          {
+            service_id: 'service-exact-1',
+            instance_id: 'instance-exact-1',
+            name: 'orion-managed',
+            application_id: 'n8n',
+            status: 'ready',
+            infrastructure_status: 'ready',
+          },
+          {
+            service_id: 'service-no-relation',
+            name: 'legacy-guess',
+            application_id: 'hermes',
+            status: 'ready',
+            infrastructure_status: 'ready',
+          },
+          {
+            service_id: 'service-detail-only',
+            instance_id: 'instance-detail-only',
+            name: 'files-managed',
+            application_id: 'nextcloud',
+            status: 'ready',
+            infrastructure_status: 'ready',
+          },
+        ],
+        page: { limit: 25, offset: 0, total: 3, hasMore: false },
+      },
+    }),
+  );
+  await page.route('**/api/v2/instances/instance-detail-only**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        item: {
+          instance_id: 'instance-detail-only',
+          name: 'files-managed-vps',
+          status: 'ready',
+          power_state: 'running',
+          node: 'mng03',
+          vmid: 40089,
+          ip_addresses: ['203.0.113.84'],
+        },
+      },
+    }),
+  );
+
+  await page.goto('/app/instances');
+  const table = page.getByRole('table', { name: 'Aplicaciones y agentes' });
+  const exactRelation = table.getByRole('row').nth(1);
+  await expect(exactRelation).toContainText('mng01');
+  await expect(exactRelation).toContainText('40087');
+  await expect(exactRelation).toContainText('203.0.113.82');
+  await expect(exactRelation).toContainText('Encendida');
+  const exactCells = exactRelation.locator(':scope > *');
+  await expect(exactCells.nth(3)).toHaveText('mng01');
+  await expect(exactCells.nth(4)).toHaveText('40087');
+  await expect(exactCells.nth(5)).toContainText('203.0.113.82');
+
+  const nameOnly = table.getByRole('row').nth(2);
+  await expect(nameOnly).not.toContainText('mng02');
+  await expect(nameOnly).not.toContainText('40088');
+  await expect(nameOnly).not.toContainText('203.0.113.83');
+  await expect(nameOnly).toContainText('Sin IP observada');
+
+  const detailRelation = table.getByRole('row').nth(3);
+  await expect(detailRelation).toContainText('mng03');
+  await expect(detailRelation).toContainText('40089');
+  await expect(detailRelation).toContainText('203.0.113.84');
+  const detailCells = detailRelation.locator(':scope > *');
+  await expect(detailCells.nth(3)).toHaveText('mng03');
+  await expect(detailCells.nth(4)).toHaveText('40089');
+  await expect(detailCells.nth(5)).toContainText('203.0.113.84');
+  for (const viewport of [
+    { width: 1920, height: 1080 },
+    { width: 1440, height: 900 },
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    if (viewport.width <= 760) {
+      await expect(
+        page.getByText('Desliza la tabla horizontalmente para ver nodo, VMID, IP y actividad.'),
+      ).toBeVisible();
+      expect(
+        await table.evaluate((element) => element.scrollWidth > element.clientWidth),
+      ).toBeTruthy();
+    }
+    await page.screenshot({
+      path: testInfo.outputPath(
+        `applications-with-associated-vps-${viewport.width}x${viewport.height}-fixture.png`,
+      ),
+      fullPage: true,
+    });
+  }
+});
+
 test('bloquea energía y eliminación mientras IACP publica una operación activa', async ({
   page,
 }) => {
@@ -1389,7 +1537,14 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     path: testInfo.outputPath('resource-overview-fixture.png'),
     fullPage: true,
   });
-  const nav = page.getByRole('navigation', { name: 'Resource navigation' });
+  const nav = page.getByRole('navigation', { name: 'Navegación del VPS' });
+  const expandGroup = async (title: string) => {
+    const group = nav.locator('details').filter({ hasText: title });
+    if (!(await group.evaluate((node) => (node as HTMLDetailsElement).open))) {
+      await group.locator('summary').click();
+    }
+  };
+  await expandGroup('Administrador de Docker');
   await nav.getByRole('link', { name: 'Proyectos Docker' }).click();
   await page.getByRole('button', { name: 'Consultar inventario Docker' }).click();
   await expect(
@@ -1424,6 +1579,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     path: testInfo.outputPath('compose-editor-fixture.png'),
     fullPage: true,
   });
+  await expandGroup('Sistema operativo y software');
   await page.getByText('Variables y secretos del proyecto', { exact: true }).click();
   await expect(page.getByRole('table', { name: 'Variables aplicadas' })).toContainText('••••••••');
   await page.getByRole('button', { name: 'Editar PROJECT_TOKEN' }).click();
@@ -1452,13 +1608,22 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   ]) {
     const label =
       {
-        'Application Settings': 'Administrar aplicación',
+        'Application Settings': 'Configuración de la aplicación',
         'Domains & TLS': 'Dominios y TLS',
         Logs: 'Registros',
         Monitoring: 'Monitorización',
         Security: 'Seguridad',
         Activity: 'Actividad',
       }[section] ?? section;
+    const group =
+      section === 'Application Settings' || section === 'Logs'
+        ? 'Sistema operativo y software'
+        : section === 'Domains & TLS' || section === 'Security'
+          ? 'Seguridad y dominios'
+          : section === 'Monitoring' || section === 'Activity'
+            ? 'Protección y monitorización'
+            : undefined;
+    if (group) await expandGroup(group);
     await nav.getByRole('link', { name: label }).click();
     await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible();
     if (section === 'Domains & TLS') {
@@ -1489,6 +1654,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
       fullPage: true,
     });
   }
+  await expandGroup('Seguridad y dominios');
   await nav.getByRole('link', { name: 'Seguridad' }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Traspasar administración al propietario' }).click();
@@ -1613,6 +1779,15 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await page.route('**/api/v2/service-instances/' + serviceId + '?**', (route) =>
     route.fulfill({ json: { connectionId, item: service } }),
   );
+  await page.route('**/api/v2/applications**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        catalogVersion: 1,
+        items: [{ application_id: 'hermes', display_name: 'Hermes Agent', providers: [] }],
+      },
+    }),
+  );
   await page.route('**/api/v2/service-instances/' + serviceId + '/provisioning?**', (route) =>
     route.fulfill({ json: { connectionId, item: { status: 'blocked', phase: 'recovery' } } }),
   );
@@ -1640,15 +1815,25 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
 
   await page.goto(`/app/resources/instance/${instanceId}?connection=${connectionId}`);
   await expect(page.getByRole('heading', { name: 'KVM Context Lab', level: 1 })).toBeVisible();
+  const resourceNav = page.getByRole('navigation', { name: 'Navegación del VPS' });
+  const expandResourceGroup = async (title: string) => {
+    const group = resourceNav.locator('details').filter({ hasText: title });
+    if (!(await group.evaluate((node) => (node as HTMLDetailsElement).open))) {
+      await group.locator('summary').click();
+    }
+  };
   const application = page.locator('.portal-resource-apps article');
   await expect(application).toHaveCount(1);
   await expect(application.getByText('Cancelada', { exact: true })).toBeVisible();
   await expect(application.getByRole('link', { name: 'Abrir aplicación' })).toHaveCount(0);
 
-  await expect(page.getByRole('link', { name: 'Administrar aplicación' })).toBeVisible();
+  await expandResourceGroup('Sistema operativo y software');
+  await expect(page.getByRole('link', { name: 'Configuración de la aplicación' })).toBeVisible();
+  await expandResourceGroup('Seguridad y dominios');
   await expect(page.getByRole('link', { name: 'Dominios y TLS' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Proyectos Docker' })).toHaveCount(0);
 
+  await expandResourceGroup('Ajustes');
   await page.getByRole('link', { name: 'Infraestructura', exact: true }).click();
   const facts = page.locator('.resource-facts').first();
   await expect(facts).toContainText('Ubuntu 24.04 LTS');
@@ -1663,12 +1848,17 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   );
   await expect(page.getByText(/no acredita acceso seguro listo/i)).toBeVisible();
 
-  await page.getByRole('link', { name: 'Administrar aplicación', exact: true }).click();
+  await page.getByRole('link', { name: 'Configuración de la aplicación', exact: true }).click();
+  const agentPanel = page.getByRole('region', { name: 'Agente de IA' });
+  await expect(agentPanel).toContainText('En recuperación');
+  await expect(agentPanel.getByText('Lista', { exact: true })).toHaveCount(2);
+  await expect(agentPanel.getByText('recovery', { exact: true })).toHaveCount(0);
   await expect(
     page.locator('.resource-facts').filter({ hasText: 'Infraestructura' }).first(),
   ).toBeVisible();
   await expect(page.getByText(/Administración de aplicación no concedida/i)).toBeVisible();
 
+  await expandResourceGroup('Ajustes');
   await page.getByRole('link', { name: 'Acceso SSH', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Claves SSH de root' })).toBeVisible();
   await expect(page.getByText(/La gestión de claves SSH no está autorizada/i)).toBeVisible();
@@ -1825,6 +2015,10 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
             current: {
               status: 'running',
               cpu_percent: 0,
+              memory_used_bytes: 0,
+              memory_total_bytes: 0,
+              network_in_bytes: 0,
+              network_out_bytes: 0,
               disk_total_bytes: 80000000000,
               root_filesystem_used_bytes: null,
               uptime_seconds: 0,
@@ -1907,12 +2101,40 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
     fullPage: true,
   });
 
-  const resourceNav = page.getByRole('navigation', { name: 'Resource navigation' });
+  const resourceNav = page.getByRole('navigation', { name: 'Navegación del VPS' });
+  await expect(resourceNav.locator('details[open]')).toHaveCount(1);
+  await expect(resourceNav.locator('details[open] summary')).toContainText(
+    'Protección y monitorización',
+  );
   await resourceNav.getByRole('link', { name: 'Resumen' }).click();
   await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible();
+  await expect(resourceNav.getByRole('link', { name: 'Resumen' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
   await expect(page.locator('.portal-usage-grid')).toContainText('0 %');
+  await expect(page.locator('.portal-usage-grid [data-metric="memoria"] strong')).toHaveText(
+    '0 GB / 0 GB',
+  );
+  await expect(page.locator('.portal-usage-grid [data-metric="red"] strong')).toHaveText(
+    '↓ 0 GB · ↑ 0 GB',
+  );
+  const serverRegion = page.getByRole('region', { name: 'Servidor', exact: true });
+  await expect(serverRegion).toBeVisible();
+  await expect(serverRegion.locator('.resource-facts')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Información del servidor' })).toBeVisible();
+  const viewportWidth = page.viewportSize()?.width ?? 0;
+  if (viewportWidth >= 1060) {
+    const columns = await page
+      .locator('.portal-usage-grid')
+      .evaluate((node) => getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/));
+    expect(columns).toHaveLength(4);
+  }
   await page.screenshot({ path: testInfo.outputPath('vps-overview-fixture.png'), fullPage: true });
   await resourceNav.getByRole('link', { name: 'Monitorización' }).click();
+  await expect(resourceNav.locator('details[open] summary')).toContainText(
+    'Protección y monitorización',
+  );
   await expect(metrics.getByLabel('Intervalo')).toBeVisible();
 
   await metrics.getByLabel('Intervalo').selectOption('day');
@@ -1943,6 +2165,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     .toBe(true);
+  await resourceNav.locator('details').filter({ hasText: 'Ajustes' }).locator('summary').click();
   await page.getByRole('link', { name: 'Acceso SSH' }).click();
   const sshKeys = page.getByRole('region', { name: 'Claves SSH de root' });
   await sshKeys

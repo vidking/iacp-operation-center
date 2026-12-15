@@ -67,12 +67,12 @@ const resourceGroups = [
 const resourceLabels: Partial<Record<ResourceSection, string>> = {
   Overview: 'Resumen',
   Infrastructure: 'Infraestructura',
-  'OS & Software': 'Sistema operativo',
+  'OS & Software': 'Sistema operativo y software',
   'SSH Access': 'Acceso SSH',
   'Docker Manager': 'Proyectos Docker',
   'Docker Credentials': 'Credenciales de registro',
   'Docker Catalog': 'Catálogo del VPS',
-  'Application Settings': 'Administrar aplicación',
+  'Application Settings': 'Configuración de la aplicación',
   'Environment Variables': 'Variables y secretos',
   Logs: 'Registros',
   Monitoring: 'Monitorización',
@@ -112,15 +112,19 @@ function UsageCards({ current }: { current?: Record<string, unknown> }) {
       ? (100 * value) / total
       : undefined;
   const cpu = typeof current?.cpu_percent === 'number' ? current.cpu_percent : undefined;
+  const memoryUsed = bytes(current?.memory_used_bytes);
+  const memoryTotal = bytes(current?.memory_total_bytes);
   const diskUsed = bytes(current?.root_filesystem_used_bytes);
   const diskTotal = bytes(current?.root_filesystem_size_bytes);
   const rx = bytes(current?.network_in_bytes);
   const tx = bytes(current?.network_out_bytes);
+  const hasNetworkCounters =
+    typeof current?.network_in_bytes === 'number' || typeof current?.network_out_bytes === 'number';
   const usage = [
     { label: 'CPU', text: cpu === undefined ? undefined : cpu + ' %', percent: cpu },
     {
       label: 'Memoria',
-      text: bytes(current?.memory_used_bytes),
+      text: memoryUsed && memoryTotal ? `${memoryUsed} / ${memoryTotal}` : memoryUsed,
       percent: ratio(current?.memory_used_bytes, current?.memory_total_bytes),
     },
     {
@@ -128,14 +132,19 @@ function UsageCards({ current }: { current?: Record<string, unknown> }) {
       text: diskUsed && diskTotal ? diskUsed + ' / ' + diskTotal : diskUsed,
       percent: ratio(current?.root_filesystem_used_bytes, current?.root_filesystem_size_bytes),
     },
-    { label: 'Tráfico de red', text: rx || tx ? `↓ ${rx ?? '—'} · ↑ ${tx ?? '—'}` : undefined },
+    {
+      label: 'Red',
+      text: hasNetworkCounters ? `↓ ${rx ?? '—'} · ↑ ${tx ?? '—'}` : undefined,
+      detail: hasNetworkCounters ? 'Transferencia acumulada reportada' : undefined,
+    },
   ];
   return (
     <div className="portal-usage-grid">
-      {usage.map(({ label, text, percent }) => (
-        <div key={label}>
+      {usage.map(({ label, text, percent, detail }) => (
+        <div key={label} data-metric={label.toLowerCase()}>
           <span>{label}</span>
           <strong>{text ?? 'Sin datos'}</strong>
+          {detail && <small>{detail}</small>}
           {percent !== undefined && (
             <meter
               min={0}
@@ -183,6 +192,19 @@ function ResourceWorkspace({
   section: ResourceSection;
   selectedServiceId?: string;
 }) {
+  const activeNavGroup = resourceGroups.find(({ sections }) =>
+    (sections as readonly ResourceSection[]).includes(section),
+  );
+  const [expandedResourceGroups, setExpandedResourceGroups] = useState<string[]>(() =>
+    activeNavGroup ? [activeNavGroup.title] : [],
+  );
+  useEffect(() => {
+    const title = activeNavGroup?.title;
+    if (!title) return;
+    setExpandedResourceGroups((current) =>
+      current.includes(title) ? current : [...current, title],
+    );
+  }, [activeNavGroup?.title]);
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
   const connection = connections.data?.find((item) => item.id === connectionId && item.active);
@@ -606,7 +628,7 @@ function ResourceWorkspace({
         />
       ) : (
         <div className="resource-workspace">
-          <nav className="resource-context" aria-label="Resource navigation">
+          <nav className="resource-context" aria-label="Navegación del VPS">
             <div className="resource-nav-identity">
               <Server size={21} />
               <span>
@@ -660,8 +682,21 @@ function ResourceWorkspace({
                   </Link>
                 );
               }
+              const expanded = expandedResourceGroups.includes(group);
               return (
-                <details key={group} open>
+                <details
+                  key={group}
+                  open={expanded}
+                  onToggle={(event) => {
+                    const isOpen = event.currentTarget.open;
+                    setExpandedResourceGroups((current) => {
+                      const alreadyOpen = current.includes(group);
+                      if (isOpen && !alreadyOpen) return [...current, group];
+                      if (!isOpen && alreadyOpen) return current.filter((item) => item !== group);
+                      return current;
+                    });
+                  }}
+                >
                   <summary>
                     <Icon size={17} />
                     <span>{group}</span>
@@ -809,7 +844,7 @@ function ResourceWorkspace({
                     })}
                   </div>
                 )}
-                <section className="portal-server-card">
+                <section className="portal-server-card" aria-label="Servidor">
                   <header>
                     <div>
                       <Server size={22} />
@@ -821,7 +856,12 @@ function ResourceWorkspace({
                             isService ? 'Servidor asociado' : title,
                           )}
                         </h3>
-                        <small>{planLabel}</small>
+                        <small>
+                          {planLabel}
+                          {typeof instanceItem?.status === 'string' && (
+                            <> · Infraestructura {statusLabel(instanceItem.status).toLowerCase()}</>
+                          )}
+                        </small>
                       </span>
                     </div>
                     {instanceItem && instanceId && (
@@ -842,14 +882,43 @@ function ResourceWorkspace({
                             Record<string, unknown> | undefined)
                     }
                   />
+                </section>
+                <section className="portal-server-info" aria-labelledby="portal-server-info-title">
+                  <div className="portal-section-heading">
+                    <h3 id="portal-server-info-title">Información del servidor</h3>
+                    <Link
+                      to="/app/resources/$kind/$resourceId"
+                      params={{ kind, resourceId: id }}
+                      search={{ connection: connectionId, section: 'Infrastructure' }}
+                    >
+                      Ver infraestructura
+                    </Link>
+                  </div>
                   <Facts
                     values={[
-                      ['Plan', planLabel],
                       ['Ambiente', instanceItem?.environment],
                       ['Usuario SSH', username],
                       ['IP asignada por IACP', assignedAddress],
                       ['IP observada por IACP', observedAddresses.join(', ') || undefined],
                       ['Sistema operativo', imageLabel],
+                      [
+                        'Recursos asignados',
+                        [
+                          publishedResourceValue(instanceItem, publishedPlan, 'vcpus') === undefined
+                            ? undefined
+                            : `${publishedResourceValue(instanceItem, publishedPlan, 'vcpus')} vCPU`,
+                          publishedResourceValue(instanceItem, publishedPlan, 'memory_mb') ===
+                          undefined
+                            ? undefined
+                            : `${publishedResourceValue(instanceItem, publishedPlan, 'memory_mb')} MB RAM`,
+                          publishedResourceValue(instanceItem, publishedPlan, 'disk_gb') ===
+                          undefined
+                            ? undefined
+                            : `${publishedResourceValue(instanceItem, publishedPlan, 'disk_gb')} GB SSD`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || undefined,
+                      ],
                       [
                         'Modalidad de administración',
                         policy?.mode === 'managed'
@@ -858,10 +927,38 @@ function ResourceWorkspace({
                             ? 'Autoadministrada'
                             : undefined,
                       ],
-                      ['Dominio publicado', publishedDomain ?? resource.domain],
+                      ['Dominio', publishedDomain ?? resource.domain],
+                      [
+                        'Estado DNS',
+                        typeof publication?.dns_status === 'string'
+                          ? statusLabel(publication.dns_status)
+                          : undefined,
+                      ],
+                      [
+                        'HTTPS',
+                        typeof publication?.tls_status === 'string'
+                          ? statusLabel(publication.tls_status)
+                          : undefined,
+                      ],
+                      [
+                        'Estado del servicio',
+                        isService &&
+                        (serviceItem?.normalized_status !== undefined ||
+                          serviceItem?.status !== undefined)
+                          ? statusLabel(serviceItem.normalized_status ?? serviceItem.status)
+                          : undefined,
+                      ],
+                      [
+                        'Estado de la aplicación',
+                        typeof publication?.application_status === 'string'
+                          ? statusLabel(publication.application_status)
+                          : undefined,
+                      ],
                       [
                         'Estado de la infraestructura',
-                        instanceItem?.status ? statusLabel(instanceItem.status) : undefined,
+                        instanceItem?.status !== undefined
+                          ? statusLabel(instanceItem.status)
+                          : undefined,
                       ],
                     ]}
                   />

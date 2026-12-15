@@ -3,6 +3,7 @@ import { catalogCategories, type CatalogCategory } from './catalog-types';
 import { remoteText } from './model';
 
 const productLogoSources: Record<string, { src: string; className?: string }> = {
+  kvm: { src: '/branding/products/kvm-virtual-machine.png', className: 'logo-kvm' },
   nextcloud: { src: '/branding/products/nextcloud.svg', className: 'logo-nextcloud' },
   n8n: { src: '/branding/products/n8n.svg', className: 'logo-n8n' },
   hermes: { src: '/branding/products/hermes-agent.png', className: 'logo-hermes' },
@@ -14,13 +15,16 @@ export function ProductLogo({ productId, label }: { productId: string; label: st
   if (logo)
     return (
       <span className={`market-product-logo ${logo.className ?? ''}`} aria-hidden="true">
-        <img src={logo.src} alt="" />
-      </span>
-    );
-  if (productId.toLowerCase() === 'kvm')
-    return (
-      <span className="market-product-logo logo-kvm" aria-hidden="true">
-        <Server size={23} strokeWidth={1.7} />
+        {productId.toLowerCase() === 'kvm' && <Server className="logo-kvm-fallback" size={23} />}
+        <img
+          src={logo.src}
+          alt=""
+          onError={
+            productId.toLowerCase() === 'kvm'
+              ? (event) => event.currentTarget.setAttribute('data-failed', 'true')
+              : undefined
+          }
+        />
       </span>
     );
   return (
@@ -42,6 +46,13 @@ export function ProductCategoryFilter({
   value: CatalogCategory;
   onChange: (value: CatalogCategory) => void;
 }) {
+  const labels: Record<CatalogCategory, string> = {
+    'All products': 'Todo el catálogo',
+    'Virtual Machines': 'Servidores VPS',
+    'Operating Systems': 'Sistemas operativos',
+    Applications: 'Aplicaciones',
+    'AI Agents': 'Agentes de IA',
+  };
   return (
     <div className="market-category-filter" aria-label="Categorías del catálogo">
       {catalogCategories.map((category) => (
@@ -52,7 +63,7 @@ export function ProductCategoryFilter({
           aria-pressed={value === category}
           onClick={() => onChange(category)}
         >
-          {category}
+          {labels[category]}
         </button>
       ))}
     </div>
@@ -92,8 +103,7 @@ export function ProductCard({
       return String(item.label ?? item.name ?? item.capability ?? '');
     })
     .filter(Boolean);
-  const status =
-    product.enabled === false ? 'Unavailable' : supported ? 'Available in DEV' : reason;
+  const status = product.enabled === false ? 'No disponible' : supported ? 'Disponible' : reason;
   return (
     <button
       type="button"
@@ -113,35 +123,35 @@ export function ProductCard({
       <span className="market-feature-list">
         {id === 'kvm' ? (
           <>
-            <span>{planCount} plans from IACP</span>
-            <span>{imageCount} authorized images</span>
+            <span>{planCount} planes publicados por IACP</span>
+            <span>{imageCount} imágenes compatibles</span>
           </>
         ) : (
           <>
-            {product.version ? <span>Version {String(product.version)}</span> : null}
+            {product.version ? <span>Versión {String(product.version)}</span> : null}
             {capabilities.slice(0, 2).map((feature) => (
               <span key={feature}>{feature}</span>
             ))}
-            <span>{planCount} compatible plans</span>
-            <span>{imageCount} compatible images</span>
+            <span>{planCount} planes compatibles</span>
+            <span>{imageCount} imágenes compatibles</span>
           </>
         )}
       </span>
       {compatiblePlans.length || compatibleImages.length ? (
         <span className="market-compatibility-details">
           {compatiblePlans.slice(0, 2).map((plan) => (
-            <small key={`plan-${plan}`}>Plan · {plan}</small>
+            <small key={`plan-${plan}`}>Plan: {plan}</small>
           ))}
           {compatibleImages.slice(0, 2).map((image) => (
-            <small key={`image-${image}`}>OS · {image}</small>
+            <small key={`image-${image}`}>Sistema operativo: {image}</small>
           ))}
           {compatiblePlans.length > 2 || compatibleImages.length > 2 ? (
-            <small>More options in the configurator</small>
+            <small>Más opciones en el configurador</small>
           ) : null}
         </span>
       ) : null}
       <span className="market-card-action">
-        {supported ? 'Configure product' : 'View capability details'}
+        {supported ? 'Configurar producto' : 'Ver detalles de capacidad'}
       </span>
     </button>
   );

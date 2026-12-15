@@ -791,24 +791,14 @@ function relatedInstanceForRecord(
   instances: Record<string, unknown>[],
 ): Record<string, unknown> | null {
   const instanceId = firstRemoteValue(record, ['instance_id', 'instanceId']);
-  if (instanceId !== null) {
-    const byId = instances.find(
+  if (instanceId === null) return null;
+  return (
+    instances.find(
       (instance) =>
         String(firstRemoteValue(instance, ['instance_id', 'instanceId', 'id'])) ===
         String(instanceId),
-    );
-    if (byId) return byId;
-  }
-  const instanceName = firstRemoteValue(record, ['instance_name', 'instance']);
-  if (instanceName !== null) {
-    return (
-      instances.find(
-        (instance) =>
-          String(firstRemoteValue(instance, ['name', 'instance_name'])) === String(instanceName),
-      ) ?? null
-    );
-  }
-  return null;
+    ) ?? null
+  );
 }
 
 function mergeRemoteRecord(
@@ -822,6 +812,9 @@ function mergeRemoteRecord(
     ['instance_name', ['name', 'instance_name']],
     ['vmid', ['vmid']],
     ['node', ['node', 'target_node']],
+    ['power_state', ['power_state', 'power']],
+    ['ip_addresses', ['ip_addresses']],
+    ['network_allocation', ['network_allocation']],
     ['plan_id', ['plan_id']],
     ['image_id', ['image_id', 'image']],
   ];
@@ -1103,6 +1096,73 @@ function energyLabel(value: unknown): string {
   return statusLabel(value);
 }
 
+function ServiceInventoryRow({
+  item,
+  connectionId,
+  instances,
+}: {
+  item: Record<string, unknown>;
+  connectionId: string | null;
+  instances: Record<string, unknown>[];
+}) {
+  const instanceIdValue = firstRemoteValue(item, ['instance_id', 'instanceId']);
+  const instanceId = instanceIdValue === null ? '' : String(instanceIdValue);
+  const listedInstance = relatedInstanceForRecord(item, instances);
+  const detail = useInstance(
+    connectionId,
+    instanceId,
+    Boolean(connectionId && instanceId && !listedInstance),
+  );
+  const associated =
+    listedInstance ??
+    (detail.isError ? null : (detail.data?.item as Record<string, unknown> | null | undefined)) ??
+    null;
+  const row = mergeRemoteRecord(item, associated);
+  const infrastructure = firstRemoteValue(associated ?? {}, ['status', 'normalized_status']);
+  const infrastructureStatus = infrastructure ?? firstRemoteValue(item, ['infrastructure_status']);
+  const job = record(firstRemoteValue(item, ['latest_job', 'job']));
+  const jobStatus = firstRemoteValue(job, ['normalized_status', 'status']) ?? item.job_status;
+  const jobDate = firstRemoteValue(job, ['finished_at', 'updated_at', 'created_at']);
+  const serviceId = String(item.service_id ?? item.id ?? '');
+  const application = remoteText(item, [
+    'application_display_name',
+    'display_name',
+    'application_id',
+  ]);
+
+  return (
+    <div className="data-table-row service-inventory-grid" role="row">
+      <div className="primary-cell">
+        <strong>{remoteText(item, ['name'], 'Instancia sin nombre')}</strong>
+        <span>{application}</span>
+        {serviceId && connectionId ? (
+          <Link
+            to="/app/resources/$kind/$resourceId"
+            params={{ kind: 'service', resourceId: serviceId }}
+            search={{ connection: connectionId, section: 'Overview' }}
+          >
+            Administrar
+          </Link>
+        ) : null}
+      </div>
+      <span className={['state-chip', statusClass(item.status)].join(' ')}>
+        {statusLabel(item.normalized_status ?? item.status)}
+      </span>
+      <div className="primary-cell service-host-cell">
+        <strong>{statusLabel(infrastructureStatus)}</strong>
+        <small>{energyLabel(firstRemoteValue(associated ?? {}, ['power_state', 'power']))}</small>
+      </div>
+      <span className="value-cell">{remoteText(row, ['node', 'target_node'])}</span>
+      <span className="value-cell">{remoteText(row, ['vmid'])}</span>
+      <InstanceIpCell item={row} connectionId={connectionId} />
+      <div className="primary-cell operation-cell">
+        <strong>{jobStatus ? statusLabel(jobStatus) : 'Sin actividad publicada'}</strong>
+        <span>{jobDate ? formatRemoteDate(jobDate) : 'Última operación no publicada'}</span>
+      </div>
+    </div>
+  );
+}
+
 function ActiveConnectionRequired({
   connections,
   connectionId,
@@ -1163,9 +1223,11 @@ export function InstancesPage() {
   );
   const serviceItems = (services.data?.items ?? []).filter((item) => {
     if (!name.trim()) return true;
-    return String(item.name ?? '')
-      .toLowerCase()
-      .includes(name.trim().toLowerCase());
+    return [item.name, item.application_id, item.display_name].some((value) =>
+      String(value ?? '')
+        .toLowerCase()
+        .includes(name.trim().toLowerCase()),
+    );
   });
   const canOperate = session.data?.user?.role === 'Administrador';
   const csrfToken = session.data?.csrfToken;
@@ -1252,25 +1314,25 @@ export function InstancesPage() {
   if (!session.data?.authenticated && !session.isPending)
     return (
       <PageFrame
-        eyebrow="INVENTORY"
-        title="Instances"
-        description="Inventario técnico publicado por IACP."
+        eyebrow="SERVIDORES VPS"
+        title="Servidores VPS"
+        description="Administra tus servidores y las aplicaciones desplegadas en ellos."
       >
         <LoginRequired />
       </PageFrame>
     );
   return (
     <PageFrame
-      eyebrow="INVENTORY"
-      title="Instances"
-      description="Inventario técnico por fuente IACP, sin inferir datos ausentes."
+      eyebrow="SERVIDORES VPS"
+      title="Servidores VPS"
+      description="Administra tus servidores y las aplicaciones desplegadas en ellos."
       onRefresh={() => {
         setOffset(0);
         setSelectedInstance(null);
         return queryClient.invalidateQueries({ queryKey: ['instances', connectionId] });
       }}
     >
-      <GlassSurface className="module-surface">
+      <div className="instances-portal-surface">
         <ActiveConnectionRequired
           connections={connections.data ?? []}
           connectionId={connectionId}
@@ -1294,15 +1356,15 @@ export function InstancesPage() {
             </select>
           </label>
           <label className="filter-search">
-            Buscar instancia
+            Buscar servidor o aplicación
             <input
               value={name}
-              placeholder="nombre técnico"
+              placeholder="Busca por nombre"
               onChange={(event) => setName(event.target.value)}
             />
           </label>
           <span className="live-caption">
-            <Activity size={14} /> Evidencia IACP · {visibleInstances.length} registros
+            <Activity size={14} /> {visibleInstances.length} servidores en esta página
           </span>
           <button
             className="button button-primary button-small"
@@ -1314,7 +1376,7 @@ export function InstancesPage() {
               })
             }
           >
-            Deploy instance <ArrowUpRight size={13} />
+            Crear servidor <ArrowUpRight size={13} />
           </button>
         </div>
         {instanceActionMessage ? (
@@ -1433,13 +1495,16 @@ export function InstancesPage() {
         <section className="instances-service-section" aria-labelledby="service-inventory-heading">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">APLICACIONES</span>
-              <h2 id="service-inventory-heading">Instancias de servicios</h2>
+              <span className="eyebrow">APLICACIONES Y AGENTES</span>
+              <h2 id="service-inventory-heading">Aplicaciones y agentes</h2>
             </div>
             <span className="live-caption">
-              <Activity size={14} /> {serviceItems.length} registros de la API de aplicaciones
+              <Activity size={14} /> {serviceItems.length} recursos publicados
             </span>
           </div>
+          <p className="service-table-scroll-hint">
+            Desliza la tabla horizontalmente para ver nodo, VMID, IP y actividad.
+          </p>
           {services.isError ? (
             <EvidenceState
               title="Inventario de aplicaciones no disponible"
@@ -1461,41 +1526,27 @@ export function InstancesPage() {
             />
           ) : null}
           {serviceItems.length > 0 ? (
-            <div className="data-table" role="table" aria-label="Instancias de aplicaciones">
-              <div className="data-table-head instance-grid" role="row">
+            <div
+              className="data-table service-inventory-table"
+              role="table"
+              aria-label="Aplicaciones y agentes"
+            >
+              <div className="data-table-head service-inventory-grid" role="row">
                 <span>Instancia / aplicación</span>
                 <span>Estado del servicio</span>
-                <span>Estado KVM</span>
+                <span>Estado KVM / energía</span>
                 <span>Nodo</span>
                 <span>VMID</span>
                 <span>IP publicada</span>
-                <span>Trabajo / ejecución</span>
+                <span>Actividad reciente</span>
               </div>
               {serviceItems.map((item, index) => (
-                <div
-                  className="data-table-row instance-grid"
-                  role="row"
+                <ServiceInventoryRow
                   key={String(item.service_id ?? index)}
-                >
-                  <div className="primary-cell">
-                    <strong>{remoteText(item, ['name'], 'Instancia sin nombre')}</strong>
-                    <span>{remoteText(item, ['application_id'], 'Aplicación no publicada')}</span>
-                  </div>
-                  <span
-                    className={['state-chip', statusClass(remoteText(item, ['status']))].join(' ')}
-                  >
-                    {statusLabel(remoteText(item, ['status']))}
-                  </span>
-                  <span className="value-cell">
-                    {statusLabel(remoteText(item, ['infrastructure_status']))}
-                  </span>
-                  <span className="value-cell">{remoteText(item, ['node', 'target_node'])}</span>
-                  <span className="value-cell">{remoteText(item, ['vmid'])}</span>
-                  <InstanceIpCell item={item} connectionId={connectionId} />
-                  <span className="value-cell">
-                    {remoteText(item, ['job_id'], remoteText(item, ['service_id']))}
-                  </span>
-                </div>
+                  item={item}
+                  connectionId={connectionId}
+                  instances={visibleInstances}
+                />
               ))}
             </div>
           ) : null}
@@ -1507,7 +1558,7 @@ export function InstancesPage() {
             onPage={setServiceOffset}
           />
         </section>
-      </GlassSurface>
+      </div>
       {selectedInstance ? (
         <InstanceDetailModal
           item={
@@ -2696,9 +2747,9 @@ export function AgentManagementPanel({
   }
 
   return (
-    <section className="detail-section agent-management-panel" aria-label="AI Agent">
+    <section className="detail-section agent-management-panel" aria-label="Agente de IA">
       <div className="detail-section-heading">
-        <span className="eyebrow">AI AGENT · {appId.toUpperCase()}</span>
+        <span className="eyebrow">AGENTE DE IA · {appId.toUpperCase()}</span>
         <strong>Operación y autenticación</strong>
       </div>
       {provisioning.isError ? (
@@ -2711,16 +2762,26 @@ export function AgentManagementPanel({
       <div className="detail-fact-grid">
         <DetailFact
           label="Infraestructura"
-          value={remoteText(service, ['infrastructure_status'], 'Desconocido')}
+          value={statusLabel(remoteText(service, ['infrastructure_status'], 'unknown'))}
         />
-        <DetailFact label="Servicio" value={remoteText(service, ['status'], 'Desconocido')} />
-        <DetailFact label="Bootstrap" value={typeof phase === 'string' ? phase : 'Desconocido'} />
-        <DetailFact label="Autenticación" value={remoteText(auth, ['status'], 'Desconocida')} />
+        <DetailFact
+          label="Servicio"
+          value={statusLabel(remoteText(service, ['status'], 'unknown'))}
+        />
+        <DetailFact label="Bootstrap" value={statusLabel(phase)} />
+        <DetailFact
+          label="Autenticación"
+          value={statusLabel(remoteText(auth, ['status'], 'unknown'))}
+        />
         <DetailFact label="Proveedor" value={remoteText(auth, ['provider'], 'No publicado')} />
         <DetailFact label="Modelo" value={remoteText(auth, ['model_id'], 'No publicado')} />
         <DetailFact
           label="Salud funcional del agente"
-          value={typeof functionalStatus === 'string' ? functionalStatus : 'No publicada por IACP'}
+          value={
+            typeof functionalStatus === 'string'
+              ? statusLabel(functionalStatus)
+              : 'No publicada por IACP'
+          }
         />
         <DetailFact
           label="Progreso publicado"
