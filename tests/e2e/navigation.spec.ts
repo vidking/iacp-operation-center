@@ -1373,6 +1373,14 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
       .getByRole('table', { name: 'Inventario de contenedores' })
       .getByRole('cell', { name: 'automation-1' }),
   ).toBeVisible();
+  const containerTable = page.getByRole('region', { name: 'Desplazar inventario de contenedores' });
+  await expect(containerTable).toHaveAttribute('tabindex', '0');
+  if (testInfo.project.name === 'mobile' || testInfo.project.name === 'tablet') {
+    expect(await containerTable.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  }
   await page.screenshot({
     path: testInfo.outputPath('docker-manager-fixture.png'),
     fullPage: true,

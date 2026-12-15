@@ -218,9 +218,14 @@ export function DockerPanel({
           ]}
         />
       )}
-      <h3>Containers</h3>
+      <h3>Contenedores</h3>
       {containers.length > 0 ? (
-        <div className="resource-table-scroll">
+        <div
+          className="resource-table-scroll resource-runtime-table"
+          role="region"
+          aria-label="Desplazar inventario de contenedores"
+          tabIndex={0}
+        >
           <table className="resource-table" aria-label="Inventario de contenedores">
             <thead>
               <tr>

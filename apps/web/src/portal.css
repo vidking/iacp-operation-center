@@ -808,3 +808,13 @@ body {
     overflow: visible;
   }
 }
+
+.portal-shell .resource-runtime-table {
+  max-inline-size: 100%;
+}
+.portal-shell .resource-runtime-table table {
+  min-inline-size: 31rem;
+}
+.portal-shell .resource-runtime-table th {
+  white-space: nowrap;
+}

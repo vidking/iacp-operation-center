@@ -25,7 +25,12 @@ export function RuntimeUsage({
             Observado {formatRemoteDate(observedAt)}
             {age > 15 * 60 * 1000 ? ' · observación desactualizada' : ''}
           </p>
-          <div className="resource-table-scroll">
+          <div
+            className="resource-table-scroll resource-runtime-table"
+            role="region"
+            aria-label="Desplazar uso de contenedores"
+            tabIndex={0}
+          >
             <table className="resource-table">
               <thead>
                 <tr>
