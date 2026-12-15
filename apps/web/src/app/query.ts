@@ -645,7 +645,7 @@ export function useOverviewSourceSnapshots(
 export function useManagementRead(
   connectionId: string,
   serviceId: string,
-  view: 'management' | 'projects' | 'environment' | 'operation',
+  view: 'management' | 'projects' | 'environment' | 'applicationSchema' | 'operation',
   enabled: boolean,
   operationId?: string,
 ) {

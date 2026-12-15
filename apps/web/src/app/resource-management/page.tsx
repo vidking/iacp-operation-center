@@ -6,6 +6,7 @@ import { PageFrame, EvidenceState } from '../components';
 import { ServiceDomainsPanel } from '../domains';
 import { formatRemoteDate, statusLabel } from '../format';
 import { remoteText } from '../provisioning/model';
+import { RuntimeUsage } from './runtime-usage';
 import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
 import { Facts, records, type ManagementRun } from './evidence';
@@ -55,6 +56,9 @@ function ResourceWorkspace({
   const apiConnection = connection ? connectionId : null;
   const service = useServiceDetail(isService ? apiConnection : null, id);
   const serviceItem = service.isError ? undefined : service.data?.item;
+  const publication = serviceItem?.publication as Record<string, unknown> | undefined;
+  const tlsObservation = publication?.tls_observation as Record<string, unknown> | undefined;
+  const acmeSchedule = publication?.acme_schedule as Record<string, unknown> | undefined;
   const instanceId = isService ? String(serviceItem?.instance_id ?? '') : id;
   const instance = useInstance(apiConnection, instanceId, Boolean(instanceId));
   const instanceItem = instance.isError ? undefined : instance.data?.item;
@@ -62,9 +66,13 @@ function ResourceWorkspace({
   const queryClient = useQueryClient();
   const [operationId, setOperationId] = useState<string>();
   const [inventoryId, setInventoryId] = useState<string>();
+  const [composeRead, setComposeRead] = useState<{ project: string; operationId: string }>();
+  const [composeValidation, setComposeValidation] = useState<Record<string, unknown>>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const intent = useRef<{ command: string; key: string; body: string }>(undefined);
+  const intent = useRef<{ command: string; key: string; signature: string }>(undefined);
+  const intentSecret = useRef<Promise<CryptoKey>>(undefined);
+  const submitting = useRef(false);
   const csrf = session.data?.csrfToken;
   const admin = Boolean(
     csrf &&
@@ -94,6 +102,16 @@ function ResourceWorkspace({
     'environment',
     Boolean(managed && capabilities.environment && section === 'Environment Variables'),
   );
+  const applicationSchema = useManagementRead(
+    connectionId,
+    id,
+    'applicationSchema',
+    Boolean(
+      managed &&
+      capabilities.applicationSchema &&
+      ['Application Settings', 'Environment Variables'].includes(section),
+    ),
+  );
   const operation = useManagementRead(
     connectionId,
     id,
@@ -106,7 +124,10 @@ function ResourceWorkspace({
     id,
     'operation',
     Boolean(
-      managed && capabilities.docker && capabilities.operation && section === 'Docker Manager',
+      managed &&
+      capabilities.docker &&
+      capabilities.operation &&
+      ['Docker Manager', 'Monitoring'].includes(section),
     ),
     inventoryId,
   );
@@ -123,19 +144,28 @@ function ResourceWorkspace({
   const actions = Array.isArray(policy?.actions) ? policy.actions : [];
 
   async function run(command: Command, body: Record<string, unknown>) {
-    if (!csrf || !canRequest || !capabilities[command]) return false;
+    if (!csrf || !canRequest || !capabilities[command] || submitting.current) return false;
+    submitting.current = true;
     setBusy(true);
     setNotice('');
-    // The intent lives in this mounted resource only. Secret changes never enter query keys or storage.
-    const secretBearing = command.endsWith('Environment') || command.endsWith('Project');
-    const serialized = secretBearing ? '' : JSON.stringify(body);
-    const previous = intent.current;
-    const key =
-      !secretBearing && previous?.command === command && previous.body === serialized
-        ? previous.key
-        : crypto.randomUUID();
-    intent.current = secretBearing ? undefined : { command, key, body: serialized };
+    if (command === 'validateProject') setComposeValidation(undefined);
     try {
+      // A non-exportable key identifies an unchanged intent without retaining its secret values.
+      intentSecret.current ??= crypto.subtle.generateKey({ name: 'HMAC', hash: 'SHA-256' }, false, [
+        'sign',
+      ]);
+      const signed = await crypto.subtle.sign(
+        'HMAC',
+        await intentSecret.current,
+        new TextEncoder().encode(JSON.stringify(body)),
+      );
+      const signature = new Uint8Array(signed).join(',');
+      const previous = intent.current;
+      const key =
+        previous?.command === command && previous.signature === signature
+          ? previous.key
+          : crypto.randomUUID();
+      intent.current = { command, key, signature };
       const { item } = await apiClient.managementCommand(
         connectionId,
         id,
@@ -147,10 +177,17 @@ function ResourceWorkspace({
       intent.current = undefined;
       if (typeof item.guest_operation_id === 'string') {
         setOperationId(item.guest_operation_id);
-        if (body.action === 'inventory') setInventoryId(item.guest_operation_id);
+        if (body.action === 'inventory' && command === 'docker')
+          setInventoryId(item.guest_operation_id);
+        if (body.action === 'compose' && command === 'docker' && typeof body.project === 'string')
+          setComposeRead({ project: body.project, operationId: item.guest_operation_id });
       }
       if (command.startsWith('validate')) {
-        setNotice(item.valid ? 'Validación aceptada por IACP.' : 'IACP no confirmó la validación.');
+        if (command === 'validateProject') setComposeValidation({ ...item, project: body.name });
+        else
+          setNotice(
+            item.valid ? 'Validación aceptada por IACP.' : 'IACP no confirmó la validación.',
+          );
         return item.valid === true;
       }
       setNotice('Solicitud aceptada por IACP.');
@@ -164,6 +201,7 @@ function ResourceWorkspace({
       );
       return false;
     } finally {
+      submitting.current = false;
       setBusy(false);
       void management.refetch();
     }
@@ -191,7 +229,9 @@ function ResourceWorkspace({
       ? (inventoryEvidence.data?.item.result as Record<string, unknown> | undefined)
       : undefined;
   useEffect(() => {
-    if (operationStatus === 'succeeded') {
+    if (operationStatus === 'succeeded' || operationStatus === 'failed') {
+      void queryClient.invalidateQueries({ queryKey: ['service-domains', connectionId, id] });
+      void queryClient.invalidateQueries({ queryKey: ['service-detail', connectionId, id] });
       void queryClient.invalidateQueries({
         queryKey: ['resource-management', connectionId, id, 'projects'],
       });
@@ -320,11 +360,33 @@ function ResourceWorkspace({
             )}
             {section === 'Domains & TLS' &&
               (isService ? (
-                <ServiceDomainsPanel
-                  connectionId={connectionId}
-                  serviceId={id}
-                  canOperate={admin && managed}
-                />
+                <>
+                  <Facts
+                    values={[
+                      ['Publicación', publication?.fqdn],
+                      ['Estado DNS', publication?.dns_status],
+                      ['Estado TLS', publication?.tls_status],
+                      ['Vencimiento observado', formatRemoteDate(tlsObservation?.valid_until)],
+                      ['Renovación observada', formatRemoteDate(tlsObservation?.renewed_at)],
+                      ['Última observación TLS', formatRemoteDate(tlsObservation?.observed_at)],
+                      ['Staging verificado', formatRemoteDate(publication?.staging_verified_at)],
+                      ['Emisor programado', acmeSchedule?.issuer],
+                      ['Próximo intento ACME', formatRemoteDate(acmeSchedule?.next_attempt_at)],
+                    ]}
+                  />
+                  <ServiceDomainsPanel
+                    connectionId={connectionId}
+                    serviceId={id}
+                    canOperate={admin && managed}
+                    managed={managed}
+                    operationPending={Boolean(pending || busy)}
+                    onApply={
+                      canRequest && capabilities.applyDomain
+                        ? (domainId, change) => void run('applyDomain', { domainId, change })
+                        : undefined
+                    }
+                  />
+                </>
               ) : (
                 <Availability reason="La gestión de dominios se publica por servicio." />
               ))}
@@ -332,8 +394,16 @@ function ResourceWorkspace({
               (managed && capabilities.docker && capabilities.operation ? (
                 <DockerPanel
                   inventory={inventory}
+                  observedAt={inventoryEvidence.data?.item.finished_at}
                   result={operationItem}
                   canUpdate={Boolean(capabilities.validateProject && capabilities.updateProject)}
+                  canRemove={Boolean(capabilities.removeProject)}
+                  composeValidation={composeValidation}
+                  composeProject={
+                    composeRead?.operationId === operationItem?.guest_operation_id
+                      ? composeRead?.project
+                      : undefined
+                  }
                   projects={projects.isError ? undefined : projects.data?.item.projects}
                   run={run}
                   enabled={canRequest}
@@ -351,6 +421,7 @@ function ResourceWorkspace({
               (managed && capabilities.environment ? (
                 <EnvironmentPanel
                   data={environment.isError ? undefined : environment.data?.item}
+                  schema={applicationSchema.isError ? undefined : applicationSchema.data?.item}
                   enabled={
                     canRequest &&
                     Boolean(capabilities.validateEnvironment && capabilities.applyEnvironment)
@@ -363,6 +434,53 @@ function ResourceWorkspace({
             {(section === 'Application Settings' || section === 'Logs') &&
               (managed && capabilities.application ? (
                 <>
+                  {section === 'Application Settings' && publication && (
+                    <Facts
+                      values={[
+                        ['Estado de aplicación', publication.application_status],
+                        ['Acceso web', publication.web_access_status],
+                        ['Autenticación', publication.authentication_status],
+                        ['Inferencia', publication.inference_status],
+                        ['Proveedor', publication.provider_summary],
+                        ['Modelo', publication.model_summary],
+                      ]}
+                    />
+                  )}
+                  {section === 'Application Settings' &&
+                    applicationSchema.data?.item &&
+                    !applicationSchema.isError && (
+                      <section aria-label="Configuración publicada">
+                        <h3>
+                          Configuración publicada de{' '}
+                          {String(applicationSchema.data.item.application_id)}
+                        </h3>
+                        <Facts
+                          values={[
+                            ['Versión del esquema', applicationSchema.data.item.schema_version],
+                            [
+                              'Servicios recreados',
+                              Array.isArray(applicationSchema.data.item.recreated_services)
+                                ? applicationSchema.data.item.recreated_services.join(', ')
+                                : undefined,
+                            ],
+                          ]}
+                        />
+                        <ul>
+                          {records(applicationSchema.data.item.fields).map((field) => (
+                            <li key={String(field.name)}>
+                              <strong>{String(field.name)}</strong> · {String(field.description)}
+                            </li>
+                          ))}
+                        </ul>
+                        <Link
+                          to="/app/resources/$kind/$resourceId"
+                          params={{ kind, resourceId: id }}
+                          search={{ connection: connectionId, section: 'Environment Variables' }}
+                        >
+                          Administrar variables publicadas
+                        </Link>
+                      </section>
+                    )}
                   <ApplicationActions
                     section={section}
                     actions={actions}
@@ -409,13 +527,29 @@ function ResourceWorkspace({
               </ul>
             )}
             {section === 'Monitoring' && (
-              <Facts
-                values={[
-                  ['Uptime', instanceItem?.uptime],
-                  ['QEMU Guest Agent', instanceItem?.qga_status],
-                  ['Estado de red', instanceItem?.network_status],
-                ]}
-              />
+              <>
+                <Facts
+                  values={[
+                    ['Uptime', instanceItem?.uptime],
+                    ['QEMU Guest Agent', instanceItem?.qga_status],
+                    ['Estado de red', instanceItem?.network_status],
+                  ]}
+                />
+                {managed && capabilities.docker && (
+                  <button
+                    className="button button-small"
+                    disabled={!canRequest}
+                    onClick={() => void run('docker', { action: 'inventory' })}
+                  >
+                    Consultar uso actual de Docker
+                  </button>
+                )}
+                <RuntimeUsage
+                  inventory={inventory}
+                  observedAt={inventoryEvidence.data?.item.finished_at}
+                  failed={inventoryEvidence.isError}
+                />
+              </>
             )}
             {['Security', 'Terminal', 'Backups & Snapshots'].includes(section) && (
               <Availability reason="Esta sección requiere un contrato de IACP para administrar el recurso." />

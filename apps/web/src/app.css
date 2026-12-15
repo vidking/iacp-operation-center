@@ -8042,3 +8042,22 @@ input[type='checkbox'] {
 .resource-operation {
   margin-block-start: 1rem;
 }
+
+.compose-editor textarea {
+  min-height: 13rem;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.compose-diff del,
+.compose-diff ins {
+  text-decoration: none;
+}
+
+.compose-diff del {
+  color: var(--danger);
+}
+
+.compose-diff ins {
+  color: var(--accent-strong);
+}

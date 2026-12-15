@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
 import type {
   DomainAvailability,
+  DomainDelegationOffer,
   DomainVerificationAction,
   ServiceDomains,
 } from '@iacoc/contracts';
@@ -99,10 +100,16 @@ export function ServiceDomainsPanel({
   connectionId,
   serviceId,
   canOperate,
+  managed = false,
+  onApply,
+  operationPending = false,
 }: {
   connectionId: string;
   serviceId: string;
   canOperate: boolean;
+  managed?: boolean;
+  onApply?: (domainId: string, change: DomainDelegationOffer['action']) => void;
+  operationPending?: boolean;
 }) {
   const session = useSession();
   const csrfToken = session.data?.csrfToken;
@@ -229,7 +236,9 @@ export function ServiceDomainsPanel({
               key={domain.domain_id}
               domain={domain}
               allowed={allowed}
-              busy={busy}
+              busy={busy || operationPending}
+              managed={managed}
+              onApply={onApply}
               onVerify={verify}
               onDetach={detach}
             />
@@ -268,12 +277,16 @@ function ExternalDomainCard({
   busy,
   onVerify,
   onDetach,
+  managed,
+  onApply,
 }: {
   domain: ExternalDomain;
   allowed: boolean;
   busy: boolean;
   onVerify: (domain: ExternalDomain, action: DomainVerificationAction) => void;
   onDetach: (domain: ExternalDomain) => void;
+  managed: boolean;
+  onApply?: (domainId: string, change: DomainDelegationOffer['action']) => void;
 }) {
   const retired = domain.status === 'retired';
   const links = [
@@ -317,34 +330,65 @@ function ExternalDomainCard({
           ))}
         </>
       ) : null}
-      {domain.guest_action ? (
-        <p>
-          Operaciones en el invitado (requieren la firma de su propietario):{' '}
-          {domain.guest_action.operations.map((operation) => operation.label).join(' · ')}. Las
-          verificaciones de redirección, alias y principal solo comprueban lo ya publicado.
-        </p>
-      ) : null}
+      {domain.guest_action
+        ? !managed && (
+            <p>
+              Operaciones en el invitado (requieren la firma de su propietario):{' '}
+              {domain.guest_action.operations.map((operation) => operation.label).join(' · ')}. Las
+              verificaciones de redirección, alias y principal solo comprueban lo ya publicado.
+            </p>
+          )
+        : null}
       {allowed && !retired ? (
         <div className="service-row-actions">
-          {(Object.keys(verificationLabels) as DomainVerificationAction[]).map((action) => (
+          {onApply &&
+            domain.guest_action?.operations.map(({ action, label }) => (
+              <button
+                key={action}
+                type="button"
+                className="button button-small button-primary"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      `¿${label} para ${domain.fqdn}? IACP comprobará el resultado de la publicación.`,
+                    )
+                  )
+                    onApply(domain.domain_id, action);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          {(Object.keys(verificationLabels) as DomainVerificationAction[])
+            .filter(
+              (action) =>
+                !managed ||
+                action === 'verify' ||
+                action === 'challenge' ||
+                action === domain.publication_verification,
+            )
+            .map((action) => (
+              <button
+                key={action}
+                type="button"
+                className="button button-small"
+                disabled={busy}
+                onClick={() => onVerify(domain, action)}
+              >
+                {verificationLabels[action]}
+              </button>
+            ))}
+          {(!managed || !domain.access_url) && (
             <button
-              key={action}
               type="button"
-              className="button button-small"
+              className="button button-small button-danger"
               disabled={busy}
-              onClick={() => onVerify(domain, action)}
+              onClick={() => onDetach(domain)}
             >
-              {verificationLabels[action]}
+              Desvincular
             </button>
-          ))}
-          <button
-            type="button"
-            className="button button-small button-danger"
-            disabled={busy}
-            onClick={() => onDetach(domain)}
-          >
-            Desvincular
-          </button>
+          )}
         </div>
       ) : null}
     </article>

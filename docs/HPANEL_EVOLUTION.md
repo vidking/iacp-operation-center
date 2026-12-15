@@ -1,5 +1,7 @@
 # Evolución de IaCoC para administración cloud
 
+La [fase II](validation/HPANEL_PHASE_II.md) registra la reconciliación con DEV, los cambios de administración y los requisitos de certificación física.
+
 La rama `feat/iacoc-hpanel-evolution` parte de `8ddbe0f`, que ya reúne Marketplace, Provisioning Studio, el simulador CRM y la corrección de scopes DEV parciales. Las ramas `origin/develop`, `feat/observabilidad-plataforma-agentes` y `feat/bff-dominios-iacp` se inspeccionaron por separado. Se mantuvo la base del wizard publicado para evitar sustituir el flujo de aprovisionamiento o los conectores existentes.
 
 La consola conserva React, TypeScript, TanStack Query, Fastify y SQLite. Cloud Platform agrupa el catálogo y el inventario. Operations Center reúne operaciones, eventos, workers y recuperación. Integration & Certification agrupa CRM Simulator, API Explorer y Test Campaigns. Resource Management tiene rutas profundas, breadcrumbs y navegación contextual accesible desde el detalle de servicios e instancias. Administración conserva usuarios, conexiones y preferencias.

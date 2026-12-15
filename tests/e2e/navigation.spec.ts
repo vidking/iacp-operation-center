@@ -245,7 +245,9 @@ test('abre el ciclo de vida de una instancia con IP y acceso publicados', async 
   await expect.poll(() => deletion).toEqual({ confirm: true });
 });
 
-test('muestra una sola confirmación y no reinicia el alcance pendiente', async ({ page }) => {
+test('muestra una sola confirmación y no reinicia el alcance pendiente', async ({
+  page,
+}, testInfo) => {
   await page.unroute('**/api/v2/connections');
   const connection = {
     id: 'controlplane-v2-test',
@@ -310,6 +312,15 @@ test('muestra una sola confirmación y no reinicia el alcance pendiente', async 
 
   await page.goto('/app/connectors');
   await expect(page.getByText('Conector existente')).toBeVisible();
+  await page.getByRole('button', { name: 'Preparar conexión DEV' }).click();
+  await expect(page.getByLabel('Endpoint HTTPS permitido')).toHaveValue(
+    'https://dev-iac.cyberfuel.com',
+  );
+  await expect(page.getByLabel('Bearer temporal')).toHaveValue('');
+  await page.screenshot({
+    path: testInfo.outputPath('dev-onboarding-fixture.png'),
+    fullPage: true,
+  });
   await page.getByLabel('Nombre').fill('ControlPlaneV2 fixture');
   await page.getByLabel('Endpoint HTTPS permitido').fill('https://fixture.invalid');
   await page.getByLabel('Bearer temporal').fill('fixture-token');
@@ -1120,12 +1131,34 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     name: 'Automation Lab',
     application_id: 'n8n',
     status: 'ready',
+    publication: {
+      fqdn: 'automation.example.test',
+      dns_status: 'published',
+      tls_status: 'verified',
+      tls_observation: { valid_until: '2027-01-12T00:00:00Z' },
+    },
   };
   await page.route('**/api/v2/service-instances/qa-resource/domains?**', (route) =>
     route.fulfill({
       json: {
         connectionId: connection.id,
-        item: { primary: null, active_primary: null, domains: [] },
+        item: {
+          primary: null,
+          active_primary: null,
+          domains: [
+            {
+              domain_id: 'fixture-domain',
+              fqdn: 'alias.example.test',
+              status: 'public_dns_verified',
+              tls_status: 'not_configured',
+              primary: false,
+              records: [],
+              access_url: null,
+              redirect_target: null,
+              guest_action: { operations: [{ action: 'activate-alias', label: 'Activar alias' }] },
+            },
+          ],
+        },
       },
     }),
   );
@@ -1149,11 +1182,50 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
           operation: true,
           application: true,
           environment: true,
+          applicationSchema: true,
+          validateEnvironment: true,
+          applyEnvironment: true,
+          applyDomain: true,
+          validateProject: true,
+          createProject: true,
+          updateProject: true,
         },
       };
     else if (path.endsWith('/projects'))
       item = { projects: [{ name: 'automation-tools', revision: 2 }] };
-    else if (path.endsWith('/environment'))
+    else if (path.endsWith('/applicationSchema'))
+      item = {
+        application_id: 'n8n',
+        schema_version: '1',
+        recreated_services: ['app'],
+        fields: [
+          {
+            name: 'N8N_LOG_LEVEL',
+            description: 'Nivel de registro',
+            editable: true,
+            enum: ['info', 'debug'],
+          },
+        ],
+      };
+    else if (path.endsWith('/validateProject')) {
+      expect(route.request().postDataJSON()).toEqual({
+        name: 'automation-tools',
+        compose: 'services: {}',
+      });
+      item = { valid: false, code: 'COMPOSE_SERVICE_REQUIRED', path: 'services' };
+    } else if (path.endsWith('/applyDomain')) {
+      expect(route.request().postDataJSON()).toEqual({
+        domainId: 'fixture-domain',
+        change: 'activate-alias',
+      });
+      item = { guest_operation_id: 'fixture-domain-operation', status: 'queued' };
+    } else if (path.endsWith('/fixture-domain-operation')) {
+      item = {
+        guest_operation_id: 'fixture-domain-operation',
+        status: 'succeeded',
+        action: 'domain',
+      };
+    } else if (path.endsWith('/environment'))
       item = {
         revision: 3,
         available: true,
@@ -1171,6 +1243,9 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
         result: {
           containers: [
             { name: 'automation-1', image: 'n8nio/n8n', state: 'running', project: 'automation' },
+          ],
+          usage: [
+            { name: 'automation-1', cpu: '0%', memory: '42 MiB', network: '1 kB', disk: '0 B' },
           ],
           images: [],
           networks: [],
@@ -1190,14 +1265,29 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   const nav = page.getByRole('navigation', { name: 'Resource navigation' });
   await nav.getByRole('link', { name: 'Docker Manager' }).click();
   await page.getByRole('button', { name: 'Consultar inventario Docker' }).click();
-  await expect(page.getByRole('cell', { name: 'automation-1' })).toBeVisible();
+  await expect(
+    page
+      .getByRole('table', { name: 'Inventario de contenedores' })
+      .getByRole('cell', { name: 'automation-1' }),
+  ).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('docker-manager-fixture.png'),
     fullPage: true,
   });
   expect(commands).toBe(1);
+  await page.getByText('Editar proyecto Compose').click();
+  await page.locator('details[open]').getByLabel('Compose YAML').fill('services: {}');
+  await page.getByRole('button', { name: 'Validar Compose', exact: true }).click();
+  await expect(page.getByText('COMPOSE_SERVICE_REQUIRED · services')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Aplicar revisión' })).toBeDisabled();
+  await page.screenshot({
+    path: testInfo.outputPath('compose-editor-fixture.png'),
+    fullPage: true,
+  });
   await nav.getByRole('link', { name: 'Environment Variables' }).click();
   await expect(page.getByText('APP_TOKEN')).toBeVisible();
+  await page.getByRole('button', { name: 'N8N_LOG_LEVEL' }).click();
+  await expect(page.getByRole('option', { name: 'debug' })).toBeAttached();
   await page.screenshot({ path: testInfo.outputPath('environment-fixture.png'), fullPage: true });
   for (const section of [
     'Application Settings',
@@ -1209,6 +1299,14 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   ]) {
     await nav.getByRole('link', { name: section }).click();
     await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible();
+    if (section === 'Domains & TLS') {
+      await expect(page.getByText('Estado TLS', { exact: true })).toBeVisible();
+      page.once('dialog', (dialog) => dialog.accept());
+      await page.getByRole('button', { name: 'Activar alias', exact: true }).click();
+      await expect(page.getByText('fixture-domain-operation', { exact: false })).toBeVisible();
+    }
+    if (section === 'Monitoring')
+      await expect(page.getByRole('cell', { name: '0%' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath(section.toLowerCase().replaceAll(/[^a-z]+/g, '-') + '-fixture.png'),
       fullPage: true,

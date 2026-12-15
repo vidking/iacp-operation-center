@@ -4,10 +4,12 @@ import { Facts, records, type ManagementRun } from './evidence';
 
 export function EnvironmentPanel({
   data,
+  schema,
   run,
   enabled,
 }: {
   data?: Record<string, unknown>;
+  schema?: Record<string, unknown>;
   run: ManagementRun;
   enabled: boolean;
 }) {
@@ -15,14 +17,36 @@ export function EnvironmentPanel({
   const [value, setValue] = useState('');
   const [sensitive, setSensitive] = useState(true);
   const [remove, setRemove] = useState(false);
+  const [generate, setGenerate] = useState(false);
   const [validated, setValidated] = useState<number>();
   const revision = data?.revision;
   const variables = records(data?.variables);
+  const fields = records(schema?.fields).filter((field) => field.editable === true);
+  const field = fields.find((item) => item.name === name);
+  const declaredSensitive = Boolean(
+    field?.sensitive || variables.some((item) => item.name === name && item.sensitive),
+  );
+  const options = Array.isArray(field?.enum)
+    ? field.enum.filter((item): item is string => typeof item === 'string')
+    : [];
+  const canGenerate =
+    Array.isArray(schema?.capabilities) &&
+    schema.capabilities.includes('generate') &&
+    (!field || field.type === 'string');
+  const reserved =
+    !field &&
+    Array.isArray(schema?.reserved) &&
+    schema.reserved.some((entry) => {
+      if (typeof entry !== 'string') return false;
+      if (entry.startsWith('*')) return name.endsWith(entry.slice(1));
+      if (entry.endsWith('*')) return name.startsWith(entry.slice(0, -1));
+      return entry === name;
+    });
   const lastChange = data?.last_change as Record<string, unknown> | undefined;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (typeof revision !== 'number' || !enabled) return;
+    if (typeof revision !== 'number' || !enabled || reserved) return;
     const applying =
       (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'apply';
     if (
@@ -32,7 +56,11 @@ export function EnvironmentPanel({
       return;
     const body = {
       expected_revision: revision,
-      set: remove ? [] : [{ name, value, sensitive }],
+      set: remove
+        ? []
+        : canGenerate && generate
+          ? [{ name, generate: true, sensitive: true }]
+          : [{ name, value, sensitive: sensitive || declaredSensitive }],
       unset: remove ? [name] : [],
     };
     void run(applying ? 'applyEnvironment' : 'validateEnvironment', body).then((accepted) => {
@@ -55,13 +83,39 @@ export function EnvironmentPanel({
           item.sensitive || item.masked ? '••••••••' : item.value,
         ])}
       />
+      {fields.length > 0 && (
+        <div className="resource-actions" aria-label="Variables por producto">
+          {fields.map((field) => (
+            <button
+              key={String(field.name)}
+              type="button"
+              className="button button-small"
+              disabled={!enabled}
+              onClick={() => {
+                setName(String(field.name));
+                setValue('');
+                setGenerate(false);
+                setValidated(undefined);
+                setRemove(false);
+              }}
+            >
+              {String(field.name)}
+            </button>
+          ))}
+        </div>
+      )}
+      {field && <p>{String(field.description)}</p>}
       <form className="resource-editor" onSubmit={submit} onChange={() => setValidated(undefined)}>
         <label>
           Variable{' '}
           <input
             value={name}
             disabled={!enabled}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => {
+              setName(event.target.value);
+              setValue('');
+              setGenerate(false);
+            }}
             required
             pattern="[A-Za-z_][A-Za-z0-9_]{0,127}"
           />
@@ -75,24 +129,53 @@ export function EnvironmentPanel({
           />{' '}
           Eliminar variable
         </label>
-        {!remove && (
+        {reserved && <p role="status">Variable reservada por la receta de IACP.</p>}
+        {!remove && canGenerate && (
+          <label>
+            <input
+              type="checkbox"
+              checked={generate}
+              disabled={!enabled || reserved}
+              onChange={(event) => {
+                setGenerate(event.target.checked);
+                setValue('');
+              }}
+            />
+            Generar o rotar en IACP
+          </label>
+        )}
+        {!remove && !(canGenerate && generate) && (
           <>
             <label>
               Nuevo valor{' '}
-              <input
-                autoComplete="off"
-                type={sensitive ? 'password' : 'text'}
-                value={value}
-                disabled={!enabled}
-                onChange={(event) => setValue(event.target.value)}
-                required
-              />
+              {!declaredSensitive && options.length > 0 ? (
+                <select
+                  value={value}
+                  disabled={!enabled}
+                  required
+                  onChange={(event) => setValue(event.target.value)}
+                >
+                  <option value="">Selecciona un valor publicado</option>
+                  {options.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  autoComplete="off"
+                  type={sensitive || declaredSensitive ? 'password' : 'text'}
+                  value={value}
+                  disabled={!enabled}
+                  onChange={(event) => setValue(event.target.value)}
+                  required
+                />
+              )}
             </label>
             <label>
               <input
                 type="checkbox"
-                checked={sensitive}
-                disabled={!enabled}
+                checked={sensitive || declaredSensitive}
+                disabled={!enabled || declaredSensitive}
                 onChange={(event) => setSensitive(event.target.checked)}
               />{' '}
               Valor sensible
@@ -102,7 +185,7 @@ export function EnvironmentPanel({
         <div className="resource-actions">
           <button
             className="button button-small"
-            disabled={!enabled || data.available !== true}
+            disabled={!enabled || reserved || data.available !== true}
             type="submit"
             value="validate"
           >
@@ -110,7 +193,7 @@ export function EnvironmentPanel({
           </button>
           <button
             className="button button-small"
-            disabled={!enabled || data.available !== true || validated !== revision}
+            disabled={!enabled || reserved || data.available !== true || validated !== revision}
             type="submit"
             value="apply"
           >

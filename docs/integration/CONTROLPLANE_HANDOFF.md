@@ -15,3 +15,9 @@ En `feat/plataforma-integral-dev` se inspeccionaron el commit publicado `90e0ea9
 ## Sincronización
 
 Ejecutar `npm run contract:drift` dentro del runner con `IACP_OPENAPI_URL=https://dev-iac.cyberfuel.com/openapi.json`. El chequeo rechaza respuestas sin rutas, detecta diferencias semánticas y lista cambios. Tras una revisión intencional, regenerar tipos con `IACP_OPENAPI_PATH` apuntando al snapshot auditado. Revisar cada método y schema afectado. El BFF comprueba huellas por operación, incluidos los schemas referenciados. La prueba `resource-management.test.ts` verifica que cada huella coincida con el snapshot y que un cambio de enum cierre la capacidad correspondiente. La combinación de modalidad, disponibilidad, operación compatible y sesión determina las acciones expuestas.
+
+## Fase II · 2c55991
+
+DEV incorporó `2c55991` (inicio de sesión único Hermes 1.x) y `9709d60` (evidencia de liberación de IPAM). El OpenAPI publicado sigue equivalente al snapshot de RC4. IaCoC consume ahora `S/domains/{domain_id}/apply` con las acciones publicadas por dominio, `DELETE S/docker/projects/{name}` para proyectos personalizados preservando volúmenes, y el esquema declarativo por aplicación. Reutiliza `publication.tls_observation` y `publication.acme_schedule` sin inferir el emisor efectivo a partir de uno programado.
+
+Para la siguiente sincronización se requieren DTO de (1) issuer efectivo, emisión y política de failover, (2) historial/versionado de Compose y rollback solicitado, (3) autorización y estado de actualización administrada por producto, (4) métricas históricas y diagnóstico auditado de terminal, firewall, backups y snapshots. La [matriz y el procedimiento de certificación Fase II](../validation/HPANEL_PHASE_II.md) registran el alcance.

@@ -5055,6 +5055,16 @@ export function ConnectorsPage() {
     reset({ name: '', endpoint: '', bearer: '', kind: 'controlplane-v2' });
   }
 
+  function startDevRegistration() {
+    startNewConnection();
+    reset({
+      name: 'IACP DEV · MNG',
+      endpoint: 'https://dev-iac.cyberfuel.com',
+      bearer: '',
+      kind: 'controlplane-v2',
+    });
+  }
+
   async function submitConnection(values: {
     name: string;
     endpoint: string;
@@ -5263,6 +5273,24 @@ export function ConnectorsPage() {
                 IaCoC usa el mismo flujo para ambas; el Bearer se cifra en backend y nunca vuelve al
                 navegador.
               </p>
+              {!editingConnection && (
+                <div className="detail-callout" aria-label="Registro DEV para certificación">
+                  <strong>Certificación GUI en DEV</strong>
+                  <p>
+                    Usa una credencial Bearer de integración aprobada para el alcance de laboratorio
+                    MNG. El flujo valida TLS, autenticación y catálogo, y muestra el alcance antes
+                    de que confirmes la activación LIVE.
+                  </p>
+                  <button
+                    className="button button-secondary button-small"
+                    type="button"
+                    disabled={busy}
+                    onClick={startDevRegistration}
+                  >
+                    Preparar conexión DEV
+                  </button>
+                </div>
+              )}
               <form className="form-stack connector-form" onSubmit={handleSubmit(submitConnection)}>
                 <label>
                   Nombre

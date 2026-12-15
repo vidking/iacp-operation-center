@@ -587,7 +587,7 @@ export class IacocApiClient implements BffContract {
   managementRead(
     connectionId: string,
     serviceId: string,
-    view: 'management' | 'projects' | 'environment' | 'operation',
+    view: 'management' | 'projects' | 'environment' | 'applicationSchema' | 'operation',
     signal: AbortSignal,
     operationId?: string,
   ) {
@@ -612,7 +612,9 @@ export class IacocApiClient implements BffContract {
       | 'applyEnvironment'
       | 'validateProject'
       | 'createProject'
-      | 'updateProject',
+      | 'updateProject'
+      | 'removeProject'
+      | 'applyDomain',
     input: unknown,
     csrfToken: string,
     idempotencyKey: string,
