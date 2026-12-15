@@ -1,0 +1,183 @@
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+
+const servicePath = '/v1/service-instances/{service_id}';
+
+export const managementRoutes = {
+  management: ['GET', servicePath + '/management'],
+  projects: ['GET', servicePath + '/docker/projects'],
+  environment: ['GET', servicePath + '/environment'],
+  application: ['POST', servicePath + '/guest-operations'],
+  docker: ['POST', servicePath + '/docker/operations'],
+  operation: ['GET', '/v1/guest-operations/{guest_operation_id}'],
+  validateEnvironment: ['POST', servicePath + '/environment/validate'],
+  applyEnvironment: ['PATCH', servicePath + '/environment'],
+  validateProject: ['POST', servicePath + '/docker/projects/validate'],
+  createProject: ['POST', servicePath + '/docker/projects'],
+  updateProject: ['PUT', servicePath + '/docker/projects/{name}'],
+} as const;
+
+export type ManagementRoute = keyof typeof managementRoutes;
+
+export const applicationAction = z.union([
+  z.object({ action: z.enum(['status', 'start', 'stop', 'restart', 'recreate']) }).strict(),
+  z
+    .object({
+      action: z.literal('logs'),
+      service: z
+        .string()
+        .regex(/^[a-z0-9][a-z0-9_-]{0,62}$/)
+        .optional(),
+      tail: z.number().int().min(1).max(500).optional(),
+    })
+    .strict(),
+]);
+
+const container = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/);
+const project = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/);
+
+export const dockerAction = z.union([
+  z.object({ action: z.literal('inventory') }).strict(),
+  z
+    .object({
+      action: z.enum(['logs', 'inspect']),
+      container,
+      tail: z.number().int().min(1).max(500).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.enum(['compose', 'start', 'stop', 'restart', 'recreate', 'redeploy', 'pull']),
+      project,
+    })
+    .strict(),
+]);
+
+const variableName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/);
+export const environmentChange = z
+  .object({
+    set: z
+      .array(
+        z
+          .object({
+            name: variableName,
+            value: z.string().min(1).max(8192),
+            sensitive: z.boolean(),
+          })
+          .strict(),
+      )
+      .max(64),
+    unset: z.array(variableName).max(64),
+    expected_revision: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export const projectChange = z
+  .object({
+    name: z.string().regex(/^[a-z][a-z0-9-]{0,30}$/),
+    compose: z.string().min(1).max(16384),
+  })
+  .strict();
+
+export const projectUpdate = projectChange.extend({
+  expected_revision: z.number().int().nonnegative(),
+});
+
+const operationStatus = z.enum(['queued', 'running', 'succeeded', 'failed']);
+export const guestOperation = z.object({
+  service_id: z.uuid(),
+  guest_operation_id: z.uuid(),
+  action: z.string(),
+  status: operationStatus,
+  created_at: z.string().optional(),
+  finished_at: z.string().nullable().optional(),
+  result: z.unknown().optional(),
+  error: z.string().nullable().optional(),
+});
+
+export const managementEvidence = z.object({
+  service_id: z.uuid(),
+  mode: z.enum(['managed', 'self_managed']),
+  available: z.boolean(),
+  unavailable_reason: z.string().nullable(),
+  actions: z.array(z.string()),
+  operations: z.array(guestOperation.omit({ result: true })),
+});
+
+const variable = z
+  .object({
+    name: z.string(),
+    value: z.string().nullable(),
+    sensitive: z.boolean(),
+    masked: z.boolean(),
+  })
+  .transform((entry) => ({
+    ...entry,
+    value: entry.sensitive || entry.masked ? null : entry.value,
+  }));
+
+export const environmentEvidence = z.object({
+  service_id: z.uuid(),
+  available: z.boolean(),
+  unavailable_reason: z.string().nullable(),
+  revision: z.number().int().nonnegative(),
+  variables: z.array(variable),
+  last_change: z.object({ status: operationStatus }).nullable(),
+});
+
+export const projectEvidence = z.object({
+  service_id: z.uuid(),
+  available: z.boolean(),
+  projects: z.array(
+    z.object({
+      name: project,
+      revision: z.number().int().nonnegative(),
+      services: z.array(z.string()),
+      published_ports: z.array(z.number()),
+    }),
+  ),
+});
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+export function operationFingerprint(document: unknown, method: string, path: string) {
+  const root = record(document);
+  const item = record(record(root?.paths)?.[path]);
+  const operation = record(item?.[method.toLowerCase()]);
+  if (!operation) return null;
+  const seen = new Set<string>();
+  function canonical(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(canonical);
+    const object = record(value);
+    if (!object) return value;
+    if (typeof object.$ref === 'string' && object.$ref.startsWith('#/components/')) {
+      const ref = object.$ref;
+      if (!seen.has(ref)) {
+        seen.add(ref);
+        const target = ref
+          .slice(2)
+          .split('/')
+          .reduce<unknown>((parent, key) => record(parent)?.[key], root);
+        return { ref, schema: canonical(target) };
+      }
+    }
+    return Object.fromEntries(
+      Object.keys(object)
+        .sort()
+        .map((key) => [key, canonical(object[key])]),
+    );
+  }
+  const contract = {
+    parameters: item?.parameters,
+    security: operation.security ?? root?.security,
+    securitySchemes: record(root?.components)?.securitySchemes,
+    operation,
+  };
+  return createHash('sha256')
+    .update(JSON.stringify(canonical(contract)))
+    .digest('hex');
+}

@@ -708,6 +708,10 @@ export const serviceCreateRequestSchema = z
       })
       .strict(),
     publication: publication.optional(),
+    management: z
+      .object({ mode: z.enum(['managed', 'self_managed']) })
+      .strict()
+      .optional(),
     secrets: secrets.optional(),
     router_reference: z.string().uuid().optional(),
   })
@@ -898,4 +902,48 @@ export function displayDependencyState(
   if (value === 'published') return 'Publicado';
   if (value === 'not-published') return 'No publicado';
   return 'Desconocido';
+}
+
+export function publishedManagementModes(document: unknown): ('managed' | 'self_managed')[] {
+  const schema = z
+    .object({
+      paths: z.object({
+        '/v1/service-instances': z.object({
+          post: z.object({
+            requestBody: z.object({
+              content: z.object({
+                'application/json': z.object({
+                  schema: z.object({
+                    $ref: z.literal('#/components/schemas/ServiceCreateRequest'),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+      components: z.object({
+        schemas: z.object({
+          ServiceCreateRequest: z.object({
+            properties: z.object({
+              management: z.object({ anyOf: z.array(z.object({ $ref: z.string().optional() })) }),
+            }),
+          }),
+          ManagementConfiguration: z.object({
+            properties: z.object({
+              mode: z.object({ enum: z.array(z.enum(['managed', 'self_managed'])) }),
+            }),
+          }),
+        }),
+      }),
+    })
+    .safeParse(document);
+  if (
+    !schema.success ||
+    !schema.data.components.schemas.ServiceCreateRequest.properties.management.anyOf.some(
+      (item) => item.$ref === '#/components/schemas/ManagementConfiguration',
+    )
+  )
+    return [];
+  return [...new Set(schema.data.components.schemas.ManagementConfiguration.properties.mode.enum)];
 }

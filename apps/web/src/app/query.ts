@@ -641,3 +641,29 @@ export function useOverviewSourceSnapshots(
     };
   });
 }
+
+export function useManagementRead(
+  connectionId: string,
+  serviceId: string,
+  view: 'management' | 'projects' | 'environment' | 'operation',
+  enabled: boolean,
+  operationId?: string,
+) {
+  return useRemoteQuery({
+    queryKey: ['resource-management', connectionId, serviceId, view, operationId],
+    queryFn: ({ signal }) =>
+      apiClient.managementRead(connectionId, serviceId, view, signal, operationId),
+    enabled: Boolean(connectionId && serviceId && enabled && (view !== 'operation' || operationId)),
+    retry: false,
+    refetchInterval: (query) => {
+      if (query.state.status === 'error') {
+        const error = query.state.error;
+        return error instanceof ApiError && error.status < 500 ? false : 15000;
+      }
+      if (view === 'management') return configuredRefreshInterval(15);
+      const status = query.state.data?.item.status;
+      return view === 'operation' && (status === 'queued' || status === 'running') ? 2500 : false;
+    },
+    refetchIntervalInBackground: false,
+  });
+}

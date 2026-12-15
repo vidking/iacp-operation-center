@@ -20,6 +20,7 @@ import {
 import { ApiError, apiClient, type ServiceCreateInput } from '@iacoc/api-client';
 import {
   applicationProvisioningImages,
+  publishedManagementModes,
   isProvisionableApplicationId,
   type Connection,
   type InstanceProvisionRequest,
@@ -31,6 +32,7 @@ import {
   useImages,
   useNetworkProfiles,
   useOperation,
+  useOpenApiDocument,
   usePlans,
   useProvisioning,
   useServiceInstances,
@@ -1125,6 +1127,11 @@ export function UnifiedProvisioningWizard({
   const environments = useEnvironments(connectionId, authenticated);
   const provisioningHistory = useProvisioning(connectionId, authenticated);
   const queryClient = useQueryClient();
+  const contract = useOpenApiDocument(connectionId, authenticated);
+  const managementModes = publishedManagementModes(
+    contract.isError ? undefined : contract.data?.document,
+  );
+  const [managementMode, setManagementMode] = useState('');
   const [productId, setProductId] = useState(initialProduct);
   const [category, setCategory] = useState<CatalogCategory>('All products');
   const [search, setSearch] = useState('');
@@ -1506,6 +1513,9 @@ export function UnifiedProvisioningWizard({
     const payload: Record<string, unknown> = {
       connectionId,
       application_id: productId,
+      ...(managementModes.find((mode) => mode === managementMode)
+        ? { management: { mode: managementMode } }
+        : {}),
       instance: {
         name,
         plan_id: planId,
@@ -1716,6 +1726,7 @@ export function UnifiedProvisioningWizard({
       setTracking(null);
     }
     setProductId('');
+    setManagementMode('');
     setName('');
     setPlanId('');
     setImageId('');
@@ -2606,6 +2617,31 @@ export function UnifiedProvisioningWizard({
                   create CRM orders or billing data.
                 </div>
               ) : null}
+              {!isKvm && managementModes.length > 0 && (
+                <label className="resource-selector">
+                  Modalidad de administración
+                  <select
+                    value={managementModes.find((mode) => mode === managementMode) ?? ''}
+                    onChange={(event) => {
+                      setManagementMode(event.target.value);
+                      setIdempotencyKey('');
+                    }}
+                  >
+                    <option value="">Predeterminada de IACP</option>
+                    {managementModes.map((mode) => (
+                      <option key={mode} value={mode}>
+                        {mode === 'managed'
+                          ? 'Administrada por IACP'
+                          : 'Administrada por el propietario'}
+                      </option>
+                    ))}
+                  </select>
+                  <small>
+                    La modalidad administrada autoriza operaciones fijas de IACP sobre la aplicación
+                    después de la entrega.
+                  </small>
+                </label>
+              )}
               {presentation === 'technical' || source !== 'crm' ? (
                 <RequestPreview
                   payload={request ? redactRequestPayload(request) : {}}

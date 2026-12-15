@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const baselinePath = resolve('docs/audits/IACP_DEV_OPENAPI_2026-12-10.json');
+const baselinePath = resolve('docs/audits/IACP_DEV_OPENAPI_2026-12-14.json');
 const methods = new Set(['get', 'post', 'put', 'patch', 'delete', 'options', 'head', 'trace']);
 
 function canonical(value) {
@@ -48,13 +48,13 @@ async function loadCandidate() {
   if (process.env.IACP_OPENAPI_URL) {
     const url = new URL(process.env.IACP_OPENAPI_URL);
     if (url.protocol !== 'https:') throw new Error('IACP_OPENAPI_URL debe usar HTTPS.');
-    const response = await fetch(url, {
+    const response = await fetch(url.href, {
       headers: { accept: 'application/json' },
       redirect: 'error',
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new Error(`OpenAPI respondió HTTP ${response.status}.`);
-    return { bytes: Buffer.from(await response.arrayBuffer()), source: url.origin + url.pathname };
+    return { bytes: Buffer.from(await response.arrayBuffer()), source: url.href };
   }
   const bytes = await readFile(baselinePath);
   return { bytes, source: baselinePath };
@@ -80,6 +80,9 @@ try {
   const [baselineBytes, candidate] = await Promise.all([readFile(baselinePath), loadCandidate()]);
   const baseline = JSON.parse(baselineBytes.toString('utf8'));
   const current = JSON.parse(candidate.bytes.toString('utf8'));
+  if (!current.openapi || !Object.keys(current.paths ?? {}).length) {
+    throw new Error('El candidato no contiene rutas OpenAPI.');
+  }
   const baselineDigest = digest(baselineBytes);
   const currentDigest = digest(candidate.bytes);
   console.log(`Baseline: ${baselinePath} (${baselineDigest})`);

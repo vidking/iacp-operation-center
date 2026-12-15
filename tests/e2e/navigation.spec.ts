@@ -1102,3 +1102,124 @@ test('reintenta una consulta de red temporalmente no disponible', async ({ page 
   await expect(dialog.getByText('192.168.3.222').first()).toBeVisible();
   expect(networkRequests).toBeGreaterThanOrEqual(2);
 });
+
+test('administra un servicio desde el espacio contextual con evidencia de IACP', async ({
+  page,
+}, testInfo) => {
+  const connection = {
+    id: 'workspace-fixture',
+    kind: 'controlplane-v2',
+    mode: 'LIVE',
+    scopeConfirmed: true,
+    active: true,
+    status: 'active-partial',
+    name: 'DEV fixture',
+  };
+  const service = {
+    service_id: 'qa-resource',
+    name: 'Automation Lab',
+    application_id: 'n8n',
+    status: 'ready',
+  };
+  await page.route('**/api/v2/service-instances/qa-resource/domains?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: { primary: null, active_primary: null, domains: [] },
+      },
+    }),
+  );
+  let managed = true;
+  let commands = 0;
+  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
+  await page.route('**/api/v2/service-instances/qa-resource?**', (route) =>
+    route.fulfill({ json: { connectionId: connection.id, item: service } }),
+  );
+  await page.route('**/api/v2/service-instances/qa-resource/manage/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    let item: Record<string, unknown>;
+    if (path.endsWith('/management'))
+      item = {
+        mode: managed ? 'managed' : 'self_managed',
+        available: managed,
+        actions: ['status', 'logs'],
+        capabilities: {
+          docker: true,
+          projects: true,
+          operation: true,
+          application: true,
+          environment: true,
+        },
+      };
+    else if (path.endsWith('/projects'))
+      item = { projects: [{ name: 'automation-tools', revision: 2 }] };
+    else if (path.endsWith('/environment'))
+      item = {
+        revision: 3,
+        available: true,
+        variables: [{ name: 'APP_TOKEN', masked: true, sensitive: true, value: null }],
+      };
+    else if (path.endsWith('/docker')) {
+      commands++;
+      expect(route.request().postDataJSON()).toEqual({ action: 'inventory' });
+      expect(route.request().headers()['idempotency-key']).toBeTruthy();
+      item = { guest_operation_id: 'fixture-operation', status: 'queued' };
+    } else
+      item = {
+        status: 'succeeded',
+        action: 'docker_inventory',
+        result: {
+          containers: [
+            { name: 'automation-1', image: 'n8nio/n8n', state: 'running', project: 'automation' },
+          ],
+          images: [],
+          networks: [],
+          volumes: [],
+        },
+      };
+    await route.fulfill({ json: { connectionId: connection.id, item } });
+  });
+
+  await page.goto('/app/resources/service/qa-resource?connection=' + connection.id);
+  await expect(page.getByRole('heading', { name: 'Automation Lab' })).toBeVisible();
+  await expect(page.getByText('IACP administra las operaciones publicadas')).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('resource-overview-fixture.png'),
+    fullPage: true,
+  });
+  const nav = page.getByRole('navigation', { name: 'Resource navigation' });
+  await nav.getByRole('link', { name: 'Docker Manager' }).click();
+  await page.getByRole('button', { name: 'Consultar inventario Docker' }).click();
+  await expect(page.getByRole('cell', { name: 'automation-1' })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('docker-manager-fixture.png'),
+    fullPage: true,
+  });
+  expect(commands).toBe(1);
+  await nav.getByRole('link', { name: 'Environment Variables' }).click();
+  await expect(page.getByText('APP_TOKEN')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('environment-fixture.png'), fullPage: true });
+  for (const section of [
+    'Application Settings',
+    'Domains & TLS',
+    'Logs',
+    'Monitoring',
+    'Security',
+    'Activity',
+  ]) {
+    await nav.getByRole('link', { name: section }).click();
+    await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath(section.toLowerCase().replaceAll(/[^a-z]+/g, '-') + '-fixture.png'),
+      fullPage: true,
+    });
+  }
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
+  managed = false;
+  await page.reload();
+  await nav.getByRole('link', { name: 'Docker Manager' }).click();
+  await expect(page.getByText('Capacidad no disponible')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Consultar inventario Docker' })).toHaveCount(0);
+});

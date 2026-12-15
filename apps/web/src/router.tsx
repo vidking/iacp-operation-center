@@ -1,4 +1,10 @@
-import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
+import { resourceSections, type ResourceSection } from './app/resource-management/sections';
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+} from '@tanstack/react-router';
 import { Outlet } from '@tanstack/react-router';
 import { AppShell } from './app/components';
 import { TestCampaignsPage } from './app/campaigns';
@@ -46,6 +52,21 @@ const instancesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'instances',
   component: InstancesPage,
+});
+
+const resourceRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'resources/$kind/$resourceId',
+  validateSearch: (search: Record<string, unknown>) => ({
+    connection: typeof search.connection === 'string' ? search.connection : '',
+    section:
+      resourceSections.find((section) => section === search.section) ??
+      ('Overview' as ResourceSection),
+  }),
+  component: lazyRouteComponent(
+    () => import('./app/resource-management/page'),
+    'ResourceManagementPage',
+  ),
 });
 
 const provisioningRoute = createRoute({
@@ -138,6 +159,7 @@ const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     overviewRoute,
     instancesRoute,
+    resourceRoute,
     marketplaceRoute,
     provisioningRoute,
     applicationsRoute,

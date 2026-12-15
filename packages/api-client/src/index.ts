@@ -584,6 +584,52 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  managementRead(
+    connectionId: string,
+    serviceId: string,
+    view: 'management' | 'projects' | 'environment' | 'operation',
+    signal: AbortSignal,
+    operationId?: string,
+  ) {
+    const suffix =
+      view === 'operation' ? '/operation/' + encodeURIComponent(operationId ?? '') : '/' + view;
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath(
+        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/manage' + suffix,
+        connectionId,
+      ),
+      { signal },
+    );
+  }
+
+  managementCommand(
+    connectionId: string,
+    serviceId: string,
+    command:
+      | 'application'
+      | 'docker'
+      | 'validateEnvironment'
+      | 'applyEnvironment'
+      | 'validateProject'
+      | 'createProject'
+      | 'updateProject',
+    input: unknown,
+    csrfToken: string,
+    idempotencyKey: string,
+  ) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath(
+        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/manage/' + command,
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken, 'idempotency-key': idempotencyKey },
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
   apiDocument(connectionId: string) {
     return this.request<BffOpenApiEnvelope>(this.resourcePath('/api/v2/openapi', connectionId));
   }

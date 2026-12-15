@@ -1,3 +1,11 @@
+import { z } from 'zod';
+import {
+  applicationAction,
+  dockerAction,
+  environmentChange,
+  projectChange,
+  projectUpdate,
+} from './resource-management';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -84,6 +92,7 @@ import {
   getApiExplorerDocument,
   executeApiExplorerRead,
   getServiceResource,
+  serviceManagementRequest,
   getInstance,
   getOperation,
   invalidateConnectionHistory,
@@ -1279,6 +1288,106 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return remoteError(reply, request, cause);
     }
   });
+
+  const managementPath = '/api/v2/service-instances/:serviceId/manage';
+  for (const route of ['management', 'projects', 'environment', 'operation'] as const) {
+    app.get(
+      managementPath + '/' + route + (route === 'operation' ? '/:operationId' : ''),
+      async (request, reply) => {
+        const appRequest = request as AppRequest;
+        const connectionId = connectionIdFromQuery(request);
+        await requireSession(appRequest, reply, database);
+        if (reply.sent) return;
+        const params = z
+          .object({ serviceId: z.uuid(), operationId: z.uuid().optional() })
+          .safeParse(request.params);
+        if (!connectionId || !params.success)
+          return error(reply, 400, 'INVALID_REQUEST', 'Recurso o conexión inválidos.', request);
+        if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+        try {
+          const { serviceId, operationId } = params.data;
+          if (!(await requireServiceAccess(appRequest, reply, connectionId, serviceId))) return;
+          const item = await serviceManagementRequest(
+            database,
+            config,
+            connectionId,
+            serviceId,
+            route,
+            undefined,
+            operationId,
+          );
+          return reply.header('cache-control', 'no-store').send({ connectionId, item });
+        } catch (cause) {
+          return remoteError(reply, request, cause);
+        }
+      },
+    );
+  }
+
+  for (const [route, schema] of [
+    ['application', applicationAction],
+    ['docker', dockerAction],
+    ['validateEnvironment', environmentChange],
+    ['applyEnvironment', environmentChange],
+    ['validateProject', projectChange],
+    ['createProject', projectChange],
+    ['updateProject', projectUpdate],
+  ] as const) {
+    app.post(managementPath + '/' + route, async (request, reply) => {
+      const appRequest = request as AppRequest;
+      await requireSession(appRequest, reply, database);
+      if (reply.sent) return;
+      if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+        return error(
+          reply,
+          403,
+          'CSRF_REJECTED',
+          'La protección CSRF rechazó la solicitud.',
+          request,
+        );
+      await requireAdministrator(appRequest, reply, database);
+      if (reply.sent) return;
+      const connectionId = connectionIdFromQuery(request);
+      const params = domainServiceParamsSchema.safeParse(request.params);
+      const key = z.uuid().safeParse(request.headers['idempotency-key']);
+      const body = schema.safeParse(request.body);
+      if (!connectionId || !params.success || !key.success || !body.success)
+        return error(reply, 400, 'INVALID_REQUEST', 'La acción no cumple el contrato.', request);
+      if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+      const { serviceId } = params.data;
+      try {
+        const item = await serviceManagementRequest(
+          database,
+          config,
+          connectionId,
+          serviceId,
+          route,
+          {
+            body: body.data,
+            key: key.data,
+          },
+        );
+        database
+          .prepare(
+            'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .run(
+            randomUUID(),
+            appRequest.sessionUser?.id ?? null,
+            'management-' + route,
+            'service:' + serviceId,
+            correlationId(request),
+            new Date().toISOString(),
+          );
+        return reply
+          .header('cache-control', 'no-store')
+          .code(route.startsWith('validate') ? 200 : 202)
+          .send({ connectionId, item });
+      } catch (cause) {
+        return remoteError(reply, request, cause);
+      }
+    });
+  }
 
   app.get('/api/v2/service-jobs/:jobId', async (request, reply) => {
     const appRequest = request as AppRequest;

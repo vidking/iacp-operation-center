@@ -32,6 +32,54 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/agent-providers/models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['agent_provider_models_v1_agent_providers_models_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/application-schemas': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['application_schemas_v1_application_schemas_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/application-schemas/{application_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['application_schema_v1_application_schemas__application_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/applications': {
     parameters: {
       query?: never;
@@ -154,6 +202,22 @@ export interface paths {
     get?: never;
     put?: never;
     post: operations['start_delegation_v1_guest_delegations__grant_id__start_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/guest-operations/{guest_operation_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['guest_operation_v1_guest_operations__guest_operation_id__get'];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -344,6 +408,22 @@ export interface paths {
       cookie?: never;
     };
     get: operations['listNetworkProfiles'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/network/retained-addresses': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['retained_addresses_v1_network_retained_addresses_get'];
     put?: never;
     post?: never;
     delete?: never;
@@ -608,6 +688,86 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/service-instances/{service_id}/docker/operations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['docker_operation_v1_service_instances__service_id__docker_operations_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/docker/projects': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['docker_project_list_v1_service_instances__service_id__docker_projects_get'];
+    put?: never;
+    post: operations['docker_project_create_v1_service_instances__service_id__docker_projects_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/docker/projects/{name}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['docker_project_read_v1_service_instances__service_id__docker_projects__name__get'];
+    put: operations['docker_project_update_v1_service_instances__service_id__docker_projects__name__put'];
+    post?: never;
+    delete: operations['docker_project_delete_v1_service_instances__service_id__docker_projects__name__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/docker/projects/{name}/environment': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['docker_project_environment_v1_service_instances__service_id__docker_projects__name__environment_patch'];
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/docker/projects/validate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['docker_project_validate_v1_service_instances__service_id__docker_projects_validate_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/service-instances/{service_id}/domains': {
     parameters: {
       query?: never;
@@ -635,6 +795,22 @@ export interface paths {
     put?: never;
     post?: never;
     delete: operations['detach_external_domain_v1_service_instances__service_id__domains__domain_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/domains/{domain_id}/apply': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['apply_external_domain_v1_service_instances__service_id__domains__domain_id__apply_post'];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -731,6 +907,70 @@ export interface paths {
     put?: never;
     post: operations['verify_external_redirect_v1_service_instances__service_id__domains__domain_id__verify_redirect_post'];
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/environment': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['service_environment_v1_service_instances__service_id__environment_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations['change_service_environment_v1_service_instances__service_id__environment_patch'];
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/environment/validate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['validate_service_environment_v1_service_instances__service_id__environment_validate_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/guest-operations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['create_guest_operation_v1_service_instances__service_id__guest_operations_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/management': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['service_management_v1_service_instances__service_id__management_get'];
+    put?: never;
+    post?: never;
+    delete: operations['revoke_service_management_v1_service_instances__service_id__management_delete'];
     options?: never;
     head?: never;
     patch?: never;
@@ -1089,6 +1329,30 @@ export interface components {
       status: string;
       /** Verification */
       verification: string;
+    };
+    /** AgentModelsRequest */
+    AgentModelsRequest: {
+      /** Base Url */
+      base_url?: string | null;
+      /**
+       * Provider
+       * @enum {string}
+       */
+      provider:
+        | 'anthropic'
+        | 'cyberfuel-router'
+        | 'deepseek'
+        | 'google'
+        | 'nous'
+        | 'openai'
+        | 'openai-compatible'
+        | 'openrouter'
+        | 'xai';
+      /**
+       * Provider Api Key
+       * Format: password
+       */
+      provider_api_key: string;
     };
     /** AgentReauthenticationRequest */
     AgentReauthenticationRequest: {
@@ -1572,6 +1836,41 @@ export interface components {
       /** Value */
       value: string;
     };
+    /** DockerOperationRequest */
+    DockerOperationRequest: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action:
+        | 'inventory'
+        | 'compose'
+        | 'inspect'
+        | 'logs'
+        | 'start'
+        | 'stop'
+        | 'restart'
+        | 'recreate'
+        | 'redeploy'
+        | 'pull';
+      /** Container */
+      container?: string | null;
+      /** Project */
+      project?: string | null;
+      /** Tail */
+      tail?: number | null;
+    };
+    /** DockerProjectRequest */
+    DockerProjectRequest: {
+      /** Compose */
+      compose: string;
+      /** Environment */
+      environment?: components['schemas']['EnvironmentVariableChange'][];
+      /** Expected Revision */
+      expected_revision?: number | null;
+      /** Name */
+      name?: string | null;
+    };
     /** DomainAvailability */
     DomainAvailability: {
       /** Available */
@@ -1590,6 +1889,23 @@ export interface components {
        * @constant
        */
       status: 'pending_verification';
+    };
+    /** DomainChangeQueued */
+    DomainChangeQueued: {
+      /** Guest Operation Id */
+      guest_operation_id: string;
+      /** Idempotency Key */
+      idempotency_key?: string | null;
+      /** Status */
+      status: string;
+    };
+    /** DomainChangeRequest */
+    DomainChangeRequest: {
+      /**
+       * Change
+       * @enum {string}
+       */
+      change: 'activate' | 'activate-alias' | 'promote' | 'rollback' | 'remove' | 'remove-alias';
     };
     /** DomainDelegationOffer */
     DomainDelegationOffer: {
@@ -1676,6 +1992,29 @@ export interface components {
       domain: string;
       /** Domain Id */
       domain_id: string;
+    };
+    /** EnvironmentChangeRequest */
+    EnvironmentChangeRequest: {
+      /** Expected Revision */
+      expected_revision?: number | null;
+      /** Set */
+      set?: components['schemas']['EnvironmentVariableChange'][];
+      /** Unset */
+      unset?: string[];
+    };
+    /** EnvironmentVariableChange */
+    EnvironmentVariableChange: {
+      /**
+       * Generate
+       * @default false
+       */
+      generate: boolean;
+      /** Name */
+      name: string;
+      /** Sensitive */
+      sensitive?: boolean | null;
+      /** Value */
+      value?: string | null;
     };
     /** ExternalDomain */
     ExternalDomain: {
@@ -1767,6 +2106,18 @@ export interface components {
       label: string;
       /** Verification Path */
       verification_path: string | null;
+    };
+    /** GuestOperationRequest */
+    GuestOperationRequest: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: 'status' | 'logs' | 'restart' | 'stop' | 'start' | 'recreate';
+      /** Service */
+      service?: string | null;
+      /** Tail */
+      tail?: number | null;
     };
     /** HTTPValidationError */
     HTTPValidationError: {
@@ -1885,6 +2236,15 @@ export interface components {
       tls_verified_at: string | null;
       /** Verified At */
       verified_at: string | null;
+    };
+    /** ManagementConfiguration */
+    ManagementConfiguration: {
+      /**
+       * Mode
+       * @default self_managed
+       * @enum {string}
+       */
+      mode: 'managed' | 'self_managed';
     };
     /** Offer */
     Offer: {
@@ -2125,6 +2485,11 @@ export interface components {
       inference_status: string;
       /** Infrastructure Status */
       infrastructure_status: string;
+      /**
+       * Mode
+       * @default managed
+       */
+      mode: string;
       /** Model Summary */
       model_summary?: string | null;
       /** Oauth Action */
@@ -2137,6 +2502,8 @@ export interface components {
       public_ip?: string | null;
       /** Public Url */
       public_url?: string | null;
+      /** Required Record */
+      required_record?: string | null;
       /** Staging Verified At */
       staging_verified_at?: string | null;
       tls_observation?: components['schemas']['TLSObservation'] | null;
@@ -2225,6 +2592,7 @@ export interface components {
       application_id: 'nextcloud' | 'n8n' | 'hermes' | 'openclaw';
       configuration?: components['schemas']['ApplicationConfiguration'];
       instance: components['schemas']['InstanceCreateRequest'];
+      management?: components['schemas']['ManagementConfiguration'] | null;
       publication?: components['schemas']['PublicationRequest'] | null;
       /** Router Reference */
       router_reference?: string | null;
@@ -2347,6 +2715,85 @@ export interface operations {
         };
         content: {
           'application/json': unknown;
+        };
+      };
+    };
+  };
+  agent_provider_models_v1_agent_providers_models_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AgentModelsRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  application_schemas_v1_application_schemas_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+    };
+  };
+  application_schema_v1_application_schemas__application_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        application_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };
@@ -2571,6 +3018,35 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DelegationExecution'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  guest_operation_v1_guest_operations__guest_operation_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        guest_operation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
         };
       };
       422: {
@@ -2978,6 +3454,25 @@ export interface operations {
     };
   };
   listNetworkProfiles: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+    };
+  };
+  retained_addresses_v1_network_retained_addresses_get: {
     parameters: {
       query?: never;
       header?: never;
@@ -3590,6 +4085,274 @@ export interface operations {
       };
     };
   };
+  docker_operation_v1_service_instances__service_id__docker_operations_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DockerOperationRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  docker_project_list_v1_service_instances__service_id__docker_projects_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  docker_project_create_v1_service_instances__service_id__docker_projects_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DockerProjectRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  docker_project_read_v1_service_instances__service_id__docker_projects__name__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  docker_project_update_v1_service_instances__service_id__docker_projects__name__put: {
+    parameters: {
+      query?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
+      path: {
+        name: string;
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DockerProjectRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  docker_project_delete_v1_service_instances__service_id__docker_projects__name__delete: {
+    parameters: {
+      query?: {
+        remove_volumes?: boolean;
+      };
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
+      path: {
+        name: string;
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  docker_project_environment_v1_service_instances__service_id__docker_projects__name__environment_patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
+      path: {
+        name: string;
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EnvironmentChangeRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  docker_project_validate_v1_service_instances__service_id__docker_projects_validate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DockerProjectRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   service_domains_v1_service_instances__service_id__domains_get: {
     parameters: {
       query?: never;
@@ -3670,6 +4433,42 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DomainDetachment'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  apply_external_domain_v1_service_instances__service_id__domains__domain_id__apply_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
+      path: {
+        domain_id: string;
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DomainChangeRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DomainChangeQueued'];
         };
       };
       422: {
@@ -3854,6 +4653,196 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['DomainPublicationVerification'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  service_environment_v1_service_instances__service_id__environment_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  change_service_environment_v1_service_instances__service_id__environment_patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EnvironmentChangeRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  validate_service_environment_v1_service_instances__service_id__environment_validate_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EnvironmentChangeRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  create_guest_operation_v1_service_instances__service_id__guest_operations_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string | null;
+      };
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['GuestOperationRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  service_management_v1_service_instances__service_id__management_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  revoke_service_management_v1_service_instances__service_id__management_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
         };
       };
       422: {

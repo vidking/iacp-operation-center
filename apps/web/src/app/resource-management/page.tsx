@@ -1,0 +1,520 @@
+import { Link, useParams, useSearch } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { ApiError, apiClient } from '@iacoc/api-client';
+import { PageFrame, EvidenceState } from '../components';
+import { ServiceDomainsPanel } from '../domains';
+import { formatRemoteDate, statusLabel } from '../format';
+import { remoteText } from '../provisioning/model';
+import { DockerPanel } from './docker-manager';
+import { EnvironmentPanel } from './environment';
+import { Facts, records, type ManagementRun } from './evidence';
+import { resourceSections, type ResourceSection } from './sections';
+import {
+  useConnections,
+  useInstance,
+  useManagementRead,
+  useServiceDetail,
+  useSession,
+} from '../query';
+
+type Command = Parameters<typeof apiClient.managementCommand>[2];
+function Availability({ reason }: { reason: string }) {
+  return <EvidenceState title="Capacidad no disponible" reason={reason} tone="warning" />;
+}
+
+export function ResourceManagementPage() {
+  const { kind, resourceId } = useParams({ from: '/app/resources/$kind/$resourceId' });
+  const { connection, section } = useSearch({ from: '/app/resources/$kind/$resourceId' });
+  return (
+    <ResourceWorkspace
+      key={JSON.stringify([kind, resourceId, connection])}
+      kind={kind}
+      id={resourceId}
+      connectionId={connection}
+      section={section}
+    />
+  );
+}
+
+function ResourceWorkspace({
+  kind,
+  id,
+  connectionId,
+  section,
+}: {
+  kind: string;
+  id: string;
+  connectionId: string;
+  section: ResourceSection;
+}) {
+  const session = useSession();
+  const connections = useConnections(Boolean(session.data?.authenticated));
+  const connection = connections.data?.find((item) => item.id === connectionId && item.active);
+  const isService = kind === 'service';
+  const apiConnection = connection ? connectionId : null;
+  const service = useServiceDetail(isService ? apiConnection : null, id);
+  const serviceItem = service.isError ? undefined : service.data?.item;
+  const instanceId = isService ? String(serviceItem?.instance_id ?? '') : id;
+  const instance = useInstance(apiConnection, instanceId, Boolean(instanceId));
+  const instanceItem = instance.isError ? undefined : instance.data?.item;
+  const resource = isService ? serviceItem : instanceItem;
+  const queryClient = useQueryClient();
+  const [operationId, setOperationId] = useState<string>();
+  const [inventoryId, setInventoryId] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const intent = useRef<{ command: string; key: string; body: string }>(undefined);
+  const csrf = session.data?.csrfToken;
+  const admin = Boolean(
+    csrf &&
+    session.data?.user?.role === 'Administrador' &&
+    connection?.kind === 'controlplane-v2' &&
+    connection.mode === 'LIVE' &&
+    connection.scopeConfirmed,
+  );
+  const management = useManagementRead(
+    connectionId,
+    id,
+    'management',
+    Boolean(resource && isService),
+  );
+  const policy = management.isError ? undefined : management.data?.item;
+  const capabilities = (policy?.capabilities ?? {}) as Record<string, boolean>;
+  const managed = policy?.mode === 'managed';
+  const projects = useManagementRead(
+    connectionId,
+    id,
+    'projects',
+    Boolean(managed && capabilities.projects && section === 'Docker Manager'),
+  );
+  const environment = useManagementRead(
+    connectionId,
+    id,
+    'environment',
+    Boolean(managed && capabilities.environment && section === 'Environment Variables'),
+  );
+  const operation = useManagementRead(
+    connectionId,
+    id,
+    'operation',
+    Boolean(managed && capabilities.operation),
+    operationId,
+  );
+  const inventoryEvidence = useManagementRead(
+    connectionId,
+    id,
+    'operation',
+    Boolean(
+      managed && capabilities.docker && capabilities.operation && section === 'Docker Manager',
+    ),
+    inventoryId,
+  );
+  const operationItem = operation.isError || !managed ? undefined : operation.data?.item;
+  const operationStatus = operationItem?.status;
+  const pending =
+    operationId &&
+    ((!operationItem && !operation.isError) ||
+      operationStatus === 'queued' ||
+      operationStatus === 'running');
+  const canRequest = Boolean(
+    admin && managed && policy?.available === true && capabilities.operation && !busy && !pending,
+  );
+  const actions = Array.isArray(policy?.actions) ? policy.actions : [];
+
+  async function run(command: Command, body: Record<string, unknown>) {
+    if (!csrf || !canRequest || !capabilities[command]) return false;
+    setBusy(true);
+    setNotice('');
+    // The intent lives in this mounted resource only. Secret changes never enter query keys or storage.
+    const secretBearing = command.endsWith('Environment') || command.endsWith('Project');
+    const serialized = secretBearing ? '' : JSON.stringify(body);
+    const previous = intent.current;
+    const key =
+      !secretBearing && previous?.command === command && previous.body === serialized
+        ? previous.key
+        : crypto.randomUUID();
+    intent.current = secretBearing ? undefined : { command, key, body: serialized };
+    try {
+      const { item } = await apiClient.managementCommand(
+        connectionId,
+        id,
+        command,
+        body,
+        csrf,
+        key,
+      );
+      intent.current = undefined;
+      if (typeof item.guest_operation_id === 'string') {
+        setOperationId(item.guest_operation_id);
+        if (body.action === 'inventory') setInventoryId(item.guest_operation_id);
+      }
+      if (command.startsWith('validate')) {
+        setNotice(item.valid ? 'Validación aceptada por IACP.' : 'IACP no confirmó la validación.');
+        return item.valid === true;
+      }
+      setNotice('Solicitud aceptada por IACP.');
+      return true;
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status < 500) intent.current = undefined;
+      setNotice(
+        cause instanceof ApiError
+          ? cause.code
+          : 'Respuesta incierta. Consulta la actividad del recurso.',
+      );
+      return false;
+    } finally {
+      setBusy(false);
+      void management.refetch();
+    }
+  }
+
+  const title = resource
+    ? remoteText(resource, ['name', 'service_id', 'instance_id'])
+    : 'Resource Management';
+  const appUrl = [resource?.access_url, resource?.application_url, resource?.public_url].find(
+    (value): value is string => {
+      if (typeof value !== 'string') return false;
+      try {
+        const url = new URL(value);
+        return (
+          url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
+        );
+      } catch {
+        return false;
+      }
+    },
+  );
+  const result = operationItem?.result as Record<string, unknown> | undefined;
+  const inventory =
+    managed && !inventoryEvidence.isError
+      ? (inventoryEvidence.data?.item.result as Record<string, unknown> | undefined)
+      : undefined;
+  useEffect(() => {
+    if (operationStatus === 'succeeded') {
+      void queryClient.invalidateQueries({
+        queryKey: ['resource-management', connectionId, id, 'projects'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['resource-management', connectionId, id, 'environment'],
+      });
+    }
+  }, [connectionId, id, operationStatus, queryClient]);
+  const logs =
+    operationItem?.action === 'logs' || operationItem?.action === 'docker_logs'
+      ? result?.logs
+      : undefined;
+
+  return (
+    <PageFrame
+      title={title}
+      eyebrow="RESOURCE MANAGEMENT"
+      description="Administración según evidencia y permisos de IACP"
+    >
+      <div className="resource-breadcrumb">
+        <Link to={isService ? '/app/applications' : '/app/instances'}>
+          {isService ? 'Applications' : 'Virtual Machines'}
+        </Link>{' '}
+        / {title}
+      </div>
+      {!resource ? (
+        <Availability
+          reason={
+            connection
+              ? 'Esperando detalle autorizado de IACP.'
+              : 'Selecciona una conexión activa desde el inventario.'
+          }
+        />
+      ) : (
+        <div className="resource-workspace">
+          <nav className="resource-context" aria-label="Resource navigation">
+            {resourceSections.map((name) => (
+              <Link
+                key={name}
+                to="/app/resources/$kind/$resourceId"
+                params={{ kind, resourceId: id }}
+                search={{ connection: connectionId, section: name }}
+                aria-current={section === name ? 'page' : undefined}
+              >
+                {name}
+              </Link>
+            ))}
+          </nav>
+          <section className="glass-surface resource-workspace-panel">
+            <h2>{section}</h2>
+            {section === 'Overview' && (
+              <>
+                <Facts
+                  values={[
+                    ['Producto', isService ? resource.application_id : 'KVM'],
+                    ['Estado', statusLabel(resource.normalized_status ?? resource.status)],
+                    ['Modalidad', policy?.mode],
+                    ['Infraestructura', instanceItem?.status],
+                    ['Dominio', resource.domain],
+                    ['TLS', resource.tls_status],
+                  ]}
+                />
+                {policy?.mode === 'managed' && (
+                  <p>IACP administra las operaciones publicadas para esta aplicación.</p>
+                )}
+                {policy?.mode === 'self_managed' && (
+                  <p>
+                    El propietario administra la aplicación, sus archivos y contenedores. IACP
+                    conserva la información de infraestructura publicada.
+                  </p>
+                )}
+                {isService && management.isError && (
+                  <Availability
+                    reason={
+                      management.error instanceof ApiError
+                        ? management.error.code
+                        : 'No se pudo verificar la modalidad.'
+                    }
+                  />
+                )}
+                <div className="resource-actions">
+                  {appUrl && (
+                    <a
+                      className="button button-small"
+                      href={appUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Abrir aplicación
+                    </a>
+                  )}
+                  {['Docker Manager', 'Domains & TLS', 'Logs', 'Activity'].map((view) => (
+                    <Link
+                      key={view}
+                      className="button button-small"
+                      to="/app/resources/$kind/$resourceId"
+                      params={{ kind, resourceId: id }}
+                      search={{ connection: connectionId, section: view as ResourceSection }}
+                    >
+                      {view}
+                    </Link>
+                  ))}
+                </div>
+              </>
+            )}
+            {(section === 'Infrastructure' ||
+              section === 'OS & Software' ||
+              section === 'SSH Access') && (
+              <Facts
+                values={[
+                  ['Instancia', instanceId],
+                  ['VMID', instanceItem?.vmid],
+                  ['Imagen', instanceItem?.image_id],
+                  ['Sistema operativo', instanceItem?.operating_system],
+                  [
+                    'IP',
+                    Array.isArray(instanceItem?.ip_addresses)
+                      ? instanceItem.ip_addresses.join(', ')
+                      : instanceItem?.ip_address,
+                  ],
+                  ['vCPU', instanceItem?.vcpus],
+                  ['RAM (MB)', instanceItem?.memory_mb],
+                  ['Disco (GB)', instanceItem?.disk_gb],
+                ]}
+              />
+            )}
+            {section === 'Domains & TLS' &&
+              (isService ? (
+                <ServiceDomainsPanel
+                  connectionId={connectionId}
+                  serviceId={id}
+                  canOperate={admin && managed}
+                />
+              ) : (
+                <Availability reason="La gestión de dominios se publica por servicio." />
+              ))}
+            {section === 'Docker Manager' &&
+              (managed && capabilities.docker && capabilities.operation ? (
+                <DockerPanel
+                  inventory={inventory}
+                  result={operationItem}
+                  canUpdate={Boolean(capabilities.validateProject && capabilities.updateProject)}
+                  projects={projects.isError ? undefined : projects.data?.item.projects}
+                  run={run}
+                  enabled={canRequest}
+                  canCreate={Boolean(capabilities.validateProject && capabilities.createProject)}
+                />
+              ) : (
+                <Availability
+                  reason={String(
+                    policy?.unavailable_reason ??
+                      'IACP requiere una aplicación administrada y un contrato Docker compatible.',
+                  )}
+                />
+              ))}
+            {section === 'Environment Variables' &&
+              (managed && capabilities.environment ? (
+                <EnvironmentPanel
+                  data={environment.isError ? undefined : environment.data?.item}
+                  enabled={
+                    canRequest &&
+                    Boolean(capabilities.validateEnvironment && capabilities.applyEnvironment)
+                  }
+                  run={run}
+                />
+              ) : (
+                <Availability reason="IACP requiere una aplicación administrada y un contrato de variables compatible." />
+              ))}
+            {(section === 'Application Settings' || section === 'Logs') &&
+              (managed && capabilities.application ? (
+                <>
+                  <ApplicationActions
+                    section={section}
+                    actions={actions}
+                    run={run}
+                    enabled={canRequest}
+                  />
+                  {section === 'Application Settings' && operationItem?.action === 'status' && (
+                    <Facts
+                      values={[
+                        ['Aplicación', result?.application_id ?? resource.application_id],
+                        ['Estado publicado', result?.application_status ?? result?.status],
+                        ['Docker', result?.docker_available],
+                        [
+                          'Contenedores',
+                          records(result?.containers)
+                            .map((item) => remoteText(item, ['state', 'status']))
+                            .join(', '),
+                        ],
+                      ]}
+                    />
+                  )}
+                </>
+              ) : (
+                <Availability reason="IACP requiere una aplicación administrada y un contrato compatible." />
+              ))}
+            {section === 'Activity' && (
+              <ul className="resource-activity">
+                {records(policy?.operations).map((item) => (
+                  <li key={String(item.guest_operation_id)}>
+                    <strong>{String(item.action)}</strong> · {statusLabel(item.status)} ·{' '}
+                    {formatRemoteDate(item.created_at)}
+                    {managed &&
+                      capabilities.operation &&
+                      typeof item.guest_operation_id === 'string' && (
+                        <button
+                          className="button button-small"
+                          onClick={() => setOperationId(String(item.guest_operation_id))}
+                        >
+                          Consultar resultado
+                        </button>
+                      )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {section === 'Monitoring' && (
+              <Facts
+                values={[
+                  ['Uptime', instanceItem?.uptime],
+                  ['QEMU Guest Agent', instanceItem?.qga_status],
+                  ['Estado de red', instanceItem?.network_status],
+                ]}
+              />
+            )}
+            {['Security', 'Terminal', 'Backups & Snapshots'].includes(section) && (
+              <Availability reason="Esta sección requiere un contrato de IACP para administrar el recurso." />
+            )}
+            {notice && <p role="status">{notice}</p>}
+            {operationId && managed && (
+              <div className="resource-operation" aria-live="polite">
+                <strong>
+                  Operación{' '}
+                  {operationStatus ? statusLabel(operationStatus) : 'pendiente de lectura'}
+                </strong>
+                {operation.isError && (
+                  <p>
+                    {operation.error instanceof ApiError ? operation.error.code : 'Lectura fallida'}
+                  </p>
+                )}
+                {operationItem?.error ? <p>{String(operationItem.error)}</p> : null}
+                <small>
+                  {operationId} ·{' '}
+                  {formatRemoteDate(operationItem?.finished_at ?? operationItem?.created_at)}
+                </small>
+                {typeof logs === 'string' && ['Logs', 'Docker Manager'].includes(section) && (
+                  <pre className="resource-logs">{logs}</pre>
+                )}
+                {operationStatus === 'succeeded' && (
+                  <button
+                    className="button button-small"
+                    onClick={() =>
+                      void queryClient.invalidateQueries({
+                        queryKey: ['resource-management', connectionId, id],
+                      })
+                    }
+                  >
+                    Actualizar evidencia
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </PageFrame>
+  );
+}
+
+function ApplicationActions({
+  section,
+  actions,
+  run,
+  enabled,
+}: {
+  section: ResourceSection;
+  actions: unknown[];
+  run: ManagementRun;
+  enabled: boolean;
+}) {
+  const [tail, setTail] = useState(100);
+  return (
+    <div className="resource-actions">
+      {section === 'Logs' && actions.includes('logs') && (
+        <>
+          <label>
+            Líneas{' '}
+            <input
+              type="number"
+              min={1}
+              max={500}
+              value={tail}
+              onChange={(event) => setTail(event.target.valueAsNumber)}
+            />
+          </label>
+          <button
+            className="button button-small"
+            disabled={!enabled || !(tail >= 1 && tail <= 500)}
+            onClick={() => void run('application', { action: 'logs', tail })}
+          >
+            Consultar logs
+          </button>
+        </>
+      )}
+      {section !== 'Logs' &&
+        ['status', 'start', 'stop', 'restart', 'recreate']
+          .filter((action) => actions.includes(action))
+          .map((action) => (
+            <button
+              key={action}
+              className="button button-small"
+              disabled={!enabled}
+              onClick={() => {
+                if (
+                  action === 'status' ||
+                  window.confirm('¿Solicitar ' + action + ' para esta aplicación?')
+                )
+                  void run('application', { action });
+              }}
+            >
+              {action === 'status' ? 'Consultar estado' : action}
+            </button>
+          ))}
+    </div>
+  );
+}

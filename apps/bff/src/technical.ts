@@ -1,3 +1,13 @@
+import {
+  environmentEvidence,
+  guestOperation,
+  managementEvidence,
+  managementRoutes,
+  operationFingerprint,
+  projectEvidence,
+  type ManagementRoute,
+} from './resource-management';
+import { managementFingerprints } from './resource-management-fingerprints';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   domainAttachedSchema,
@@ -8,6 +18,7 @@ import {
   domainGrantsSchema,
   domainStatusSchema,
   publishedApplicationImages,
+  publishedManagementModes,
   serviceDomainsSchema,
   type ServiceCreateRequest,
   type ApiExplorerReadRequest,
@@ -587,6 +598,13 @@ export async function createServiceInstance(
   input: Omit<ServiceCreateRequest, 'connectionId'>,
   idempotencyKey?: string,
 ) {
+  if (input.management) {
+    const document = await getApiExplorerDocument(database, config, connectionId);
+    if (!publishedManagementModes(document).includes(input.management.mode))
+      throw new ApplicationProvisioningUnavailable(
+        'La conexión no publica la modalidad de gestión solicitada.',
+      );
+  }
   const catalog = await listApplications(database, config, connectionId);
   const application = catalog.applications.find(
     (item) => item.application_id === input.application_id,
@@ -1515,4 +1533,82 @@ export async function deleteInstance(
 
 export function isUpstreamResponseError(error: unknown): error is UpstreamResponseError {
   return error instanceof UpstreamResponseError;
+}
+
+export async function serviceManagementRequest(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  route: ManagementRoute,
+  input?: { body: unknown; key: string },
+  operationId?: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  const supported = (name: ManagementRoute) => {
+    const [method, path] = managementRoutes[name];
+    return operationFingerprint(document, method, path) === managementFingerprints[name];
+  };
+  if (!supported(route) || (input && !supported('operation')))
+    throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_CONTRACT_INCOMPATIBLE' });
+  const send = async (name: ManagementRoute) => {
+    const [method, template] = managementRoutes[name];
+    const path = template
+      .replace('{service_id}', encodeURIComponent(serviceId))
+      .replace('{guest_operation_id}', encodeURIComponent(operationId ?? ''))
+      .replace('{name}', encodeURIComponent(String(recordValue(input?.body)?.name ?? '')));
+    try {
+      return (
+        await requestIacpJson(config, connection.endpoint, path, bearer, {
+          method,
+          ...(method !== 'GET' && input ? { body: input.body, idempotencyKey: input.key } : {}),
+        })
+      ).body;
+    } catch (cause) {
+      if (!(cause instanceof UpstreamResponseError)) throw cause;
+      const detail = recordValue(cause.body)?.detail;
+      // Never forward validation input, Compose source or environment values in errors.
+      throw new UpstreamResponseError(
+        cause.status,
+        typeof detail === 'string' && /^[A-Z][A-Z0-9_]{2,95}$/.test(detail) ? { detail } : null,
+      );
+    }
+  };
+
+  const management = managementEvidence.parse(await send('management'));
+  if (management.service_id !== serviceId)
+    throw new UpstreamResponseError(502, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
+  if (route === 'management') {
+    return {
+      ...management,
+      capabilities: Object.fromEntries(
+        Object.keys(managementRoutes).map((key) => [key, supported(key as ManagementRoute)]),
+      ),
+    };
+  }
+  if (management.mode !== 'managed' || (input && !management.available))
+    throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_UNAVAILABLE' });
+  if (
+    route === 'application' &&
+    !management.actions.includes(String(recordValue(input?.body)?.action))
+  )
+    throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_ACTION_UNAVAILABLE' });
+  const body = await send(route);
+  if (input && !route.startsWith('validate')) {
+    return guestOperation.pick({ guest_operation_id: true, status: true }).parse(body);
+  }
+  if (route === 'validateProject' || route === 'validateEnvironment') {
+    return { valid: recordValue(body)?.valid === true };
+  }
+  const item =
+    route === 'projects'
+      ? projectEvidence.parse(body)
+      : route === 'environment'
+        ? environmentEvidence.parse(body)
+        : guestOperation.parse(body);
+  if (item.service_id !== serviceId)
+    throw new UpstreamResponseError(404, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
+  if (route === 'environment' || route === 'projects') return item;
+  return withoutRemoteSecrets(item);
 }

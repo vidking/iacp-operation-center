@@ -33,7 +33,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { GlassSurface } from '@iacoc/ui';
 import { ApiError, apiClient } from '@iacoc/api-client';
 import { applicationProvisioningImages, isProvisionableApplicationId } from '@iacoc/contracts';
@@ -89,7 +89,7 @@ import {
 } from './components';
 import { ServiceDomainsPanel } from './domains';
 import { stringOptions } from './provisioning/model';
-import { formatRemoteDate } from './format';
+import { formatRemoteDate, statusLabel } from './format';
 export { ApiExplorerPage } from './api-explorer';
 
 const UnifiedProvisioningWizard = lazy(() =>
@@ -1085,30 +1085,6 @@ function normalizedStatus(item: Record<string, unknown>): string {
   return String(firstRemoteValue(item, ['normalized_status', 'status', 'phase']) ?? 'unknown');
 }
 
-function statusLabel(value: unknown): string {
-  const status = String(value ?? 'unknown').toLowerCase();
-  const labels: Record<string, string> = {
-    ready: 'Lista',
-    stopped: 'Apagada',
-    running: 'Ejecutando',
-    provisioning: 'Aprovisionando',
-    pending: 'Pendiente',
-    deleting: 'Eliminando',
-    deleted: 'Eliminada',
-    queued: 'En cola',
-    completed: 'Completada',
-    succeeded: 'Completada',
-    success: 'Completada',
-    failed: 'Fallida',
-    uncertain: 'Incierta',
-    stale: 'Obsoleta',
-    unknown: 'Desconocida',
-    idle: 'Disponible',
-    healthy: 'Saludable',
-  };
-  return labels[status] ?? humanize(status);
-}
-
 function statusClass(value: unknown): string {
   const status = String(value ?? 'unknown').toLowerCase();
   if (['ready', 'running', 'completed', 'succeeded', 'success', 'healthy', 'idle'].includes(status))
@@ -1690,6 +1666,16 @@ function InstanceDetailModal({
           label="inventario"
         />
       </div>
+      {connectionId && typeof current.instance_id === 'string' && (
+        <Link
+          className="button button-small"
+          to="/app/resources/$kind/$resourceId"
+          params={{ kind: 'instance', resourceId: current.instance_id }}
+          search={{ connection: connectionId, section: 'Overview' }}
+        >
+          Administrar instancia
+        </Link>
+      )}
       {canOperate && current.status !== 'deleted' ? (
         <div className="instance-control-panel">
           <div className="instance-controls" aria-label="Acciones de instancia">
@@ -2482,6 +2468,16 @@ export function ApplicationsPage({ agentOnly = false }: { agentOnly?: boolean } 
           onClose={() => setSelectedService(null)}
           className="record-detail-modal"
         >
+          {connectionId && typeof selectedService.service_id === 'string' && (
+            <Link
+              className="button button-small"
+              to="/app/resources/$kind/$resourceId"
+              params={{ kind: 'service', resourceId: selectedService.service_id }}
+              search={{ connection: connectionId, section: 'Overview' }}
+            >
+              Administrar servicio
+            </Link>
+          )}
           <ServiceDetailContent
             service={selectedService}
             application={applications.data?.items.find(

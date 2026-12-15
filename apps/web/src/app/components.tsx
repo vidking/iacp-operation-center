@@ -133,7 +133,7 @@ function Sidebar({ mobileOpen, onNavigate }: { mobileOpen: boolean; onNavigate: 
   const navigate = useNavigate();
   const grouped = useMemo(
     () =>
-      ['Overview', 'Infrastructure', 'Services', 'Operations', 'Administration']
+      ['Cloud Platform', 'Operations Center', 'Integration & Certification', 'Administration']
         .map((section) => ({
           section,
           items: navigationItems.filter((item) => item.section === section),

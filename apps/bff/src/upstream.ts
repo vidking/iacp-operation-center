@@ -196,6 +196,8 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
   GET: [
     ...documentedIacpPaths,
     '/v1/workers',
+    /^\/v1\/service-instances\/[^/]+\/(management|environment|docker\/projects)$/,
+    /^\/v1\/guest-operations\/[^/]+$/,
     '/v1/domains/availability',
     /^\/v1\/instances\/[^/]+(?:\/(power|network))?$/,
     /^\/v1\/operations\/[^/]+$/,
@@ -205,7 +207,10 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/service-jobs\/[^/]+(?:\/(device-login|trace))?$/,
     /^\/v1\/test-campaigns\/[0-9]{1,14}$/,
   ],
+  PUT: [/^\/v1\/service-instances\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/],
+  PATCH: [/^\/v1\/service-instances\/[^/]+\/environment$/],
   POST: [
+    /^\/v1\/service-instances\/[^/]+\/(guest-operations|environment\/validate|docker\/(operations|projects(?:\/validate)?))$/,
     '/v1/instances',
     '/v1/service-instances',
     '/v1/test-campaigns',
