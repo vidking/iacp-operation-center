@@ -3,6 +3,8 @@ export const resourceSections = [
   'Infrastructure',
   'OS & Software',
   'Docker Manager',
+  'Docker Credentials',
+  'Docker Catalog',
   'Application Settings',
   'Environment Variables',
   'Domains & TLS',

@@ -4,7 +4,7 @@ import { ProductLogo } from '../provisioning/catalog-components';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
-import { PageFrame, EvidenceState } from '../components';
+import { EvidenceState } from '../components';
 import { AgentOAuthContinuation } from '../agent-oauth-continuation';
 import { ServiceDomainsPanel } from '../domains';
 import { formatRemoteDate, statusLabel } from '../format';
@@ -35,22 +35,24 @@ import {
 import { observedIpv4Addresses, publishedResourceValue, resolveServiceContext } from './context';
 
 const resourceGroups = [
+  { title: 'Resumen', icon: Activity, sections: ['Overview'] },
   {
-    title: 'Servidor',
-    icon: Server,
-    sections: ['Overview', 'Infrastructure', 'OS & Software', 'SSH Access'],
-  },
-  {
-    title: 'Aplicaciones',
+    title: 'Administrador de Docker',
     icon: Boxes,
-    sections: ['Docker Manager', 'Application Settings', 'Environment Variables', 'Logs'],
+    sections: ['Docker Manager', 'Docker Credentials', 'Docker Catalog'],
+  },
+  { title: 'Ajustes', icon: Server, sections: ['Infrastructure', 'SSH Access'] },
+  {
+    title: 'Sistema operativo y software',
+    icon: Boxes,
+    sections: ['OS & Software', 'Application Settings', 'Environment Variables', 'Logs'],
   },
   {
-    title: 'Uso y recuperación',
+    title: 'Protección y monitorización',
     icon: Activity,
     sections: ['Monitoring', 'Backups & Snapshots', 'Activity'],
   },
-  { title: 'Acceso y publicación', icon: ShieldCheck, sections: ['Security', 'Domains & TLS'] },
+  { title: 'Seguridad y dominios', icon: ShieldCheck, sections: ['Security', 'Domains & TLS'] },
 ] as const satisfies readonly {
   title: string;
   icon: typeof Server;
@@ -63,6 +65,8 @@ const resourceLabels: Partial<Record<ResourceSection, string>> = {
   'OS & Software': 'Sistema operativo',
   'SSH Access': 'Acceso SSH',
   'Docker Manager': 'Proyectos Docker',
+  'Docker Credentials': 'Credenciales de registro',
+  'Docker Catalog': 'Catálogo del VPS',
   'Application Settings': 'Administrar aplicación',
   'Environment Variables': 'Variables y secretos',
   Logs: 'Registros',
@@ -72,6 +76,12 @@ const resourceLabels: Partial<Record<ResourceSection, string>> = {
   Security: 'Seguridad',
   'Domains & TLS': 'Dominios y TLS',
 };
+
+function serviceEnded(app: Record<string, unknown> | undefined): boolean {
+  return [app?.status, app?.normalized_status, app?.application_status].some((state) =>
+    ['cancelled', 'canceled', 'failed', 'deleted'].includes(String(state).toLowerCase()),
+  );
+}
 
 function UsageCards({ current }: { current?: Record<string, unknown> }) {
   const bytes = (value: unknown) =>
@@ -477,22 +487,24 @@ function ResourceWorkspace({
   const title = resource
     ? remoteText(resource, ['name', 'display_name'], isService ? 'Aplicación' : 'Servidor')
     : 'Resource Management';
-  const appUrl = [
-    publication?.public_url,
-    serviceItem?.access_url,
-    serviceItem?.application_url,
-    resource?.public_url,
-  ].find((value): value is string => {
-    if (typeof value !== 'string') return false;
-    try {
-      const url = new URL(value);
-      return (
-        url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
-      );
-    } catch {
-      return false;
-    }
-  });
+  const appUrl = serviceEnded(serviceItem ?? resource)
+    ? undefined
+    : [
+        publication?.public_url,
+        serviceItem?.access_url,
+        serviceItem?.application_url,
+        resource?.public_url,
+      ].find((value): value is string => {
+        if (typeof value !== 'string') return false;
+        try {
+          const url = new URL(value);
+          return (
+            url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
+          );
+        } catch {
+          return false;
+        }
+      });
   const access = instanceItem?.access as Record<string, unknown> | undefined;
   const observedAddresses = observedIpv4Addresses(networkItem);
   const address = observedAddresses[0];
@@ -560,17 +572,7 @@ function ResourceWorkspace({
   const publishedDomain = publication?.fqdn;
 
   return (
-    <PageFrame
-      title={title}
-      eyebrow="RESOURCE MANAGEMENT"
-      description="Administración según evidencia y permisos de IACP"
-    >
-      <div className="resource-breadcrumb">
-        <Link to={isService ? '/app/applications' : '/app/instances'}>
-          {isService ? 'Aplicaciones' : 'Servidores VPS'}
-        </Link>{' '}
-        / {title}
-      </div>
+    <div className="portal-resource-page">
       {!resource ? (
         <Availability
           reason={
@@ -591,8 +593,10 @@ function ResourceWorkspace({
             <div className="resource-nav-identity">
               <Server size={21} />
               <span>
-                <strong>{title}</strong>
-                <small>{statusLabel(resource.normalized_status ?? resource.status)}</small>
+                <h1>{title}</h1>
+                <Link className="resource-switch" to="/app/instances">
+                  Cambiar servidor
+                </Link>
               </span>
             </div>
             {resourceGroups.map(({ title: group, icon: Icon, sections }) => {
@@ -600,6 +604,8 @@ function ResourceWorkspace({
                 switch (name) {
                   case 'Backups & Snapshots':
                     return showSnapshots;
+                  case 'Docker Credentials':
+                  case 'Docker Catalog':
                   case 'Docker Manager':
                     return (
                       dockerAvailable ||
@@ -620,6 +626,23 @@ function ResourceWorkspace({
                 }
               });
               if (!visible.length) return null;
+              if (group === 'Resumen') {
+                return (
+                  <Link
+                    key={group}
+                    to="/app/resources/$kind/$resourceId"
+                    params={{ kind, resourceId: id }}
+                    search={{
+                      connection: connectionId,
+                      section: 'Overview',
+                      service: serviceId || undefined,
+                    }}
+                    aria-current={section === 'Overview' ? 'page' : undefined}
+                  >
+                    <Icon size={17} aria-hidden="true" /> Resumen
+                  </Link>
+                );
+              }
               return (
                 <details key={group} open>
                   <summary>
@@ -646,7 +669,7 @@ function ResourceWorkspace({
               );
             })}
           </nav>
-          <section className="glass-surface resource-workspace-panel">
+          <section className="resource-workspace-panel">
             <h2>{resourceLabels[section] ?? section}</h2>
             {!isService && relatedServices.isPending && (
               <p role="status">Resolviendo las aplicaciones asociadas publicadas por IACP…</p>
@@ -695,7 +718,7 @@ function ResourceWorkspace({
                   </select>
                 </label>
               )}
-            {!isService && serviceContext.selected && serviceItem && (
+            {section !== 'Overview' && !isService && serviceContext.selected && serviceItem && (
               <div className="resource-service-context" aria-label="Servicio asociado">
                 <ProductLogo
                   productId={remoteText(serviceItem, ['application_id'])}
@@ -719,7 +742,7 @@ function ResourceWorkspace({
               <>
                 {relatedApplications.length > 0 && (
                   <div className="portal-resource-apps">
-                    <h3>Aplicaciones del servidor</h3>
+                    <h3>Mis aplicaciones</h3>
                     {relatedApplications.map((app) => {
                       const product = remoteText(app, ['application_id']);
                       const label = remoteText(app, ['display_name', 'name', 'application_id']);
@@ -730,11 +753,12 @@ function ResourceWorkspace({
                           <ProductLogo productId={product} label={label} />
                           <span>
                             <strong>{label}</strong>
-                            <small>
-                              Servicio {statusLabel(app.normalized_status ?? app.status)}
-                              {typeof app.infrastructure_status === 'string'
-                                ? ` · Infraestructura ${statusLabel(app.infrastructure_status)}`
-                                : ''}
+                            <small className="portal-app-status">
+                              {statusLabel(
+                                serviceEnded(app)
+                                  ? (app.status ?? app.application_status)
+                                  : (app.normalized_status ?? app.status),
+                              )}
                             </small>
                           </span>
                           {!isService && (
@@ -761,14 +785,14 @@ function ResourceWorkspace({
                     <div>
                       <Server size={22} />
                       <span>
-                        <h3>{title}</h3>
-                        <small>
-                          {statusLabel(
-                            instanceItem?.power_state ??
-                              resource.normalized_status ??
-                              resource.status,
+                        <h3>
+                          {remoteText(
+                            instanceItem,
+                            ['name'],
+                            isService ? 'Servidor asociado' : title,
                           )}
-                        </small>
+                        </h3>
+                        <small>{planLabel}</small>
                       </span>
                     </div>
                     {instanceItem && instanceId && (
@@ -792,6 +816,8 @@ function ResourceWorkspace({
                   <Facts
                     values={[
                       ['Plan', planLabel],
+                      ['Ambiente', instanceItem?.environment],
+                      ['Usuario SSH', username],
                       ['IP asignada por IACP', assignedAddress],
                       ['IP observada por IACP', observedAddresses.join(', ') || undefined],
                       ['Sistema operativo', imageLabel],
@@ -864,9 +890,50 @@ function ResourceWorkspace({
                     </Link>
                   ))}
                 </div>
+                <details className="portal-resource-help">
+                  <summary>Ayuda y recursos</summary>
+                  <p>
+                    Consulta las guías y el contrato de los servicios que administra este portal.
+                  </p>
+                  <a href="https://dev-iac.cyberfuel.com/docs" target="_blank" rel="noreferrer">
+                    Documentación de IACP
+                  </a>
+                </details>
               </>
             )}
-            {(section === 'Infrastructure' || section === 'OS & Software') && (
+            {section === 'OS & Software' && (
+              <section className="portal-server-card" aria-label="Imagen del sistema operativo">
+                <h3>Imagen instalada</h3>
+                <Facts
+                  values={[
+                    ['Sistema operativo', imageLabel],
+                    ['Distribución', publishedImage?.distribution],
+                    ['Versión', publishedImage?.version],
+                    ['Golden Image', instanceItem?.image_id],
+                  ]}
+                />
+                <p>
+                  La reinstalación requiere confirmación de pérdida de datos y garantías de
+                  recuperación de IACP.
+                </p>
+                <Link className="button button-small" to="/app/marketplace">
+                  Explorar imágenes en Marketplace
+                </Link>
+              </section>
+            )}
+            {section === 'Docker Credentials' && (
+              <EvidenceState
+                title="Credenciales de registro"
+                reason="IACP aún no publica un contrato para vincular credenciales de registros privados a este servidor."
+              />
+            )}
+            {section === 'Docker Catalog' && (
+              <EvidenceState
+                title="Instalar en este servidor"
+                reason="IACP aún no publica un catálogo para instalar aplicaciones adicionales en un VPS existente. Puedes administrar los proyectos Compose autorizados desde Proyectos Docker."
+              />
+            )}
+            {section === 'Infrastructure' && (
               <Facts
                 values={[
                   ['Sistema operativo', imageLabel],
@@ -1509,7 +1576,7 @@ function ResourceWorkspace({
           </section>
         </div>
       )}
-    </PageFrame>
+    </div>
   );
 }
 

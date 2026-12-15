@@ -1514,7 +1514,8 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
     instance_id: instanceId,
     name: 'Hermes Context Lab',
     application_id: 'hermes',
-    status: 'blocked',
+    status: 'cancelled',
+    access_url: 'https://hermes-context.example.test/',
     infrastructure_status: 'ready',
     publication: {
       fqdn: 'hermes-context.example.test',
@@ -1638,6 +1639,11 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
 
   await page.goto(`/app/resources/instance/${instanceId}?connection=${connectionId}`);
   await expect(page.getByRole('heading', { name: 'KVM Context Lab', level: 1 })).toBeVisible();
+  const application = page.locator('.portal-resource-apps article');
+  await expect(application).toHaveCount(1);
+  await expect(application.getByText('Cancelada', { exact: true })).toBeVisible();
+  await expect(application.getByRole('link', { name: 'Abrir aplicación' })).toHaveCount(0);
+
   await expect(page.getByRole('link', { name: 'Administrar aplicación' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Dominios y TLS' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Proyectos Docker' })).toHaveCount(0);

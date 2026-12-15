@@ -44,9 +44,31 @@ export function AppShell() {
         onToggle={() => setMobileOpen((open) => !open)}
         onNavigate={() => setMobileOpen(false)}
       />
-      <main className="portal-main">
-        <Outlet />
-      </main>
+      <div className="portal-body">
+        <nav
+          className="portal-nav"
+          id="app-navigation"
+          data-open={mobileOpen}
+          aria-label="Navegación principal"
+        >
+          {portalNavigation.map(({ label, to, icon: Icon }) => (
+            <Link
+              key={to}
+              to={to}
+              title={label}
+              aria-label={label}
+              activeOptions={{ exact: true }}
+              onClick={() => setMobileOpen(false)}
+            >
+              <Icon size={17} aria-hidden="true" />
+              <span>{label}</span>
+            </Link>
+          ))}
+        </nav>
+        <main className="portal-main">
+          <Outlet />
+        </main>
+      </div>
       <CommandPalette />
     </div>
   );
@@ -134,19 +156,6 @@ function Topbar({
           <img src="/branding/iacp-mark.svg" alt="" />
           <strong>Cyberfuel Cloud</strong>
         </Link>
-        <nav
-          className="portal-nav"
-          id="app-navigation"
-          data-open={mobileOpen}
-          aria-label="Navegación principal"
-        >
-          {portalNavigation.map(({ label, to, icon: Icon }) => (
-            <Link key={to} to={to} activeOptions={{ exact: true }} onClick={onNavigate}>
-              <Icon size={17} aria-hidden="true" />
-              <span>{label}</span>
-            </Link>
-          ))}
-        </nav>
         <div className="portal-tools">
           {environment && (
             <Link className="portal-environment" to="/app/connectors">
