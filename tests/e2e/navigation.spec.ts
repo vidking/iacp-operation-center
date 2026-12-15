@@ -1420,7 +1420,10 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
       await expect(page.getByText('Estado TLS', { exact: true })).toBeVisible();
       page.once('dialog', (dialog) => dialog.accept());
       await page.getByRole('button', { name: 'Activar alias', exact: true }).click();
-      await expect(page.getByText('fixture-domain-operation', { exact: false })).toBeVisible();
+      const operationId = page.getByText('fixture-domain-operation', { exact: false });
+      await expect(operationId).toBeHidden();
+      await page.getByText('Detalles de la operación', { exact: true }).click();
+      await expect(operationId).toBeVisible();
     }
     if (section === 'Monitoring')
       await expect(page.getByRole('cell', { name: '0%' })).toBeVisible();

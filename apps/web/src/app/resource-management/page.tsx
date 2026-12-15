@@ -820,9 +820,13 @@ function ResourceWorkspace({
                       className="button button-small"
                       to="/app/resources/$kind/$resourceId"
                       params={{ kind, resourceId: id }}
-                      search={{ connection: connectionId, section: view as ResourceSection }}
+                      search={{
+                        connection: connectionId,
+                        section: view as ResourceSection,
+                        service: serviceId || undefined,
+                      }}
                     >
-                      {resourceLabels[view as ResourceSection] ?? view}
+                      Ir a {resourceLabels[view as ResourceSection] ?? view}
                     </Link>
                   ))}
                 </div>
