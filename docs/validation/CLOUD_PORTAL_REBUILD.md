@@ -1,3 +1,27 @@
+## Entrega QA RC11 · Firewall del invitado
+
+Commit `24fd4595b3181584b8d8d12ca0663eceac4e4d74` en `feat/iacoc-hpanel-visual-rebuild`. La candidata añade la sección Security contextual para el firewall del sistema operativo invitado, gobernada por el contrato publicado en DEV. No modifica el Control Plane ni habilita firewall de hipervisor.
+
+| Gate | Resultado |
+| --- | --- |
+| `UNIT_PASS` / lint / TypeScript | PASS; 78 pruebas de workspace: BFF 43, Web 20, API client 7, Contracts 8. |
+| `CONTRACT_PASS` | PASS; 93 paths, 112 operaciones; SHA `0c5540a080b1b3caad8d4bb1a9f9030b2f70297168957e3cd30c51c18d578f94`, sin deriva. |
+| `MOCK_E2E_PASS` | PASS; 115/115 escenarios Chromium y 3 pruebas UI específicas de firewall, sin skips. |
+| `OCI_PASS` | PASS; linux/amd64, pull por digest, health/readiness 200 y ruta operativa sin sesión 401. |
+| `LIVE_GUI_READ_PASS` | No probado en esta iteración. |
+| `LIVE_GUI_MUTATION_PASS` / `PHYSICAL_PASS` / `CLEANUP_PASS` | Pendiente de campaña Managed DEV y resultado físico. |
+| `VISUAL_PASS` | No declarado; la interfaz tiene pruebas de componente, no capturas LIVE ni comparación visual completa de esta pantalla. |
+
+La compilación del runner de `./scripts/validate.sh` se atascó en `npm ci` por la red aislada de Docker. Se ejecutaron lint, TypeScript, todas las pruebas, build y 115 escenarios en `iacoc-v2:rc10-check` con la copia actual. `./scripts/validate-persistence.sh` pasó 43/43. El contract drift se ejecutó dentro de Docker contra el OpenAPI descargado desde el host por HTTPS. `docker compose config --quiet`, `git diff --check` y el escaneo de patrones de credenciales pasaron. Las dependencias de desarrollo reportaron 11 alertas npm durante `npm ci`; la instalación runtime omitió las dependencias de desarrollo y reportó cero.
+
+Imagen publicada `2.0.0-rc.11-qa-24fd459`, digest del índice `sha256:efd25f4daec7a799d27e05a237d81ee111763281b6ac0dc9f5b8d3d1ec7c2ee4`, manifiesto linux/amd64 `sha256:839b528cc2799914c58c880c7ba5fe3e3ea30eeef67d2adb7dbda39d6d70d3ba`.
+
+```dotenv
+IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:efd25f4daec7a799d27e05a237d81ee111763281b6ac0dc9f5b8d3d1ec7c2ee4
+```
+
+Para rollback de QA, restaura el digest previo RC10 `scm.cyberfuel.com/cyberfuel/iacoc@sha256:66457977d5fc596c063759023752c2f623ceddba9edefa8ea336491a48922065` conservando variables y volúmenes. Portainer empresarial no se modificó.
+
 # Cyberfuel Cloud · reconstrucción visual
 
 ## Diseño y comparación
