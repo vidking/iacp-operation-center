@@ -1514,7 +1514,8 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
     instance_id: instanceId,
     name: 'Hermes Context Lab',
     application_id: 'hermes',
-    status: 'cancelled',
+    status: 'ready',
+    application_status: 'cancelled',
     access_url: 'https://hermes-context.example.test/',
     infrastructure_status: 'ready',
     publication: {

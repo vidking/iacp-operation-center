@@ -77,10 +77,24 @@ const resourceLabels: Partial<Record<ResourceSection, string>> = {
   'Domains & TLS': 'Dominios y TLS',
 };
 
-function serviceEnded(app: Record<string, unknown> | undefined): boolean {
-  return [app?.status, app?.normalized_status, app?.application_status].some((state) =>
+function terminalServiceState(app: Record<string, unknown> | undefined): unknown {
+  return [app?.application_status, app?.status, app?.normalized_status].find((state) =>
     ['cancelled', 'canceled', 'failed', 'deleted'].includes(String(state).toLowerCase()),
   );
+}
+
+function publishedHttps(values: unknown[]): string | undefined {
+  return values.find((value): value is string => {
+    if (typeof value !== 'string') return false;
+    try {
+      const url = new URL(value);
+      return (
+        url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
+      );
+    } catch {
+      return false;
+    }
+  });
 }
 
 function UsageCards({ current }: { current?: Record<string, unknown> }) {
@@ -487,24 +501,14 @@ function ResourceWorkspace({
   const title = resource
     ? remoteText(resource, ['name', 'display_name'], isService ? 'Aplicación' : 'Servidor')
     : 'Resource Management';
-  const appUrl = serviceEnded(serviceItem ?? resource)
+  const appUrl = terminalServiceState(serviceItem ?? resource)
     ? undefined
-    : [
+    : publishedHttps([
         publication?.public_url,
         serviceItem?.access_url,
         serviceItem?.application_url,
         resource?.public_url,
-      ].find((value): value is string => {
-        if (typeof value !== 'string') return false;
-        try {
-          const url = new URL(value);
-          return (
-            url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
-          );
-        } catch {
-          return false;
-        }
-      });
+      ]);
   const access = instanceItem?.access as Record<string, unknown> | undefined;
   const observedAddresses = observedIpv4Addresses(networkItem);
   const address = observedAddresses[0];
@@ -748,6 +752,12 @@ function ResourceWorkspace({
                       const label = remoteText(app, ['display_name', 'name', 'application_id']);
                       const serviceId = app.service_id;
                       if (typeof serviceId !== 'string') return null;
+                      const state = terminalServiceState(app);
+                      const openUrl = state
+                        ? undefined
+                        : ((serviceId === serviceItem?.service_id ? appUrl : undefined) ??
+                          publishedHttps([app.access_url, app.application_url, app.public_url]));
+                      const docsUrl = publishedHttps([app.documentation_url]);
                       return (
                         <article key={serviceId}>
                           <ProductLogo productId={product} label={label} />
@@ -755,9 +765,10 @@ function ResourceWorkspace({
                             <strong>{label}</strong>
                             <small className="portal-app-status">
                               {statusLabel(
-                                serviceEnded(app)
-                                  ? (app.status ?? app.application_status)
-                                  : (app.normalized_status ?? app.status),
+                                state ??
+                                  app.application_status ??
+                                  app.normalized_status ??
+                                  app.status,
                               )}
                             </small>
                           </span>
@@ -770,9 +781,14 @@ function ResourceWorkspace({
                               Administrar
                             </Link>
                           )}
-                          {isService && appUrl && (
-                            <a href={appUrl} target="_blank" rel="noreferrer">
+                          {openUrl && (
+                            <a href={openUrl} target="_blank" rel="noreferrer">
                               Abrir aplicación
+                            </a>
+                          )}
+                          {docsUrl && (
+                            <a href={docsUrl} target="_blank" rel="noreferrer">
+                              Documentación
                             </a>
                           )}
                         </article>
