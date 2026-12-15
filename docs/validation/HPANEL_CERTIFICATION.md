@@ -99,3 +99,19 @@ Las capturas de escritorio, tablet y móvil están clasificadas en la [evidencia
 - `./scripts/validate-persistence.sh` alcanzó `V2_PERSISTENCE_PASS` con 40 pruebas BFF. Las pruebas cubren rechazo por sesión, rol, CSRF, PROD, contrato, proyectos protegidos y acciones tras el traspaso.
 - El detector de OpenAPI sobre DEV devolvió `OPENAPI_DRIFT_CLEAR`. El build OCI local y smoke con red deshabilitada aprobaron liveness, readiness, sesión y rutas SPA; el endpoint operativo devolvió 401 sin sesión. El chunk inicial de producción permanece por encima de 500 kB.
 - `LIVE_GUI_BLOCKED` para KVM, n8n, Nextcloud, Hermes y OpenClaw. Permanece pendiente una conexión DEV autorizada para la campaña en el laboratorio ya desplegado.
+
+### Entrega OCI y rollback de fase III
+
+**OCI_PASS · 2.0.0-rc.6.** Candidata de integración y laboratorio con `LIVE_GUI_BLOCKED`. Commit funcional `02af19cc5966044e491232fe5212d4307e61a073`. Build `docker buildx build --platform linux/amd64 --target production --push`, verificación del manifiesto remoto, pull autenticado y smoke por digest sobre contenedor aislado, sin red y con LIVE deshabilitado.
+
+- Tag `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.6-02af19cc5966044e491232fe5212d4307e61a073`.
+- Digest del índice `sha256:d0032d1e91ed9f7cca40cdf0dfa92e1db5fbbda693051118f0e7942faf9c0ca9`.
+- Manifiesto `linux/amd64` `sha256:343d0d04f90997a04cf6f93697d3593191985948028c573672ea1b9fee8249b6`.
+
+```dotenv
+IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:d0032d1e91ed9f7cca40cdf0dfa92e1db5fbbda693051118f0e7942faf9c0ca9
+```
+
+El laboratorio local pasó de RC5 a este digest. Se verificaron los mismos volúmenes de datos y keyring, readiness y login del administrador persistido mediante Chromium. El Compose de certificación queda fijado a RC6 por defecto. Para recrearlo en esta estación, usar `IACOC_DEV_ADDRESS=192.168.1.50 docker compose -f deploy/certification/docker-compose.yml up -d --wait` tras verificar la dirección aprobada de DEV.
+
+La Stack empresarial usa el mismo contrato de configuración. Compose resolvió `IACOC_IMAGE` por digest, sin puertos publicados y con filesystem de solo lectura. La actualización se realiza manualmente mediante el [preflight de Portainer](#validación-de-entrega-y-portainer), preservando `configuration-v2`, keyring, `LIVE_ENABLED`, allowlist y Router TLS. Para rollback, conservar y restaurar el digest efectivo anterior. Si corresponde a RC5, usar `scm.cyberfuel.com/cyberfuel/iacoc@sha256:5c1a58a0758b4ee2cfaeef09d19b445bbe46f64e098f3bb7b269dc49d771a30d`. En el laboratorio se aplica por `IACOC_CERT_IMAGE` con los mismos volúmenes. El esquema SQLite se conserva.

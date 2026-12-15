@@ -1,6 +1,8 @@
 # Publicación y rollback de IACoC V2
 
-La candidata vigente de hPanel Evolution es [RC5, fase II](validation/HPANEL_PHASE_II.md#entrega-oci-200-rc5). Incluye el digest para Portainer, el rollback y la clasificación de evidencia física.
+La candidata de integración vigente es [RC6, fase III](validation/HPANEL_CERTIFICATION.md#entrega-oci-y-rollback-de-fase-iii). La certificación física por GUI queda registrada por separado.
+
+La entrega anterior está en [RC5, fase II](validation/HPANEL_PHASE_II.md#entrega-oci-200-rc5). Incluye el digest para Portainer, el rollback y la clasificación de evidencia física.
 
 La entrega de hPanel Evolution `2.0.0-rc.4` tiene su [propia ficha de certificación, digest y procedimiento de Portainer](validation/HPANEL_CERTIFICATION.md). Esta página conserva la entrega histórica `2.0.0-rc.3`.
 
