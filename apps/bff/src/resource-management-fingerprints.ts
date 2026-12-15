@@ -1,5 +1,6 @@
 export const managementFingerprints = {
   management: '1783b0a0ac5ac68e5d0dc4eaa248d1517061766e98c5b8dfbdf60e5339fd4071',
+  revokeManagement: 'e2b8f4d7f6b00752a210291c1ef1df2c22edcd2ebe5e7407be641a0eb7181cfe',
   projects: 'ec948110cbd43c9f7576ac63728f32721d7cdcbd76b2af07d86a294f2970e7dd',
   environment: 'a7625a22ff02079f492fa9f029427ab3c155bb283a2a146c9b47448e4652d9ee',
   application: '9715f29539ed3cca6c7b96be95565c0ac9ff4d3f0522d3b553bf286e57145f0f',

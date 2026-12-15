@@ -6,6 +6,7 @@ const servicePath = '/v1/service-instances/{service_id}';
 
 export const managementRoutes = {
   management: ['GET', servicePath + '/management'],
+  revokeManagement: ['DELETE', servicePath + '/management'],
   projects: ['GET', servicePath + '/docker/projects'],
   environment: ['GET', servicePath + '/environment'],
   application: ['POST', servicePath + '/guest-operations'],

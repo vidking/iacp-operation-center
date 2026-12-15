@@ -437,6 +437,24 @@ export const serviceDomainsSchema = z.object({
   domains: z.array(externalDomain),
 });
 
+export const retainedAddressesSchema = z.object({
+  addresses: z.array(
+    z.object({
+      address: z.string(),
+      instance_id: z.uuid(),
+      name: z.string(),
+      domains: z.array(z.string()),
+      reason: z.string(),
+      retained_since: z.string().nullable(),
+      next_check_at: z.string().nullable(),
+      escalated: z.boolean(),
+      error_code: z.string().nullable(),
+    }),
+  ),
+});
+
+export type RetainedAddress = z.infer<typeof retainedAddressesSchema>['addresses'][number];
+
 export const domainAvailabilitySchema = z.object({
   fqdn,
   available: z.boolean(),

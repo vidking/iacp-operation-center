@@ -200,6 +200,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/service-instances\/[^/]+\/(management|environment|docker\/projects)$/,
     /^\/v1\/guest-operations\/[^/]+$/,
     '/v1/domains/availability',
+    '/v1/network/retained-addresses',
     /^\/v1\/instances\/[^/]+(?:\/(power|network))?$/,
     /^\/v1\/operations\/[^/]+$/,
     /^\/v1\/service-instances\/[^/]+(?:\/provisioning)?$/,
@@ -224,6 +225,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/test-campaigns\/[0-9]{1,14}\/(heartbeat|finish)$/,
   ],
   DELETE: [
+    /^\/v1\/service-instances\/[^/]+\/management$/,
     /^\/v1\/service-instances\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/,
     /^\/v1\/instances\/[^/]+$/,
     /^\/v1\/service-instances\/[^/]+(?:\/(domains|delegations)\/[^/]+)?$/,

@@ -63,6 +63,7 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let domainWrites = 0;
   let projectRemovals = 0;
   let revoked = false;
+  let revocations = 0;
   let operationService = serviceId;
   let sent = 0;
   const bearer = 'fixture-management-bearer';
@@ -75,6 +76,37 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
       return Response.json({ tenant_id: 'remote-fixture', dependencies: {} });
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer ' + bearer);
     if (path === '/openapi.json') return Response.json(published);
+    if (path.endsWith('/management') && init?.method === 'DELETE') {
+      expect(init.body).toBeUndefined();
+      expect(new Headers(init.headers).get('Idempotency-Key')).toBe(intent);
+      revocations++;
+      revoked = true;
+      return Response.json({ service_id: serviceId, mode: 'self_managed' });
+    }
+    if (path === '/v1/network/retained-addresses')
+      return Response.json({
+        addresses: [
+          {
+            address: '192.0.2.10',
+            instance_id: serviceId,
+            name: 'fixture-retired',
+            domains: ['fixture.example.test'],
+            reason: 'external_dns_pointing',
+            retained_since: null,
+            next_check_at: null,
+            escalated: false,
+            error_code: null,
+            token: 'fixture-not-returned',
+          },
+        ],
+      });
+    if (path === '/v1/service-instances/' + serviceId)
+      return Response.json({
+        service_id: serviceId,
+        application_id: 'hermes',
+        management_mode: 'self_managed',
+        status: 'delivered',
+      });
     if (path.endsWith('/management'))
       return Response.json({
         service_id: serviceId,
@@ -301,8 +333,63 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     });
     operationService = randomUUID();
     expect((await app.inject(read)).statusCode).toBe(404);
-    revoked = true;
+    const retentionRoute = '/api/v2/network/retained-addresses' + query;
+    expect((await app.inject({ url: retentionRoute, headers: operator })).statusCode).toBe(403);
+    const retention = await app.inject({ url: retentionRoute, headers: admin });
+    expect(retention.statusCode).toBe(200);
+    expect(retention.headers['cache-control']).toBe('no-store');
+    expect(retention.json().items[0]).toMatchObject({ reason: 'external_dns_pointing' });
+    expect(retention.body).not.toContain('fixture-not-returned');
+
+    const dockerCommand = {
+      ...cleanup,
+      url: root + 'docker' + query,
+      payload: { action: 'pull', project: 'iacp-managed' },
+    };
+    expect((await app.inject(dockerCommand)).json().code).toBe('CUSTOM_PROJECT_NOT_AVAILABLE');
+    const transfer = {
+      ...cleanup,
+      url: root + 'revokeManagement' + query,
+      payload: { confirm: true },
+    };
+    expect((await app.inject({ ...transfer, headers: operator })).statusCode).toBe(403);
+    expect(
+      (await app.inject({ ...transfer, headers: { ...admin, 'x-csrf-token': 'invalid' } }))
+        .statusCode,
+    ).toBe(403);
+    expect((await app.inject({ ...transfer, payload: { confirm: false } })).statusCode).toBe(400);
+    expect((await app.inject(transfer)).json().item).toEqual({
+      service_id: serviceId,
+      mode: 'self_managed',
+    });
+    expect((await app.inject(transfer)).statusCode).toBe(200);
+    expect(revocations).toBe(1);
     expect((await app.inject(read)).statusCode).toBe(409);
+    expect((await app.inject(dockerCommand)).json().code).toBe('MANAGEMENT_UNAVAILABLE');
+    expect(
+      (
+        await app.inject({
+          ...command,
+          headers: admin,
+          url: root + 'applyEnvironment' + query,
+          payload: {
+            set: [{ name: 'APP_TOKEN', generate: true, sensitive: true }],
+            unset: [],
+            expected_revision: 2,
+          },
+        })
+      ).json().code,
+    ).toBe('MANAGEMENT_UNAVAILABLE');
+    expect(
+      (
+        await app.inject({
+          ...command,
+          headers: admin,
+          url: '/api/v2/service-instances/' + serviceId + '/reauthenticate' + query,
+          payload: { mode: 'subscription' },
+        })
+      ).json().code,
+    ).toBe('MANAGEMENT_UNAVAILABLE');
     expect((await app.inject({ ...command, headers: admin })).statusCode).toBe(409);
     expect(
       (await app.inject({ ...apply, payload: { domainId, change: 'activate-alias' } })).statusCode,

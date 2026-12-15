@@ -94,6 +94,7 @@ import {
   getApiExplorerDocument,
   executeApiExplorerRead,
   getServiceResource,
+  listRetainedAddresses,
   serviceManagementRequest,
   getInstance,
   getOperation,
@@ -1296,6 +1297,25 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     }
   });
 
+  app.get('/api/v2/network/retained-addresses', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    if (!query.success)
+      return error(reply, 400, 'INVALID_REQUEST', 'Indica una conexión válida.', request);
+    const { connectionId } = query.data;
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      const items = await listRetainedAddresses(database, config, connectionId);
+      return reply.header('cache-control', 'no-store').send({ connectionId, items });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
   const managementPath = '/api/v2/service-instances/:serviceId/manage';
   for (const route of [
     'management',
@@ -1347,6 +1367,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     ['updateProject', projectUpdate],
     ['removeProject', projectRemove],
     ['applyDomain', domainChange],
+    ['revokeManagement', domainConfirmationSchema],
   ] as const) {
     app.post(managementPath + '/' + route, async (request, reply) => {
       const appRequest = request as AppRequest;
@@ -1396,7 +1417,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
           );
         return reply
           .header('cache-control', 'no-store')
-          .code(route.startsWith('validate') ? 200 : 202)
+          .code(route.startsWith('validate') || route === 'revokeManagement' ? 200 : 202)
           .send({ connectionId, item });
       } catch (cause) {
         return remoteError(reply, request, cause);

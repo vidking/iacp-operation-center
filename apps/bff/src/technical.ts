@@ -22,6 +22,7 @@ import {
   publishedApplicationImages,
   publishedManagementModes,
   serviceDomainsSchema,
+  retainedAddressesSchema,
   type ServiceCreateRequest,
   type ApiExplorerReadRequest,
   type AgentReauthentication,
@@ -714,6 +715,8 @@ export async function configureAgent(
   if (service.application_id !== 'hermes' && service.application_id !== 'openclaw') {
     throw new ApplicationProvisioningUnavailable('La operación requiere una instancia de agente.');
   }
+  if (service.management_mode === 'self_managed' && service.status === 'delivered')
+    throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_UNAVAILABLE' });
   const submitted =
     request.action === 'connections'
       ? Object.values(request.input.secrets)
@@ -1552,7 +1555,11 @@ export async function serviceManagementRequest(
     const [method, path] = managementRoutes[name];
     return operationFingerprint(document, method, path) === managementFingerprints[name];
   };
-  if (!supported(route) || (input && !supported('operation')))
+  if (
+    !supported('management') ||
+    !supported(route) ||
+    (input && route !== 'revokeManagement' && !supported('operation'))
+  )
     throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_CONTRACT_INCOMPATIBLE' });
   const inputBody = recordValue(input?.body);
   const send = async (name: ManagementRoute, applicationId?: string) => {
@@ -1609,6 +1616,15 @@ export async function serviceManagementRequest(
       ),
     };
   }
+  if (route === 'revokeManagement') {
+    if (management.mode === 'self_managed') return { service_id: serviceId, mode: management.mode };
+    if (management.operations.some((operation) => operation.status === 'running'))
+      throw new UpstreamResponseError(409, { detail: 'GUEST_OPERATION_ACTIVE' });
+    const result = recordValue(await send(route));
+    if (result?.service_id !== serviceId || result.mode !== 'self_managed')
+      throw new UpstreamResponseError(502, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
+    return { service_id: serviceId, mode: 'self_managed' };
+  }
   if (management.mode !== 'managed' || (input && !management.available))
     throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_UNAVAILABLE' });
   if (
@@ -1625,14 +1641,18 @@ export async function serviceManagementRequest(
     if (!target?.guest_action?.operations.some((operation) => operation.action === change))
       throw new UpstreamResponseError(409, { detail: 'SERVICE_DOMAIN_CHANGE_NOT_AVAILABLE' });
   }
-  if (route === 'removeProject' || route === 'updateProject') {
+  const customProjectAction =
+    route === 'docker' && ['pull', 'redeploy'].includes(String(inputBody?.action));
+  if (route === 'removeProject' || route === 'updateProject' || customProjectAction) {
     if (!supported('projects'))
       throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_CONTRACT_INCOMPATIBLE' });
     const listed = projectEvidence.parse(await send('projects'));
     if (
       listed.service_id !== serviceId ||
       !listed.available ||
-      !listed.projects.some((project) => project.name === inputBody?.name)
+      !listed.projects.some(
+        (project) => project.name === (customProjectAction ? inputBody?.project : inputBody?.name),
+      )
     )
       throw new UpstreamResponseError(409, { detail: 'CUSTOM_PROJECT_NOT_AVAILABLE' });
   }
@@ -1687,4 +1707,22 @@ export async function serviceManagementRequest(
     throw new UpstreamResponseError(404, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
   if (route === 'environment' || route === 'projects') return item;
   return withoutRemoteSecrets(item);
+}
+
+export async function listRetainedAddresses(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const body = await fetchIacp(
+    config,
+    connection.endpoint,
+    '/v1/network/retained-addresses',
+    bearer,
+  );
+  const parsed = retainedAddressesSchema.safeParse(body);
+  if (!parsed.success)
+    throw new UpstreamPolicyError('IACP no devolvió evidencia válida de direcciones retenidas.');
+  return parsed.data.addresses;
 }
