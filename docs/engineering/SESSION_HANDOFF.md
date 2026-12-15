@@ -6,6 +6,13 @@ DEV en `0665aaf` según el contenedor activo y la rama `feat/plataforma-integral
 
 Docker Manager incorpora un editor YAML con resaltado y comparación mediante la evidencia activa redactada. El panel de variables por proyecto consulta `GET /docker/projects/{name}` y aplica alta, edición, eliminación o generación de secretos con `PATCH /docker/projects/{name}/environment` tanto para servicios administrados como para KVM elegibles con Docker. El BFF valida la versión del contrato, gestión del recurso, pertenencia del proyecto y revisión esperada. La lectura conserva solo revision, nombre y variables filtradas. La operación se confirma en IACP y el panel relee la revisión al finalizar. Se mantienen separados los recorridos de variables de aplicación y de proyecto.
 
+### Publicación y rollback
+
+- Tag `2.0.0-rc.10-qa-52039fc`, commit de imagen `52039fce3de1e536c366ad8d8a30b1e69d3d01ed` y regresión adicional `b3a65b3` en Forgejo. Usar `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:66457977d5fc596c063759023752c2f623ceddba9edefa8ea336491a48922065`.
+- Pull por digest y manifiesto `linux/amd64` comprobados. La imagen publicada arrancó en `http://localhost:5183` con los volúmenes del perfil de aceptación. Chromium pudo leer el workspace de n8n en DEV. Docker, Variables y SSH mostraron sus secciones bajo la política efectiva `self_managed`. No hubo escritura LIVE.
+- Lint, TypeScript, 75 pruebas de workspace, 115 pruebas Playwright, 43 pruebas de persistencia y deriva del OpenAPI aprobaron. `validate-persistence.sh` terminó correctamente. El build del runner de `validate.sh` se quedó en la descarga de dependencias, por lo que se ejecutaron sus mismas fases dentro de un runner con dependencias ya instaladas y el código actual. La prueba de Chromium de variables verificó en fixtures el enmascaramiento, el envío de una intención y la revisión nueva tras finalizar la operación.
+- Guardar en Portainer el digest efectivo anterior antes de aplicar el nuevo valor de `IACOC_IMAGE`. Para revertir, restaurar ese valor y redesplegar la Stack con los mismos montajes. Para revertir solo el laboratorio, ejecutar `docker compose -p iacoc-acceptance -f /tmp/iacoc-acceptance.compose.yml up -d --wait`, que referencia RC9-QA.
+
 El preflight observó cero operaciones abiertas, un job abierto y cero campañas abiertas. [El runbook de admisión](../validation/LIVE_GUI_CERTIFICATION_RUNBOOK.md#admisión-desde-el-portal) exige una nueva comprobación sin campañas, operaciones ni jobs activos antes de declarar el caso, además de capacidad y presupuesto aplicables. La aceptación física Managed sigue pendiente de esa admisión.
 
 ## Recorridos prioritarios de producto
