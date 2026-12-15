@@ -1432,7 +1432,11 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.getByRole('button', { name: 'Aplicar y recrear' }).click();
   await expect(page.getByText('Revisión aplicada 3', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Consultar inventario Docker' }).click();
-  await expect(page.getByRole('cell', { name: 'automation-1' })).toBeVisible();
+  await expect(
+    page
+      .getByRole('table', { name: 'Inventario de contenedores' })
+      .getByRole('cell', { name: 'automation-1' }),
+  ).toBeVisible();
   await nav.getByRole('link', { name: 'Variables y secretos' }).click();
   await expect(page.getByText('APP_TOKEN')).toBeVisible();
   await page.getByRole('button', { name: 'N8N_LOG_LEVEL' }).click();
