@@ -22,7 +22,7 @@ export function AgentModelPicker({
   const remaining = matches.filter((id) => !recommended.includes(id));
   return (
     <fieldset className="schema-field-block agent-model-picker">
-      <legend>Modelo de IA</legend>
+      <legend>Elige un modelo</legend>
       {byok && (
         <button
           className="button button-secondary"
@@ -41,17 +41,17 @@ export function AgentModelPicker({
         {byok
           ? lookup.data?.verified
             ? lookup.data.models.length
-              ? 'Clave aceptada. Modelos devueltos para esta cuenta.'
-              : 'La cuenta no devolvió modelos.'
+              ? 'Clave aceptada. Modelos disponibles para esta cuenta.'
+              : 'La cuenta no devolvió modelos disponibles.'
             : lookup.data
-              ? 'El descubrimiento no quedó verificado. Las opciones del catálogo no acreditan acceso a la cuenta.'
-              : 'Las recomendaciones del catálogo no acreditan acceso a la cuenta.'
-          : 'Modelos publicados para la autorización elegida.'}
+              ? 'IACP no pudo verificar la lista. Las recomendaciones no acreditan acceso a tu cuenta.'
+              : 'Las recomendaciones de IACP no acreditan acceso a tu cuenta.'
+          : 'Modelos publicados por IACP para esta modalidad de acceso.'}
       </p>
       {models.length > 0 && (
         <>
           <label className="schema-field">
-            Buscar modelo
+            Buscar un modelo
             <input
               type="search"
               value={search}
@@ -66,7 +66,7 @@ export function AgentModelPicker({
             >
               <option value="">Selecciona un modelo</option>
               {preferred.length > 0 && (
-                <optgroup label="Recomendados">
+                <optgroup label="Modelos recomendados">
                   {preferred.map((id) => (
                     <option key={id}>{id}</option>
                   ))}
@@ -74,7 +74,7 @@ export function AgentModelPicker({
               )}
               {remaining.length > 0 && (
                 <optgroup
-                  label={lookup.data?.verified ? 'Disponibles en la cuenta' : 'Catálogo de IACP'}
+                  label={lookup.data?.verified ? 'Disponibles en tu cuenta' : 'Catálogo de IACP'}
                 >
                   {remaining.map((id) => (
                     <option key={id}>{id}</option>
@@ -83,7 +83,7 @@ export function AgentModelPicker({
               )}
             </select>
           </label>
-          {matches.length === 0 && <p>Sin modelos para esta búsqueda.</p>}
+          {matches.length === 0 && <p>No hay modelos para esta búsqueda.</p>}
         </>
       )}
     </fieldset>

@@ -551,6 +551,33 @@ async function screenshot(page: Page, name: string) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         size.width,
       );
+      if (name === 'hermes-byok-empty-secret.png' || name === 'openclaw-provider-switch.png') {
+        const geometry = await page.evaluate(() => {
+          const main = document.querySelector('.provisioning-wizard-main');
+          const summary = document.querySelector('.deployment-summary');
+          if (!main || !summary) return null;
+          const mainRect = main.getBoundingClientRect();
+          const summaryRect = summary.getBoundingClientRect();
+          return {
+            mainLeft: mainRect.left,
+            mainRight: mainRect.right,
+            mainWidth: mainRect.width,
+            mainTop: mainRect.top,
+            mainBottom: mainRect.bottom,
+            summaryLeft: summaryRect.left,
+            summaryWidth: summaryRect.width,
+            summaryTop: summaryRect.top,
+          };
+        });
+        expect(geometry).not.toBeNull();
+        if (size.width <= 1180) {
+          expect(Math.abs(geometry!.summaryLeft - geometry!.mainLeft)).toBeLessThan(2);
+          expect(Math.abs(geometry!.summaryWidth - geometry!.mainWidth)).toBeLessThan(2);
+        } else {
+          expect(geometry!.summaryLeft).toBeGreaterThanOrEqual(geometry!.mainRight);
+          expect(Math.abs(geometry!.summaryTop - geometry!.mainTop)).toBeLessThan(2);
+        }
+      }
       await page.screenshot({
         path: test.info().outputPath(`${size.width}x${size.height}-${name}`),
         fullPage: true,
@@ -580,7 +607,7 @@ test('Marketplace shows dynamic products, categories and responsive reference ca
   page,
 }) => {
   await page.goto('/app/marketplace');
-  await expect(page.getByRole('heading', { name: 'Cloud Marketplace' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Marketplace en la nube' })).toBeVisible();
   for (const id of ['kvm', 'nextcloud', 'n8n', 'hermes', 'openclaw', 'future-product'])
     await expect(page.getByTestId(`product-card-${id}`)).toBeVisible();
   await expect(page.getByTestId('product-card-future-product')).toContainText(
@@ -680,7 +707,7 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
   await page.getByLabel('Instance name').fill('qa-kvm-cloud');
   await page.getByLabel('Network profile').selectOption('lab_dhcp');
   await page.getByLabel('Root password').fill('fixture-root-secret');
-  await page.getByRole('button', { name: /Review & deploy/ }).click();
+  await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
   await expect(page.getByTestId('wizard-review-stage')).toBeVisible();
   await screenshot(page, 'kvm-review-portal.png');
   await page.locator('.technical-request-preview summary').click();
@@ -718,6 +745,46 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
   await expect(page.locator('.tracked-deployment-row')).toContainText('qa-kvm-cloud');
   await page.getByRole('button', { name: 'Resume' }).click();
   await expect(page.getByRole('heading', { name: 'Deployment confirmed' })).toBeVisible();
+});
+
+test('a model field without IACP-published choices never becomes free text', async ({ page }) => {
+  const noModelSchema = JSON.parse(JSON.stringify(basicApplicationSchema)) as Record<
+    string,
+    unknown
+  >;
+  const groups = noModelSchema.groups as Record<string, unknown>[];
+  const applicationGroup = groups.find((group) => group.id === 'application');
+  if (!applicationGroup || !Array.isArray(applicationGroup.fields))
+    throw new Error('The fixture application group must publish its fields.');
+  const fields = applicationGroup.fields as Record<string, unknown>[];
+  fields.push({
+    path: 'configuration.unpublished_model',
+    type: 'text',
+    label: 'Model',
+    enum_source: 'models',
+    required: true,
+  });
+  const products = catalogApplications.map((product) =>
+    product.application_id === 'nextcloud' ? { ...product, ui_schema: noModelSchema } : product,
+  );
+  await page.unroute('**/api/v2/applications**');
+  await page.route('**/api/v2/applications**', (route) =>
+    route.fulfill({
+      json: { connectionId: connection.id, catalogVersion: 43, items: products },
+    }),
+  );
+
+  await page.goto('/app/provisioning');
+  await chooseProduct(page, 'nextcloud');
+  await page.getByLabel('Instance name').fill('qa-model-contract');
+  await page.getByLabel('Network profile').selectOption('lab_dhcp');
+  await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST model@example.invalid');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByTestId('wizard-application-stage')).toBeVisible();
+  const modelChoice = page.getByLabel('Modelo de IA');
+  await expect(modelChoice).toBeDisabled();
+  await expect(modelChoice.locator('option')).toHaveText('Modelos no publicados');
+  await expect(page.getByText(/No se acepta un identificador personalizado/)).toBeVisible();
 });
 
 test('confirmed LIVE DEV connection remains usable when IACP does not publish tenant_id', async ({
@@ -763,7 +830,7 @@ test('confirmed LIVE DEV connection remains usable when IACP does not publish te
   await page.getByLabel('Instance name').fill('qa-partial-scope');
   await page.getByLabel('Network profile').selectOption('lab_dhcp');
   await page.getByLabel('Root password').fill('fixture-only-password');
-  await page.getByRole('button', { name: /Review & deploy/ }).click();
+  await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
   await expect(page.getByTestId('deploy-button')).toBeEnabled();
   await page.getByTestId('deploy-button').click();
   await expect.poll(() => submitted).toBe(true);
@@ -855,14 +922,35 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
     'true',
   );
   await expect(page.getByRole('button', { name: 'Google Gemini' })).toHaveCount(0);
+  await expect(page.locator('.channel-option-mark img')).toHaveCount(2);
+  await expect
+    .poll(() =>
+      page
+        .locator('.channel-option-mark img')
+        .evaluateAll((images) =>
+          images.every((image) => (image as HTMLImageElement).naturalWidth > 0),
+        ),
+    )
+    .toBe(true);
   await screenshot(page, 'hermes-oauth-agent-configuration.png');
 
   await page.getByRole('button', { name: /Utilizar mi propia API key/ }).click();
-  await expect(page.getByLabel('Provider API key')).toBeVisible();
+  await expect(page.getByLabel('Clave API del proveedor')).toBeVisible();
+  await expect(page.locator('.provider-option-mark')).toHaveCount(3);
+  await expect(page.locator('.provider-option-mark-logo img')).toHaveCount(3);
+  await expect
+    .poll(() =>
+      page
+        .locator('.provider-option-mark-logo img')
+        .evaluateAll((images) =>
+          images.every((image) => (image as HTMLImageElement).naturalWidth > 0),
+        ),
+    )
+    .toBe(true);
   await screenshot(page, 'hermes-byok-empty-secret.png');
   await page.getByRole('button', { name: /^OpenAI Disponible/ }).click();
   const validate = page.getByRole('button', { name: 'Validar clave y consultar modelos' });
-  const secret = page.getByLabel('Provider API key');
+  const secret = page.getByLabel('Clave API del proveedor');
   await expect(validate).toBeDisabled();
   await secret.fill('fixture-invalid-agent-key');
   await validate.click();
@@ -870,14 +958,16 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await secret.fill(byokSecret);
   expect(await page.evaluate(() => Object.values(localStorage).join(''))).not.toContain(byokSecret);
   await validate.click();
-  await expect(page.getByText('Clave aceptada. Modelos devueltos para esta cuenta.')).toBeVisible();
+  await expect(
+    page.getByText('Clave aceptada. Modelos disponibles para esta cuenta.'),
+  ).toBeVisible();
   await page.locator('.agent-model-picker select').selectOption('gpt-5.4-mini');
   await page.getByRole('button', { name: 'Google Gemini' }).click();
   await expect(secret).toHaveValue('');
   await expect(page.locator('.agent-model-picker select')).toHaveValue('');
   await secret.fill('k');
   await validate.click();
-  await expect(page.getByText(/El descubrimiento no quedó verificado/)).toBeVisible();
+  await expect(page.getByText(/IACP no pudo verificar la lista/)).toBeVisible();
   await expect(page.getByRole('option', { name: 'gemini-fixture', exact: true })).toHaveCount(1);
   await expect(
     page.getByRole('option', { name: 'unverified-account-model', exact: true }),
@@ -887,14 +977,16 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await expect(secret).toHaveValue('');
   await secret.fill(byokSecret);
   await validate.click();
-  await expect(page.getByText('Clave aceptada. Modelos devueltos para esta cuenta.')).toBeVisible();
-  await page.getByLabel('Buscar modelo').fill('gpt-5.4-mini');
+  await expect(
+    page.getByText('Clave aceptada. Modelos disponibles para esta cuenta.'),
+  ).toBeVisible();
+  await page.getByLabel('Buscar un modelo').fill('gpt-5.4-mini');
   await expect(page.getByRole('option', { name: 'fixture-a', exact: true })).toHaveCount(0);
   await page.locator('.agent-model-picker select').selectOption('gpt-5.4-mini');
   await page.getByRole('checkbox', { name: /Telegram/ }).check();
   await page.getByLabel('Telegram Bot Token').fill('12345:telegramFakeTokenForTestOnly');
   await page.getByLabel('Allowed user IDs').fill('12345678');
-  await page.getByLabel('Agent display name').fill('Hermes QA');
+  await page.getByLabel('Nombre del agente').fill('Hermes QA');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByTestId('wizard-domain-stage')).toBeVisible();
   await page.getByRole('button', { name: 'Custom Cyberfuel subdomain' }).click();
@@ -905,7 +997,7 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await page.getByRole('button', { name: 'Bring your own domain' }).click();
   await page.getByLabel('External domain').fill('agent.example.org');
   await screenshot(page, 'hermes-byod-domain.png');
-  await page.getByRole('button', { name: /Review & deploy/ }).click();
+  await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
   await expect(page.getByTestId('wizard-review-stage')).toBeVisible();
   await page.locator('.technical-request-preview summary').click();
   await expect(page.locator('.technical-request-preview')).toContainText('[REDACTADO]');
@@ -992,14 +1084,14 @@ test('Nextcloud, n8n, OpenClaw, CRM modes and AI management use the shared catal
   await expect(page.getByRole('button', { name: 'Google Gemini' })).toHaveCount(0);
   await screenshot(page, 'openclaw-agent-configuration.png');
   await page.getByRole('button', { name: /Conectar mi cuenta/ }).click();
-  await expect(page.getByLabel('Provider API key')).toHaveCount(0);
+  await expect(page.getByLabel('Clave API del proveedor')).toHaveCount(0);
   await expect(page.getByRole('option', { name: 'codex-fixture' })).toBeAttached();
   await page.getByRole('button', { name: /Utilizar mi propia API key/ }).click();
   await page.getByRole('button', { name: 'Google Gemini' }).click();
   await expect(page.getByRole('option', { name: 'gemini-fixture' })).toBeAttached();
-  await page.getByLabel('Provider API key').fill('openclaw-test-key');
+  await page.getByLabel('Clave API del proveedor').fill('openclaw-test-key');
   await page.getByRole('button', { name: 'Anthropic' }).click();
-  await expect(page.getByLabel('Provider API key')).toHaveValue('');
+  await expect(page.getByLabel('Clave API del proveedor')).toHaveValue('');
   await expect(page.getByRole('option', { name: 'gemini-fixture' })).toHaveCount(0);
   await expect(page.getByRole('option', { name: 'claude-fixture' })).toBeAttached();
   await screenshot(page, 'openclaw-provider-switch.png');
@@ -1041,7 +1133,9 @@ test('Nextcloud, n8n, OpenClaw, CRM modes and AI management use the shared catal
   await expect(page.getByLabel('Proveedor de IA')).toHaveValue('openai');
   await page.getByRole('textbox', { name: 'API key' }).fill(managementKey);
   await page.getByRole('button', { name: 'Validar clave y consultar modelos' }).click();
-  await expect(page.getByText('Clave aceptada. Modelos devueltos para esta cuenta.')).toBeVisible();
+  await expect(
+    page.getByText('Clave aceptada. Modelos disponibles para esta cuenta.'),
+  ).toBeVisible();
   await page.locator('.agent-model-picker select').selectOption('gpt-5.4-mini');
   await page.getByRole('button', { name: 'Solicitar reautenticación a IACP' }).click();
   await expect.poll(() => reauthenticationPayload).not.toBeNull();

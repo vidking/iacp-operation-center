@@ -19,7 +19,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AgentModelPicker } from '../agent-model-picker';
-import { providerDisplayName } from '../provider-presentation';
+import {
+  channelLogoAsset,
+  providerDisplayName,
+  providerLogoAsset,
+  providerMonogram,
+} from '../provider-presentation';
 import { useAgentModelDiscovery } from '../agent-model-discovery';
 import { ApiError, apiClient, type ServiceCreateInput } from '@iacoc/api-client';
 import {
@@ -92,18 +97,26 @@ type TrackingRecord = {
 const kvmNetworkProfiles = ['lab_dhcp', 'prod_static'];
 
 const stepLabels: Record<StepId, WizardStep> = {
-  product: { id: 'product', title: 'Product', subtitle: 'Choose a platform service' },
-  plan: { id: 'plan', title: 'Plan', subtitle: 'Compare published resources' },
-  image: { id: 'image', title: 'Image', subtitle: 'Choose a compatible operating system' },
+  product: { id: 'product', title: 'Producto', subtitle: 'Elige un servicio publicado' },
+  plan: { id: 'plan', title: 'Plan', subtitle: 'Compara los recursos disponibles' },
+  image: { id: 'image', title: 'Sistema operativo', subtitle: 'Elige una imagen compatible' },
   infrastructure: {
     id: 'infrastructure',
-    title: 'Infrastructure',
-    subtitle: 'Name, network and access',
+    title: 'Servidor y acceso',
+    subtitle: 'Nombre, red y acceso inicial',
   },
-  application: { id: 'application', title: 'Application', subtitle: 'Product-specific settings' },
-  agent: { id: 'agent', title: 'AI configuration', subtitle: 'Authentication and integrations' },
-  domain: { id: 'domain', title: 'Domain', subtitle: 'Publication options from IACP' },
-  review: { id: 'review', title: 'Review & deploy', subtitle: 'Confirm the request sent to IACP' },
+  application: { id: 'application', title: 'Aplicación', subtitle: 'Ajustes para este producto' },
+  agent: {
+    id: 'agent',
+    title: 'Configuración de IA',
+    subtitle: 'Proveedor, acceso e integraciones',
+  },
+  domain: { id: 'domain', title: 'Dominio', subtitle: 'Opciones de publicación de IACP' },
+  review: {
+    id: 'review',
+    title: 'Revisar y desplegar',
+    subtitle: 'Confirma la solicitud enviada a IACP',
+  },
 };
 
 const trackStoragePrefix = 'iacoc-v2-provisioning-track:';
@@ -230,6 +243,28 @@ function humanize(value: string) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+function translatedAgentFieldLabel(path: string, label: unknown) {
+  const byPath: Record<string, string> = {
+    'configuration.agent_bootstrap.model.auth_mode': 'Cómo conectar tu cuenta',
+    'configuration.agent_bootstrap.model.provider': 'Proveedor de IA',
+    'configuration.agent_bootstrap.model.model_id': 'Modelo de IA',
+    'configuration.agent_bootstrap.channels': 'Canales de comunicación',
+    'configuration.agent_bootstrap.agent.display_name': 'Nombre del agente',
+    'configuration.agent_bootstrap.agent.timezone': 'Zona horaria',
+  };
+  if (byPath[path]) return byPath[path];
+  const value = typeof label === 'string' ? label : '';
+  const byLabel: Record<string, string> = {
+    'Authentication mode': 'Cómo conectar tu cuenta',
+    'AI provider': 'Proveedor de IA',
+    Model: 'Modelo de IA',
+    'Optional channels': 'Canales de comunicación',
+    'Agent display name': 'Nombre del agente',
+    Timezone: 'Zona horaria',
+  };
+  return byLabel[value] ?? value;
+}
+
 function valueForPath(values: Record<string, unknown>, path: string) {
   return path.split('.').reduce<unknown>((current, key) => {
     if (!current || typeof current !== 'object' || Array.isArray(current)) return undefined;
@@ -252,6 +287,24 @@ function appStatusCategory(product: Record<string, unknown>) {
 
 function productCategory(product: Record<string, unknown>) {
   return product.application_id === 'kvm' ? 'Virtual Machines' : appStatusCategory(product);
+}
+
+function productCategoryLabel(value: string) {
+  const labels: Record<string, string> = {
+    'AI Agents': 'Agentes de IA',
+    Applications: 'Aplicaciones',
+    'Virtual Machines': 'Máquinas virtuales',
+  };
+  return labels[value] ?? humanize(value);
+}
+
+function authModeLabel(value: string) {
+  const labels: Record<string, string> = {
+    api_key: 'Clave de API propia',
+    oauth: 'Conectar mi cuenta',
+    managed_credits: 'Acceso administrado',
+  };
+  return labels[value.toLowerCase()] ?? humanize(value);
 }
 
 function statusTone(value: unknown) {
@@ -406,7 +459,10 @@ function CatalogFieldInput({
   onSecretChange: (name: string, value: string) => void;
 }) {
   const path = field.path;
-  const title = String(field.label ?? humanize(path.split('.').at(-1) ?? path));
+  const title =
+    path === 'secrets.provider_api_key'
+      ? 'Clave API del proveedor'
+      : translatedAgentFieldLabel(path, field.label ?? humanize(path.split('.').at(-1) ?? path));
   const help = typeof field.help === 'string' ? field.help : '';
   const type = String(field.type ?? 'text');
   const source = String(field.enum_source ?? '');
@@ -423,6 +479,27 @@ function CatalogFieldInput({
     path.endsWith('.auth_mode') ||
     path === 'publication.mode';
 
+  // A model field must remain catalog controlled even when the catalog currently has no
+  // compatible choices. Falling through to the generic text input would treat an arbitrary
+  // identifier as supported. IACP does not currently publish an explicit custom-model option.
+  if (source === 'models' && options.length === 0)
+    return (
+      <fieldset className="schema-field-block" data-choice-source="models" key={path}>
+        <legend>{title}</legend>
+        {help ? <p>{help}</p> : null}
+        <label className="schema-field">
+          {title}
+          <select aria-label={title} disabled value="">
+            <option value="">Modelos no publicados</option>
+          </select>
+        </label>
+        <p role="status">
+          IACP no publicó modelos compatibles para esta selección. No se acepta un identificador
+          personalizado sin respaldo explícito del contrato.
+        </p>
+      </fieldset>
+    );
+
   if (type === 'channel-list') {
     const channels = optionRecords(application.channels);
     const selected = Array.isArray(value) ? optionRecords(value) : [];
@@ -437,9 +514,10 @@ function CatalogFieldInput({
             const fields = optionRecords(channel.ui_fields);
             const secrets = stringOptions(channel.required_secrets);
             const supported = channel.enabled === true && channel.configuration_supported === true;
+            const logo = channelLogoAsset(id);
             return (
               <div className="schema-channel-card" key={id}>
-                <label className="setting-toggle">
+                <label className="setting-toggle schema-channel-toggle">
                   <input
                     type="checkbox"
                     checked={active}
@@ -453,11 +531,16 @@ function CatalogFieldInput({
                       onChange(next);
                     }}
                   />
+                  {logo ? (
+                    <span className="channel-option-mark" aria-hidden="true">
+                      <img src={`/branding/integrations/${logo}.svg`} alt="" />
+                    </span>
+                  ) : null}
                   <span>
                     <strong>{remoteText(channel, ['label', 'id'])}</strong>
                     <small>
                       {optionStatusLabel(channel.status) ||
-                        (supported ? 'Configurable' : 'No disponible')}
+                        (supported ? 'Disponible para configurar' : 'No disponible')}
                     </small>
                   </span>
                 </label>
@@ -583,12 +666,12 @@ function CatalogFieldInput({
 
   if ((type === 'select' || source === 'models') && isVisualChoice && options.length > 0)
     return (
-      <fieldset className="schema-field-block" key={path}>
+      <fieldset className="schema-field-block" data-choice-source={source || undefined} key={path}>
         <legend>{title}</legend>
         {help ? <p>{help}</p> : null}
         {showModelSearch && (
           <label className="schema-field">
-            Buscar modelo
+            Buscar un modelo
             <input
               type="search"
               value={modelSearch}
@@ -614,11 +697,38 @@ function CatalogFieldInput({
               <span className="schema-choice-check">
                 {value === option.id ? <Check size={15} /> : null}
               </span>
+              {source === 'providers' ? (
+                <span
+                  className={[
+                    'provider-option-mark',
+                    providerLogoAsset(option.id) ? 'provider-option-mark-logo' : '',
+                    `provider-mark-${option.id.replace(/[^a-z0-9-]/giu, '-')}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  aria-hidden="true"
+                >
+                  {providerLogoAsset(option.id) ? (
+                    <img
+                      src={`/branding/integrations/${providerLogoAsset(option.id)}.svg`}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ) : (
+                    providerMonogram(option.id)
+                  )}
+                </span>
+              ) : null}
               <strong>{option.label}</strong>
               <small>
                 {option.detail ||
                   optionStatusLabel(option.status) ||
-                  (source === 'auth_modes' ? authModeDescription(option.id) : 'Published by IACP')}
+                  (source === 'auth_modes'
+                    ? authModeDescription(option.id)
+                    : source === 'providers'
+                      ? 'Opción publicada en el catálogo'
+                      : 'Publicado por IACP')}
               </small>
             </button>
           ))}
@@ -635,7 +745,7 @@ function CatalogFieldInput({
           required={field.required === true}
           onChange={(event) => onChange(event.target.value)}
         >
-          <option value="">Choose an option</option>
+          <option value="">Selecciona una opción</option>
           {options.map((option) => (
             <option key={option.id} value={option.id} disabled={option.disabled}>
               {option.label}
@@ -724,10 +834,10 @@ function optionStatusLabel(status: unknown) {
 
 function authModeDescription(value: string) {
   if (/oauth|subscription/i.test(value))
-    return 'IACP will continue the supported subscription authorization flow after deployment.';
+    return 'IACP continuará el flujo de autorización publicado después del despliegue.';
   if (/api[_-]?key|byok/i.test(value))
-    return 'Supply a provider credential through this protected form.';
-  return 'Authentication mode as published by IACP.';
+    return 'Envía la credencial del proveedor mediante este formulario protegido.';
+  return 'Modalidad de autenticación publicada por IACP.';
 }
 
 function WizardStepper({
@@ -826,11 +936,11 @@ function DeploymentSummary({
     'Select a product',
   );
   return (
-    <aside className="deployment-summary" aria-label="Deployment summary">
+    <aside className="deployment-summary" aria-label="Resumen del despliegue">
       <div className="deployment-summary-heading">
         <div>
-          <span className="eyebrow">LIVE SUMMARY</span>
-          <h3>Deployment</h3>
+          <span className="eyebrow">RESUMEN</span>
+          <h3>Despliegue</h3>
         </div>
         <Cloud size={17} />
       </div>
@@ -838,24 +948,34 @@ function DeploymentSummary({
         <ProductLogo productId={productId} label={productName} />
         <span>
           <strong>{productName}</strong>
-          <small>{product ? humanize(productCategory(product)) : 'Choose from the catalog'}</small>
+          <small>
+            {product
+              ? productCategoryLabel(productCategory(product))
+              : 'Elige un producto del catálogo'}
+          </small>
         </span>
       </div>
       <div className="deployment-summary-facts">
-        <SummaryRow label="Instance" value={name || 'Not named'} />
-        <SummaryRow label="Plan" value={remoteText(plan, ['plan_id'], 'Not selected')} />
-        <SummaryRow label="Image" value={remoteText(image, ['tag', 'image_id'], 'Not selected')} />
+        <SummaryRow label="Servidor" value={name || 'Sin nombre'} />
+        <SummaryRow
+          label="Plan"
+          value={remoteText(plan, ['display_name', 'label', 'name', 'plan_id'], 'Sin seleccionar')}
+        />
+        <SummaryRow
+          label="Sistema operativo"
+          value={remoteText(image, ['display_name', 'label', 'tag', 'image_id'], 'Sin seleccionar')}
+        />
         {network ? (
-          <SummaryRow label="Network" value={remoteText(network, ['label', 'profile_id'])} />
+          <SummaryRow label="Red" value={remoteText(network, ['label', 'profile_id'])} />
         ) : null}
-        {productId !== 'kvm' && domain ? <SummaryRow label="Domain" value={domain} /> : null}
-        {auth ? <SummaryRow label="Authentication" value={humanize(auth)} /> : null}
+        {productId !== 'kvm' && domain ? <SummaryRow label="Dominio" value={domain} /> : null}
+        {auth ? <SummaryRow label="Acceso" value={authModeLabel(auth)} /> : null}
       </div>
       <div className="deployment-summary-environment">
         <span className="summary-env-dot" />
         <span>
-          <strong>DEV · lab</strong>
-          <small>{connection?.name ?? 'No active IACP connection'}</small>
+          <strong>DEV · laboratorio</strong>
+          <small>{connection?.name ?? 'Sin conexión IACP activa'}</small>
         </span>
       </div>
       <div className={['deployment-summary-validity', valid ? 'summary-ready' : ''].join(' ')}>
@@ -895,7 +1015,7 @@ function PublishedFieldGroup({
   return (
     <div className="published-field-group">
       <div className="published-field-heading">
-        <span className="eyebrow">PUBLISHED BY IACP</span>
+        <span className="eyebrow">PUBLICADO POR IACP</span>
         <h3>{title}</h3>
       </div>
       <div className="schema-field-grid">
@@ -2140,12 +2260,12 @@ export function UnifiedProvisioningWizard({
       }
       title={
         source === 'marketplace'
-          ? 'Cloud Marketplace'
+          ? 'Marketplace en la nube'
           : source === 'crm'
             ? 'Provisioning Simulator'
-            : 'Provisioning Studio'
+            : 'Despliega un recurso'
       }
-      description="Choose an IACP-published product, configure its real capabilities, and track the resulting operation."
+      description="Elige un producto publicado por IACP y configura sus opciones disponibles."
     >
       {source === 'crm' ? (
         <div className="crm-experience-switch" role="group" aria-label="CRM Simulator presentation">
@@ -2587,16 +2707,16 @@ export function UnifiedProvisioningWizard({
                   <Sparkles size={20} />
                 </span>
                 <span>
-                  <strong>Agent bootstrap and model access</strong>
+                  <strong>Conecta el agente con tu proveedor de IA</strong>
                   <small>
-                    Available choices come from this agent's live catalog entry. An accepted request
-                    does not mean the agent is authenticated or functional.
+                    Proveedores, modelos y canales disponibles según el catálogo de IACP para este
+                    agente.
                   </small>
                 </span>
               </div>
               {applicationFields.length ? (
                 <PublishedFieldGroup
-                  title="Agent configuration"
+                  title="Configuración del agente"
                   fields={applicationFields.filter((field) => {
                     if (field.path === modelPath) return false;
                     const conditions = objectValue(field.visible_if);
@@ -2636,14 +2756,14 @@ export function UnifiedProvisioningWizard({
                   <span>
                     <strong>
                       {/oauth|subscription/i.test(selectedAuth)
-                        ? 'OAuth authorization continues after deployment'
+                        ? 'Conectarás tu cuenta después del despliegue'
                         : /api[_-]?key|byok/i.test(selectedAuth)
-                          ? 'BYOK credential is sent through the protected request path'
-                          : 'Authentication mode selected'}
+                          ? 'La clave se valida mediante IACP antes de desplegar'
+                          : 'Modalidad de acceso seleccionada'}
                     </strong>
                     <small>
-                      La lista del catálogo y una respuesta del proveedor se muestran como
-                      evidencias distintas.
+                      Las recomendaciones y los modelos verificados de tu cuenta se identifican por
+                      separado.
                     </small>
                   </span>
                 </div>
@@ -2932,7 +3052,10 @@ export function UnifiedProvisioningWizard({
                 <SummaryRow label="Network" value={filteredProfileLabel} />
                 <SummaryRow label="Domain" value={selectedDomain || 'Not requested'} />
                 {selectedAuth ? (
-                  <SummaryRow label="Agent auth" value={humanize(selectedAuth)} />
+                  <SummaryRow
+                    label="Autenticación del agente"
+                    value={authModeLabel(selectedAuth)}
+                  />
                 ) : null}
                 <SummaryRow label="Environment" value="DEV · lab" />
               </div>

@@ -151,9 +151,10 @@ body {
   gap: 12px;
 }
 .portal-main .page-heading h1 {
-  font-size: clamp(26px, 3.3vw, 40px);
-  line-height: 1.12;
-  letter-spacing: -0.04em;
+  margin-block: 0;
+  font-size: clamp(23px, 2vw, 28px);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
 }
 .portal-main .page-heading-context {
   display: none;
@@ -538,7 +539,9 @@ body {
   display: none;
 }
 .portal-shell .provisioning-wizard-main {
-  padding: clamp(15px, 3vw, 30px);
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 .portal-shell .provisioning-wizard-main,
 .portal-shell .deployment-summary {
@@ -546,11 +549,25 @@ body {
   background: var(--surface);
 }
 .portal-shell .wizard-stage-heading h2 {
-  font-size: clamp(24px, 3vw, 33px);
-  letter-spacing: -0.035em;
+  font-size: clamp(21px, 2vw, 24px);
+  letter-spacing: -0.025em;
+}
+.portal-shell .wizard-stage-heading {
+  margin-bottom: 14px;
+  padding-bottom: 0;
+  border: 0;
+}
+.portal-shell .wizard-stage-heading .eyebrow {
+  display: none;
+}
+.portal-shell .wizard-stage-heading p {
+  font-size: 13px;
 }
 .portal-shell .deployment-summary {
   top: 82px;
+}
+.portal-shell .deployment-summary-facts {
+  grid-template-columns: minmax(0, 1fr);
 }
 .portal-shell .portal-catalog .provisioning-wizard-main {
   grid-column: 1 / -1;
@@ -561,6 +578,183 @@ body {
 .portal-shell .portal-catalog > .deployment-summary,
 .portal-shell .portal-catalog > .wizard-stepper {
   display: none;
+}
+.portal-shell .agent-configuration-intro {
+  gap: 14px;
+  padding: 0 0 17px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+@media (max-width: 1180px) {
+  .portal-shell .provisioning-wizard-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .portal-shell .deployment-summary {
+    position: static;
+  }
+}
+.portal-shell .agent-configuration-intro .agent-intro-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.portal-shell .agent-configuration-intro strong {
+  font-size: 17px;
+  font-weight: 650;
+}
+.portal-shell .agent-configuration-intro small {
+  max-width: 62ch;
+  font-size: 12px;
+}
+.portal-shell .schema-field-block[data-choice-source='providers'],
+.portal-shell .schema-field-block.schema-channel-list {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.portal-shell .schema-field-block[data-choice-source='providers'] > legend,
+.portal-shell .schema-field-block.schema-channel-list > legend {
+  margin-bottom: 12px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 650;
+}
+.portal-shell .schema-field-block[data-choice-source='providers'] .schema-choice-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 11px;
+}
+.portal-shell .schema-field-block[data-choice-source='providers'] .schema-choice-card {
+  position: relative;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-content: center;
+  min-height: 86px;
+  padding: 16px 43px 16px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.portal-shell .schema-field-block[data-choice-source='providers'] .schema-choice-check {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  grid-row: auto;
+  width: 19px;
+  height: 19px;
+}
+.provider-option-mark {
+  display: grid;
+  place-items: center;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--surface-soft);
+  font-size: 20px;
+  font-weight: 700;
+}
+.provider-mark-google,
+.provider-mark-gemini {
+  color: #4285f4;
+  background: color-mix(in srgb, #4285f4 12%, var(--surface));
+}
+.provider-mark-anthropic {
+  color: #d97757;
+  background: color-mix(in srgb, #d97757 13%, var(--surface));
+}
+.provider-mark-openai,
+.provider-mark-openai-codex {
+  color: var(--text);
+}
+.provider-option-mark-logo {
+  padding: 7px;
+  border-color: #e3e5eb;
+  background: #fff;
+}
+.provider-option-mark-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.portal-shell .schema-channel-toggle {
+  align-items: center;
+}
+.channel-option-mark {
+  display: grid;
+  flex: 0 0 34px;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 6px;
+  border: 1px solid #e3e5eb;
+  border-radius: 9px;
+  background: #fff;
+}
+.channel-option-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.portal-shell .schema-field-block[data-choice-source='providers'] .schema-choice-card strong {
+  align-self: end;
+  font-size: 14px;
+  font-weight: 650;
+}
+.portal-shell .schema-field-block[data-choice-source='providers'] .schema-choice-card small {
+  align-self: start;
+  grid-column: 2;
+  font-size: 11px;
+}
+.portal-shell .schema-channel-card {
+  gap: 13px;
+  padding: 14px;
+  border-radius: 12px;
+}
+.portal-shell .schema-channel-card .setting-toggle strong {
+  font-size: 13px;
+}
+.portal-shell .schema-channel-card .setting-toggle small,
+.portal-shell .schema-channel-card > label small {
+  font-size: 11px;
+}
+.portal-shell .schema-channel-card > label:not(.setting-toggle) {
+  font-size: 12px;
+}
+.portal-shell .agent-auth-guidance {
+  padding: 12px 14px;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+.portal-shell .agent-auth-guidance strong {
+  font-size: 13px;
+}
+.portal-shell .agent-auth-guidance small {
+  font-size: 11px;
+}
+.portal-shell .agent-model-picker {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+.portal-shell .agent-model-picker legend {
+  font-size: 15px;
+  font-weight: 650;
+}
+.portal-shell .agent-model-picker input,
+.portal-shell .agent-model-picker select {
+  min-height: 43px;
+  font-size: 13px;
+}
+.portal-shell .agent-model-picker p,
+.portal-shell .agent-model-picker label {
+  font-size: 12px;
 }
 .portal-shell .market-product-card,
 .portal-shell .market-plan-card,
@@ -632,9 +826,6 @@ body {
   }
   .resource-nav-identity {
     grid-column: 1 / -1;
-  }
-  .portal-shell .deployment-summary {
-    order: 0;
   }
   .portal-welcome,
   .portal-empty {
@@ -902,12 +1093,6 @@ body {
     min-height: 0;
   }
 }
-@media (max-width: 900px) {
-  .portal-shell .deployment-summary {
-    order: 0;
-  }
-}
-
 .portal-main .page-frame:has(.resource-breadcrumb) .page-heading {
   margin-block-end: 4px;
 }

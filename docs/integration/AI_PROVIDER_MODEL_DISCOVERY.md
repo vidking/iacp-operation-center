@@ -1,5 +1,15 @@
 # Descubrimiento de proveedores y modelos para Hermes y OpenClaw
 
+## Reconciliación actual con DEV · 15 de diciembre de 2026
+
+La lectura de solo consulta del runtime DEV observó la imagen de IACP `7851141c8ab43f42539c36eec74eeb4d7908d09d`. El OpenAPI publicado permanece en 1.0.0, 93 rutas y SHA-256 `0c5540a080b1b3caad8d4bb1a9f9030b2f70297168957e3cd30c51c18d578f94`.
+
+El OpenAPI efectivo publica `POST /v1/agent-providers/models`. `AgentModelsRequest.provider` permite `anthropic`, `cyberfuel-router`, `deepseek`, `google`, `nous`, `openai`, `openai-compatible`, `openrouter` y `xai`; requiere `provider_api_key` y permite `base_url` opcional. La respuesta `200` sigue con schema `{}` y no declara `verified`, `available_models` ni `recommended_models`.
+
+El schema de `AgentBootstrapModel` publica el mismo conjunto más `openai-codex`; `model_id` es una cadena con patrón de caracteres, no un catálogo ni una declaración de disponibilidad personalizada. La UI, por ello, solo permite IDs que devuelve el catálogo del producto/modo o una consulta BYOK verificada por IACP. El catálogo filtrado por aplicación sigue siendo quien determina la compatibilidad efectiva; que un proveedor aparezca en el schema general de descubrimiento no habilita su uso con cada agente. DEV no publica una bandera de `custom model` para este flujo. Cuando un campo `enum_source=models` llega sin opciones, IACoC muestra una selección deshabilitada y no ofrece entrada libre.
+
+El formulario de `/docs` y el BFF del portal usan el endpoint de IACP; el navegador del portal no llama directamente al proveedor. Los proveedores/canales conocidos tienen marcas servidas localmente. Los IDs nuevos se muestran con monograma y siguen sujetos al catálogo; el mapa visual no habilita capacidades.
+
 ## Contrato de IACP
 
 El formulario oficial de /docs consulta POST /v1/agent-providers/models con provider, provider_api_key y base_url opcional. base_url corresponde a openai-compatible. La respuesta que consume el frontend de /docs incluye verified, available_models y recommended_models. El esquema de respuesta todavía no está declarado en el OpenAPI desplegado.
@@ -47,3 +57,12 @@ IACP actualmente consolida fallos del proveedor, timeout y respuestas no válida
 - Las claves permanecen en estado efímero del formulario; la regresión comprueba que no entran a `localStorage`. Las capturas publicadas para esta iteración no contienen credenciales y el trace de Playwright para el proyecto de aprovisionamiento está desactivado.
 - DEV: el OpenAPI auditado conserva 93 rutas y el hash `0c5540a080b1b3caad8d4bb1a9f9030b2f70297168957e3cd30c51c18d578f94`. La respuesta de `POST /v1/agent-providers/models` aún carece de schema OpenAPI.
 - `LIVE_GUI_PASS` para descubrimiento de modelos: `BLOCKED`. No se dispone de una API key de proveedor autorizada para prueba. No usar la Bearer de integración como clave del proveedor ni probar credenciales ajenas. IACP además consolida timeout, rate limit y fallos del proveedor como `SERVICE_AGENT_PROVIDER_UNREACHABLE` HTTP 503, limitando el diagnóstico del consumidor.
+
+## Iteración RC13-QA · descubrimiento dinámico y distribución responsive
+
+- Se añadieron marcas locales de proveedor/canal para IDs conocidos, nombres de modalidad más claros y etiquetas localizadas en el paso de agente. Las marcas solo decoran entradas habilitadas por el catálogo IACP; identificadores nuevos usan monogramas.
+- Se corrigió el resumen del wizard que comprimía el formulario en tablet. Permanece como columna lateral en desktop y pasa a una columna completa en viewports de 1180 px o menos. Las capturas muestran la distribución a 1920×1080, 1440×900, 1280×800, 768×900 y 390×844.
+- La regresión `a model field without IACP-published choices never becomes free text` cubre un schema de prueba `type=text, enum_source=models` sin modelos: el usuario recibe un selector deshabilitado, no una entrada de texto libre. Otra aserción visual comprueba la geometría lateral/apilada del resumen para Hermes y OpenClaw.
+- Validación local en runner Docker, con red de salida deshabilitada: lint PASS (un warning preexistente de Fast Refresh), TypeScript PASS, workspace 80/80, build PASS, Playwright 116/116 sin skips, BFF/persistencia 45/45, `contract:drift` PASS contra el snapshot auditado y `docker compose config --quiet` PASS. Los errores ECONNREFUSED del proxy Vite son esperados en este runner aislado; la campaña usa fixtures y no son respuestas LIVE.
+- Chromium produjo diez capturas fixture; se inspeccionó cada tamaño. Las claves estaban vacías y no se guardó ninguna captura durante validación con credenciales de prueba. Aún quedan etiquetas secundarias en inglés y la pantalla conserva partes del shell actual. `VISUAL_PASS` sigue `NOT_APPROVED`; las capturas no certifican la reconstrucción completa hPanel.
+- `LIVE_GUI_PASS` para descubrir modelos con credencial autorizada sigue `BLOCKED`: no hay API key de proveedor habilitada para esta campaña. No se usó el Bearer DEV como credencial de proveedor. Publicación OCI y actualización del laboratorio corresponden al cierre RC13-QA y no deben atribuirse al digest RC12.

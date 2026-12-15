@@ -27,14 +27,17 @@ El resultado de esta revisión es parcial. Las capturas no acreditan `VISUAL_PAS
 
 ## Selector dinámico de modelos · evidencia local con fixtures
 
-Estas capturas corresponden a Chromium al 100 % de zoom y usan fixtures locales identificados por la pantalla. No sustituyen respuestas LIVE de IACP. Las capturas publicadas se inspeccionaron una por una; se excluyeron los estados con credenciales de prueba ingresadas.
+Estas capturas corresponden a Chromium al 100 % de zoom y usan fixtures locales identificados por la pantalla. No sustituyen respuestas LIVE de IACP. Las capturas de Hermes BYOK y cambio de proveedor de OpenClaw se inspeccionaron individualmente; se excluyeron estados con credenciales de prueba ingresadas. Los logos conocidos se sirven como SVG locales; los proveedores futuros conservan monogramas sin alterar la lista del catálogo.
 
 La imagen del digest publicado se abrió en Chromium a 1440 × 900 contra el laboratorio local sin iniciar sesión. La GUI respondió HTTP 200 y mostró el estado de sesión requerida; no se reutilizó ni capturó una sesión autorizada. [Captura del digest RC12](rc12-digest-login-1440x900.png). Esto comprueba carga del frontend de la imagen publicada, no la navegación autenticada ni la integración LIVE con IACP.
 
-| Flujo | Evidencia |
-| --- | --- |
-| Configuración OAuth de OpenClaw en escritorio | [1920 × 1080](ai-model-discovery/openclaw-oauth-1920x1080-fixture.png) |
-| Cambio de Google Gemini a Anthropic en BYOK | [1440 × 900](ai-model-discovery/openclaw-provider-switch-1440x900-fixture.png) · [390 × 844](ai-model-discovery/openclaw-provider-switch-390x844-fixture.png) |
-| Gestión contextual de Hermes con selección descubierta | [1280 × 800](ai-model-discovery/agent-management-1280x800-fixture.png) · [1440 × 900](ai-model-discovery/agent-management-1440x900-fixture.png) |
+| Flujo | 1920 × 1080 | 1440 × 900 | 1280 × 800 | Tablet 768 × 900 | Móvil 390 × 844 |
+| --- | --- | --- | --- | --- | --- |
+| Hermes · BYOK sin credencial ingresada | [captura](ai-model-discovery/hermes-byok-1920x1080-fixture.png) | [captura](ai-model-discovery/hermes-byok-1440x900-fixture.png) | [captura](ai-model-discovery/hermes-byok-1280x800-fixture.png) | [captura](ai-model-discovery/hermes-byok-768x900-fixture.png) | [captura](ai-model-discovery/hermes-byok-390x844-fixture.png) |
+| OpenClaw · cambio de Google Gemini a Anthropic con clave vacía tras cambiar proveedor | [captura](ai-model-discovery/openclaw-switch-1920x1080-fixture.png) | [captura](ai-model-discovery/openclaw-switch-1440x900-fixture.png) | [captura](ai-model-discovery/openclaw-switch-1280x800-fixture.png) | [captura](ai-model-discovery/openclaw-switch-768x900-fixture.png) | [captura](ai-model-discovery/openclaw-switch-390x844-fixture.png) |
+| Configuración OAuth de OpenClaw | [captura](ai-model-discovery/openclaw-oauth-1920x1080-fixture.png) | — | — | — | — |
+| Gestión contextual de Hermes con modelo descubierto | — | [captura](ai-model-discovery/agent-management-1440x900-fixture.png) | [captura](ai-model-discovery/agent-management-1280x800-fixture.png) | — | — |
 
-La UI obtiene proveedores, modos y modelos iniciales del catálogo de IACP, muestra en OAuth solo proveedores compatibles, separa recomendaciones de descubrimiento verificado y elimina opciones incompatibles al cambiar producto, proveedor, modo o credencial. La prueba adicional cubre una respuesta `verified: false` y confirma que el modelo no verificado no se ofrece ni habilita el avance. La experiencia aún no obtiene `VISUAL_PASS`: el selector de administración conserva controles compactos y falta una revisión visual integral de Hermes/OpenClaw con datos reales y logos de proveedor.
+La UI obtiene proveedores, modos, recomendaciones, modelos y canales del catálogo de IACP; la consulta BYOK pasa por el BFF. OAuth no solicita API key. Cambiar producto, proveedor, modalidad, clave o endpoint invalida modelos y verificaciones anteriores. Una respuesta `verified: false` no acredita acceso ni habilita el avance. Un campo `enum_source=models` sin opciones queda deshabilitado y no cae a texto libre, porque DEV no publica un indicador explícito de modelo personalizado.
+
+La comparación con la referencia adjunta confirma tarjetas visuales de proveedor y canal, selector acotado y jerarquía del wizard. El resumen permanece a la derecha en escritorio y se apila a ancho completo en tablet y móvil; una regresión comprueba esa distribución. Persisten etiquetas secundarias en inglés y el resto del flujo conserva partes del shell actual. Por eso `VISUAL_PASS` continúa `NOT_APPROVED`; esta evidencia fixture no certifica LIVE ni la experiencia hPanel completa.
