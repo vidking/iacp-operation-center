@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   instanceMaintenanceRoutes,
   instanceMetrics,
@@ -18,7 +19,11 @@ import {
   projectEvidence,
   type ManagementRoute,
 } from './resource-management';
-import { managementFingerprints } from './resource-management-fingerprints';
+import {
+  instanceDockerFingerprints,
+  managementFingerprints,
+  serviceDockerWithInstallFingerprint,
+} from './resource-management-fingerprints';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   domainAttachedSchema,
@@ -1557,24 +1562,46 @@ export async function serviceManagementRequest(
   route: ManagementRoute,
   input?: { body: unknown; key: string },
   operationId?: string,
+  target: 'service' | 'instance' = 'service',
 ) {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const bare = target === 'instance';
   const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
-  const supported = (name: ManagementRoute) => {
+  const routeTemplate = (name: ManagementRoute) => {
     const [method, path] = managementRoutes[name];
-    return operationFingerprint(document, method, path) === managementFingerprints[name];
+    return {
+      method,
+      template: bare
+        ? path.replace('/service-instances/{service_id}', '/instances/{instance_id}')
+        : path,
+    };
+  };
+  const supported = (name: ManagementRoute) => {
+    const { method, template } = routeTemplate(name);
+    const fingerprint = operationFingerprint(document, method, template);
+    if (bare && name !== 'operation') {
+      return (
+        Object.hasOwn(instanceDockerFingerprints, name) &&
+        fingerprint === instanceDockerFingerprints[name as keyof typeof instanceDockerFingerprints]
+      );
+    }
+    return (
+      fingerprint === managementFingerprints[name] ||
+      (name === 'docker' && fingerprint === serviceDockerWithInstallFingerprint)
+    );
   };
   if (
-    !supported('management') ||
-    !supported(route) ||
+    !(bare ? supported('projects') && supported('docker') : supported('management')) ||
+    (!(bare && route === 'management') && !supported(route)) ||
     (input && route !== 'revokeManagement' && !supported('operation'))
   )
     throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_CONTRACT_INCOMPATIBLE' });
   const inputBody = recordValue(input?.body);
   const send = async (name: ManagementRoute, applicationId?: string) => {
-    const [method, template] = managementRoutes[name];
+    const { method, template } = routeTemplate(name);
     const path = template
       .replace('{service_id}', encodeURIComponent(serviceId))
+      .replace('{instance_id}', encodeURIComponent(serviceId))
       .replace('{guest_operation_id}', encodeURIComponent(operationId ?? ''))
       .replace('{name}', encodeURIComponent(String(inputBody?.name ?? '')))
       .replace('{domain_id}', encodeURIComponent(String(inputBody?.domainId ?? '')))
@@ -1614,18 +1641,21 @@ export async function serviceManagementRequest(
     }
   };
 
-  const management = managementEvidence.parse(await send('management'));
-  if (management.service_id !== serviceId)
+  const listing = bare
+    ? projectEvidence.omit({ service_id: true }).parse(await send('projects'))
+    : undefined;
+  const management = bare ? undefined : managementEvidence.parse(await send('management'));
+  if (management && management.service_id !== serviceId)
     throw new UpstreamResponseError(502, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
   if (route === 'management') {
     return {
-      ...management,
+      ...(listing ?? management),
       capabilities: Object.fromEntries(
         Object.keys(managementRoutes).map((key) => [key, supported(key as ManagementRoute)]),
       ),
     };
   }
-  if (route === 'revokeManagement') {
+  if (route === 'revokeManagement' && management) {
     if (management.mode === 'self_managed') return { service_id: serviceId, mode: management.mode };
     if (management.operations.some((operation) => operation.status === 'running'))
       throw new UpstreamResponseError(409, { detail: 'GUEST_OPERATION_ACTIVE' });
@@ -1634,11 +1664,11 @@ export async function serviceManagementRequest(
       throw new UpstreamResponseError(502, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
     return { service_id: serviceId, mode: 'self_managed' };
   }
-  if (management.mode !== 'managed' || (input && !management.available))
+  if ((!bare && management?.mode !== 'managed') || (input && !(listing ?? management)?.available))
     throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_UNAVAILABLE' });
   if (
     route === 'application' &&
-    !management.actions.includes(String(recordValue(input?.body)?.action))
+    !management?.actions.includes(String(recordValue(input?.body)?.action))
   )
     throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_ACTION_UNAVAILABLE' });
   if (route === 'applyDomain') {
@@ -1655,9 +1685,9 @@ export async function serviceManagementRequest(
   if (route === 'removeProject' || route === 'updateProject' || customProjectAction) {
     if (!supported('projects'))
       throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_CONTRACT_INCOMPATIBLE' });
-    const listed = projectEvidence.parse(await send('projects'));
+    const listed = listing ?? projectEvidence.parse(await send('projects'));
     if (
-      listed.service_id !== serviceId ||
+      ('service_id' in listed && listed.service_id !== serviceId) ||
       !listed.available ||
       !listed.projects.some(
         (project) => project.name === (customProjectAction ? inputBody?.project : inputBody?.name),
@@ -1681,6 +1711,7 @@ export async function serviceManagementRequest(
       throw new UpstreamResponseError(502, { detail: 'APPLICATION_SCHEMA_MISMATCH' });
     return schema;
   }
+  if (bare && route === 'projects') return listing;
   const body = await send(route);
   if (input && !route.startsWith('validate')) {
     return guestOperation.pick({ guest_operation_id: true, status: true }).parse(body);
@@ -1705,6 +1736,15 @@ export async function serviceManagementRequest(
           valid: false,
           ...(route === 'validateProject' ? { code: result?.code, path: result?.path } : {}),
         };
+  }
+  if (bare && route === 'operation') {
+    const item = guestOperation
+      .omit({ service_id: true })
+      .extend({ instance_id: z.uuid() })
+      .parse(body);
+    if (item.instance_id !== serviceId || item.guest_operation_id !== operationId)
+      throw new UpstreamResponseError(404, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
+    return withoutRemoteSecrets(item, [bearer]);
   }
   const item =
     route === 'projects'

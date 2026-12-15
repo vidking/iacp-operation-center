@@ -196,6 +196,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
   GET: [
     ...documentedIacpPaths,
     '/v1/workers',
+    /^\/v1\/instances\/[^/]+\/docker\/projects$/,
     /^\/v1\/application-schemas\/[a-z][a-z0-9_-]{0,62}$/,
     /^\/v1\/service-instances\/[^/]+\/(management|environment|docker\/projects)$/,
     /^\/v1\/guest-operations\/[^/]+$/,
@@ -210,9 +211,10 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/service-jobs\/[^/]+(?:\/(device-login|trace))?$/,
     /^\/v1\/test-campaigns\/[0-9]{1,14}$/,
   ],
-  PUT: [/^\/v1\/service-instances\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/],
+  PUT: [/^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/],
   PATCH: [/^\/v1\/service-instances\/[^/]+\/environment$/],
   POST: [
+    /^\/v1\/instances\/[^/]+\/docker\/(operations|projects(?:\/validate)?)$/,
     /^\/v1\/instances\/[^/]+\/ssh-keys$/,
     /^\/v1\/instances\/[^/]+\/snapshots(?:\/iacp_\d{14}\/restore)?$/,
     /^\/v1\/service-instances\/[^/]+\/(guest-operations|environment\/validate|docker\/(operations|projects(?:\/validate)?))$/,
@@ -231,7 +233,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/instances\/[^/]+\/ssh-keys\/[0-9a-f]{64}$/,
     /^\/v1\/instances\/[^/]+\/snapshots\/iacp_\d{14}$/,
     /^\/v1\/service-instances\/[^/]+\/management$/,
-    /^\/v1\/service-instances\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/,
+    /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/,
     /^\/v1\/instances\/[^/]+$/,
     /^\/v1\/service-instances\/[^/]+(?:\/(domains|delegations)\/[^/]+)?$/,
   ],

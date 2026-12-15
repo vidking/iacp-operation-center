@@ -15,3 +15,15 @@ export const managementFingerprints = {
   applicationSchema: '272f7948c46fdb48df27cbb47c92722ed7f0925f26c88f956125fa628fc6b73f',
   updateProject: 'de28e7e0f99b976fca3c72c1294c408483234c13989f7fc663d3b7c04923486b',
 } as const;
+
+export const instanceDockerFingerprints = {
+  projects: 'ba20f3418e55af07f69d69015ef442a5d4ca3dedb2a56e8f67d8ea47c14c36e5',
+  docker: '070b5f7e21903cb76ef124c8a838c67aa472783fca8ac4ec0b8c1abef6a294c1',
+  validateProject: '5ab6165780384c4afa62c16079f1e0a6e2b787b35161d8369e67a97499fa0b06',
+  createProject: 'b30e6304667784c864e789492388921394ce22446b71452dd3cf9443a14e6827',
+  removeProject: '07b86a020697b46353da0dce986092d5502c139b6ab2a151fffcf2e8d1d5f012',
+  updateProject: '890cac5381606ba3bf1ceedb2b801228a1252034a8d0eb904653d4ece9cb57b1',
+} as const;
+
+export const serviceDockerWithInstallFingerprint =
+  '6d3829d028cc9b2bc8bcd66ba00fcc841a8aaebc1a6b7ed64356a97e775c1ce0';

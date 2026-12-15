@@ -11,7 +11,11 @@ import { createApp } from './server';
 import { managementRoutes, operationFingerprint } from './resource-management';
 import { instanceMaintenanceRoutes } from './instance-maintenance';
 import { instanceMaintenanceFingerprints } from './instance-maintenance-fingerprints';
-import { managementFingerprints } from './resource-management-fingerprints';
+import {
+  instanceDockerFingerprints,
+  managementFingerprints,
+  serviceDockerWithInstallFingerprint,
+} from './resource-management-fingerprints';
 
 const published = JSON.parse(
   readFileSync(
@@ -22,6 +26,29 @@ const published = JSON.parse(
     'utf8',
   ),
 );
+
+const barePublished = JSON.parse(
+  readFileSync(
+    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-14_BARE_DOCKER.json', import.meta.url),
+    'utf8',
+  ),
+);
+
+it('verifica Docker para KVM y la extensión compatible de Docker para servicios', () => {
+  expect(operationFingerprint(barePublished, ...managementRoutes.docker)).toBe(
+    serviceDockerWithInstallFingerprint,
+  );
+  for (const [name, expected] of Object.entries(instanceDockerFingerprints)) {
+    const [method, template] = managementRoutes[name as keyof typeof instanceDockerFingerprints];
+    expect(
+      operationFingerprint(
+        barePublished,
+        method,
+        template.replace('/service-instances/{service_id}', '/instances/{instance_id}'),
+      ),
+    ).toBe(expected);
+  }
+});
 
 it('detecta cambios de contrato en operaciones y en sus schemas referenciados', () => {
   for (const [key, [method, path]] of Object.entries(managementRoutes)) {
@@ -82,6 +109,11 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let revocations = 0;
   let operationService = serviceId;
   let sent = 0;
+  let bareDocker = false;
+  const bareInstance = randomUUID();
+  const bareOperation = randomUUID();
+  let bareOperationInstance = bareInstance;
+  let bareInstallRequests = 0;
   const bearer = 'fixture-management-bearer';
   const snapshotName = 'iacp_20261214195000';
   const timestamp = '2026-12-14T19:50:00+00:00';
@@ -108,11 +140,30 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
       return Response.json({ tenant_id: 'remote-fixture', dependencies: {} });
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer ' + bearer);
     if (path === '/openapi.json') {
-      if (!maintenanceDrift) return Response.json(published);
+      if (!maintenanceDrift) return Response.json(bareDocker ? barePublished : published);
       const modified = structuredClone(published);
       delete modified.paths[instanceMaintenanceRoutes.metrics[1]];
       return Response.json(modified);
     }
+    if (path === '/v1/instances/' + bareInstance + '/docker/projects')
+      return Response.json({ available: true, projects: [] });
+    if (path === '/v1/instances/' + bareInstance + '/docker/operations') {
+      expect(JSON.parse(String(init?.body))).toEqual({ action: 'install' });
+      expect(new Headers(init?.headers).get('Idempotency-Key')).toBe(intent);
+      bareInstallRequests++;
+      return Response.json(
+        { guest_operation_id: bareOperation, status: 'queued' },
+        { status: 202 },
+      );
+    }
+    if (path === '/v1/guest-operations/' + bareOperation)
+      return Response.json({
+        instance_id: bareOperationInstance,
+        guest_operation_id: bareOperation,
+        action: 'docker_install',
+        status: 'succeeded',
+        result: { status: 'done', token: bearer },
+      });
     const resource = '/v1/instances/' + serviceId;
     if (path.startsWith(resource + '/ssh-keys')) {
       if (revoked)
@@ -454,6 +505,35 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     });
     operationService = randomUUID();
     expect((await app.inject(read)).statusCode).toBe(404);
+    const bareRoot = '/api/v2/instances/' + bareInstance + '/manage/';
+    const bareInstall = {
+      ...command,
+      url: bareRoot + 'docker' + query,
+      headers: admin,
+      payload: { action: 'install' },
+    };
+    expect((await app.inject(bareInstall)).statusCode).toBe(409);
+    bareDocker = true;
+    expect(
+      (await app.inject({ url: bareRoot + 'management' + query, headers: admin })).json().item
+        .capabilities.docker,
+    ).toBe(true);
+    expect((await app.inject({ ...bareInstall, headers: operator })).statusCode).toBe(403);
+    expect(
+      (await app.inject({ ...bareInstall, headers: { ...admin, 'x-csrf-token': 'bad' } }))
+        .statusCode,
+    ).toBe(403);
+    expect((await app.inject({ ...bareInstall, url: root + 'docker' + query })).statusCode).toBe(
+      400,
+    );
+    expect(bareInstallRequests).toBe(0);
+    expect((await app.inject(bareInstall)).json().item.guest_operation_id).toBe(bareOperation);
+    const bareRead = { url: bareRoot + 'operation/' + bareOperation + query, headers: admin };
+    expect((await app.inject(bareRead)).json().item.result).toEqual({ status: 'done' });
+    bareOperationInstance = randomUUID();
+    expect((await app.inject(bareRead)).statusCode).toBe(404);
+    bareDocker = false;
+
     const retentionRoute = '/api/v2/network/retained-addresses' + query;
     expect((await app.inject({ url: retentionRoute, headers: operator })).statusCode).toBe(403);
     const retention = await app.inject({ url: retentionRoute, headers: admin });
