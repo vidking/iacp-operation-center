@@ -196,6 +196,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
   GET: [
     ...documentedIacpPaths,
     '/v1/workers',
+    /^\/v1\/application-schemas\/[a-z][a-z0-9_-]{0,62}$/,
     /^\/v1\/service-instances\/[^/]+\/(management|environment|docker\/projects)$/,
     /^\/v1\/guest-operations\/[^/]+$/,
     '/v1/domains/availability',
@@ -218,11 +219,12 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/instances\/[^/]+\/reconcile$/,
     /^\/v1\/instances\/[^/]+\/dns\/reconcile$/,
     /^\/v1\/service-instances\/[^/]+\/(deliver|reauthenticate|connections)$/,
-    /^\/v1\/service-instances\/[^/]+\/domains(?:\/[^/]+\/(verify|verify-redirect|verify-alias|verify-primary|challenge|delegations))?$/,
+    /^\/v1\/service-instances\/[^/]+\/domains(?:\/[^/]+\/(verify|verify-redirect|verify-alias|verify-primary|challenge|apply|delegations))?$/,
     /^\/v1\/service-jobs\/[^/]+\/(retry|cancel)$/,
     /^\/v1\/test-campaigns\/[0-9]{1,14}\/(heartbeat|finish)$/,
   ],
   DELETE: [
+    /^\/v1\/service-instances\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/,
     /^\/v1\/instances\/[^/]+$/,
     /^\/v1\/service-instances\/[^/]+(?:\/(domains|delegations)\/[^/]+)?$/,
   ],

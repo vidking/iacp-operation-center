@@ -1,5 +1,7 @@
 import {
   environmentEvidence,
+  applicationSchemaEvidence,
+  domainChange,
   guestOperation,
   managementEvidence,
   managementRoutes,
@@ -1552,22 +1554,42 @@ export async function serviceManagementRequest(
   };
   if (!supported(route) || (input && !supported('operation')))
     throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_CONTRACT_INCOMPATIBLE' });
-  const send = async (name: ManagementRoute) => {
+  const inputBody = recordValue(input?.body);
+  const send = async (name: ManagementRoute, applicationId?: string) => {
     const [method, template] = managementRoutes[name];
     const path = template
       .replace('{service_id}', encodeURIComponent(serviceId))
       .replace('{guest_operation_id}', encodeURIComponent(operationId ?? ''))
-      .replace('{name}', encodeURIComponent(String(recordValue(input?.body)?.name ?? '')));
+      .replace('{name}', encodeURIComponent(String(inputBody?.name ?? '')))
+      .replace('{domain_id}', encodeURIComponent(String(inputBody?.domainId ?? '')))
+      .replace('{application_id}', encodeURIComponent(applicationId ?? ''));
     try {
       return (
         await requestIacpJson(config, connection.endpoint, path, bearer, {
           method,
-          ...(method !== 'GET' && input ? { body: input.body, idempotencyKey: input.key } : {}),
+          ...(input && method !== 'GET' ? { idempotencyKey: input.key } : {}),
+          ...(input && method !== 'GET' && method !== 'DELETE'
+            ? { body: name === 'applyDomain' ? { change: inputBody?.change } : input.body }
+            : {}),
         })
       ).body;
     } catch (cause) {
       if (!(cause instanceof UpstreamResponseError)) throw cause;
       const detail = recordValue(cause.body)?.detail;
+      if (name === 'validateProject' && cause.status === 422) {
+        const issue = recordValue(detail);
+        const code = issue?.code;
+        const path = issue?.path;
+        if (typeof code === 'string' && /^[A-Z][A-Z0-9_]{2,95}$/.test(code)) {
+          // Only structural Compose paths are safe to show. YAML input and excerpts stay upstream.
+          const safePath =
+            typeof path === 'string' &&
+            /^(services|volumes|networks)(?:\.[a-zA-Z0-9_-]+|\[\d+\]){0,4}$/.test(path)
+              ? path.slice(0, 140)
+              : undefined;
+          return { valid: false, code, path: safePath };
+        }
+      }
       // Never forward validation input, Compose source or environment values in errors.
       throw new UpstreamResponseError(
         cause.status,
@@ -1594,12 +1616,66 @@ export async function serviceManagementRequest(
     !management.actions.includes(String(recordValue(input?.body)?.action))
   )
     throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_ACTION_UNAVAILABLE' });
+  if (route === 'applyDomain') {
+    const { domainId, change } = domainChange.parse(input?.body);
+    const { domains } = await serviceDomains(database, config, connectionId, serviceId);
+    const target = domains.find(
+      (domain) => domain.domain_id === domainId && domain.status === 'public_dns_verified',
+    );
+    if (!target?.guest_action?.operations.some((operation) => operation.action === change))
+      throw new UpstreamResponseError(409, { detail: 'SERVICE_DOMAIN_CHANGE_NOT_AVAILABLE' });
+  }
+  if (route === 'removeProject' || route === 'updateProject') {
+    if (!supported('projects'))
+      throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_CONTRACT_INCOMPATIBLE' });
+    const listed = projectEvidence.parse(await send('projects'));
+    if (
+      listed.service_id !== serviceId ||
+      !listed.available ||
+      !listed.projects.some((project) => project.name === inputBody?.name)
+    )
+      throw new UpstreamResponseError(409, { detail: 'CUSTOM_PROJECT_NOT_AVAILABLE' });
+  }
+  if (route === 'applicationSchema') {
+    const resource = await getServiceResource(
+      database,
+      config,
+      connectionId,
+      'service-instances',
+      serviceId,
+    );
+    const applicationId = resource.application_id;
+    if (typeof applicationId !== 'string' || !/^[a-z][a-z0-9_-]{0,62}$/.test(applicationId))
+      throw new UpstreamResponseError(409, { detail: 'APPLICATION_SCHEMA_NOT_AVAILABLE' });
+    const schema = applicationSchemaEvidence.parse(await send(route, applicationId));
+    if (schema.application_id !== applicationId)
+      throw new UpstreamResponseError(502, { detail: 'APPLICATION_SCHEMA_MISMATCH' });
+    return schema;
+  }
   const body = await send(route);
   if (input && !route.startsWith('validate')) {
     return guestOperation.pick({ guest_operation_id: true, status: true }).parse(body);
   }
   if (route === 'validateProject' || route === 'validateEnvironment') {
-    return { valid: recordValue(body)?.valid === true };
+    const result = recordValue(body);
+    return result?.valid === true
+      ? {
+          valid: true,
+          ...(route === 'validateProject'
+            ? {
+                services: Array.isArray(result.services)
+                  ? result.services.filter(
+                      (item): item is string =>
+                        typeof item === 'string' && /^[a-zA-Z0-9_.-]{1,64}$/.test(item),
+                    )
+                  : [],
+              }
+            : {}),
+        }
+      : {
+          valid: false,
+          ...(route === 'validateProject' ? { code: result?.code, path: result?.path } : {}),
+        };
   }
   const item =
     route === 'projects'

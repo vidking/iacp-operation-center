@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { domainDelegationOfferSchema } from '@iacoc/contracts';
 import { z } from 'zod';
 
 const servicePath = '/v1/service-instances/{service_id}';
@@ -14,6 +15,9 @@ export const managementRoutes = {
   applyEnvironment: ['PATCH', servicePath + '/environment'],
   validateProject: ['POST', servicePath + '/docker/projects/validate'],
   createProject: ['POST', servicePath + '/docker/projects'],
+  applyDomain: ['POST', servicePath + '/domains/{domain_id}/apply'],
+  removeProject: ['DELETE', servicePath + '/docker/projects/{name}'],
+  applicationSchema: ['GET', '/v1/application-schemas/{application_id}'],
   updateProject: ['PUT', servicePath + '/docker/projects/{name}'],
 } as const;
 
@@ -58,13 +62,18 @@ export const environmentChange = z
   .object({
     set: z
       .array(
-        z
-          .object({
-            name: variableName,
-            value: z.string().min(1).max(8192),
-            sensitive: z.boolean(),
-          })
-          .strict(),
+        z.union([
+          z
+            .object({
+              name: variableName,
+              value: z.string().min(1).max(8192),
+              sensitive: z.boolean(),
+            })
+            .strict(),
+          z
+            .object({ name: variableName, generate: z.literal(true), sensitive: z.literal(true) })
+            .strict(),
+        ]),
       )
       .max(64),
     unset: z.array(variableName).max(64),
@@ -81,6 +90,32 @@ export const projectChange = z
 
 export const projectUpdate = projectChange.extend({
   expected_revision: z.number().int().nonnegative(),
+});
+
+export const domainChange = z
+  .object({ domainId: z.uuid(), change: domainDelegationOfferSchema.shape.action })
+  .strict();
+export const projectRemove = projectChange.pick({ name: true }).strict();
+
+export const applicationSchemaEvidence = z.object({
+  application_id: z.string(),
+  schema_version: z.string(),
+  requires_management_mode: z.literal('managed'),
+  apply_action: z.literal('recreate'),
+  recreated_services: z.array(z.string()),
+  fields: z.array(
+    z.object({
+      name: variableName,
+      type: z.string(),
+      description: z.string(),
+      editable: z.boolean(),
+      sensitive: z.boolean().optional(),
+      enum: z.array(z.string()).optional(),
+      requires: z.array(z.string()).optional(),
+    }),
+  ),
+  reserved: z.array(z.string()),
+  capabilities: z.array(z.string()),
 });
 
 const operationStatus = z.enum(['queued', 'running', 'succeeded', 'failed']);

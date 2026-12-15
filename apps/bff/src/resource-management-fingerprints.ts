@@ -9,5 +9,8 @@ export const managementFingerprints = {
   applyEnvironment: '9e130d4dcf2e89bb1a0ccddab757f02068e998ad30d79e817b847c6716b65ae6',
   validateProject: '5e7680b34b20eb7e9d72cfde5b9c9346d348e485dc0fe5c97ac29a21cb8d3da4',
   createProject: '486ce39c3c7447b6f73776ead08ac3f5e634ecc65309c41823d7cdfebf923efa',
+  applyDomain: '04b14283cd38bcffdf8658a10c561e95088b72ef3f3f7011bc04bdb5b731849e',
+  removeProject: '1f192ea815b8ad2e3acad4c067526053fb28031ff692004d82b0154db4a7f6a7',
+  applicationSchema: '272f7948c46fdb48df27cbb47c92722ed7f0925f26c88f956125fa628fc6b73f',
   updateProject: 'de28e7e0f99b976fca3c72c1294c408483234c13989f7fc663d3b7c04923486b',
 } as const;

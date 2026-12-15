@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
   applicationAction,
+  domainChange,
+  projectRemove,
   dockerAction,
   environmentChange,
   projectChange,
@@ -274,7 +276,12 @@ async function requireConnectionAccess(
     );
     return false;
   }
-  if (operation && getConnection(database, connectionId)?.kind === 'controlplane') {
+  const target = operation ? getConnection(database, connectionId) : undefined;
+  if (
+    target &&
+    (target.kind === 'controlplane' ||
+      new URL(target.endpoint).hostname.replace(/\.$/, '') === 'iac.cyberfuel.com')
+  ) {
     await error(
       reply,
       403,
@@ -1290,7 +1297,13 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   });
 
   const managementPath = '/api/v2/service-instances/:serviceId/manage';
-  for (const route of ['management', 'projects', 'environment', 'operation'] as const) {
+  for (const route of [
+    'management',
+    'projects',
+    'environment',
+    'applicationSchema',
+    'operation',
+  ] as const) {
     app.get(
       managementPath + '/' + route + (route === 'operation' ? '/:operationId' : ''),
       async (request, reply) => {
@@ -1332,6 +1345,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     ['validateProject', projectChange],
     ['createProject', projectChange],
     ['updateProject', projectUpdate],
+    ['removeProject', projectRemove],
+    ['applyDomain', domainChange],
   ] as const) {
     app.post(managementPath + '/' + route, async (request, reply) => {
       const appRequest = request as AppRequest;
