@@ -1,4 +1,6 @@
 export const managementFingerprints = {
+  projectVariables: '09730427bab19a7cdf0718db73fba4ebdd85f4e5452ce87154bf3ae434f02f6e',
+  applyProjectVariables: 'f18a13ecd2976abd6256525c2c12e9846b19037b521c1ec2f5ada46556f7037c',
   management: '1783b0a0ac5ac68e5d0dc4eaa248d1517061766e98c5b8dfbdf60e5339fd4071',
   revokeManagement: 'e2b8f4d7f6b00752a210291c1ef1df2c22edcd2ebe5e7407be641a0eb7181cfe',
   projects: 'ec948110cbd43c9f7576ac63728f32721d7cdcbd76b2af07d86a294f2970e7dd',
@@ -17,6 +19,8 @@ export const managementFingerprints = {
 } as const;
 
 export const instanceDockerFingerprints = {
+  projectVariables: '02b0b0d4d97b12056f07d353ab0f94ed69440b407d8d623176e7c8d83c053227',
+  applyProjectVariables: '8c86661b8071fb786778b76f573113c7cde520d3060c733b4f991ee421ccdaba',
   projects: 'ba20f3418e55af07f69d69015ef442a5d4ca3dedb2a56e8f67d8ea47c14c36e5',
   docker: '070b5f7e21903cb76ef124c8a838c67aa472783fca8ac4ec0b8c1abef6a294c1',
   validateProject: '5ab6165780384c4afa62c16079f1e0a6e2b787b35161d8369e67a97499fa0b06',

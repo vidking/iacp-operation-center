@@ -1262,6 +1262,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   );
   let managed = true;
   let commands = 0;
+  let projectRevision = 2;
   await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
   await page.route('**/api/v2/service-instances/qa-resource?**', (route) =>
     route.fulfill({ json: { connectionId: connection.id, item: service } }),
@@ -1288,11 +1289,34 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
           validateProject: true,
           createProject: true,
           updateProject: true,
+          projectVariables: true,
+          applyProjectVariables: true,
         },
       };
     else if (path.endsWith('/projects'))
-      item = { projects: [{ name: 'automation-tools', revision: 2 }] };
-    else if (path.endsWith('/applicationSchema'))
+      item = { projects: [{ name: 'automation-tools', revision: projectRevision }] };
+    else if (path.endsWith('/projectVariables/automation-tools'))
+      item = {
+        name: 'automation-tools',
+        revision: projectRevision,
+        variables: [{ name: 'PROJECT_TOKEN', masked: true, sensitive: true, value: null }],
+      };
+    else if (path.endsWith('/applyProjectVariables')) {
+      expect(route.request().postDataJSON()).toEqual({
+        name: 'automation-tools',
+        expected_revision: 2,
+        set: [{ name: 'PROJECT_TOKEN', sensitive: true, generate: true }],
+        unset: [],
+      });
+      projectRevision = 3;
+      item = { guest_operation_id: 'fixture-project-operation', status: 'queued' };
+    } else if (path.endsWith('/fixture-project-operation')) {
+      item = {
+        guest_operation_id: 'fixture-project-operation',
+        status: 'succeeded',
+        action: 'docker_apply',
+      };
+    } else if (path.endsWith('/applicationSchema'))
       item = {
         application_id: 'n8n',
         schema_version: '1',
@@ -1400,6 +1424,15 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     path: testInfo.outputPath('compose-editor-fixture.png'),
     fullPage: true,
   });
+  await page.getByText('Variables y secretos del proyecto', { exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Variables aplicadas' })).toContainText('••••••••');
+  await page.getByRole('button', { name: 'Editar PROJECT_TOKEN' }).click();
+  await page.getByLabel('Generar o rotar en IACP').check();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Aplicar y recrear' }).click();
+  await expect(page.getByText('Revisión aplicada 3', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Consultar inventario Docker' }).click();
+  await expect(page.getByRole('cell', { name: 'automation-1' })).toBeVisible();
   await nav.getByRole('link', { name: 'Variables y secretos' }).click();
   await expect(page.getByText('APP_TOKEN')).toBeVisible();
   await page.getByRole('button', { name: 'N8N_LOG_LEVEL' }).click();

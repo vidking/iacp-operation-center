@@ -818,3 +818,23 @@ body {
 .portal-shell .resource-runtime-table th {
   white-space: nowrap;
 }
+
+.compose-yaml-editor {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+}
+
+.compose-yaml-editor .cm-editor {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.compose-yaml-editor .cm-scroller {
+  overflow: auto;
+}
+
+.portal-ssh-access {
+  margin-bottom: 1.5rem;
+}

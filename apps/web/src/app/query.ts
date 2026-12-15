@@ -679,7 +679,13 @@ export function useOverviewSourceSnapshots(
 export function useManagementRead(
   connectionId: string,
   serviceId: string,
-  view: 'management' | 'projects' | 'environment' | 'applicationSchema' | 'operation',
+  view:
+    | 'management'
+    | 'projects'
+    | 'projectVariables'
+    | 'environment'
+    | 'applicationSchema'
+    | 'operation',
   enabled: boolean,
   operationId?: string,
   target: 'service' | 'instance' = 'service',
@@ -695,7 +701,12 @@ export function useManagementRead(
     ],
     queryFn: ({ signal }) =>
       apiClient.managementRead(connectionId, serviceId, view, signal, operationId, target),
-    enabled: Boolean(connectionId && serviceId && enabled && (view !== 'operation' || operationId)),
+    enabled: Boolean(
+      connectionId &&
+      serviceId &&
+      enabled &&
+      ((view !== 'operation' && view !== 'projectVariables') || operationId),
+    ),
     retry: false,
     refetchInterval: (query) => {
       if (query.state.status === 'error') {

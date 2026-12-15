@@ -8,6 +8,8 @@ export const managementRoutes = {
   management: ['GET', servicePath + '/management'],
   revokeManagement: ['DELETE', servicePath + '/management'],
   projects: ['GET', servicePath + '/docker/projects'],
+  projectVariables: ['GET', servicePath + '/docker/projects/{name}'],
+  applyProjectVariables: ['PATCH', servicePath + '/docker/projects/{name}/environment'],
   environment: ['GET', servicePath + '/environment'],
   application: ['POST', servicePath + '/guest-operations'],
   docker: ['POST', servicePath + '/docker/operations'],
@@ -82,9 +84,13 @@ export const environmentChange = z
   })
   .strict();
 
+export const projectNameSchema = z.string().regex(/^[a-z][a-z0-9-]{0,30}$/);
+
+export const projectVariableChange = environmentChange.extend({ name: projectNameSchema });
+
 export const projectChange = z
   .object({
-    name: z.string().regex(/^[a-z][a-z0-9-]{0,30}$/),
+    name: projectNameSchema,
     compose: z.string().min(1).max(16384),
   })
   .strict();
@@ -151,6 +157,12 @@ const variable = z
     ...entry,
     value: entry.sensitive || entry.masked ? null : entry.value,
   }));
+
+export const projectVariableEvidence = z.object({
+  name: projectNameSchema,
+  revision: z.number().int().nonnegative(),
+  variables: z.array(variable),
+});
 
 export const environmentEvidence = z.object({
   service_id: z.uuid(),

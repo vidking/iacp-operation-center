@@ -650,13 +650,21 @@ export class IacocApiClient implements BffContract {
   managementRead(
     connectionId: string,
     serviceId: string,
-    view: 'management' | 'projects' | 'environment' | 'applicationSchema' | 'operation',
+    view:
+      | 'management'
+      | 'projects'
+      | 'projectVariables'
+      | 'environment'
+      | 'applicationSchema'
+      | 'operation',
     signal: AbortSignal,
     operationId?: string,
     target: 'service' | 'instance' = 'service',
   ) {
     const suffix =
-      view === 'operation' ? '/operation/' + encodeURIComponent(operationId ?? '') : '/' + view;
+      view === 'operation' || view === 'projectVariables'
+        ? '/' + view + '/' + encodeURIComponent(operationId ?? '')
+        : '/' + view;
     return this.request<BffResourceItem<Record<string, unknown>>>(
       this.resourcePath(
         '/api/v2/' +
@@ -679,6 +687,7 @@ export class IacocApiClient implements BffContract {
       | 'docker'
       | 'validateEnvironment'
       | 'applyEnvironment'
+      | 'applyProjectVariables'
       | 'validateProject'
       | 'createProject'
       | 'updateProject'

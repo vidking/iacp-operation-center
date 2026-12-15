@@ -1,5 +1,28 @@
 # Continuidad de ingeniería de IaCoC
 
+## QA de administración de proyectos Compose
+
+DEV en `0665aaf` según el contenedor activo y la rama `feat/plataforma-integral-dev` de Forgejo. El cambio de IACP ajusta la confianza de Google Public CA en staging. El OpenAPI conserva 93 rutas y 112 operaciones con SHA-256 `0c5540a080b1b3caad8d4bb1a9f9030b2f70297168957e3cd30c51c18d578f94`.
+
+Docker Manager incorpora un editor YAML con resaltado y comparación mediante la evidencia activa redactada. El panel de variables por proyecto consulta `GET /docker/projects/{name}` y aplica alta, edición, eliminación o generación de secretos con `PATCH /docker/projects/{name}/environment` tanto para servicios administrados como para KVM elegibles con Docker. El BFF valida la versión del contrato, gestión del recurso, pertenencia del proyecto y revisión esperada. La lectura conserva solo revision, nombre y variables filtradas. La operación se confirma en IACP y el panel relee la revisión al finalizar. Se mantienen separados los recorridos de variables de aplicación y de proyecto.
+
+El preflight observó cero operaciones abiertas, un job abierto y cero campañas abiertas. [El runbook de admisión](../validation/LIVE_GUI_CERTIFICATION_RUNBOOK.md#admisión-desde-el-portal) exige una nueva comprobación sin campañas, operaciones ni jobs activos antes de declarar el caso, además de capacidad y presupuesto aplicables. La aceptación física Managed sigue pendiente de esa admisión.
+
+## Recorridos prioritarios de producto
+
+DEV responde con la revisión `4d346a9`. OpenAPI conserva el SHA-256 `0c5540a080b1b3caad8d4bb1a9f9030b2f70297168957e3cd30c51c18d578f94` y 112 operaciones sobre 93 rutas. Forgejo mostró `2f41923` en `feat/plataforma-integral-dev` (documentación de ACME), `4c5f447` en `devops/features` (aprovisionamiento OAuth desde Docs) y `2af0294` en `develop`. La presencia en una rama no acredita despliegue. Se mantiene la excepción temporal del Bearer DEV existente.
+
+| Recorrido | Contrato y evidencia | Estado físico |
+| --- | --- | --- |
+| Docker Compose | Rutas `/docker/projects`, `/docker/projects/validate`, `/docker/projects/{name}` y `/docker/operations` con identidad de KVM desnuda o servicio asociado. Editor YAML con resaltado, validación del BFF, comparación con evidencia redactada, logs por contenedor, seguimiento y descarte de inventario antiguo tras solicitudes que cambian Docker. | Pendiente de crear, editar, aplicar, reiniciar y eliminar un proyecto en recurso desechable. Las variables propias del proyecto usan otro endpoint y no están integradas en el editor. |
+| Variables de aplicación | `GET/PATCH /v1/service-instances/{service_id}/environment` y `POST .../environment/validate`. Revisión aplicada visible, secretos enmascarados, validación asociada al borrador, cambios protegidos y operaciones pendientes diferenciadas. | Pendiente de aplicar, recrear y verificar una variable/rotación de prueba en Managed. |
+| SSH | `GET/POST /v1/instances/{instance_id}/ssh-keys`, `DELETE .../{key_id}`. La información de conexión es independiente de las claves. IACP devuelve `SERVICE_MANAGEMENT_NOT_GRANTED` si una aplicación asociada carece de gestión y `INSTANCE_PROTECTED` para mutaciones protegidas. | Pendiente alta y revocación sobre KVM desechable. Terminal web no tiene contrato publicado. |
+| Administración de aplicación | Detalle del servicio, publicación HTTPS y estado de instalación, autorización e inferencia cuando IACP los publica. Chromium observó un n8n inicialmente en instalación y luego bloqueado. Su policy devolvió HTTP 200, `self_managed`, `available=false`, `SERVICE_NOT_MANAGED`. Se comprobó el contexto de aplicación y las secciones Docker, Variables y SSH en modo lectura. | Lectura de inventario aprobada. No se alteró el n8n existente. Actualización administrada y funcionalidad de agentes pendientes de un contrato y una ejecución autorizada aplicables. |
+
+La imagen local `iacoc-v2:functional-qa` (índice OCI local `sha256:0a37d0dfb261d9abf360ea6f0012e704a597c6155e241b4e0a19d28fe5fbeefe`) está en `http://localhost:5183` con los volúmenes existentes del perfil de aceptación. Rollback local desde `/tmp/iacoc-acceptance.compose.yml` al digest de RC9-QA publicado, usando el mismo proyecto `iacoc-acceptance`. Esta revisión de trabajo no publica otro digest en Forgejo Registry.
+
+El preflight observó cero campañas abiertas, cero operaciones abiertas, un job abierto y seis contenedores worker en ejecución por familia. El usuario indicó concentrar esta iteración en dejar IACoC listo mientras IACP trabaja. La campaña de aceptación permanece pendiente. Su admisión y sus mutaciones se harán desde la GUI contra DEV, con concurrencia uno tras repetir el preflight.
+
 ## Recuperación RC9-QA — 15 de diciembre de 2026
 
 - Rama `feat/iacoc-hpanel-visual-rebuild`; HEAD local `0b9ff7d`; cuatro commits locales anteriores a Forgejo `ae8a90a`; cambios actuales sin commit. No se resetearon ni sobrescribieron commits.

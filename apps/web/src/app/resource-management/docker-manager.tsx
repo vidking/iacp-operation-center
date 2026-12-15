@@ -1,9 +1,14 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
+import { useManagementRead } from '../query';
+import { EnvironmentPanel } from './environment';
 import { remoteText } from '../provisioning/model';
 import { Facts, records, type ManagementRun } from './evidence';
 import { RuntimeUsage } from './runtime-usage';
 
+const ComposeYamlEditor = lazy(() => import('./compose-yaml-editor'));
+
 export function DockerPanel({
+  projectScope,
   inventory,
   observedAt,
   result,
@@ -11,12 +16,19 @@ export function DockerPanel({
   canRemove,
   composeValidation,
   composeProject,
+  composeEvidence,
   projects,
   run,
   enabled,
   canCreate,
   canInstall,
 }: {
+  projectScope?: {
+    connectionId: string;
+    resourceId: string;
+    target: 'instance' | 'service';
+    canApply: boolean;
+  };
   inventory?: Record<string, unknown>;
   observedAt?: unknown;
   result?: Record<string, unknown>;
@@ -24,6 +36,7 @@ export function DockerPanel({
   canRemove: boolean;
   composeValidation?: Record<string, unknown>;
   composeProject?: string;
+  composeEvidence?: Record<string, unknown>;
   projects: unknown;
   run: ManagementRun;
   enabled: boolean;
@@ -32,7 +45,8 @@ export function DockerPanel({
 }) {
   const containers = records(inventory?.containers);
   const details = result?.result as Record<string, unknown> | undefined;
-  const files = result?.action === 'docker_compose' ? records(details?.files) : [];
+  const activeCompose = composeEvidence?.result as Record<string, unknown> | undefined;
+  const files = composeEvidence?.action === 'docker_compose' ? records(activeCompose?.files) : [];
   const runtimeProjects = records(inventory?.projects);
   return (
     <>
@@ -80,7 +94,8 @@ export function DockerPanel({
               <header>
                 <strong>{String(project.name)}</strong>
                 <small>
-                  {remoteText(runtime, ['status', 'state'], 'Estado sin publicar')} · Revisión{' '}
+                  {remoteText(runtime, ['status', 'state'], 'Estado sin publicar')}
+                  {inventory && ` · ${members.length} contenedores`} · Revisión{' '}
                   {String(project.revision)}
                 </small>
               </header>
@@ -93,6 +108,19 @@ export function DockerPanel({
                         <li key={String(container.name)}>
                           <strong>{remoteText(container, ['name'])}</strong>
                           <span>{remoteText(container, ['status', 'state'])}</span>
+                          <button
+                            className="button button-small"
+                            disabled={!enabled}
+                            onClick={() =>
+                              void run('docker', {
+                                action: 'logs',
+                                container: container.name,
+                                tail: 100,
+                              })
+                            }
+                          >
+                            Logs
+                          </button>
                         </li>
                       ))}
                     </ul>
@@ -148,6 +176,14 @@ export function DockerPanel({
                   )}
                 </div>
               </details>
+              {projectScope && typeof project.name === 'string' && (
+                <ProjectVariables
+                  name={project.name}
+                  scope={projectScope}
+                  enabled={enabled}
+                  run={run}
+                />
+              )}
               {canUpdate &&
                 typeof project.name === 'string' &&
                 typeof project.revision === 'number' && (
@@ -201,7 +237,7 @@ export function DockerPanel({
             ))}
         </ul>
       )}
-      {result?.action === 'docker_compose' &&
+      {composeEvidence?.action === 'docker_compose' &&
         files.map((file) => (
           <details key={String(file.name)} className="resource-editor">
             <summary>{String(file.name)} · evidencia redactada</summary>
@@ -299,6 +335,47 @@ export function DockerPanel({
   );
 }
 
+function ProjectVariables({
+  name,
+  scope,
+  enabled,
+  run,
+}: {
+  name: string;
+  scope: NonNullable<Parameters<typeof DockerPanel>[0]['projectScope']>;
+  enabled: boolean;
+  run: ManagementRun;
+}) {
+  const [open, setOpen] = useState(false);
+  const query = useManagementRead(
+    scope.connectionId,
+    scope.resourceId,
+    'projectVariables',
+    open,
+    name,
+    scope.target,
+  );
+  const data = query.isSuccess ? { ...query.data.item, available: true } : undefined;
+  return (
+    <details className="resource-editor" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Variables y secretos del proyecto</summary>
+      {open &&
+        (query.isPending ? (
+          <p role="status">Consultando variables…</p>
+        ) : query.isError ? (
+          <p role="alert">No se pudieron consultar las variables de este proyecto.</p>
+        ) : (
+          <EnvironmentPanel
+            projectName={name}
+            data={data}
+            run={run}
+            enabled={enabled && scope.canApply && !query.isFetching}
+          />
+        ))}
+    </details>
+  );
+}
+
 function ProjectForm({
   run,
   enabled,
@@ -314,8 +391,9 @@ function ProjectForm({
 }) {
   const [name, setName] = useState(existing?.name ?? '');
   const [compose, setCompose] = useState('');
-  const [validated, setValidated] = useState(false);
+  const [validated, setValidated] = useState<{ name: string; compose: string }>();
   const [attempted, setAttempted] = useState(false);
+  const validatedDraft = validated?.name === name && validated.compose === compose;
   const currentValidation = attempted && validation?.project === name ? validation : undefined;
   return (
     <details className="resource-editor compose-editor">
@@ -328,31 +406,36 @@ function ProjectForm({
           disabled={!enabled}
           onChange={(event) => {
             setName(event.target.value);
-            setValidated(false);
+            setValidated(undefined);
             setAttempted(false);
           }}
         />
       </label>
-      <label>
-        Compose YAML{' '}
-        <textarea
-          rows={8}
-          disabled={!enabled}
-          spellCheck={false}
-          autoComplete="off"
+      <Suspense fallback={<p role="status">Cargando editor YAML…</p>}>
+        <ComposeYamlEditor
           value={compose}
-          onChange={(event) => {
-            setCompose(event.target.value);
-            setValidated(false);
+          disabled={!enabled}
+          onChange={(value) => {
+            setCompose(value);
+            setValidated(undefined);
             setAttempted(false);
           }}
         />
-      </label>
+      </Suspense>
       {existing && (
-        <p>
-          La actualización recrea servicios. IACP conserva los volúmenes declarados y puede revertir
-          un despliegue fallido.
-        </p>
+        <div className="resource-actions">
+          <button
+            className="button button-small"
+            disabled={!enabled}
+            onClick={() => void run('docker', { action: 'compose', project: existing.name })}
+          >
+            Consultar revisión activa
+          </button>
+          <small>Aplicar la propuesta recrea los servicios de este proyecto.</small>
+        </div>
+      )}
+      {compose.length > 16384 && (
+        <p role="alert">La definición supera los 16 384 caracteres admitidos por el portal.</p>
       )}
       {reference && compose && (
         <details>
@@ -360,7 +443,7 @@ function ProjectForm({
           <ComposeDifference reference={reference} proposed={compose} />
         </details>
       )}
-      {validated && Array.isArray(currentValidation?.services) && (
+      {validatedDraft && Array.isArray(currentValidation?.services) && (
         <p role="status">Servicios de la propuesta: {currentValidation.services.join(', ')}</p>
       )}
       {currentValidation?.valid === false && (
@@ -373,17 +456,24 @@ function ProjectForm({
       <div className="resource-actions">
         <button
           className="button button-small"
-          disabled={!enabled || !/^[a-z][a-z0-9-]{0,30}$/.test(name) || !compose}
+          disabled={
+            !enabled ||
+            !/^[a-z][a-z0-9-]{0,30}$/.test(name) ||
+            !compose.trim() ||
+            compose.length > 16384
+          }
           onClick={async () => {
             setAttempted(true);
-            setValidated(await run('validateProject', { name, compose }));
+            setValidated(
+              (await run('validateProject', { name, compose })) ? { name, compose } : undefined,
+            );
           }}
         >
           Validar Compose
         </button>
         <button
           className="button button-small"
-          disabled={!enabled || !validated}
+          disabled={!enabled || !validatedDraft}
           onClick={async () => {
             if (existing && !window.confirm('¿Aplicar esta configuración a ' + existing.name + '?'))
               return;
@@ -393,7 +483,7 @@ function ProjectForm({
             if (accepted) {
               setCompose('');
               if (!existing) setName('');
-              setValidated(false);
+              setValidated(undefined);
               setAttempted(false);
             }
           }}

@@ -7,6 +7,8 @@ import {
   dockerAction,
   environmentChange,
   projectChange,
+  projectNameSchema,
+  projectVariableChange,
   projectUpdate,
 } from './resource-management';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -1462,6 +1464,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     for (const route of [
       'management',
       'projects',
+      'projectVariables',
       'environment',
       'applicationSchema',
       'operation',
@@ -1469,14 +1472,25 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       if (target === 'instance' && (route === 'environment' || route === 'applicationSchema'))
         continue;
       app.get(
-        managementPath + '/' + route + (route === 'operation' ? '/:operationId' : ''),
+        managementPath +
+          '/' +
+          route +
+          (route === 'operation'
+            ? '/:operationId'
+            : route === 'projectVariables'
+              ? '/:projectName'
+              : ''),
         async (request, reply) => {
           const appRequest = request as AppRequest;
           const connectionId = connectionIdFromQuery(request);
           await requireSession(appRequest, reply, database);
           if (reply.sent) return;
           const params = z
-            .object({ serviceId: z.uuid(), operationId: z.uuid().optional() })
+            .object({
+              serviceId: z.uuid(),
+              operationId: z.uuid().optional(),
+              projectName: projectNameSchema.optional(),
+            })
             .safeParse(request.params);
           if (!connectionId || !params.success)
             return error(reply, 400, 'INVALID_REQUEST', 'Recurso o conexión inválidos.', request);
@@ -1494,7 +1508,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
           } else if (!(await requireConnectionAccess(appRequest, reply, database, connectionId)))
             return;
           try {
-            const { serviceId, operationId } = params.data;
+            const { serviceId, operationId, projectName } = params.data;
             if (
               target === 'service' &&
               !(await requireServiceAccess(appRequest, reply, connectionId, serviceId))
@@ -1509,6 +1523,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
               undefined,
               operationId,
               target,
+              projectName,
             );
             return reply.header('cache-control', 'no-store').send({ connectionId, item });
           } catch (cause) {
@@ -1523,6 +1538,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       ['docker', dockerAction],
       ['validateEnvironment', environmentChange],
       ['applyEnvironment', environmentChange],
+      ['applyProjectVariables', projectVariableChange],
       ['validateProject', projectChange],
       ['createProject', projectChange],
       ['updateProject', projectUpdate],
@@ -1532,9 +1548,14 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     ] as const) {
       if (
         target === 'instance' &&
-        !['docker', 'validateProject', 'createProject', 'updateProject', 'removeProject'].includes(
-          route,
-        )
+        ![
+          'docker',
+          'validateProject',
+          'createProject',
+          'updateProject',
+          'removeProject',
+          'applyProjectVariables',
+        ].includes(route)
       )
         continue;
       app.post(managementPath + '/' + route, async (request, reply) => {

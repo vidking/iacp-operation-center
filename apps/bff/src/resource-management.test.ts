@@ -334,6 +334,27 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
           { name: 'custom-tools', revision: 2, services: ['app'], published_ports: [8080] },
         ],
       });
+    if (path.endsWith('/docker/projects/custom-tools') && init?.method === 'GET') {
+      return Response.json({
+        name: 'custom-tools',
+        revision: 2,
+        compose: 'fixture-private-compose',
+        variables: [
+          { name: 'MODE', value: 'demo', sensitive: false, masked: false },
+          { name: 'API_SECRET', value: 'fixture-private-variable', sensitive: true, masked: false },
+        ],
+      });
+    }
+    if (path.endsWith('/docker/projects/custom-tools/environment')) {
+      expect(init?.method).toBe('PATCH');
+      expect(new Headers(init?.headers).get('Idempotency-Key')).toBe(intent);
+      expect(JSON.parse(String(init?.body))).toEqual({
+        expected_revision: 2,
+        set: [{ name: 'MODE', value: 'production', sensitive: false }],
+        unset: [],
+      });
+      return Response.json({ guest_operation_id: operationId, status: 'queued' }, { status: 202 });
+    }
     if (path.endsWith('/docker/projects/custom-tools')) {
       expect(init?.method).toBe('DELETE');
       expect(init?.body).toBeUndefined();
@@ -481,6 +502,42 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     expect(
       (await app.inject({ ...apply, payload: { domainId, change: 'activate-alias' } })).statusCode,
     ).toBe(202);
+    const variables = await app.inject({
+      url: root + 'projectVariables/custom-tools' + query,
+      headers: admin,
+    });
+    expect(variables.statusCode).toBe(200);
+    expect(variables.headers['cache-control']).toBe('no-store');
+    expect(variables.json().item).toEqual({
+      name: 'custom-tools',
+      revision: 2,
+      variables: [
+        { name: 'MODE', value: 'demo', sensitive: false, masked: false },
+        { name: 'API_SECRET', value: null, sensitive: true, masked: false },
+      ],
+    });
+    const applyProject = {
+      method: 'POST' as const,
+      url: root + 'applyProjectVariables' + query,
+      headers: admin,
+      payload: {
+        name: 'custom-tools',
+        expected_revision: 2,
+        set: [{ name: 'MODE', value: 'production', sensitive: false }],
+        unset: [],
+      },
+    };
+    expect((await app.inject({ ...applyProject, headers: operator })).statusCode).toBe(403);
+    expect(
+      (
+        await app.inject({
+          ...applyProject,
+          payload: { ...applyProject.payload, name: 'iacp-managed' },
+        })
+      ).statusCode,
+    ).toBe(409);
+    expect((await app.inject(applyProject)).statusCode).toBe(202);
+
     const cleanup = {
       method: 'POST' as const,
       url: root + 'removeProject' + query,

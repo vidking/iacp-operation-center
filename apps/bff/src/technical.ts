@@ -17,6 +17,8 @@ import {
   managementRoutes,
   operationFingerprint,
   projectEvidence,
+  projectVariableEvidence,
+  environmentChange,
   type ManagementRoute,
 } from './resource-management';
 import {
@@ -1571,6 +1573,7 @@ export async function serviceManagementRequest(
   input?: { body: unknown; key: string },
   operationId?: string,
   target: 'service' | 'instance' = 'service',
+  projectName?: string,
 ) {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   const bare = target === 'instance';
@@ -1611,7 +1614,7 @@ export async function serviceManagementRequest(
       .replace('{service_id}', encodeURIComponent(serviceId))
       .replace('{instance_id}', encodeURIComponent(serviceId))
       .replace('{guest_operation_id}', encodeURIComponent(operationId ?? ''))
-      .replace('{name}', encodeURIComponent(String(inputBody?.name ?? '')))
+      .replace('{name}', encodeURIComponent(String(projectName ?? inputBody?.name ?? '')))
       .replace('{domain_id}', encodeURIComponent(String(inputBody?.domainId ?? '')))
       .replace('{application_id}', encodeURIComponent(applicationId ?? ''));
     try {
@@ -1620,7 +1623,14 @@ export async function serviceManagementRequest(
           method,
           ...(input && method !== 'GET' ? { idempotencyKey: input.key } : {}),
           ...(input && method !== 'GET' && method !== 'DELETE'
-            ? { body: name === 'applyDomain' ? { change: inputBody?.change } : input.body }
+            ? {
+                body:
+                  name === 'applyDomain'
+                    ? { change: inputBody?.change }
+                    : name === 'applyProjectVariables'
+                      ? environmentChange.strip().parse(input.body)
+                      : input.body,
+              }
             : {}),
         })
       ).body;
@@ -1690,7 +1700,13 @@ export async function serviceManagementRequest(
   }
   const customProjectAction =
     route === 'docker' && ['pull', 'redeploy'].includes(String(inputBody?.action));
-  if (route === 'removeProject' || route === 'updateProject' || customProjectAction) {
+  const projectVariableAction = route === 'projectVariables' || route === 'applyProjectVariables';
+  if (
+    route === 'removeProject' ||
+    route === 'updateProject' ||
+    customProjectAction ||
+    projectVariableAction
+  ) {
     if (!supported('projects'))
       throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_CONTRACT_INCOMPATIBLE' });
     const listed = listing ?? projectEvidence.parse(await send('projects'));
@@ -1698,7 +1714,9 @@ export async function serviceManagementRequest(
       ('service_id' in listed && listed.service_id !== serviceId) ||
       !listed.available ||
       !listed.projects.some(
-        (project) => project.name === (customProjectAction ? inputBody?.project : inputBody?.name),
+        (project) =>
+          project.name ===
+          (customProjectAction ? inputBody?.project : (projectName ?? inputBody?.name)),
       )
     )
       throw new UpstreamResponseError(409, { detail: 'CUSTOM_PROJECT_NOT_AVAILABLE' });
@@ -1721,6 +1739,12 @@ export async function serviceManagementRequest(
   }
   if (bare && route === 'projects') return listing;
   const body = await send(route);
+  if (route === 'projectVariables') {
+    const item = projectVariableEvidence.parse(body);
+    if (item.name !== projectName)
+      throw new UpstreamResponseError(502, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
+    return withoutRemoteSecrets(item, [bearer]);
+  }
   if (input && !route.startsWith('validate')) {
     return guestOperation.pick({ guest_operation_id: true, status: true }).parse(body);
   }
