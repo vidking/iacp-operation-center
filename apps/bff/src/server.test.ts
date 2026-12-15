@@ -53,6 +53,80 @@ describe('BFF V2', () => {
     database.close();
   });
 
+  it('cambia la contraseña de una identidad y revoca sus sesiones existentes', async () => {
+    const database = openDatabase(':memory:');
+    const adminId = await createUser(
+      database,
+      'administrator.password',
+      'administrator-password-long',
+      'Administrador',
+      'tenant-test',
+    );
+    const userId = await createUser(
+      database,
+      'laboratory.password',
+      'previous-password-long',
+      'Administrador',
+      'tenant-test',
+    );
+    const app = await createApp({ database });
+    const adminLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/login',
+      payload: { username: 'administrator.password', password: 'administrator-password-long' },
+      headers: { origin: 'http://localhost:5174' },
+    });
+    const adminCookies = adminLogin.cookies.map((item) => item.name + '=' + item.value).join('; ');
+    const targetLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/login',
+      payload: { username: 'laboratory.password', password: 'previous-password-long' },
+      headers: { origin: 'http://localhost:5174' },
+    });
+    const targetCookies = targetLogin.cookies
+      .map((item) => item.name + '=' + item.value)
+      .join('; ');
+
+    const changed = await app.inject({
+      method: 'PATCH',
+      url: '/api/v2/users/' + userId,
+      headers: {
+        cookie: adminCookies,
+        origin: 'http://localhost:5174',
+        'x-csrf-token': adminLogin.json().csrfToken,
+      },
+      payload: { password: 'replacement-password-long' },
+    });
+    expect(changed.statusCode).toBe(200);
+    expect(changed.body).not.toContain('replacement-password-long');
+    expect(changed.body).not.toContain('password_hash');
+
+    const staleSession = await app.inject({
+      method: 'GET',
+      url: '/api/v2/session',
+      headers: { cookie: targetCookies },
+    });
+    expect(staleSession.json()).toMatchObject({ authenticated: false, user: null });
+    const oldLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/login',
+      payload: { username: 'laboratory.password', password: 'previous-password-long' },
+      headers: { origin: 'http://localhost:5174' },
+    });
+    expect(oldLogin.statusCode).toBe(401);
+    const newLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/login',
+      payload: { username: 'laboratory.password', password: 'replacement-password-long' },
+      headers: { origin: 'http://localhost:5174' },
+    });
+    expect(newLogin.statusCode).toBe(200);
+
+    expect(adminId).toBeTruthy();
+    await app.close();
+    database.close();
+  });
+
   it('protege overview y permite una activación confirmada idempotente', async () => {
     const database = openDatabase(':memory:');
     await createUser(

@@ -4427,6 +4427,7 @@ function AlertTriangleIcon() {
 export function UsersPage() {
   const session = useSession();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const users = useUsers(Boolean(session.data?.authenticated));
   const connections = useConnections(Boolean(session.data?.authenticated));
   const [sourceRefreshKey, setSourceRefreshKey] = useState('');
@@ -4441,6 +4442,7 @@ export function UsersPage() {
   const [drafts, setDrafts] = useState<
     Record<string, { role: Role; grants: ConnectionGrant[]; resourceGrants: ResourceGrant[] }>
   >({});
+  const [passwordDrafts, setPasswordDrafts] = useState<Record<string, string>>({});
   const [newGrants, setNewGrants] = useState<ConnectionGrant[]>([]);
   const [newResourceGrants, setNewResourceGrants] = useState<ResourceGrant[]>([]);
   const csrfToken = session.data?.csrfToken;
@@ -4534,15 +4536,34 @@ export function UsersPage() {
     setBusy(true);
     setError(null);
     setMessage(null);
+    const newPassword = passwordDrafts[user.id]?.trim() ?? '';
+    if (newPassword && !window.confirm(`¿Cambiar la contraseña local de ${user.username}?`)) {
+      setBusy(false);
+      return;
+    }
     try {
       const resourceGrants = resourceOptionsReady
         ? draft.resourceGrants.filter((grant) =>
             resourceOptionKeys.has(`${grant.connectionId}:${grant.instanceId}`),
           )
         : draft.resourceGrants;
-      await apiClient.updateUser(user.id, { ...draft, resourceGrants }, csrfToken);
+      await apiClient.updateUser(
+        user.id,
+        { ...draft, resourceGrants, ...(newPassword ? { password: newPassword } : {}) },
+        csrfToken,
+      );
+      setPasswordDrafts((current) => ({ ...current, [user.id]: '' }));
       await queryClient.invalidateQueries({ queryKey: ['users'] });
-      setMessage(`Permisos actualizados para ${user.username}.`);
+      if (newPassword && user.id === session.data?.user?.id) {
+        clearSessionScopedQueryState(queryClient);
+        await navigate({ to: '/login' });
+        return;
+      }
+      setMessage(
+        newPassword
+          ? `Contraseña actualizada para ${user.username}.`
+          : `Permisos actualizados para ${user.username}.`,
+      );
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'No fue posible guardar los permisos.');
     } finally {
@@ -4712,6 +4733,22 @@ export function UsersPage() {
                       />
                     </>
                   )}
+                  <label className="setting-control">
+                    Cambiar contraseña local (opcional)
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={12}
+                      value={passwordDrafts[user.id] ?? ''}
+                      onChange={(event) =>
+                        setPasswordDrafts((current) => ({
+                          ...current,
+                          [user.id]: event.target.value,
+                        }))
+                      }
+                    />
+                    <small>Al cambiarla, se cerrarán todas las sesiones de esta identidad.</small>
+                  </label>
                 </div>
               );
             })}

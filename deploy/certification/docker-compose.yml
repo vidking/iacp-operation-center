@@ -7,6 +7,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    networks:
+      - lab
     ports:
       - '127.0.0.1:5182:4100'
     environment:
@@ -38,3 +40,11 @@ services:
 volumes:
   data:
   keyring:
+
+networks:
+  lab:
+    name: iacoc-dev-certification-lab
+    ipam:
+      config:
+        - subnet: 172.30.250.0/24
+          gateway: 172.30.250.1

@@ -200,6 +200,7 @@ export async function updateUser(
   database
     .prepare('UPDATE users SET password_hash = ?, role = ?, tenant = ? WHERE id = ?')
     .run(passwordHash, input.role ?? existing.role, input.tenant ?? existing.tenant, id);
+  if (input.password) database.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
   if (input.grants) replaceUserGrants(database, id, input.grants);
   if (input.resourceGrants) replaceUserResourceGrants(database, id, input.resourceGrants);
   return getUser(database, id);

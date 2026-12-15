@@ -23,8 +23,18 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 await page.goto(`${baseUrl}/login`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
 await page.getByLabel('Usuario').fill(username.trim());
 await page.getByLabel('Contraseña').fill(password);
+const loginResponse = page.waitForResponse(
+  (response) => new URL(response.url()).pathname === '/api/v2/auth/login',
+  { timeout: 45_000 },
+);
 await page.getByRole('button', { name: 'Continuar', exact: true }).click();
-await page.waitForURL('**/app/overview', { timeout: 45_000 });
+const login = await loginResponse;
+if (!login.ok()) throw new Error(`La sesión local rechazó el login (HTTP ${login.status()}).`);
+// TanStack Router changes the URL with client-side navigation; waiting for a
+// document load can time out even though authentication succeeded.
+await page.waitForFunction(() => globalThis.location.pathname === '/app/overview', undefined, {
+  timeout: 45_000,
+});
 await page.goto(`${baseUrl}/app/connectors`, {
   waitUntil: 'domcontentloaded',
   timeout: 60_000,
