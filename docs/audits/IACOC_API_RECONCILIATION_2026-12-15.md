@@ -33,3 +33,20 @@ Se clasifica `BACKEND_AVAILABLE`, `CONTRACT_INCOMPLETE`, `UI_PENDING`. Faltan es
 Se regeneró `packages/api-client/src/generated-openapi.ts` dentro del runner Docker desde el snapshot citado. El chequeo de deriva compara contra este último snapshot auditado; los snapshots del 14 de diciembre y la primera captura del 15 de diciembre permanecen como registros históricos.
 
 No se inspeccionó ni modificó el Control Plane. El checkout hermano estaba fuera de sincronía con la imagen desplegada; se usaron únicamente el OpenAPI HTTPS y la etiqueta activa observada por SSH.
+
+## Reconciliación de continuidad — despliegue DEV `3481fc9`
+
+- El runtime DEV observado el 15-12-2026 está en `controlplane-3481fc9464a6b28ab1724b202e5d06af8b2622bf`; conserva el mismo OpenAPI (93 rutas / 112 operaciones, SHA-256 `0c5540…`). El snapshot y `contract:drift` siguen coincidiendo.
+- El cambio de comportamiento posterior al snapshot es la publicación/configuración del emisor Google Trust Services con External Account Binding y la disponibilidad de evidencia de CA pública/runtime. La política de selección, fallback, presupuesto ACME y failover pertenece al Control Plane. IACoC no selecciona CA ni asume que el emisor esté disponible por aparecer en documentación.
+- El `GET /v1/service-instances/{service_id}/tls-ca` observado en el contrato local tiene un response schema genérico; el portal conserva TLS/CA como evidencia publicada. No se habilitan operaciones de issuer, Multi-CA o ACME desde IACoC sin contrato tipado y evidencia LIVE de la respuesta.
+- El checkout de Claude `ade32e0` contiene cambios posteriores para OAuth de dispositivo y red estática, pero no se confirmó en el runtime DEV inspeccionado. No integrar esos cambios como capacidades LIVE hasta observarlos en DEV y verificar sus schemas/semántica. No se modificó el repositorio IACP.
+
+### Pantalla → acción → API: alcance actual
+
+| Pantalla | Acción | Endpoint DEV | Estado de contrato/BFF/UI | Permiso y resultado |
+| --- | --- | --- | --- | --- |
+| Marketplace / wizard | Consultar ambiente, planes, imágenes y perfiles de red | `GET /v1/environments`, `/v1/plans`, `/v1/images`, `/v1/network-profiles` | Contrato disponible; integración existente | Bearer en conexión LIVE; catálogo visible sólo tras validación. Sin evidencia de mutación de aprovisionamiento en esta sesión. |
+| VPS / Infrastructure | Consultar instancia y red observada | `GET /v1/instances/{instance_id}`, `/network` | Integrado en RC9 | IACP decide el alcance del Bearer para el recurso; DNS no sustituye IP observada. |
+| Applications / Docker | Leer policy y capacidades del servicio | `GET /v1/service-instances/{service_id}/manage/management` y rutas Docker publicadas | Integración existente, condicionada a ownership/mode/capabilities | En Self-managed no se habilita gestión del invitado; cada endpoint decide autorización. |
+| Domains & TLS | Consultar dominios/publicación y evidencia TLS | `GET /v1/service-instances/{service_id}/domains`, detalle de servicio y `/tls-ca` donde esté publicado | UI presenta evidencia; sin selección CA | Estado DNS/HTTP/HTTPS separado; CA desconocida se mantiene desconocida. |
+| Campaign Manager | Consultar/registrar una campaña autorizada | Rutas de campañas de `docs/audits/IACP_DEV_OPENAPI_2026-12-15_CURRENT.json` | Contrato disponible; esta sesión no confirmó ventana ni admisión | No se aprovisionó. La admisión no garantiza lock global ni disponibilidad física. |

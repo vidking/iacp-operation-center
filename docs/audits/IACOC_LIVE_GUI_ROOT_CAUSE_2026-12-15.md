@@ -1,5 +1,15 @@
 # IACoC LIVE GUI — análisis y correcciones (2026-12-15)
 
+## Continuidad de RC9-QA — recuperación del laboratorio
+
+- La revisión DEV observada al continuar es `controlplane-3481fc9464a6b28ab1724b202e5d06af8b2622bf`; OpenAPI continúa en 93 rutas / 112 operaciones y SHA-256 `0c5540a080b1b3caad8d4bb1a9f9030b2f70297168957e3cd30c51c18d578f94`. Hay comportamiento publicado posterior al snapshot para GTS/EAB y evidencia de CA, pero no cambia el contrato. El checkout `ade32e0` de Claude no se consideró desplegado. Ver [reconciliación](IACOC_API_RECONCILIATION_2026-12-15.md).
+- La conexión `ACTIVA PARCIAL` es un estado explícito de la política local: tras health, catálogo y alcance confirmado, `activateConnection` persiste `active-partial`. La validación también consulta observabilidad opcional. No codifica autorización CRUD y no concede mutación general; cada acción requiere rol/policy y respuesta de IACP.
+- Diagnóstico de `localhost:5182`: el host tiene `ip rule` priority 5270 hacia tabla 52 antes de `main`; el lookup de la IP bridge devuelve `tailscale0`, por lo que cambiar únicamente el subnet Docker no corrige la ruta seleccionada. No se tocó Tailscale ni rutas corporativas. Compose quedó con bridge de laboratorio dedicado `172.30.250.0/24`, volúmenes `iacoc-dev-certification_data` y `_keyring` preservados. El acceso publicado sigue fallando en este host.
+- Alternativa local aislada: el servicio `iacoc-acceptance` en `http://localhost:5183` usa `network_mode: host`, `HOST=127.0.0.1`, y volúmenes distintos `iacoc-acceptance-data`/`iacoc-acceptance-keyring`. `/health/ready` devuelve `ok`. Esto mantiene loopback y no cambia rutas compartidas. No equivale a login ni a certificación LIVE.
+- Los primeros intentos de registro terminaron antes de visitar Connectors. Chromium mostró que el login devolvía HTTP 401 cuando la contraseña y el Bearer llegaban concatenados por stdin. Con separadores explícitos, el navegador completó el registro y la confirmación de alcance. Tras recarga observó conexión activa parcial, ambiente `lab` y catálogo visible. El script ahora verifica el HTTP de login y espera el cambio de ruta del portal.
+- La credencial de Secret Service del laboratorio original dejó de coincidir con su usuario tras la sustitución prematura de la entrada del gestor. SQLite y keyring originales se preservaron. La cuenta independiente del perfil de aceptación usa su propia entrada de Secret Service.
+- El usuario instruyó no llamar MNG directamente. Todas las acciones funcionales contra la infraestructura deben originarse en IACoC conectado a DEV; PROD permanece fuera. No hubo preflight/confirmación actual del equipo IACP, por lo que no se inició una campaña ni se emitieron mutaciones físicas.
+
 ## Revisión efectiva
 
 - Rama local: `feat/iacoc-hpanel-visual-rebuild`; baseline antes de estos cambios `ae8a90a95f98519b9390d4da717e4383a87710da`.
