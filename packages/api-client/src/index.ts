@@ -1036,6 +1036,29 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  discoverProviderModels(
+    input: {
+      connectionId: string;
+      applicationId: string;
+      provider: string;
+      apiKey: string;
+      baseUrl?: string;
+    },
+    csrfToken: string,
+    signal?: AbortSignal,
+  ) {
+    return this.request<{ verified: boolean; models: string[]; recommended: string[] }>(
+      '/api/v2/agent-providers/models',
+      {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify(input),
+        signal,
+      },
+    );
+  }
+
   createServiceInstance(
     connectionId: string,
     input: ServiceCreateInput,

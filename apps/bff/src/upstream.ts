@@ -223,6 +223,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}\/environment$/,
   ],
   POST: [
+    '/v1/agent-providers/models',
     /^\/v1\/instances\/[^/]+\/docker\/(operations|projects(?:\/validate)?)$/,
     /^\/v1\/instances\/[^/]+\/ssh-keys$/,
     /^\/v1\/instances\/[^/]+\/firewall\/rules$/,

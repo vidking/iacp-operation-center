@@ -2,7 +2,7 @@ import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { Activity, Boxes, ChevronDown, Server, ShieldCheck } from 'lucide-react';
 import { ProductLogo } from '../provisioning/catalog-components';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
 import { EvidenceState } from '../components';
 import { AgentOAuthContinuation } from '../agent-oauth-continuation';
@@ -19,6 +19,7 @@ import { EnvironmentPanel } from './environment';
 import { Facts, records, type ManagementRun } from './evidence';
 import { type ResourceSection } from './sections';
 import {
+  useApplications,
   useConnections,
   useInstance,
   useInstanceMaintenance,
@@ -33,6 +34,10 @@ import {
   useInstanceNetwork,
 } from '../query';
 import { observedIpv4Addresses, publishedResourceValue, resolveServiceContext } from './context';
+
+const AgentManagementPanel = lazy(() =>
+  import('../pages').then(({ AgentManagementPanel }) => ({ default: AgentManagementPanel })),
+);
 
 const resourceGroups = [
   { title: 'Resumen', icon: Activity, sections: ['Overview'] },
@@ -192,6 +197,14 @@ function ResourceWorkspace({
   const serviceId = isService ? id : String(serviceContext.selected?.service_id ?? '');
   const service = useServiceDetail(serviceId ? apiConnection : null, serviceId);
   const serviceItem = service.isError ? undefined : service.data?.item;
+  const agentApplication = serviceItem?.application_id;
+  const showAgentManagement =
+    section === 'Application Settings' &&
+    (agentApplication === 'hermes' || agentApplication === 'openclaw');
+  const applications = useApplications(apiConnection, showAgentManagement);
+  const agentCatalog = applications.data?.items.find(
+    (item) => item.application_id === agentApplication,
+  );
   const serviceProvisioning = useServiceProvisioning(
     apiConnection,
     serviceId,
@@ -1282,6 +1295,18 @@ function ResourceWorkspace({
                       });
                     }}
                   />
+                  {showAgentManagement && serviceItem && (
+                    <Suspense fallback={<p role="status">Cargando gestión del agente…</p>}>
+                      <AgentManagementPanel
+                        key={serviceId}
+                        service={serviceItem}
+                        application={agentCatalog}
+                        connectionId={apiConnection}
+                        serviceId={serviceId}
+                        canOperate={Boolean(admin && managed && agentCatalog)}
+                      />
+                    </Suspense>
+                  )}
                   {managed &&
                     capabilities.application &&
                     applicationSchema.data?.item &&

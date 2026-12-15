@@ -616,6 +616,86 @@ async function serviceMutation(
   return { status: response.status, idempotencyKey, result: withoutRemoteSecrets(response.body) };
 }
 
+export async function discoverProviderModels(
+  database: Database,
+  config: ServerConfig,
+  input: {
+    connectionId: string;
+    applicationId: string;
+    provider: string;
+    apiKey: string;
+    baseUrl?: string;
+  },
+) {
+  const { connection, bearer } = connectionTarget(database, config, input.connectionId);
+  const catalog = await listApplications(database, config, input.connectionId);
+  const app = catalog.applications.find((item) => item.application_id === input.applicationId);
+  const provider = (Array.isArray(app?.providers) ? app.providers : [])
+    .map(recordValue)
+    .find((option) => option?.api_provider_id === input.provider);
+  if (
+    !app?.enabled ||
+    provider?.enabled !== true ||
+    !Array.isArray(provider.auth_modes) ||
+    !provider.auth_modes.includes('api_key')
+  ) {
+    throw new UpstreamResponseError(422, { detail: 'PROVIDER_NOT_AVAILABLE' });
+  }
+  try {
+    const response = await requestIacpJson(
+      config,
+      connection.endpoint,
+      '/v1/agent-providers/models',
+      bearer,
+      {
+        method: 'POST',
+        timeoutMs: 25000,
+        body: {
+          provider: input.provider,
+          provider_api_key: input.apiKey,
+          ...(input.baseUrl ? { base_url: input.baseUrl } : {}),
+        },
+      },
+    );
+    const data = recordValue(response.body);
+    if (
+      data?.provider !== input.provider ||
+      typeof data.verified !== 'boolean' ||
+      !Array.isArray(data.available_models) ||
+      !Array.isArray(data.recommended_models)
+    ) {
+      throw new UpstreamResponseError(502, { detail: 'INVALID_MODEL_CATALOG' });
+    }
+    const ids = (values: unknown[]) => [
+      ...new Set(
+        values.filter(
+          (id): id is string =>
+            typeof id === 'string' &&
+            /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/u.test(id) &&
+            !id.includes(input.apiKey) &&
+            !id.includes(bearer),
+        ),
+      ),
+    ];
+    return {
+      verified: data.verified,
+      models: ids(data.available_models),
+      recommended: ids(data.recommended_models),
+    };
+  } catch (cause) {
+    if (cause instanceof UpstreamResponseError) {
+      const detail = recordValue(recordValue(cause.body)?.detail);
+      if (detail?.code === 'SERVICE_AGENT_PROVIDER_CREDENTIAL_REJECTED')
+        throw new UpstreamResponseError(422, { detail: 'PROVIDER_CREDENTIAL_REJECTED' });
+      if (detail?.code === 'SERVICE_AGENT_PROVIDER_UNREACHABLE')
+        throw new UpstreamResponseError(503, { detail: 'PROVIDER_UNAVAILABLE' });
+      if (cause.status === 429)
+        throw new UpstreamResponseError(429, { detail: 'PROVIDER_RATE_LIMIT' });
+    }
+    throw new UpstreamResponseError(502, { detail: 'PROVIDER_MODELS_UNAVAILABLE' });
+  }
+}
+
 export async function createServiceInstance(
   database: Database,
   config: ServerConfig,

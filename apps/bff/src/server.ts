@@ -116,6 +116,7 @@ import {
   listImages,
   listNetworkProfiles,
   listApplications,
+  discoverProviderModels,
   listServiceInstances,
   listServiceWorkers,
   listInstances,
@@ -1234,6 +1235,97 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       });
     } catch (cause) {
       return remoteError(reply, request, cause);
+    }
+  });
+
+  app.post('/api/v2/agent-providers/models', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const parsed = z
+      .object({
+        connectionId: z.string().uuid(),
+        applicationId: z.enum(['hermes', 'openclaw']),
+        provider: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/u),
+        apiKey: z.string().min(1).max(8192),
+        baseUrl: z.string().max(512).optional(),
+      })
+      .strict()
+      .superRefine((value, context) => {
+        if (value.provider === 'openai-compatible') {
+          if (!value.baseUrl) {
+            context.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['baseUrl'],
+              message: 'El proveedor OpenAI compatible requiere su URL base.',
+            });
+            return;
+          }
+          try {
+            const endpoint = new URL(value.baseUrl);
+            if (
+              endpoint.protocol !== 'https:' ||
+              !endpoint.hostname ||
+              endpoint.username ||
+              endpoint.password ||
+              endpoint.search ||
+              endpoint.hash
+            )
+              throw new Error('invalid endpoint');
+          } catch {
+            context.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['baseUrl'],
+              message: 'La URL base debe ser HTTPS y no incluir credenciales.',
+            });
+          }
+        } else if (value.baseUrl) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['baseUrl'],
+            message: 'Solo OpenAI compatible admite una URL base personalizada.',
+          });
+        }
+      })
+      .safeParse(request.body);
+    if (!parsed.success)
+      return error(reply, 400, 'INVALID_REQUEST', 'Revisa los datos del proveedor.', request);
+    if (
+      !(await requireConnectionAccess(appRequest, reply, database, parsed.data.connectionId, true))
+    )
+      return;
+    try {
+      return reply.send(await discoverProviderModels(database, config, parsed.data));
+    } catch (cause) {
+      // A provider may echo submitted credentials. Only accept the error codes constructed by the adapter.
+      if (isUpstreamResponseError(cause)) {
+        const detail = (cause.body as { detail?: unknown } | null)?.detail;
+        if (
+          detail === 'PROVIDER_NOT_AVAILABLE' ||
+          detail === 'PROVIDER_CREDENTIAL_REJECTED' ||
+          detail === 'PROVIDER_RATE_LIMIT' ||
+          detail === 'PROVIDER_UNAVAILABLE'
+        )
+          return remoteError(reply, request, cause);
+      }
+      return error(
+        reply,
+        502,
+        'PROVIDER_MODELS_UNAVAILABLE',
+        'No se pudo consultar el catálogo de modelos.',
+        request,
+      );
     }
   });
 

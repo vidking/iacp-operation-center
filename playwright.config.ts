@@ -56,7 +56,11 @@ export default defineConfig({
     {
       name: 'provisioning',
       testMatch: /provisioning-catalog\.spec\.ts/,
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 900 },
+        trace: 'off',
+      },
     },
     {
       name: 'api-tools',

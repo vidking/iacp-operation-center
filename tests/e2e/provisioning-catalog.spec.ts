@@ -99,6 +99,30 @@ function application(
     providers: agent
       ? [
           {
+            provider_id: 'openai-codex',
+            api_provider_id: 'openai-codex',
+            label: 'OpenAI Codex',
+            enabled: true,
+            auth_modes: ['oauth'],
+            recommended_models: ['codex-fixture'],
+          },
+          {
+            provider_id: 'google',
+            api_provider_id: 'gemini',
+            label: 'Google Gemini',
+            enabled: true,
+            auth_modes: ['api_key'],
+            recommended_models: ['gemini-fixture'],
+          },
+          {
+            provider_id: 'anthropic',
+            api_provider_id: 'anthropic',
+            label: 'Anthropic',
+            enabled: true,
+            auth_modes: ['api_key'],
+            recommended_models: ['claude-fixture'],
+          },
+          {
             provider_id: 'openai',
             api_provider_id: 'openai',
             label: 'OpenAI',
@@ -109,7 +133,40 @@ function application(
           },
         ]
       : [],
-    channels: [],
+    channels: agent
+      ? [
+          {
+            id: 'telegram',
+            label: 'Telegram',
+            enabled: true,
+            configuration_supported: true,
+            status: 'implemented_pending_customer_credentials',
+            required_secrets: ['telegram_bot_token'],
+            secret_labels: { telegram_bot_token: 'Telegram Bot Token' },
+            required_actions: ['create_telegram_bot'],
+            ui_fields: [
+              {
+                name: 'allowed_users',
+                label: 'Allowed user IDs',
+                type: 'list',
+                required: true,
+                minItems: 1,
+                maxItems: 10,
+                items: 'numeric Telegram user ID',
+              },
+            ],
+          },
+          {
+            id: 'whatsapp',
+            label: 'WhatsApp Web',
+            enabled: true,
+            configuration_supported: false,
+            status: 'implemented_after_handoff_pairing_required',
+            required_actions: ['pair_whatsapp_device_qr'],
+            required_secrets: [],
+          },
+        ]
+      : [],
     ui_schema: schema,
   };
 }
@@ -214,6 +271,11 @@ const agentSchema = {
           label: 'Provider API key',
           required: true,
           visible_if: { 'configuration.agent_bootstrap.model.auth_mode': 'api_key' },
+        },
+        {
+          path: 'configuration.agent_bootstrap.channels',
+          type: 'channel-list',
+          label: 'Optional channels',
         },
         {
           path: 'configuration.agent_bootstrap.agent.display_name',
@@ -396,6 +458,11 @@ async function installProvisioningFixtures(page: Page) {
   await page.route('**/api/v2/service-instances/*?**', (route) =>
     route.fulfill({ json: { connectionId: connection.id, item: serviceInventory[0] } }),
   );
+  await page.route('**/api/v2/service-instances/*/manage/management?**', (route) =>
+    route.fulfill({
+      json: { connectionId: connection.id, item: { mode: 'managed', available: true } },
+    }),
+  );
   await page.route('**/api/v2/instances/*?**', (route) =>
     route.fulfill({
       json: {
@@ -460,6 +527,8 @@ const responsiveVisuals = new Set([
   'provider-selection.png',
   'openclaw-agent-configuration.png',
   'hermes-managed-custom-domain.png',
+  'openclaw-provider-switch.png',
+  'agent-management-model-discovery.png',
 ]);
 
 async function screenshot(page: Page, name: string) {
@@ -709,6 +778,25 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   let servicePayload: Record<string, unknown> | null = null;
   let requestKey = '';
   let serviceStatus = 'queued';
+  await page.route('**/api/v2/agent-providers/models', (route) => {
+    const input = route.request().postDataJSON();
+    if (input.provider === 'gemini') {
+      expect(input.apiKey).toBe('k');
+      return route.fulfill({
+        json: {
+          verified: false,
+          models: ['unverified-account-model'],
+          recommended: ['gemini-fixture'],
+        },
+      });
+    }
+    expect(input.provider).toBe('openai');
+    if (input.apiKey !== byokSecret)
+      return route.fulfill({ status: 422, json: { code: 'PROVIDER_CREDENTIAL_REJECTED' } });
+    return route.fulfill({
+      json: { verified: true, models: ['gpt-5.4-mini', 'gpt-5.4'], recommended: ['gpt-5.4-mini'] },
+    });
+  });
   await page.route('**/api/v2/domains/availability?**', (route) =>
     route.fulfill({
       json: {
@@ -766,17 +854,46 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
     'aria-pressed',
     'true',
   );
+  await expect(page.getByRole('button', { name: 'Google Gemini' })).toHaveCount(0);
   await screenshot(page, 'hermes-oauth-agent-configuration.png');
 
   await page.getByRole('button', { name: /Utilizar mi propia API key/ }).click();
   await expect(page.getByLabel('Provider API key')).toBeVisible();
   await screenshot(page, 'hermes-byok-empty-secret.png');
-  await page.getByRole('button', { name: 'OpenAI' }).click();
+  await page.getByRole('button', { name: /^OpenAI Disponible/ }).click();
+  const validate = page.getByRole('button', { name: 'Validar clave y consultar modelos' });
+  const secret = page.getByLabel('Provider API key');
+  await expect(validate).toBeDisabled();
+  await secret.fill('fixture-invalid-agent-key');
+  await validate.click();
+  await expect(page.getByRole('alert')).toContainText('El proveedor rechazó la clave');
+  await secret.fill(byokSecret);
+  expect(await page.evaluate(() => Object.values(localStorage).join(''))).not.toContain(byokSecret);
+  await validate.click();
+  await expect(page.getByText('Clave aceptada. Modelos devueltos para esta cuenta.')).toBeVisible();
+  await page.locator('.agent-model-picker select').selectOption('gpt-5.4-mini');
+  await page.getByRole('button', { name: 'Google Gemini' }).click();
+  await expect(secret).toHaveValue('');
+  await expect(page.locator('.agent-model-picker select')).toHaveValue('');
+  await secret.fill('k');
+  await validate.click();
+  await expect(page.getByText(/El descubrimiento no quedó verificado/)).toBeVisible();
+  await expect(page.getByRole('option', { name: 'gemini-fixture', exact: true })).toHaveCount(1);
+  await expect(
+    page.getByRole('option', { name: 'unverified-account-model', exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await page.getByRole('button', { name: 'OpenAI Disponible' }).click();
+  await expect(secret).toHaveValue('');
+  await secret.fill(byokSecret);
+  await validate.click();
+  await expect(page.getByText('Clave aceptada. Modelos devueltos para esta cuenta.')).toBeVisible();
   await page.getByLabel('Buscar modelo').fill('gpt-5.4-mini');
-  await expect(page.getByRole('button', { name: 'fixture-a' })).toHaveCount(0);
-  await screenshot(page, 'provider-selection.png');
-  await page.getByRole('button', { name: 'gpt-5.4-mini' }).click();
-  await page.getByLabel('Provider API key').fill(byokSecret);
+  await expect(page.getByRole('option', { name: 'fixture-a', exact: true })).toHaveCount(0);
+  await page.locator('.agent-model-picker select').selectOption('gpt-5.4-mini');
+  await page.getByRole('checkbox', { name: /Telegram/ }).check();
+  await page.getByLabel('Telegram Bot Token').fill('12345:telegramFakeTokenForTestOnly');
+  await page.getByLabel('Allowed user IDs').fill('12345678');
   await page.getByLabel('Agent display name').fill('Hermes QA');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByTestId('wizard-domain-stage')).toBeVisible();
@@ -800,6 +917,15 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   expect(requestKey).toMatch(/^[0-9a-f-]{36}$/i);
   expect(servicePayload).toMatchObject({
     application_id: 'hermes',
+    secrets: { telegram_bot_token: '12345:telegramFakeTokenForTestOnly' },
+    configuration: {
+      agent_bootstrap: {
+        channels: [{ id: 'telegram', allowed_users: ['12345678'] }],
+      },
+    },
+  });
+  expect(servicePayload).toMatchObject({
+    application_id: 'hermes',
     testCampaignRunId: '123456789',
     instance: { name: 'qa-hermes-cloud', environment: 'lab' },
     configuration: {
@@ -818,11 +944,28 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await expect(page.getByRole('heading', { name: 'Deployment confirmed' })).toBeVisible();
   await screenshot(page, 'hermes-deployment-result-fixture.png');
   await expect(page.getByText(byokSecret, { exact: true })).toHaveCount(0);
+  await expect(page.getByText('12345:telegramFakeTokenForTestOnly', { exact: true })).toHaveCount(
+    0,
+  );
 });
 
 test('Nextcloud, n8n, OpenClaw, CRM modes and AI management use the shared catalog experience', async ({
   page,
 }) => {
+  const managementKey = 'fixture-agent-management-secret';
+  let reauthenticationPayload: Record<string, unknown> | null = null;
+  await page.route('**/api/v2/agent-providers/models', (route) => {
+    const input = route.request().postDataJSON();
+    expect(input.provider).toBe('openai');
+    expect(input.apiKey).toBe(managementKey);
+    return route.fulfill({
+      json: {
+        verified: true,
+        models: ['gpt-5.4-mini', 'gpt-5.4'],
+        recommended: ['gpt-5.4-mini'],
+      },
+    });
+  });
   await page.goto('/app/provisioning');
   await chooseProduct(page, 'nextcloud');
   await page.getByLabel('Instance name').fill('qa-nextcloud-cloud');
@@ -846,7 +989,20 @@ test('Nextcloud, n8n, OpenClaw, CRM modes and AI management use the shared catal
   await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST openclaw@example.invalid');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByTestId('wizard-agent-stage')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Google Gemini' })).toHaveCount(0);
   await screenshot(page, 'openclaw-agent-configuration.png');
+  await page.getByRole('button', { name: /Conectar mi cuenta/ }).click();
+  await expect(page.getByLabel('Provider API key')).toHaveCount(0);
+  await expect(page.getByRole('option', { name: 'codex-fixture' })).toBeAttached();
+  await page.getByRole('button', { name: /Utilizar mi propia API key/ }).click();
+  await page.getByRole('button', { name: 'Google Gemini' }).click();
+  await expect(page.getByRole('option', { name: 'gemini-fixture' })).toBeAttached();
+  await page.getByLabel('Provider API key').fill('openclaw-test-key');
+  await page.getByRole('button', { name: 'Anthropic' }).click();
+  await expect(page.getByLabel('Provider API key')).toHaveValue('');
+  await expect(page.getByRole('option', { name: 'gemini-fixture' })).toHaveCount(0);
+  await expect(page.getByRole('option', { name: 'claude-fixture' })).toBeAttached();
+  await screenshot(page, 'openclaw-provider-switch.png');
 
   await page.goto('/app/crm-simulator');
   await expect(page.getByRole('button', { name: 'Customer Experience' })).toBeVisible();
@@ -855,6 +1011,24 @@ test('Nextcloud, n8n, OpenClaw, CRM modes and AI management use the shared catal
   await expect(page.locator('.wizard-technical-mode')).toBeVisible();
   await screenshot(page, 'crm-technical-integration.png');
 
+  await page.route('**/api/v2/service-instances/*/provisioning?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: {
+          status: 'recovery_required',
+          infrastructure_status: 'running',
+          application_status: 'blocked',
+          auth: { status: 'reauthentication_required', auth_mode: 'api_key', provider: 'openai' },
+          available_actions: [{ id: 'reauthenticate_api_key' }],
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v2/service-instances/*/reauthenticate?**', async (route) => {
+    reauthenticationPayload = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({ json: { status: 202, idempotencyKey: 'fixture-idempotency-key' } });
+  });
   await page.goto('/app/agents');
   await expect(page.getByRole('heading', { name: 'AI Agents' })).toBeVisible();
   await expect(page.getByText('qa-hermes-fixture')).toBeVisible();
@@ -862,4 +1036,21 @@ test('Nextcloud, n8n, OpenClaw, CRM modes and AI management use the shared catal
   await page.getByRole('button', { name: /qa-hermes-fixture/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await screenshot(page, 'ai-agent-management-detail.png');
+  await expect(page.getByText('Operación y autenticación')).toBeVisible();
+  await page.getByLabel('Método de autenticación').selectOption('api_key');
+  await expect(page.getByLabel('Proveedor de IA')).toHaveValue('openai');
+  await page.getByRole('textbox', { name: 'API key' }).fill(managementKey);
+  await page.getByRole('button', { name: 'Validar clave y consultar modelos' }).click();
+  await expect(page.getByText('Clave aceptada. Modelos devueltos para esta cuenta.')).toBeVisible();
+  await page.locator('.agent-model-picker select').selectOption('gpt-5.4-mini');
+  await page.getByRole('button', { name: 'Solicitar reautenticación a IACP' }).click();
+  await expect.poll(() => reauthenticationPayload).not.toBeNull();
+  expect(reauthenticationPayload).toMatchObject({
+    mode: 'api_key',
+    provider: 'openai',
+    model_id: 'gpt-5.4-mini',
+    provider_api_key: managementKey,
+  });
+  await expect(page.getByRole('textbox', { name: 'API key' })).toHaveValue('');
+  await screenshot(page, 'agent-management-model-discovery.png');
 });

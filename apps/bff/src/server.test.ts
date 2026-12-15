@@ -53,6 +53,48 @@ describe('BFF V2', () => {
     database.close();
   });
 
+  it('protege el descubrimiento BYOK con sesión y respuesta no almacenable', async () => {
+    const database = openDatabase(':memory:');
+    const app = await createApp({ database });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v2/agent-providers/models',
+      payload: {
+        connectionId: randomUUID(),
+        applicationId: 'hermes',
+        provider: 'openai',
+        apiKey: 'fixture-only-provider-key',
+      },
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toMatchObject({ code: 'AUTH_REQUIRED' });
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.body).not.toContain('fixture-only-provider-key');
+    await app.close();
+    database.close();
+  });
+
+  it('requiere sesión para descubrir modelos BYOK y evita almacenar la respuesta', async () => {
+    const database = openDatabase(':memory:');
+    const app = await createApp({ database });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v2/agent-providers/models',
+      payload: {
+        connectionId: randomUUID(),
+        applicationId: 'hermes',
+        provider: 'openai',
+        apiKey: 'fixture-only-provider-key',
+      },
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toMatchObject({ code: 'AUTH_REQUIRED' });
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.body).not.toContain('fixture-only-provider-key');
+    await app.close();
+    database.close();
+  });
+
   it('cambia la contraseña de una identidad y revoca sus sesiones existentes', async () => {
     const database = openDatabase(':memory:');
     const adminId = await createUser(

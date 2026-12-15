@@ -18,6 +18,9 @@ import {
   TerminalSquare,
   XCircle,
 } from 'lucide-react';
+import { AgentModelPicker } from '../agent-model-picker';
+import { providerDisplayName } from '../provider-presentation';
+import { useAgentModelDiscovery } from '../agent-model-discovery';
 import { ApiError, apiClient, type ServiceCreateInput } from '@iacoc/api-client';
 import {
   applicationProvisioningImages,
@@ -314,6 +317,13 @@ function optionId(option: Record<string, unknown>, source: string) {
 }
 
 function optionLabel(option: Record<string, unknown>, source: string) {
+  if (source === 'providers') {
+    return String(
+      option.label ??
+        option.display_name ??
+        providerDisplayName(option.provider_id ?? option.api_provider_id ?? option.id),
+    );
+  }
   if (source === 'auth_modes') {
     const id = optionId(option, source);
     const labels: Record<string, string> = {
@@ -354,25 +364,28 @@ function schemaFieldOptions(
           : [];
   const inline = optionRecords(field.enum);
   const records = inline.length ? inline : dynamic;
+  const authMode = valueForPath(catalogValues, 'configuration.agent_bootstrap.model.auth_mode');
   return records
     .map((option) => {
       const id = optionId(option, source);
       const authModes = stringOptions(option.auth_modes);
-      const authMode = valueForPath(catalogValues, 'configuration.agent_bootstrap.model.auth_mode');
       return {
         id,
         label: optionLabel(option, source),
         status: typeof option.status === 'string' ? option.status : '',
-        disabled:
-          option.enabled === false ||
-          (source === 'providers' &&
-            Boolean(authMode) &&
-            authModes.length > 0 &&
-            !authModes.includes(String(authMode))),
+        authModes,
+        disabled: option.enabled === false,
         detail: typeof option.description === 'string' ? option.description : '',
       };
     })
-    .filter((option) => option.id);
+    .filter(
+      (option) =>
+        option.id &&
+        (source !== 'providers' ||
+          !authMode ||
+          option.authModes.length === 0 ||
+          option.authModes.includes(String(authMode))),
+    );
 }
 
 function CatalogFieldInput({
@@ -382,6 +395,7 @@ function CatalogFieldInput({
   catalogValues,
   modelOptions,
   onChange,
+  onSecretChange,
 }: {
   field: CatalogField;
   application: Record<string, unknown>;
@@ -389,6 +403,7 @@ function CatalogFieldInput({
   catalogValues: Record<string, unknown>;
   modelOptions: string[];
   onChange: (value: unknown) => void;
+  onSecretChange: (name: string, value: string) => void;
 }) {
   const path = field.path;
   const title = String(field.label ?? humanize(path.split('.').at(-1) ?? path));
@@ -420,6 +435,7 @@ function CatalogFieldInput({
             const id = String(channel.id ?? '');
             const active = selected.some((item) => item.id === id);
             const fields = optionRecords(channel.ui_fields);
+            const secrets = stringOptions(channel.required_secrets);
             const supported = channel.enabled === true && channel.configuration_supported === true;
             return (
               <div className="schema-channel-card" key={id}>
@@ -432,6 +448,8 @@ function CatalogFieldInput({
                       const next = event.target.checked
                         ? [...selected, { id }]
                         : selected.filter((item) => item.id !== id);
+                      if (!event.target.checked)
+                        for (const secret of secrets) onSecretChange(secret, '');
                       onChange(next);
                     }}
                   />
@@ -443,34 +461,103 @@ function CatalogFieldInput({
                     </small>
                   </span>
                 </label>
-                {active
-                  ? fields.map((item) => {
+                {active ? (
+                  <>
+                    {typeof channel.certification === 'string' &&
+                    channel.certification !== 'certified' ? (
+                      <p className="muted-copy">
+                        Este canal aún no está certificado para producción.
+                      </p>
+                    ) : null}
+                    {stringOptions(channel.required_actions).length ? (
+                      <p className="muted-copy">
+                        Requiere configuración posterior:{' '}
+                        {stringOptions(channel.required_actions).map(humanize).join(', ')}.
+                      </p>
+                    ) : null}
+                    {fields.map((item) => {
                       const key = String(item.name ?? '');
                       const current = selected.find((entry) => entry.id === id)?.[key];
+                      const listField = item.type === 'list';
+                      const listValue = Array.isArray(current)
+                        ? current.filter((value): value is string => typeof value === 'string')
+                        : typeof current === 'string'
+                          ? current
+                              .split('\n')
+                              .map((value) => value.trim())
+                              .filter(Boolean)
+                          : [];
+                      const label = String(item.label ?? humanize(key));
                       return (
                         <label key={key}>
-                          {String(item.label ?? humanize(key))}
-                          <input
-                            type={
-                              item.sensitive === true ||
-                              ['secret', 'password'].includes(String(item.type))
-                                ? 'password'
-                                : 'text'
-                            }
-                            value={typeof current === 'string' ? current : ''}
-                            required={item.required === true}
-                            onChange={(event) =>
-                              onChange(
-                                selected.map((entry) =>
-                                  entry.id === id ? { ...entry, [key]: event.target.value } : entry,
-                                ),
-                              )
-                            }
-                          />
+                          {label}
+                          {listField ? (
+                            <textarea
+                              rows={3}
+                              value={listValue.join('\n')}
+                              required={item.required === true}
+                              placeholder={typeof item.items === 'string' ? item.items : ''}
+                              onChange={(event) =>
+                                onChange(
+                                  selected.map((entry) =>
+                                    entry.id === id
+                                      ? {
+                                          ...entry,
+                                          [key]: event.target.value
+                                            .split('\n')
+                                            .map((value) => value.trim())
+                                            .filter(Boolean),
+                                        }
+                                      : entry,
+                                  ),
+                                )
+                              }
+                            />
+                          ) : (
+                            <input
+                              type={
+                                item.sensitive === true ||
+                                ['secret', 'password'].includes(String(item.type))
+                                  ? 'password'
+                                  : 'text'
+                              }
+                              value={typeof current === 'string' ? current : ''}
+                              required={item.required === true}
+                              onChange={(event) =>
+                                onChange(
+                                  selected.map((entry) =>
+                                    entry.id === id
+                                      ? { ...entry, [key]: event.target.value }
+                                      : entry,
+                                  ),
+                                )
+                              }
+                            />
+                          )}
+                          {typeof item.items === 'string' ? <small>{item.items}</small> : null}
                         </label>
                       );
-                    })
-                  : null}
+                    })}
+                    {secrets.map((secret) => (
+                      <label key={secret}>
+                        {typeof objectValue(channel.secret_labels)?.[secret] === 'string'
+                          ? String(objectValue(channel.secret_labels)?.[secret])
+                          : humanize(secret)}
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          spellCheck={false}
+                          value={String(valueForPath(catalogValues, `secrets.${secret}`) ?? '')}
+                          required
+                          onChange={(event) => onSecretChange(secret, event.target.value)}
+                        />
+                        <small>
+                          Se envía por el flujo protegido y no se conserva en el navegador.
+                        </small>
+                      </label>
+                    ))}
+                  </>
+                ) : null}
               </div>
             );
           })}
@@ -625,6 +712,11 @@ function optionStatusLabel(status: unknown) {
     implemented_pending_customer_credentials: 'Requiere credenciales de tu cuenta',
     experimental_phase_2: 'En evaluación',
   };
+  if (status === 'implemented_pending_device_pairing')
+    return 'Requiere vinculación después del despliegue';
+  if (status === 'implemented_after_handoff_pairing_required')
+    return 'Requiere traspaso y vinculación';
+  if (status === 'not_supported_for_active_recipe') return 'No compatible con esta versión';
   return typeof status === 'string' && status
     ? (labels[status] ?? 'Disponibilidad por confirmar')
     : '';
@@ -816,6 +908,7 @@ function PublishedFieldGroup({
             catalogValues={values}
             modelOptions={modelOptions}
             onChange={(value) => onValue(field.path, value)}
+            onSecretChange={(name, value) => onValue(`secrets.${name}`, value)}
           />
         ))}
       </div>
@@ -1349,7 +1442,89 @@ export function UnifiedProvisioningWizard({
       optionId(item, 'providers') ===
       String(valueForPath(catalogValues, 'configuration.agent_bootstrap.model.provider') ?? ''),
   );
-  const modelOptions = stringOptions(selectedProvider?.models);
+  const modelPath = 'configuration.agent_bootstrap.model.model_id';
+  const providerPath = 'configuration.agent_bootstrap.model.provider';
+  const modePath = 'configuration.agent_bootstrap.model.auth_mode';
+  const basePath = 'configuration.agent_bootstrap.model.base_url';
+  const keyPath = 'secrets.provider_api_key';
+  const agentMode = String(valueForPath(catalogValues, modePath) ?? '');
+  const providerId = selectedProvider ? optionId(selectedProvider, 'providers') : '';
+  const compatibleProvider =
+    selectedProvider?.enabled === true &&
+    stringOptions(selectedProvider.auth_modes).includes(agentMode);
+  const byok = agentMode === 'api_key';
+  const modelLookup = useAgentModelDiscovery({
+    connectionId,
+    applicationId: productId,
+    provider: providerId,
+    csrf: csrfToken ?? undefined,
+    apiKey: String(valueForPath(catalogValues, keyPath) ?? ''),
+    baseUrl: String(valueForPath(catalogValues, basePath) ?? ''),
+    enabled: Boolean(isAdmin && isDevConnection && connectionReady && compatibleProvider && byok),
+  });
+  const agentOptions = optionRecords(objectValue(selectedApplication?.agent_bootstrap)?.options);
+  const recipeModels = agentOptions
+    .filter((option) => option.auth_mode === agentMode && option.provider === providerId)
+    .flatMap((option) =>
+      [option.model_id ?? option.model].filter(
+        (value): value is string => typeof value === 'string',
+      ),
+    );
+  const recommendations = [
+    ...new Set([...recipeModels, ...stringOptions(selectedProvider?.recommended_models)]),
+  ];
+  const catalogModels = compatibleProvider
+    ? [...new Set([...recommendations, ...stringOptions(selectedProvider?.models)])]
+    : [];
+  const modelOptions = modelLookup.data?.verified ? modelLookup.data.models : catalogModels;
+  const selectedModel = String(valueForPath(catalogValues, modelPath) ?? '');
+  const requiresAgentModel = productId === 'hermes' || productId === 'openclaw';
+  const agentModelValid =
+    !requiresAgentModel ||
+    (compatibleProvider &&
+      modelOptions.includes(selectedModel) &&
+      (!byok || modelLookup.data?.verified === true));
+
+  function updateAgentField(path: string, value: unknown) {
+    setCatalogValues((current) => {
+      let next = writePath(current, path, value);
+      if ([modePath, providerPath, basePath, keyPath].includes(path)) {
+        next = writePath(next, modelPath, '');
+      }
+      if (path === modePath || path === providerPath) {
+        next = writePath(writePath(next, keyPath, ''), basePath, '');
+      }
+      if (path === modePath) {
+        const choices = optionRecords(selectedApplication?.providers).filter(
+          (item) => item.enabled === true && stringOptions(item.auth_modes).includes(String(value)),
+        );
+        next = writePath(
+          next,
+          providerPath,
+          choices.length === 1 && choices[0] ? optionId(choices[0], 'providers') : '',
+        );
+      }
+      return next;
+    });
+  }
+
+  const preferredModel = byok
+    ? modelLookup.data?.verified
+      ? modelLookup.data.recommended.find((id) => modelOptions.includes(id))
+      : undefined
+    : (recipeModels[0] ?? recommendations[0]);
+  const applyPreferredModel =
+    requiresAgentModel &&
+    Boolean(
+      preferredModel &&
+      modelOptions.includes(preferredModel) &&
+      !modelOptions.includes(selectedModel),
+    );
+  useEffect(() => {
+    if (applyPreferredModel && preferredModel)
+      setCatalogValues((current) => writePath(current, modelPath, preferredModel));
+  }, [applyPreferredModel, modelPath, preferredModel]);
+
   const steps = createSteps({
     productId,
     application: selectedApplication,
@@ -1490,7 +1665,39 @@ export function UnifiedProvisioningWizard({
   const infrastructureValid = Boolean(
     nameValid && selectedProfile && accessValid && labEnvironment,
   );
-  const productFieldsValid = requiredFieldsValid(visibleApplicationFields);
+  const selectedChannelValues = optionRecords(
+    valueForPath(catalogValues, 'configuration.agent_bootstrap.channels'),
+  );
+  const selectedChannelDefinitions = optionRecords(selectedApplication?.channels).filter(
+    (channel) => selectedChannelValues.some((selected) => selected.id === channel.id),
+  );
+  const channelConfigurationValid = selectedChannelDefinitions.every((channel) => {
+    if (channel.enabled !== true || channel.configuration_supported !== true) return false;
+    const secrets = objectValue(valueForPath(catalogValues, 'secrets')) ?? {};
+    const requiredSecretsValid = stringOptions(channel.required_secrets).every(
+      (key) => typeof secrets[key] === 'string' && String(secrets[key]).trim().length > 0,
+    );
+    const fieldsValid = optionRecords(channel.ui_fields)
+      .filter((field) => field.required === true)
+      .every((field) => {
+        const value = selectedChannelValues.find((selected) => selected.id === channel.id)?.[
+          String(field.name ?? '')
+        ];
+        if (field.type === 'list') {
+          const values = Array.isArray(value)
+            ? value.filter((item) => typeof item === 'string' && item.trim())
+            : [];
+          const minimum = typeof field.minItems === 'number' ? field.minItems : 1;
+          const maximum =
+            typeof field.maxItems === 'number' ? field.maxItems : Number.MAX_SAFE_INTEGER;
+          return values.length >= minimum && values.length <= maximum;
+        }
+        return typeof value === 'string' && value.trim().length > 0;
+      });
+    return requiredSecretsValid && fieldsValid;
+  });
+  const productFieldsValid =
+    requiredFieldsValid(visibleApplicationFields) && agentModelValid && channelConfigurationValid;
   const domainFieldsValid =
     requiredFieldsValid(visiblePublicationFields) &&
     (!needsDomainInput ||
@@ -1617,6 +1824,23 @@ export function UnifiedProvisioningWizard({
       )
         continue;
       setPayloadPath(payload, field.path, value);
+    }
+    const selectedChannels = optionRecords(
+      valueForPath(catalogValues, 'configuration.agent_bootstrap.channels'),
+    );
+    const allowedChannelSecrets = new Set(
+      optionRecords(selectedApplication?.channels)
+        .filter((channel) => selectedChannels.some((item) => item.id === channel.id))
+        .flatMap((channel) => stringOptions(channel.required_secrets)),
+    );
+    const publishedSecretFields = visibleApplicationFields
+      .filter((field) => field.path.startsWith('secrets.'))
+      .map((field) => field.path.slice('secrets.'.length));
+    const secretValues = objectValue(valueForPath(catalogValues, 'secrets')) ?? {};
+    for (const key of new Set([...allowedChannelSecrets, ...publishedSecretFields])) {
+      const secret = secretValues[key];
+      if (typeof secret === 'string' && secret.length > 0)
+        setPayloadPath(payload, `secrets.${key}`, secret);
     }
     if (valueForPath(catalogValues, 'configuration.agent_bootstrap.model.auth_mode') === 'api_key')
       setPayloadPath(
@@ -2373,19 +2597,37 @@ export function UnifiedProvisioningWizard({
               {applicationFields.length ? (
                 <PublishedFieldGroup
                   title="Agent configuration"
-                  fields={applicationFields}
+                  fields={applicationFields.filter((field) => {
+                    if (field.path === modelPath) return false;
+                    const conditions = objectValue(field.visible_if);
+                    return !(
+                      field.path.startsWith('secrets.') &&
+                      Object.keys(conditions ?? {}).some((path) => path.endsWith('channels[].id'))
+                    );
+                  })}
                   application={selectedApplication}
                   values={catalogValues}
                   modelOptions={modelOptions}
-                  onValue={(path, value) =>
-                    setCatalogValues((current) => writePath(current, path, value))
-                  }
+                  onValue={updateAgentField}
                 />
               ) : (
                 <EvidenceState
                   title="No agent configuration schema is published"
                   reason="IACP does not currently expose fields for this product. The deployment request remains unavailable."
                   tone="warning"
+                />
+              )}
+              {requiresAgentModel && (
+                <AgentModelPicker
+                  key={productId + ':' + providerId + ':' + agentMode}
+                  models={modelOptions}
+                  recommended={
+                    modelLookup.data?.verified ? modelLookup.data.recommended : recommendations
+                  }
+                  value={selectedModel}
+                  onChange={(value) => updateAgentField(modelPath, value)}
+                  lookup={modelLookup}
+                  byok={byok}
                 />
               )}
               {selectedAuth ? (
@@ -2400,7 +2642,8 @@ export function UnifiedProvisioningWizard({
                           : 'Authentication mode selected'}
                     </strong>
                     <small>
-                      No provider authentication is simulated or validated by this wizard.
+                      La lista del catálogo y una respuesta del proveedor se muestran como
+                      evidencias distintas.
                     </small>
                   </span>
                 </div>

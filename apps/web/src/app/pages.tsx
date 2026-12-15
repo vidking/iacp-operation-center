@@ -1,3 +1,6 @@
+import { providerAvailabilityLabel, providerDisplayName } from './provider-presentation';
+import { AgentModelPicker } from './agent-model-picker';
+import { useAgentModelDiscovery } from './agent-model-discovery';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -2503,7 +2506,7 @@ export function ApplicationsPage({ agentOnly = false }: { agentOnly?: boolean } 
   );
 }
 
-function AgentManagementPanel({
+export function AgentManagementPanel({
   service,
   application,
   connectionId,
@@ -2531,11 +2534,15 @@ function AgentManagementPanel({
   const [error, setError] = useState<string | null>(null);
   const trace = provisioning.data?.item ?? {};
   const auth = record(trace.auth);
-  const publishedProviders = Array.isArray(application?.providers)
-    ? application.providers.filter(
-        (item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object',
-      )
-    : [];
+  const publishedProviders = useMemo(
+    () =>
+      Array.isArray(application?.providers)
+        ? application.providers.filter(
+            (item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object',
+          )
+        : [],
+    [application?.providers],
+  );
   const selectedProvider = publishedProviders.find((item) => item.api_provider_id === providerId);
   const supportedProviders = publishedProviders.filter(
     (item) =>
@@ -2543,20 +2550,115 @@ function AgentManagementPanel({
       Array.isArray(item.auth_modes) &&
       item.auth_modes.includes('api_key'),
   );
-  const supportedAuthModes = Array.isArray(application?.auth_modes)
-    ? application.auth_modes.filter(
+  const supportedAuthModes = useMemo(
+    () =>
+      Array.isArray(application?.auth_modes)
+        ? application.auth_modes.filter(
+            (item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object',
+          )
+        : [],
+    [application?.auth_modes],
+  );
+  const selectedModeId = mode === 'subscription' ? 'oauth' : 'api_key';
+  const selectedProviderCompatible = Boolean(
+    selectedProvider &&
+    Array.isArray(selectedProvider.auth_modes) &&
+    selectedProvider.auth_modes.includes(selectedModeId),
+  );
+  const catalogModelIds = selectedProviderCompatible
+    ? [
+        ...new Set([
+          ...stringOptions(selectedProvider?.recommended_models),
+          ...stringOptions(selectedProvider?.models),
+        ]),
+      ]
+    : [];
+  const availableRecoveryActions = Array.isArray(trace.available_actions)
+    ? trace.available_actions.filter(
         (item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object',
       )
     : [];
-  const availableModelIds = stringOptions(selectedProvider?.models);
+  const actionRequired = record(trace.action_required);
+  const apiKeyRecoveryAvailable =
+    actionRequired.id === 'reauthenticate_api_key' ||
+    availableRecoveryActions.some((item) => item.id === 'reauthenticate_api_key');
+  const subscriptionRecoveryAvailable =
+    actionRequired.id === 'restart_subscription' ||
+    availableRecoveryActions.some((item) => item.id === 'restart_subscription');
+  const lookup = useAgentModelDiscovery({
+    connectionId,
+    applicationId: appId,
+    provider: providerId,
+    apiKey,
+    baseUrl,
+    csrf: session.data?.csrfToken ?? undefined,
+    enabled:
+      canOperate &&
+      isAgent &&
+      mode === 'api_key' &&
+      apiKeyRecoveryAvailable &&
+      Boolean(selectedProvider && supportedProviders.includes(selectedProvider)),
+  });
+  const canApplyModel =
+    mode === 'api_key'
+      ? Boolean(
+          apiKeyRecoveryAvailable &&
+          selectedProviderCompatible &&
+          lookup.data?.verified &&
+          lookup.data.models.includes(modelId),
+        )
+      : subscriptionRecoveryAvailable;
   const phase = firstRemoteValue(trace, ['phase', 'state']);
   const functionalStatus = firstRemoteValue(trace, ['functional_status', 'agent_health']);
+  const initializedAgentSettings = useRef('');
+
+  useEffect(() => {
+    const hasPublishedAuth =
+      typeof auth.provider === 'string' ||
+      typeof auth.auth_mode === 'string' ||
+      typeof auth.authentication_mode === 'string' ||
+      typeof auth.mode === 'string';
+    if (
+      !provisioning.data?.item ||
+      !hasPublishedAuth ||
+      initializedAgentSettings.current === serviceId
+    )
+      return;
+    const currentAuthMode = String(auth.auth_mode ?? auth.authentication_mode ?? auth.mode ?? '');
+    const publishedProvider = String(auth.provider ?? '');
+    const provider = publishedProviders.find(
+      (item) =>
+        item.api_provider_id === publishedProvider || item.provider_id === publishedProvider,
+    );
+    const providerModes = stringOptions(provider?.auth_modes);
+    const matchingMode = supportedAuthModes.find((item) => {
+      const id = String(item.id ?? '');
+      return (
+        (id === 'oauth' && /oauth|subscription/i.test(currentAuthMode)) || id === currentAuthMode
+      );
+    });
+    const selectedAuthMode =
+      matchingMode && matchingMode.id === 'oauth'
+        ? 'oauth'
+        : matchingMode
+          ? String(matchingMode.id)
+          : providerModes.length === 1
+            ? providerModes[0]
+            : '';
+    if (selectedAuthMode) setMode(selectedAuthMode === 'oauth' ? 'subscription' : 'api_key');
+    if (provider && selectedAuthMode && providerModes.includes(selectedAuthMode))
+      setProviderId(String(provider.api_provider_id ?? provider.provider_id));
+    setModelId('');
+    setBaseUrl('');
+    setApiKey('');
+    initializedAgentSettings.current = serviceId;
+  }, [auth, provisioning.data?.item, publishedProviders, serviceId, supportedAuthModes]);
 
   if (!isAgent) return null;
 
   async function reauthenticate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!connectionId || !canOperate || busy) return;
+    if (!connectionId || !canOperate || busy || !canApplyModel) return;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -2640,32 +2742,79 @@ function AgentManagementPanel({
             Método de autenticación
             <select
               value={mode}
-              onChange={(event) =>
-                setMode(event.target.value === 'api_key' ? 'api_key' : 'subscription')
-              }
+              onChange={(event) => {
+                const nextMode = event.target.value === 'api_key' ? 'api_key' : 'subscription';
+                if (nextMode === mode) return;
+                setMode(nextMode);
+                const nextProviderMode = nextMode === 'subscription' ? 'oauth' : 'api_key';
+                const compatibleProviders = publishedProviders.filter(
+                  (item) =>
+                    item.enabled === true &&
+                    Array.isArray(item.auth_modes) &&
+                    item.auth_modes.includes(nextProviderMode),
+                );
+                const currentProvider = compatibleProviders.find(
+                  (item) => item.api_provider_id === providerId,
+                );
+                setProviderId(
+                  String(
+                    currentProvider?.api_provider_id ??
+                      (compatibleProviders.length === 1
+                        ? (compatibleProviders[0]?.api_provider_id ?? '')
+                        : ''),
+                  ),
+                );
+                setModelId('');
+                setBaseUrl('');
+                setApiKey('');
+              }}
             >
               {supportedAuthModes.map((item) => (
                 <option
                   key={String(item.id)}
                   value={item.id === 'oauth' ? 'subscription' : String(item.id)}
-                  disabled={item.enabled === false}
+                  disabled={
+                    item.enabled === false ||
+                    (item.id === 'oauth' && !subscriptionRecoveryAvailable) ||
+                    (item.id === 'api_key' && !apiKeyRecoveryAvailable)
+                  }
                 >
-                  {item.id === 'oauth' ? 'Suscripción OAuth' : String(item.id)}
-                  {item.status ? ` · ${String(item.status)}` : ''}
+                  {typeof item.label === 'string'
+                    ? item.label
+                    : item.id === 'oauth'
+                      ? 'Conectar mi cuenta'
+                      : item.id === 'api_key'
+                        ? 'Utilizar mi propia API key'
+                        : item.id === 'managed_credits'
+                          ? 'Acceso administrado'
+                          : String(item.id)}
+                  {providerAvailabilityLabel(item.status)
+                    ? ` · ${providerAvailabilityLabel(item.status)}`
+                    : ''}
                 </option>
               ))}
             </select>
           </label>
-          {mode === 'api_key' ? (
+          {!canApplyModel ? (
+            <p className="muted-copy form-wide" role="status">
+              {mode === 'subscription'
+                ? 'La continuación de OAuth solo está disponible cuando IACP publica la acción de autorización pendiente.'
+                : apiKeyRecoveryAvailable
+                  ? 'Valida la clave y selecciona un modelo devuelto por IACP para continuar.'
+                  : 'IACP no publicó una acción de cambio de proveedor para el estado actual del agente.'}
+            </p>
+          ) : null}
+          {mode === 'api_key' && apiKeyRecoveryAvailable ? (
             <>
               <label>
-                Proveedor publicado
+                Proveedor de IA
                 <select
                   value={providerId}
                   onChange={(event) => {
                     setProviderId(event.target.value);
                     setModelId('');
                     setBaseUrl('');
+                    setApiKey('');
                   }}
                   required
                 >
@@ -2678,43 +2827,24 @@ function AgentManagementPanel({
                         value={String(provider.api_provider_id)}
                         disabled={!enabled}
                       >
-                        {String(provider.provider_id ?? provider.api_provider_id)}
-                        {provider.status ? ` · ${String(provider.status)}` : ''}
+                        {providerDisplayName(provider.provider_id ?? provider.api_provider_id)}
+                        {providerAvailabilityLabel(provider.status)
+                          ? ` · ${providerAvailabilityLabel(provider.status)}`
+                          : ''}
                       </option>
                     );
                   })}
                 </select>
-              </label>
-              <label>
-                Modelo publicado
-                {availableModelIds.length ? (
-                  <select
-                    value={modelId}
-                    onChange={(event) => setModelId(event.target.value)}
-                    required
-                  >
-                    <option value="">Selecciona modelo</option>
-                    {availableModelIds.map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    value={modelId}
-                    onChange={(event) => setModelId(event.target.value)}
-                    required
-                    pattern="[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}"
-                  />
-                )}
               </label>
               {providerId === 'openai-compatible' ? (
                 <label>
                   URL base HTTPS
                   <input
                     value={baseUrl}
-                    onChange={(event) => setBaseUrl(event.target.value)}
+                    onChange={(event) => {
+                      setBaseUrl(event.target.value);
+                      setModelId('');
+                    }}
                     type="url"
                     required
                     pattern="https://.*"
@@ -2728,12 +2858,27 @@ function AgentManagementPanel({
                   type="password"
                   autoComplete="new-password"
                   value={apiKey}
-                  onChange={(event) => setApiKey(event.target.value)}
-                  minLength={10}
-                  maxLength={4096}
+                  onChange={(event) => {
+                    setApiKey(event.target.value);
+                    setModelId('');
+                  }}
+                  minLength={1}
+                  maxLength={8192}
                   required
                 />
               </label>
+              <AgentModelPicker
+                models={lookup.data?.verified ? lookup.data.models : catalogModelIds}
+                recommended={
+                  lookup.data?.verified
+                    ? lookup.data.recommended
+                    : stringOptions(selectedProvider?.recommended_models)
+                }
+                value={modelId}
+                onChange={setModelId}
+                lookup={lookup}
+                byok
+              />
             </>
           ) : null}
           {error ? (
@@ -2746,7 +2891,11 @@ function AgentManagementPanel({
               {notice}
             </p>
           ) : null}
-          <button className="button button-secondary form-wide" type="submit" disabled={busy}>
+          <button
+            className="button button-secondary form-wide"
+            type="submit"
+            disabled={busy || !canApplyModel}
+          >
             {busy ? 'Enviando…' : 'Solicitar reautenticación a IACP'}
           </button>
         </form>

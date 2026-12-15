@@ -13,6 +13,7 @@ import { activateConnection, createConnection, validateConnection } from './conn
 import { openDatabase } from './db';
 import {
   createServiceInstance,
+  discoverProviderModels,
   configureAgent,
   getServiceProvisioning,
   getInstance,
@@ -393,6 +394,30 @@ describe('adaptador técnico ControlPlaneV2', () => {
             ],
           }),
         );
+      if (url.pathname === '/v1/agent-providers/models') {
+        const request = JSON.parse(String(init?.body));
+        if (request.provider_api_key === 'rejected-test-credential')
+          return Response.json(
+            {
+              detail: {
+                code: 'SERVICE_AGENT_PROVIDER_CREDENTIAL_REJECTED',
+                message: request.provider_api_key,
+              },
+            },
+            { status: 422 },
+          );
+        return Response.json({
+          provider: request.provider,
+          verified: true,
+          available_models: [
+            'vendor/model',
+            request.provider_api_key,
+            'fixture-token',
+            'vendor/model',
+          ],
+          recommended_models: ['vendor/model'],
+        });
+      }
       if (url.pathname === '/v1/service-instances/agent-fixture')
         return Response.json({ application_id: 'hermes' });
       if (url.pathname === '/v1/service-instances/agent-fixture/provisioning')
@@ -463,6 +488,37 @@ describe('adaptador técnico ControlPlaneV2', () => {
       max_concurrent: 2,
       workers: [{ worker_id: 'service-worker-1' }],
     });
+    const discovery = {
+      connectionId: connection.id,
+      applicationId: 'hermes',
+      provider: 'openai-compatible',
+      apiKey: 'valid-test-credential',
+      baseUrl: 'https://provider.example/v1',
+    };
+    expect(await discoverProviderModels(database, serverConfig, discovery)).toEqual({
+      verified: true,
+      models: ['vendor/model'],
+      recommended: ['vendor/model'],
+    });
+    expect(
+      JSON.parse(calls.find((call) => call.path === '/v1/agent-providers/models')?.body ?? '{}'),
+    ).toEqual({
+      provider: discovery.provider,
+      provider_api_key: discovery.apiKey,
+      base_url: discovery.baseUrl,
+    });
+    await expect(
+      discoverProviderModels(database, serverConfig, {
+        ...discovery,
+        apiKey: 'rejected-test-credential',
+      }),
+    ).rejects.toMatchObject({ body: { detail: 'PROVIDER_CREDENTIAL_REJECTED' } });
+    await expect(
+      discoverProviderModels(database, serverConfig, {
+        ...discovery,
+        provider: 'unauthorized',
+      }),
+    ).rejects.toMatchObject({ body: { detail: 'PROVIDER_NOT_AVAILABLE' } });
     const input = {
       application_id: 'nextcloud' as const,
       instance: {
