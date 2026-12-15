@@ -11,6 +11,12 @@
 - El BFF ahora revoca todas las sesiones del usuario al cambiar su contraseña desde Usuarios y Acceso. El script de registro distingue un rechazo HTTP de login de un problema de navegación SPA. `./scripts/validate.sh` aprobó lint, TypeScript, 75 pruebas de workspace, build y 115 escenarios Playwright sin skips.
 - Pendientes de aceptación: acordar ventana con el equipo de IACP, repetir el preflight desde IACoC/DEV y ejecutar un caso desechable de concurrencia uno. Managed, Self-managed, capturas con recursos nuevos y limpieza requieren campaña física. No actualizar Portainer empresarial con una imagen QA.
 
+### Imagen QA publicada
+
+- Commit de imagen `9311ebb` publicado en Forgejo. Tag `2.0.0-rc.9-qa-9311ebb`. Digest OCI `scm.cyberfuel.com/cyberfuel/iacoc@sha256:60d947e9633414acf68a4a11faffa9244b60d041f78cfe4464745986a9801bd8`; manifiesto linux/amd64 `sha256:179830d7be35bb8b92ab5ede3720754e88aa7c9098bd5f8721d4f55faa78d691`. El pull por digest con la sesión del Registry existente aprobó.
+- `OCI_PASS`, `UNIT_PASS`, `CONTRACT_PASS`, `MOCK_E2E_PASS`, `LIVE_GUI_READ_PASS` acotado a conexión y catálogo. Persistencia aprobó 43/43. El laboratorio aislado en `localhost:5183` reinició con el digest publicado, conservó SQLite, keyring, usuario y conector y pasó readiness. Chromium verificó Marketplace con catálogo real a 1920×1080, 1440×900, 1280×800, 768×1024 y 390×844. No se produjeron capturas de recursos nuevos ni se ejecutaron mutaciones.
+- Para una prueba manual en Portainer, cambiar solo `IACOC_IMAGE` al digest QA y conservar configuración y montajes. El rollback consiste en restablecer el digest efectivo anterior de esa Stack y volver a desplegarla. El último digest histórico documentado era RC8, pero no se verificó contra la Stack actual.
+
 ## Finalización RC9 QA
 
 - Último commit funcional local `c5619739feae6c6433236538cbc3fa9e76031e25`. Forgejo seguía en `ae8a90a95f98519b9390d4da717e4383a87710da`. Imagen QA local linux/amd64 `iacoc-v2:rc9-qa-visual`, ID `sha256:3e25d9de7543c70484e33ab14b4f3bbe7d5d9b95de7c52ac4f24932537bf3e30`. Usa los volúmenes existentes. La reversión local usa `IACOC_CERT_IMAGE=iacoc-v2:rc9-qa` con el mismo Compose y la misma allowlist. No hay digest nuevo de Registry.
