@@ -8,4 +8,9 @@ export const instanceMaintenanceFingerprints = {
   create: 'b2b6fba34d94a79ab799e7277eb4826ca647373fb8b4f17b8c900a87b2776a35',
   restore: '629640e31504c34a10d31a6b49f1b5f9560856d026854641e8198f67f603d124',
   delete: 'af7f781784724ed036d08f5ec2adb4822814ca3ae992d9b4ac26a961565032ca',
+  firewall: 'd7d5aea86bc4f3d461567b828f503dc718129354f93a779d9f837fd74f7d5bec',
+  setFirewall: '7510c55d8658e40a069177a2430c057bac3aa645d4bc2da84f3cbc569df07c2e',
+  addFirewallRule: '4edab14cc0fe8dddb04b67de40c59a8c28da666f032bddeec8f421f50883a707',
+  updateFirewallRule: 'bf023473cc8d002938aa0e30dac54e583be39e0782a21866b86fdfe21219b7f6',
+  removeFirewallRule: 'c3fbe3c56d186b24116b58e6ba9b744a2ea1ed524b52365e87cc28f97cb26f7e',
 } as const;

@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { z } from 'zod';
 
 const base = '/v1/instances/{instance_id}';
@@ -12,6 +13,11 @@ export const instanceMaintenanceRoutes = {
   create: ['POST', base + '/snapshots'],
   restore: ['POST', base + '/snapshots/{name}/restore'],
   delete: ['DELETE', base + '/snapshots/{name}'],
+  firewall: ['GET', base + '/firewall'],
+  setFirewall: ['PUT', base + '/firewall'],
+  addFirewallRule: ['POST', base + '/firewall/rules'],
+  updateFirewallRule: ['PUT', base + '/firewall/rules/{rule_id}'],
+  removeFirewallRule: ['DELETE', base + '/firewall/rules/{rule_id}'],
 } as const;
 
 export type InstanceMaintenanceRoute = keyof typeof instanceMaintenanceRoutes;
@@ -118,4 +124,92 @@ export const sshKeyInventory = z.object({
       restricted: z.boolean(),
     }),
   ),
+});
+
+const firewallRuleId = z.string().regex(/^[0-9a-f]{12}$/);
+const firewallAction = z.enum(['accept', 'drop']);
+const firewallProtocol = z.enum(['tcp', 'udp']);
+
+function validNetwork(value: string): boolean {
+  const [address, prefix, ...extra] = value.trim().split('/');
+  if (!address || extra.length > 0) return false;
+  const family = isIP(address);
+  if (!family) return false;
+  if (prefix === undefined) return true;
+  if (!/^\d{1,3}$/.test(prefix)) return false;
+  return Number(prefix) <= (family === 4 ? 32 : 128);
+}
+
+const firewallSource = z
+  .string()
+  .trim()
+  .max(49)
+  .refine(validNetwork, 'Indica una dirección IP o una red CIDR válida.')
+  .nullable()
+  .optional();
+
+export const firewallRuleInput = z
+  .object({
+    action: firewallAction,
+    protocol: firewallProtocol,
+    port: z.number().int().min(1).max(65535),
+    port_end: z.number().int().min(1).max(65535).nullable().optional(),
+    source: firewallSource,
+    comment: z.string().max(100).default(''),
+  })
+  .strict()
+  .superRefine((rule, context) => {
+    if (rule.port_end !== undefined && rule.port_end !== null && rule.port_end < rule.port)
+      context.addIssue({
+        code: 'custom',
+        path: ['port_end'],
+        message: 'El puerto final es menor.',
+      });
+  });
+
+export const firewallChange = z.discriminatedUnion('action', [
+  z
+    .object({
+      action: z.literal('settings'),
+      enabled: z.boolean().optional(),
+      defaultInbound: z.enum(['accept', 'drop']).optional(),
+      confirm: z.literal(true),
+    })
+    .strict()
+    .refine((value) => value.enabled !== undefined || value.defaultInbound !== undefined),
+  z
+    .object({ action: z.literal('addRule'), rule: firewallRuleInput, confirm: z.literal(true) })
+    .strict(),
+  z
+    .object({
+      action: z.literal('updateRule'),
+      ruleId: firewallRuleId,
+      rule: firewallRuleInput,
+      confirm: z.literal(true),
+    })
+    .strict(),
+  z
+    .object({ action: z.literal('removeRule'), ruleId: firewallRuleId, confirm: z.literal(true) })
+    .strict(),
+]);
+
+const firewallRuleEvidence = z.object({
+  rule_id: firewallRuleId,
+  action: firewallAction,
+  protocol: firewallProtocol,
+  port: z.number().int().min(1).max(65535),
+  port_end: z.number().int().min(1).max(65535).nullable().optional(),
+  source: z.string().nullable().optional(),
+  comment: z.string(),
+});
+
+export const firewallEvidence = z.object({
+  instance_id: z.uuid(),
+  scope: z.literal('guest'),
+  enabled: z.boolean(),
+  default_inbound: z.enum(['accept', 'drop']),
+  rules: z.array(firewallRuleEvidence).max(100),
+  active: z.boolean(),
+  changed: z.boolean().optional(),
+  protected_ports: z.array(z.number().int().min(1).max(65535)),
 });

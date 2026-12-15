@@ -734,7 +734,7 @@ export function useRetainedAddresses(connectionId: string, enabled: boolean) {
 export function useInstanceMaintenance(
   connectionId: string,
   instanceId: string,
-  view: 'capabilities' | 'metrics' | 'snapshots' | 'snapshotOperation' | 'sshKeys',
+  view: 'capabilities' | 'metrics' | 'snapshots' | 'snapshotOperation' | 'sshKeys' | 'firewall',
   enabled: boolean,
   value?: string,
 ) {

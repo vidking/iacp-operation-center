@@ -1,4 +1,9 @@
-import { metricInterval, snapshotChange, sshKeyChange } from './instance-maintenance';
+import {
+  firewallChange,
+  metricInterval,
+  snapshotChange,
+  sshKeyChange,
+} from './instance-maintenance';
 import { z } from 'zod';
 import {
   applicationAction,
@@ -1315,6 +1320,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     'snapshots',
     'snapshotOperation',
     'sshKeys',
+    'firewall',
   ] as const) {
     app.get(
       maintenancePath + '/' + view + (view === 'snapshotOperation' ? '/:operationId' : ''),
@@ -1436,6 +1442,74 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       }
     });
   }
+
+  app.post(maintenancePath + '/firewall', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const params = z.object({ instanceId: z.uuid() }).safeParse(request.params);
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    const command = firewallChange.safeParse(request.body);
+    if (!params.success || !query.success || !command.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'La operación de firewall no cumple el contrato.',
+        request,
+      );
+    const { instanceId } = params.data;
+    const { connectionId } = query.data;
+    if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId, true)))
+      return;
+    const input = command.data;
+    const route =
+      input.action === 'settings'
+        ? 'setFirewall'
+        : input.action === 'addRule'
+          ? 'addFirewallRule'
+          : input.action === 'updateRule'
+            ? 'updateFirewallRule'
+            : 'removeFirewallRule';
+    try {
+      const item = await requestInstanceMaintenance(
+        database,
+        config,
+        connectionId,
+        instanceId,
+        route,
+        {
+          firewallChange: input,
+          ruleId: 'ruleId' in input ? input.ruleId : undefined,
+        },
+      );
+      database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'firewall-' + input.action,
+          'instance:' + instanceId,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      return reply.header('cache-control', 'no-store').send({ connectionId, item });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
 
   app.get('/api/v2/network/retained-addresses', async (request, reply) => {
     const appRequest = request as AppRequest;

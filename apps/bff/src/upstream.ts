@@ -53,6 +53,7 @@ async function requestIacp(
     body?: unknown;
     idempotencyKey?: string;
     testCampaignId?: string;
+    timeoutMs?: number;
   } = {},
 ): Promise<{ status: number; body: unknown }> {
   const method = options.method ?? 'GET';
@@ -101,7 +102,7 @@ async function requestIacp(
     },
     body: requestBody,
     redirect: 'error' as const,
-    signal: AbortSignal.timeout(config.timeoutMs),
+    signal: AbortSignal.timeout(options.timeoutMs ?? config.timeoutMs),
   };
   try {
     // Node bundles different Undici type definitions than the Agent package.
@@ -158,6 +159,7 @@ export async function requestIacpJson(
     body?: unknown;
     idempotencyKey?: string;
     testCampaignId?: string;
+    timeoutMs?: number;
   } = {},
 ): Promise<{ status: number; body: unknown }> {
   return requestIacp(config, endpoint, path, bearer, options);
@@ -203,7 +205,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/guest-operations\/[^/]+$/,
     '/v1/domains/availability',
     '/v1/network/retained-addresses',
-    /^\/v1\/instances\/[^/]+\/(metrics|ssh-keys|snapshots|snapshot-operations\/[^/]+)$/,
+    /^\/v1\/instances\/[^/]+\/(metrics|ssh-keys|snapshots|snapshot-operations\/[^/]+|firewall)$/,
     /^\/v1\/instances\/[^/]+(?:\/(power|network))?$/,
     /^\/v1\/operations\/[^/]+$/,
     /^\/v1\/service-instances\/[^/]+(?:\/provisioning)?$/,
@@ -212,7 +214,10 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/service-jobs\/[^/]+(?:\/(device-login|trace))?$/,
     /^\/v1\/test-campaigns\/[0-9]{1,14}$/,
   ],
-  PUT: [/^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/],
+  PUT: [
+    /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/,
+    /^\/v1\/instances\/[^/]+\/firewall(?:\/rules\/[0-9a-f]{12})?$/,
+  ],
   PATCH: [
     /^\/v1\/service-instances\/[^/]+\/environment$/,
     /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}\/environment$/,
@@ -220,6 +225,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
   POST: [
     /^\/v1\/instances\/[^/]+\/docker\/(operations|projects(?:\/validate)?)$/,
     /^\/v1\/instances\/[^/]+\/ssh-keys$/,
+    /^\/v1\/instances\/[^/]+\/firewall\/rules$/,
     /^\/v1\/instances\/[^/]+\/snapshots(?:\/iacp_\d{14}\/restore)?$/,
     /^\/v1\/service-instances\/[^/]+\/(guest-operations|environment\/validate|docker\/(operations|projects(?:\/validate)?))$/,
     '/v1/instances',
@@ -236,6 +242,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
   DELETE: [
     /^\/v1\/instances\/[^/]+\/ssh-keys\/[0-9a-f]{64}$/,
     /^\/v1\/instances\/[^/]+\/snapshots\/iacp_\d{14}$/,
+    /^\/v1\/instances\/[^/]+\/firewall\/rules\/[0-9a-f]{12}$/,
     /^\/v1\/service-instances\/[^/]+\/management$/,
     /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/,
     /^\/v1\/instances\/[^/]+$/,

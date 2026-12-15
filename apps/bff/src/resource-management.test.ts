@@ -27,6 +27,13 @@ const published = JSON.parse(
   ),
 );
 
+const maintenancePublished = JSON.parse(
+  readFileSync(
+    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-15_CURRENT.json', import.meta.url),
+    'utf8',
+  ),
+);
+
 const barePublished = JSON.parse(
   readFileSync(
     new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-14_BARE_DOCKER.json', import.meta.url),
@@ -71,7 +78,9 @@ it('comprueba las operaciones de métricas, snapshots y claves SSH publicadas en
     instanceMaintenanceRoutes,
   ) as (keyof typeof instanceMaintenanceRoutes)[]) {
     const [method, path] = instanceMaintenanceRoutes[name];
-    expect(operationFingerprint(published, method, path)).toBe(
+    const document =
+      name === 'firewall' || name.includes('Firewall') ? maintenancePublished : published;
+    expect(operationFingerprint(document, method, path)).toBe(
       instanceMaintenanceFingerprints[name],
     );
   }
@@ -110,6 +119,7 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let operationService = serviceId;
   let sent = 0;
   let bareDocker = false;
+  let latestMaintenanceContract = false;
   const bareInstance = randomUUID();
   const bareOperation = randomUUID();
   let bareOperationInstance = bareInstance;
@@ -123,6 +133,18 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   const snapshotRequests: string[] = [];
   const sshKey = 'a'.repeat(64);
   let sshPresent = false;
+  const firewallRuleId = '123456abcdef';
+  let firewallState: Record<string, unknown> = {
+    instance_id: serviceId,
+    scope: 'guest',
+    enabled: false,
+    default_inbound: 'drop',
+    rules: [],
+    active: false,
+    changed: false,
+    protected_ports: [22, 80, 443],
+  };
+  const firewallRequests: string[] = [];
   const snapshotResult = (action: string) => ({
     snapshot_operation_id: operationId,
     snapshot_name: snapshotName,
@@ -140,8 +162,11 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
       return Response.json({ tenant_id: 'remote-fixture', dependencies: {} });
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer ' + bearer);
     if (path === '/openapi.json') {
-      if (!maintenanceDrift) return Response.json(bareDocker ? barePublished : published);
-      const modified = structuredClone(published);
+      if (!maintenanceDrift)
+        return Response.json(
+          bareDocker ? barePublished : latestMaintenanceContract ? maintenancePublished : published,
+        );
+      const modified = structuredClone(maintenancePublished);
       delete modified.paths[instanceMaintenanceRoutes.metrics[1]];
       return Response.json(modified);
     }
@@ -165,6 +190,56 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         result: { status: 'done', token: bearer },
       });
     const resource = '/v1/instances/' + serviceId;
+    if (path === resource + '/firewall') {
+      if (revoked)
+        return Response.json({ detail: 'SERVICE_MANAGEMENT_NOT_GRANTED' }, { status: 409 });
+      if (init?.method === 'GET') return Response.json(firewallState);
+      expect(init?.method).toBe('PUT');
+      const input = JSON.parse(String(init?.body));
+      expect(input).toEqual({ enabled: true, default_inbound: 'drop' });
+      firewallRequests.push('settings');
+      firewallState = { ...firewallState, ...input, active: true, changed: true };
+      return Response.json(firewallState);
+    }
+    if (path === resource + '/firewall/rules') {
+      expect(init?.method).toBe('POST');
+      const input = JSON.parse(String(init?.body));
+      expect(input).toEqual({
+        action: 'accept',
+        protocol: 'tcp',
+        port: 8443,
+        port_end: null,
+        source: null,
+        comment: bearer,
+      });
+      firewallRequests.push('add');
+      firewallState = {
+        ...firewallState,
+        rules: [{ rule_id: firewallRuleId, ...input }],
+        changed: true,
+      };
+      return Response.json(firewallState);
+    }
+    if (path === resource + '/firewall/rules/' + firewallRuleId) {
+      if (init?.method === 'PUT') {
+        expect(JSON.parse(String(init?.body))).toMatchObject({ action: 'drop', port: 8444 });
+        const rules = Array.isArray(firewallState.rules)
+          ? (firewallState.rules as Record<string, unknown>[])
+          : [];
+        firewallRequests.push('update');
+        firewallState = {
+          ...firewallState,
+          rules: [{ ...rules[0], action: 'drop', port: 8444 }],
+          changed: true,
+        };
+      } else {
+        expect(init?.method).toBe('DELETE');
+        expect(init?.body).toBeUndefined();
+        firewallRequests.push('remove');
+        firewallState = { ...firewallState, rules: [], changed: true };
+      }
+      return Response.json(firewallState);
+    }
     if (path.startsWith(resource + '/ssh-keys')) {
       if (revoked)
         return Response.json({ detail: 'SERVICE_MANAGEMENT_NOT_GRANTED' }, { status: 409 });
@@ -638,6 +713,116 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         })
       ).json().item.keys,
     ).toEqual([]);
+    const firewallUrl = '/api/v2/instances/' + serviceId + '/maintenance/firewall' + query;
+    latestMaintenanceContract = true;
+    const firewallCapabilities = await app.inject({
+      url: '/api/v2/instances/' + serviceId + '/maintenance/capabilities' + query,
+      headers: admin,
+    });
+    expect(firewallCapabilities.json().item).toMatchObject({
+      firewall: true,
+      setFirewall: true,
+      addFirewallRule: true,
+      updateFirewallRule: true,
+      removeFirewallRule: true,
+    });
+    const firewallRead = await app.inject({ url: firewallUrl, headers: admin });
+    expect(firewallRead.statusCode).toBe(200);
+    expect(firewallRead.headers['cache-control']).toBe('no-store');
+    expect(firewallRead.json().item).toMatchObject({
+      instance_id: serviceId,
+      scope: 'guest',
+      protected_ports: [22, 80, 443],
+    });
+    const firewallChangeRequest = {
+      method: 'POST' as const,
+      url: firewallUrl,
+      headers: admin,
+    };
+    const setFirewallResponse = await app.inject({
+      ...firewallChangeRequest,
+      payload: {
+        action: 'settings',
+        enabled: true,
+        defaultInbound: 'drop',
+        confirm: true,
+      },
+    });
+    expect(setFirewallResponse.statusCode).toBe(200);
+    expect(setFirewallResponse.json().item).toMatchObject({ enabled: true, active: true });
+    const addFirewallResponse = await app.inject({
+      ...firewallChangeRequest,
+      payload: {
+        action: 'addRule',
+        rule: {
+          action: 'accept',
+          protocol: 'tcp',
+          port: 8443,
+          port_end: null,
+          source: null,
+          comment: bearer,
+        },
+        confirm: true,
+      },
+    });
+    expect(addFirewallResponse.statusCode).toBe(200);
+    expect(addFirewallResponse.json().item.rules[0].comment).toBe('[oculto]');
+    expect(addFirewallResponse.body).not.toContain(bearer);
+    const updateFirewallResponse = await app.inject({
+      ...firewallChangeRequest,
+      payload: {
+        action: 'updateRule',
+        ruleId: firewallRuleId,
+        rule: { action: 'drop', protocol: 'tcp', port: 8444 },
+        confirm: true,
+      },
+    });
+    expect(updateFirewallResponse.statusCode).toBe(200);
+    const removeFirewallResponse = await app.inject({
+      ...firewallChangeRequest,
+      payload: { action: 'removeRule', ruleId: firewallRuleId, confirm: true },
+    });
+    expect(removeFirewallResponse.statusCode).toBe(200);
+    expect(firewallRequests).toEqual(['settings', 'add', 'update', 'remove']);
+    expect(
+      (
+        await app.inject({
+          ...firewallChangeRequest,
+          headers: operator,
+          payload: { action: 'settings', enabled: true, confirm: true },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await app.inject({
+          ...firewallChangeRequest,
+          headers: { ...admin, 'x-csrf-token': 'invalid' },
+          payload: { action: 'settings', enabled: true, confirm: true },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await app.inject({
+          ...firewallChangeRequest,
+          payload: { action: 'removeRule', ruleId: firewallRuleId, confirm: false },
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await app.inject({
+          ...firewallChangeRequest,
+          url:
+            '/api/v2/instances/' +
+            serviceId +
+            '/maintenance/firewall?connectionId=' +
+            mislabeledProduction.id,
+          payload: { action: 'settings', enabled: true, confirm: true },
+        })
+      ).json().code,
+    ).toBe('PROD_MUTATIONS_DISABLED');
     const transfer = {
       ...cleanup,
       url: root + 'revokeManagement' + query,

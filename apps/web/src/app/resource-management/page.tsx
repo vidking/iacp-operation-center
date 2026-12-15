@@ -12,6 +12,7 @@ import { remoteText } from '../provisioning/model';
 import { RuntimeUsage } from './runtime-usage';
 import { InstanceMetrics, InstanceSnapshots } from './instance-maintenance';
 import { InstanceSshKeys } from './instance-ssh-keys';
+import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
 import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
@@ -282,6 +283,7 @@ function ResourceWorkspace({
   const capabilities = (policy?.capabilities ?? {}) as Record<string, boolean>;
   const managed = policy?.mode === 'managed' && policy.available === true;
   const managementGranted = policy?.available === true;
+  const firewallOwnershipAllowed = Boolean(managed || bareInstanceManagementAvailable);
   const dockerAvailable = Boolean(managementGranted && capabilities.docker);
   const managementTarget = serviceId ? 'service' : 'instance';
   const managementResourceId = serviceId || id;
@@ -1372,6 +1374,51 @@ function ResourceWorkspace({
                     ],
                   ]}
                 />
+                {maintenanceConnectionAvailable &&
+                  maintenanceAvailable &&
+                  maintenanceCapabilities?.firewall === true &&
+                  firewallOwnershipAllowed && (
+                    <InstanceFirewall
+                      key={connectionId + ':' + instanceId}
+                      connectionId={connectionId}
+                      instanceId={instanceId}
+                      enabled={section === 'Security'}
+                      csrf={admin ? (csrf ?? undefined) : undefined}
+                    />
+                  )}
+                {section === 'Security' &&
+                  maintenanceConnectionAvailable &&
+                  maintenanceAvailable &&
+                  maintenance.isPending && (
+                    <p role="status">Verificando firewall y acceso invitado con IACP…</p>
+                  )}
+                {maintenanceConnectionAvailable && maintenanceAvailable && maintenance.isError && (
+                  <Availability reason="No se pudo verificar el contrato de seguridad de la instancia." />
+                )}
+                {maintenanceConnectionAvailable &&
+                  maintenanceAvailable &&
+                  !maintenance.isPending &&
+                  !maintenance.isError &&
+                  maintenanceCapabilities?.firewall !== true && (
+                    <Availability reason="IACP todavía no publica un contrato de firewall compatible para esta instancia." />
+                  )}
+                {maintenanceConnectionAvailable &&
+                  maintenanceAvailable &&
+                  maintenanceCapabilities?.firewall === true &&
+                  !firewallOwnershipAllowed && (
+                    <Availability
+                      reason={
+                        policy?.mode === 'self_managed'
+                          ? 'El propietario administra el sistema operativo y sus reglas. IACoC no enviará solicitudes de firewall para esta modalidad.'
+                          : serviceContext.selectionRequired
+                            ? 'Selecciona el servicio asociado para verificar su modalidad antes de consultar el firewall.'
+                            : 'IACP debe confirmar la administración del invitado para este recurso.'
+                      }
+                    />
+                  )}
+                {!maintenanceConnectionAvailable && (
+                  <Availability reason="El firewall del invitado requiere una conexión DEV de IACP validada y autorizada." />
+                )}
                 {managed && capabilities.revokeManagement && admin && (
                   <button
                     className="button button-small button-danger"

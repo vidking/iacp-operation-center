@@ -1,5 +1,13 @@
 # Handoff de integración IaCoC
 
+## RC11 · sincronización DEV (15 de diciembre de 2026)
+
+- Los contenedores del runtime DEV observados por SSH usan `scm.cyberfuel.com/cyberfuel/iacp-controlplane:f7261e4fd5a87c59cf15526048e768043705665b`, igual que la cabeza de `feat/plataforma-integral-dev` en Forgejo. OpenAPI sigue en 93 paths / 112 operaciones, SHA-256 `0c5540a080b1b3caad8d4bb1a9f9030b2f70297168957e3cd30c51c18d578f94`; el documento descargado por HTTPS coincide exactamente con el snapshot y el contract drift quedó limpio.
+- Desde el estado anterior, `527245f` conserva el código saneado de cada fallo de instalación en eventos y `f7261e4` genera una huella estable `TASK_XXXXXXXX` para tareas de invitado sin catálogo. Es cambio de comportamiento interno sin cambio OpenAPI. IACoC no interpreta ni muestra esos eventos internos como si fueran DTO públicos; el endpoint/shape exacto expuesto al portal requiere confirmación del contrato de eventos antes de adaptar UI.
+- Firewall de invitado ya aparece en el OpenAPI desplegado: `GET/PUT /v1/instances/{instance_id}/firewall`, `POST /v1/instances/{instance_id}/firewall/rules`, `PUT/DELETE /v1/instances/{instance_id}/firewall/rules/{rule_id}`. Requests referencian `FirewallSettingsRequest` y `FirewallRuleRequest`; las respuestas HTTP 200 siguen declaradas como `{}`. La implementación de IACoC ya compara fingerprints, limita métodos/rutas, valida respuesta por esquema local y solo habilita KVM compatible con ownership autorizado.
+- Brecha de contrato solicitada: declarar schemas de respuesta de inventario/operaciones y errores tipados para firewall, incluidos los resultados de rollback. Esto permitirá generar tipos compartidos en vez de validar evidencia a partir de código desplegado. La certificación física de firewall queda pendiente de campaña Managed de un recurso desechable.
+- Forgejo también anuncia `devops/features` (`4c5f447`) y `feat/plataforma-agentes-comercial-completion` (`93be948`). Son refs de desarrollo, no evidencia de despliegue DEV; no se habilitan capacidades por su sola existencia. El checkout compartido del Control Plane tenía modificaciones locales de Claude y se dejó intacto.
+
 ## Revisión observada
 
 La imagen del contenedor API DEV quedó confirmada por lectura en el IACP Control Plane como `90e0ea9d5eb3188431afb7024eaf20a360d9c17f@sha256:79346433ef1f19a3195875f40dcf257af6e9d3f66335e633068c258fcac86e55`. Una lectura anterior observó `20047f2` durante la misma sesión. El contrato público se obtuvo mediante TLS en [DEV OpenAPI](https://dev-iac.cyberfuel.com/openapi.json) y se cotejó con [Developer Docs](https://dev-iac.cyberfuel.com/docs) y [Swagger](https://dev-iac.cyberfuel.com/swagger). El documento tiene 76 paths y `info.version=1.0.0`.

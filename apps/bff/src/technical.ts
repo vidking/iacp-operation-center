@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
   instanceMaintenanceRoutes,
+  firewallChange,
+  firewallEvidence,
   instanceMetrics,
   snapshotInventory,
   snapshotOperation,
@@ -1822,6 +1824,8 @@ export async function requestInstanceMaintenance(
     key?: string;
     keyId?: string;
     publicKey?: string;
+    ruleId?: string;
+    firewallChange?: unknown;
   },
 ) {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
@@ -1837,11 +1841,19 @@ export async function requestInstanceMaintenance(
       operationFingerprint(document, method, template) === instanceMaintenanceFingerprints[name]
     );
   };
+  const firewallCapabilities = () => ({
+    firewall: supported('firewall'),
+    setFirewall: supported('setFirewall'),
+    addFirewallRule: supported('addFirewallRule'),
+    updateFirewallRule: supported('updateFirewallRule'),
+    removeFirewallRule: supported('removeFirewallRule'),
+  });
   if (route === 'capabilities') {
     return {
       metrics: supported('metrics'),
       snapshots: supported('snapshots'),
       sshKeys: supported('sshKeys'),
+      ...firewallCapabilities(),
     };
   }
   if (
@@ -1854,7 +1866,31 @@ export async function requestInstanceMaintenance(
     .replace('{instance_id}', encodeURIComponent(instanceId))
     .replace('{operation_id}', encodeURIComponent(options.operationId ?? ''))
     .replace('{name}', encodeURIComponent(options.name ?? ''))
-    .replace('{key_id}', encodeURIComponent(options.keyId ?? ''));
+    .replace('{key_id}', encodeURIComponent(options.keyId ?? ''))
+    .replace('{rule_id}', encodeURIComponent(options.ruleId ?? ''));
+  const firewallParsed = firewallChange.safeParse(options.firewallChange);
+  const firewallInput = firewallParsed.success ? firewallParsed.data : undefined;
+  let firewallBody: unknown;
+  if (route === 'setFirewall' && firewallInput?.action === 'settings') {
+    firewallBody = {
+      ...(firewallInput.enabled !== undefined ? { enabled: firewallInput.enabled } : {}),
+      ...(firewallInput.defaultInbound !== undefined
+        ? { default_inbound: firewallInput.defaultInbound }
+        : {}),
+    };
+  } else if (route === 'addFirewallRule' && firewallInput?.action === 'addRule') {
+    firewallBody = firewallInput.rule;
+  } else if (route === 'updateFirewallRule' && firewallInput?.action === 'updateRule') {
+    firewallBody = firewallInput.rule;
+  } else if (
+    route === 'setFirewall' ||
+    route === 'addFirewallRule' ||
+    route === 'updateFirewallRule' ||
+    route === 'removeFirewallRule'
+  ) {
+    if (route !== 'removeFirewallRule' || firewallInput?.action !== 'removeRule')
+      throw new UpstreamResponseError(400, { detail: 'FIREWALL_REQUEST_INVALID' });
+  }
   let body: unknown;
   try {
     ({ body } = await requestIacpJson(
@@ -1869,6 +1905,13 @@ export async function requestInstanceMaintenance(
         ...(options.key ? { idempotencyKey: options.key } : {}),
         ...(route === 'addSshKey' ? { body: { public_key: options.publicKey } } : {}),
         ...(route === 'create' ? { body: { description: options.description ?? '' } } : {}),
+        ...(firewallBody !== undefined ? { body: firewallBody } : {}),
+        ...(route === 'setFirewall' ||
+        route === 'addFirewallRule' ||
+        route === 'updateFirewallRule' ||
+        route === 'removeFirewallRule'
+          ? { timeoutMs: 180_000 }
+          : {}),
       },
     ));
   } catch (cause) {
@@ -1877,7 +1920,7 @@ export async function requestInstanceMaintenance(
     throw new UpstreamResponseError(
       cause.status,
       typeof detail === 'string' &&
-        /^(?:IACP|INSTANCE|METRICS|SNAPSHOT|IDEMPOTENCY|GUEST|SERVICE)_[A-Z0-9_]{1,75}$/.test(
+        /^(?:IACP|INSTANCE|METRICS|SNAPSHOT|FIREWALL|IDEMPOTENCY|GUEST|SERVICE)_[A-Z0-9_]{1,75}$/.test(
           detail,
         ) &&
         !detail.includes(bearer)
@@ -1886,6 +1929,18 @@ export async function requestInstanceMaintenance(
     );
   }
   const sanitized = withoutRemoteSecrets(body, [bearer]);
+  if (
+    route === 'firewall' ||
+    route === 'setFirewall' ||
+    route === 'addFirewallRule' ||
+    route === 'updateFirewallRule' ||
+    route === 'removeFirewallRule'
+  ) {
+    const parsed = firewallEvidence.safeParse(sanitized);
+    if (!parsed.success || parsed.data.instance_id !== instanceId)
+      throw new UpstreamResponseError(502, { detail: 'INSTANCE_FIREWALL_INVALID_EVIDENCE' });
+    return { ...parsed.data, capabilities: firewallCapabilities() };
+  }
   if (route === 'sshKeys' || route === 'addSshKey' || route === 'removeSshKey') {
     const parsed = sshKeyInventory.safeParse(sanitized);
     if (!parsed.success || parsed.data.instance_id !== instanceId)

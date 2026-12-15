@@ -152,6 +152,26 @@ export type BffTestCampaignResult = {
 
 export type ResourceQuery = Record<string, string | number | boolean | undefined>;
 
+export type FirewallRuleDraft = {
+  action: 'accept' | 'drop';
+  protocol: 'tcp' | 'udp';
+  port: number;
+  port_end?: number | null;
+  source?: string | null;
+  comment?: string;
+};
+
+export type InstanceFirewallChange =
+  | {
+      action: 'settings';
+      enabled?: boolean;
+      defaultInbound?: 'accept' | 'drop';
+      confirm: true;
+    }
+  | { action: 'addRule'; rule: FirewallRuleDraft; confirm: true }
+  | { action: 'updateRule'; ruleId: string; rule: FirewallRuleDraft; confirm: true }
+  | { action: 'removeRule'; ruleId: string; confirm: true };
+
 export type BffWorkersEnvelope = {
   connectionId: string;
   available: boolean;
@@ -588,7 +608,7 @@ export class IacocApiClient implements BffContract {
   instanceMaintenance(
     connectionId: string,
     instanceId: string,
-    view: 'capabilities' | 'metrics' | 'snapshots' | 'snapshotOperation' | 'sshKeys',
+    view: 'capabilities' | 'metrics' | 'snapshots' | 'snapshotOperation' | 'sshKeys' | 'firewall',
     signal: AbortSignal,
     value?: string,
   ) {
@@ -636,6 +656,25 @@ export class IacocApiClient implements BffContract {
         method: 'POST',
         headers: { 'x-csrf-token': csrfToken },
         body: JSON.stringify({ ...input, confirm: true }),
+      },
+    );
+  }
+
+  changeFirewall(
+    connectionId: string,
+    instanceId: string,
+    input: InstanceFirewallChange,
+    csrfToken: string,
+  ) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/firewall',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify(input),
       },
     );
   }

@@ -642,6 +642,15 @@ body {
     align-items: flex-start;
     gap: 16px;
   }
+  .instance-firewall-heading,
+  .instance-firewall-rules-heading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .instance-firewall-settings .button,
+  .instance-firewall-rule-form .button {
+    width: 100%;
+  }
 }
 @media (max-width: 390px) {
   .portal-header-inner {
@@ -762,6 +771,117 @@ body {
 }
 .portal-ssh-connect code {
   overflow-wrap: anywhere;
+}
+.instance-firewall {
+  display: grid;
+  gap: 18px;
+  margin-block: 22px;
+  padding: clamp(14px, 2.5vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-raised);
+}
+.instance-firewall-heading,
+.instance-firewall-rules-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.instance-firewall-heading h3,
+.instance-firewall-rules-heading h4 {
+  margin: 0;
+}
+.instance-firewall-heading p,
+.instance-firewall-rules-heading p {
+  margin-block: 6px 0;
+  color: var(--muted-strong);
+}
+.instance-firewall-state,
+.firewall-rule-action {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 10px;
+  color: var(--muted-strong);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.instance-firewall-state.is-on,
+.firewall-rule-action.accept {
+  color: var(--success, #168657);
+  border-color: color-mix(in srgb, var(--success, #168657) 35%, var(--line));
+  background: color-mix(in srgb, var(--success, #168657) 9%, transparent);
+}
+.firewall-rule-action.drop {
+  color: var(--danger, #b42318);
+  border-color: color-mix(in srgb, var(--danger, #b42318) 35%, var(--line));
+  background: color-mix(in srgb, var(--danger, #b42318) 8%, transparent);
+}
+.instance-firewall-facts {
+  margin: 0;
+}
+.instance-firewall-settings,
+.instance-firewall-rule-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: end;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.instance-firewall-settings label,
+.instance-firewall-rule-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted-strong);
+  font-size: 13px;
+}
+.instance-firewall-settings select,
+.instance-firewall-rule-form select,
+.instance-firewall-rule-form input {
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font: inherit;
+}
+.instance-firewall-note,
+.instance-firewall-empty {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--surface-strong);
+  color: var(--muted-strong);
+  font-size: 13px;
+}
+.instance-firewall-table td {
+  vertical-align: middle;
+}
+.firewall-inline-edit {
+  min-width: min(360px, 75vw);
+}
+.firewall-inline-edit > summary,
+.instance-firewall-add > summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.firewall-inline-edit .instance-firewall-rule-form,
+.instance-firewall-add .instance-firewall-rule-form {
+  margin-top: 10px;
+}
+.instance-firewall-observed {
+  color: var(--muted);
 }
 @media (max-width: 760px) {
   .portal-shell .resource-context {
