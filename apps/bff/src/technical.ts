@@ -39,6 +39,7 @@ import {
   domainStatusSchema,
   publishedApplicationImages,
   publishedManagementModes,
+  publishedManagementScopes,
   serviceDomainsSchema,
   retainedAddressesSchema,
   type ServiceCreateRequest,
@@ -709,6 +710,16 @@ export async function createServiceInstance(
     if (!publishedManagementModes(document).includes(input.management.mode))
       throw new ApplicationProvisioningUnavailable(
         'La conexión no publica la modalidad de gestión solicitada.',
+      );
+    if (
+      input.management.mode === 'managed' &&
+      (!input.management.scope?.length ||
+        input.management.scope.some(
+          (scope) => !publishedManagementScopes(document).includes(scope),
+        ))
+    )
+      throw new ApplicationProvisioningUnavailable(
+        'La conexión no publica todos los permisos de administración solicitados.',
       );
   }
   const catalog = await listApplications(database, config, connectionId);

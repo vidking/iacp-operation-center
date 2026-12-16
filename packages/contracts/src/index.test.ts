@@ -7,11 +7,53 @@ import {
   instanceProvisionRequestSchema,
   applicationProvisioningImages,
   isProvisionableApplicationId,
+  publishedManagementModes,
+  publishedManagementScopes,
   createTestCampaignRequestSchema,
   finishTestCampaignRequestSchema,
 } from './index';
 
 describe('contratos de datos publicados', () => {
+  it('descubre el alcance Managed desde el contrato de creación publicado', () => {
+    const document = {
+      paths: {
+        '/v1/service-instances': {
+          post: {
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ServiceCreateRequest' },
+                },
+              },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          ServiceCreateRequest: {
+            properties: {
+              management: { anyOf: [{ $ref: '#/components/schemas/ManagementConfiguration' }] },
+            },
+          },
+          ManagementConfiguration: {
+            properties: {
+              mode: { enum: ['managed', 'self_managed'] },
+              scope: { items: { enum: ['restart', 'docker-management', 'future-capability'] } },
+            },
+          },
+        },
+      },
+    };
+    expect(publishedManagementModes(document)).toEqual(['managed', 'self_managed']);
+    expect(publishedManagementScopes(document)).toEqual([
+      'restart',
+      'docker-management',
+      'future-capability',
+    ]);
+    expect(publishedManagementScopes({})).toEqual([]);
+  });
+
   it('mantiene valores no publicados como estado informativo', () => {
     expect(displayPublishedValue(undefined)).toBe('No publicado');
     expect(displayDependencyState('not-published')).toBe('No publicado');

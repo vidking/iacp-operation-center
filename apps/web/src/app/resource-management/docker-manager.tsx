@@ -3,6 +3,7 @@ import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
 import { statusLabel } from '../format';
 import { useManagementRead } from '../query';
 import { EnvironmentPanel } from './environment';
+import { ComposeServiceEditor } from './compose-service-editor';
 import { remoteText } from '../provisioning/model';
 import { records, type ManagementRun } from './evidence';
 import { RuntimeUsage } from './runtime-usage';
@@ -758,7 +759,7 @@ function ProjectWorkspace({
             disabled={!canApply}
             onClick={() => void applyDraft()}
           >
-            Aplicar
+            Implementar
           </button>
         </div>
       </header>
@@ -1087,6 +1088,7 @@ function VisualComposeEditor({
   const [newName, setNewName] = useState('');
   const [newImage, setNewImage] = useState('');
   const [serviceError, setServiceError] = useState('');
+  const [editing, setEditing] = useState<string>();
   if (parsed.error)
     return (
       <p className="docker-workspace-message" role="status">
@@ -1095,13 +1097,6 @@ function VisualComposeEditor({
       </p>
     );
   const mutable = editable && !parsed.visualLocked;
-  function setImage(name: string, image: string) {
-    if (!mutable || !image.trim()) return;
-    const doc = parseDocument(source, { uniqueKeys: true, strict: true });
-    if (doc.errors.length) return;
-    doc.setIn(['services', name, 'image'], image);
-    onChange(doc.toString({ lineWidth: 0 }));
-  }
   function removeService(name: string) {
     if (
       !window.confirm(
@@ -1116,7 +1111,7 @@ function VisualComposeEditor({
   }
   function addService(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!mutable || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(newName) || !newImage.trim()) return;
+    if (!mutable || !/^[a-z0-9][a-z0-9_-]{0,40}$/.test(newName) || !newImage.trim()) return;
     const doc = parseDocument(source, { uniqueKeys: true, strict: true });
     if (doc.errors.length) return;
     if (doc.hasIn(['services', newName])) {
@@ -1173,23 +1168,28 @@ function VisualComposeEditor({
                 </span>
                 <span>{service.environment ? 'Variables declaradas' : 'Sin entorno inline'}</span>
               </div>
-              <details className="docker-service-edit">
-                <summary>Editar servicio</summary>
-                <label>
-                  Imagen Docker
-                  <input
-                    defaultValue={service.image ?? ''}
-                    disabled={!mutable}
-                    placeholder="registry/imagen:tag"
-                    onBlur={(event) => {
-                      if (event.currentTarget.value !== (service.image ?? ''))
-                        setImage(service.name, event.currentTarget.value);
-                    }}
-                  />
-                </label>
-                <small>El resto de las opciones Compose permanece en el borrador YAML.</small>
-              </details>
+              {mutable && editing === service.name && (
+                <ComposeServiceEditor
+                  key={source}
+                  source={source}
+                  name={service.name}
+                  onCancel={() => setEditing(undefined)}
+                  onSave={(updated) => {
+                    onChange(updated);
+                    setEditing(undefined);
+                  }}
+                />
+              )}
               <footer>
+                {mutable && editing !== service.name && (
+                  <button
+                    type="button"
+                    className="button button-small"
+                    onClick={() => setEditing(service.name)}
+                  >
+                    Editar servicio
+                  </button>
+                )}
                 {mutable && (
                   <button
                     type="button"
@@ -1218,7 +1218,7 @@ function VisualComposeEditor({
             <input
               value={newName}
               onChange={(event) => setNewName(event.target.value)}
-              pattern="[A-Za-z0-9][A-Za-z0-9_.-]{0,63}"
+              pattern="[a-z0-9][a-z0-9_-]{0,40}"
               required
             />
           </label>

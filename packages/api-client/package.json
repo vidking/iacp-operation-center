@@ -8,7 +8,7 @@
     "check": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint src",
     "test": "vitest run --config vitest.config.ts",
-    "generate": "tsx scripts/generate.ts"
+    "generate": "node --experimental-strip-types scripts/generate.ts"
   },
   "dependencies": {
     "@iacoc/contracts": "*"

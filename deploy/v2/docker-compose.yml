@@ -78,6 +78,7 @@ services:
     build:
       context: ../..
       target: test
+      network: host
     image: iacoc-v2:runner
     user: '${LOCAL_UID:-1000}:${LOCAL_GID:-1000}'
     environment:

@@ -186,6 +186,24 @@ export function EnvironmentPanel({
                 <button
                   type="button"
                   className="button button-small"
+                  disabled={!enabled || stale}
+                  aria-label={'Editar en borrador ' + change.name}
+                  onClick={() => {
+                    selectVariable(
+                      change.name,
+                      change.action === 'set' ? change.value : '',
+                      change.action !== 'set' || change.sensitive,
+                    );
+                    if (change.action === 'set' && change.sensitive) setValue(change.value);
+                    setRemove(change.action === 'remove');
+                    setGenerate(change.action === 'generate');
+                  }}
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  className="button button-small"
                   aria-label={'Retirar ' + change.name}
                   onClick={() => {
                     setQueued((items) => items.filter((item) => item.name !== change.name));
@@ -197,6 +215,20 @@ export function EnvironmentPanel({
               </li>
             ))}
           </ul>
+          <details>
+            <summary>Vista de texto del borrador</summary>
+            <pre>
+              {queued
+                .map((change) => {
+                  if (change.action === 'remove') return '# Eliminar ' + change.name;
+                  if (change.action === 'generate') return '# Generar o rotar ' + change.name;
+                  return change.sensitive
+                    ? '# Actualizar secreto ' + change.name
+                    : change.name + '=' + JSON.stringify(change.value);
+                })
+                .join('\n')}
+            </pre>
+          </details>
         </section>
       )}
       {data.available !== true && typeof data.unavailable_reason === 'string' && (

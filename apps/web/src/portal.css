@@ -2252,3 +2252,152 @@ body {
   text-align: center;
   font-weight: 600;
 }
+
+.compose-service-form {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.compose-service-section {
+  display: grid;
+  gap: 0.9rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface-soft);
+}
+
+.compose-service-section > header h4,
+.compose-service-section > header p {
+  margin: 0;
+}
+
+.compose-service-section > header p,
+.compose-service-form > p,
+.management-scope-picker > p {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.compose-service-advanced {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface-soft);
+}
+
+.compose-service-advanced > summary {
+  cursor: pointer;
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
+.compose-service-advanced > .compose-service-section {
+  margin-top: 0.9rem;
+}
+
+.compose-service-section fieldset,
+.management-scope-picker {
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+
+.compose-service-section legend,
+.management-scope-picker legend {
+  padding-inline: 0.35rem;
+  font-weight: 650;
+}
+
+.compose-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.9rem;
+}
+
+.compose-field-grid label {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.compose-field-grid :is(input, select, textarea) {
+  width: 100%;
+}
+
+.portal-server-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.portal-console-status {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.management-scope-picker {
+  display: grid;
+  gap: 0.8rem;
+  background: var(--surface-soft);
+}
+
+.management-scope-picker > p {
+  margin: 0;
+}
+
+.management-scope-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.65rem;
+}
+
+.management-scope-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.management-scope-option input {
+  flex: 0 0 auto;
+  margin-top: 0.18rem;
+  accent-color: var(--accent);
+}
+
+.management-scope-option span {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.management-scope-option small {
+  color: var(--muted);
+}
+
+.form-warning {
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--warning);
+  border-radius: 0.6rem;
+  color: var(--text);
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+}
+
+.portal-resource-page .portal-server-card .portal-server-info {
+  border-top: 1px solid var(--line);
+  margin-bottom: 0;
+  padding-top: 1rem;
+}

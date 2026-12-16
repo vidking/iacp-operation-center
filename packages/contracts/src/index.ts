@@ -728,8 +728,34 @@ export const serviceCreateRequestSchema = z
       .strict(),
     publication: publication.optional(),
     management: z
-      .object({ mode: z.enum(['managed', 'self_managed']) })
+      .object({
+        mode: z.enum(['managed', 'self_managed']),
+        scope: z.array(z.string().min(1).max(64)).max(64).optional(),
+      })
       .strict()
+      .superRefine((value, ctx) => {
+        if (value.mode === 'self_managed' && value.scope?.length) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['scope'],
+            message: 'Self-managed no puede conceder permisos de administración a IACP.',
+          });
+        }
+        if (value.mode === 'managed' && !value.scope?.length) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['scope'],
+            message: 'Managed requiere al menos un permiso publicado por IACP.',
+          });
+        }
+        if (value.scope && new Set(value.scope).size !== value.scope.length) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['scope'],
+            message: 'No repitas permisos de administración.',
+          });
+        }
+      })
       .optional(),
     secrets: secrets.optional(),
     router_reference: z.string().uuid().optional(),
@@ -965,4 +991,52 @@ export function publishedManagementModes(document: unknown): ('managed' | 'self_
   )
     return [];
   return [...new Set(schema.data.components.schemas.ManagementConfiguration.properties.mode.enum)];
+}
+
+export function publishedManagementScopes(document: unknown): string[] {
+  const schema = z
+    .object({
+      paths: z.object({
+        '/v1/service-instances': z.object({
+          post: z.object({
+            requestBody: z.object({
+              content: z.object({
+                'application/json': z.object({
+                  schema: z.object({
+                    $ref: z.literal('#/components/schemas/ServiceCreateRequest'),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+      components: z.object({
+        schemas: z.object({
+          ServiceCreateRequest: z.object({
+            properties: z.object({
+              management: z.object({ anyOf: z.array(z.object({ $ref: z.string().optional() })) }),
+            }),
+          }),
+          ManagementConfiguration: z.object({
+            properties: z.object({
+              scope: z.object({
+                items: z.object({ enum: z.array(z.string()) }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    })
+    .safeParse(document);
+  if (
+    !schema.success ||
+    !schema.data.components.schemas.ServiceCreateRequest.properties.management.anyOf.some(
+      (item) => item.$ref === '#/components/schemas/ManagementConfiguration',
+    )
+  )
+    return [];
+  return [
+    ...new Set(schema.data.components.schemas.ManagementConfiguration.properties.scope.items.enum),
+  ];
 }

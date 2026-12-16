@@ -2549,6 +2549,20 @@ export interface components {
        * @enum {string}
        */
       mode: 'managed' | 'self_managed';
+      /** Scope */
+      scope?: (
+        | 'update-application'
+        | 'rollback'
+        | 'restart'
+        | 'recreate'
+        | 'credential-rotation'
+        | 'application-configuration'
+        | 'environment-management'
+        | 'docker-management'
+        | 'domain-management'
+        | 'logs'
+        | 'monitoring'
+      )[];
     };
     /** Offer */
     Offer: {

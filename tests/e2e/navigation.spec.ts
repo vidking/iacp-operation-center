@@ -1667,17 +1667,30 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.locator('.docker-add-service').getByLabel('Imagen Docker').fill('redis:7');
   await page.getByRole('button', { name: '+ Contenedor' }).click();
   await expect(page.getByText('redis:7', { exact: true })).toBeVisible();
+  const worker = page.locator('.docker-compose-service-card').filter({ hasText: 'redis:7' });
+  await worker.getByRole('button', { name: 'Editar servicio', exact: true }).click();
+  await worker.getByLabel('Tag', { exact: true }).fill('7.4');
+  await worker.getByLabel('Puertos').fill('127.0.0.1:16379:6379/tcp');
+  await worker.getByLabel('Límite de memoria').fill('512m');
+  await page.screenshot({
+    path: testInfo.outputPath('compose-service-fixture.png'),
+    fullPage: true,
+  });
+  await worker.getByRole('button', { name: 'Guardar en borrador' }).click();
+  await expect(page.getByText('redis:7.4', { exact: true })).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('compose-visual-fixture.png'),
     fullPage: true,
   });
   await page.getByRole('tab', { name: 'Editor .yaml' }).click();
   await expect(page.getByLabel('Compose YAML')).toContainText('x-fixture: kept');
-  await expect(page.getByLabel('Compose YAML')).toContainText('redis:7');
+  await expect(page.getByLabel('Compose YAML')).toContainText('redis:7.4');
+  await expect(page.getByLabel('Compose YAML')).toContainText('127.0.0.1:16379:6379/tcp');
+  await expect(page.getByLabel('Compose YAML')).toContainText('512m');
   await page.getByLabel('Compose YAML').fill('services: {}');
   await page.getByRole('button', { name: 'Validar Compose', exact: true }).click();
   await expect(page.getByText('COMPOSE_SERVICE_REQUIRED · services')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Aplicar', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Implementar', exact: true })).toBeDisabled();
   await page.screenshot({
     path: testInfo.outputPath('compose-editor-fixture.png'),
     fullPage: true,
@@ -1692,6 +1705,15 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.getByRole('tab', { name: 'Editor visual' }).click();
   await page.getByText('Variables y secretos del proyecto', { exact: true }).click();
   await expect(page.getByRole('table', { name: 'Variables aplicadas' })).toContainText('••••••••');
+  const environment = page.getByRole('region', { name: 'Entorno del proyecto' });
+  await environment.getByLabel('Variable', { exact: true }).fill('QA_TEMP_TOKEN');
+  await environment.getByLabel('Nuevo valor').fill('fixture-environment-value');
+  await environment.getByRole('button', { name: '+ Guardar en el borrador' }).click();
+  await environment.getByText('Vista de texto del borrador', { exact: true }).click();
+  await expect(environment.locator('pre')).toHaveText('# Actualizar secreto QA_TEMP_TOKEN');
+  await environment.getByRole('button', { name: 'Editar en borrador QA_TEMP_TOKEN' }).click();
+  await expect(environment.getByLabel('Nuevo valor')).toHaveAttribute('type', 'password');
+  await environment.getByRole('button', { name: 'Retirar QA_TEMP_TOKEN' }).click();
   await page.getByRole('button', { name: 'Editar PROJECT_TOKEN' }).click();
   await page.getByLabel('Generar o rotar en IACP').check();
   page.once('dialog', (dialog) => dialog.accept());
@@ -2236,8 +2258,9 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   );
   const serverRegion = page.getByRole('region', { name: 'Servidor', exact: true });
   await expect(serverRegion).toBeVisible();
-  await expect(serverRegion.locator('.resource-facts')).toHaveCount(0);
-  await expect(page.getByRole('region', { name: 'Información del servidor' })).toBeVisible();
+  const serverInfo = serverRegion.getByRole('region', { name: 'Información del servidor' });
+  await expect(serverInfo.locator('.resource-facts')).toBeVisible();
+  await expect(serverRegion.getByRole('button', { name: 'Consola web' })).toBeDisabled();
   const viewportWidth = page.viewportSize()?.width ?? 0;
   if (viewportWidth >= 1060) {
     const columns = await page

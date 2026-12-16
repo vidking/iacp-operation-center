@@ -30,6 +30,7 @@ import { ApiError, apiClient, type ServiceCreateInput } from '@iacoc/api-client'
 import {
   applicationProvisioningImages,
   publishedManagementModes,
+  publishedManagementScopes,
   isProvisionableApplicationId,
   type Connection,
   type InstanceProvisionRequest,
@@ -95,6 +96,47 @@ type TrackingRecord = {
 };
 
 const kvmNetworkProfiles = ['lab_dhcp', 'prod_static'];
+
+const managementScopeLabels: Record<string, { label: string; description: string }> = {
+  'update-application': {
+    label: 'Actualizaciones de aplicaciones',
+    description: 'Aplicar versiones publicadas por IACP.',
+  },
+  rollback: {
+    label: 'Reversión',
+    description: 'Volver a una revisión anterior cuando IACP lo permita.',
+  },
+  restart: { label: 'Ciclo de vida', description: 'Iniciar, detener y reiniciar el servicio.' },
+  recreate: {
+    label: 'Recreación',
+    description: 'Recrear el servicio con su configuración aplicada.',
+  },
+  'credential-rotation': {
+    label: 'Rotación de credenciales',
+    description: 'Rotar credenciales mediante operaciones protegidas de IACP.',
+  },
+  'application-configuration': {
+    label: 'Configuración de la aplicación',
+    description: 'Consultar o cambiar ajustes publicados por el producto.',
+  },
+  'environment-management': {
+    label: 'Variables y secretos',
+    description: 'Administrar variables autorizadas y secretos write-only.',
+  },
+  'docker-management': {
+    label: 'Docker y Compose',
+    description: 'Administrar proyectos y contenedores permitidos por IACP.',
+  },
+  'domain-management': {
+    label: 'Dominios y TLS',
+    description: 'Administrar la publicación y validación de dominios soportados.',
+  },
+  logs: { label: 'Registros', description: 'Consultar los registros autorizados del servicio.' },
+  monitoring: {
+    label: 'Estado y monitorización',
+    description: 'Consultar estado, salud y telemetría publicados.',
+  },
+};
 
 const stepLabels: Record<StepId, WizardStep> = {
   product: { id: 'product', title: 'Producto', subtitle: 'Elige un servicio publicado' },
@@ -1411,7 +1453,11 @@ export function UnifiedProvisioningWizard({
   const managementModes = publishedManagementModes(
     contract.isError ? undefined : contract.data?.document,
   );
+  const managementScopes = publishedManagementScopes(
+    contract.isError ? undefined : contract.data?.document,
+  );
   const [managementMode, setManagementMode] = useState('');
+  const [selectedManagementScopes, setSelectedManagementScopes] = useState<string[]>([]);
   const [campaignRunId, setCampaignRunId] = useState('');
   const [productId, setProductId] = useState(initialProduct);
   const [category, setCategory] = useState<CatalogCategory>('All products');
@@ -1853,6 +1899,9 @@ export function UnifiedProvisioningWizard({
     infrastructureValid &&
     productFieldsValid &&
     domainFieldsValid &&
+    (managementMode !== 'managed' ||
+      (managementScopes.length > 0 &&
+        selectedManagementScopes.some((scope) => managementScopes.includes(scope)))) &&
     !busy,
   );
 
@@ -1912,7 +1961,18 @@ export function UnifiedProvisioningWizard({
       connectionId,
       application_id: productId,
       ...(managementModes.find((mode) => mode === managementMode)
-        ? { management: { mode: managementMode } }
+        ? {
+            management: {
+              mode: managementMode,
+              ...(managementMode === 'managed'
+                ? {
+                    scope: selectedManagementScopes.filter((scope) =>
+                      managementScopes.includes(scope),
+                    ),
+                  }
+                : {}),
+            },
+          }
         : {}),
       instance: {
         name,
@@ -2146,6 +2206,7 @@ export function UnifiedProvisioningWizard({
     }
     setProductId('');
     setManagementMode('');
+    setSelectedManagementScopes([]);
     setName('');
     setPlanId('');
     setImageId('');
@@ -3071,7 +3132,9 @@ export function UnifiedProvisioningWizard({
                   <select
                     value={managementModes.find((mode) => mode === managementMode) ?? ''}
                     onChange={(event) => {
-                      setManagementMode(event.target.value);
+                      const mode = event.target.value;
+                      setManagementMode(mode);
+                      setSelectedManagementScopes(mode === 'managed' ? managementScopes : []);
                       setIdempotencyKey('');
                     }}
                   >
@@ -3085,10 +3148,63 @@ export function UnifiedProvisioningWizard({
                     ))}
                   </select>
                   <small>
-                    La modalidad administrada autoriza operaciones fijas de IACP sobre la aplicación
-                    después de la entrega.
+                    {managementMode === 'managed'
+                      ? 'IACP podrá ejecutar únicamente los permisos que confirmes aquí. El producto y cada acción siguen sujetos a las reglas de IACP.'
+                      : managementMode === 'self_managed'
+                        ? 'El propietario administra la aplicación y sus contenedores. IACP no recibe permisos Managed para configurarlos.'
+                        : 'Sin una selección explícita, IACP aplicará el modo predeterminado publicado por el catálogo.'}
                   </small>
                 </label>
+              )}
+              {managementMode === 'managed' && managementScopes.length > 0 && (
+                <fieldset className="management-scope-picker" data-testid="management-scope-picker">
+                  <legend>Permisos de administración para IACP</legend>
+                  <p>
+                    Selecciona las capacidades que autorizas para esta aplicación. IACP valida el
+                    producto, el estado y cada acción. Este alcance no habilita capacidades que el
+                    producto no publique.
+                  </p>
+                  <div className="management-scope-grid">
+                    {managementScopes.map((scope) => {
+                      const presentation = managementScopeLabels[scope];
+                      const checked = selectedManagementScopes.includes(scope);
+                      return (
+                        <label key={scope} className="management-scope-option">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(event) => {
+                              setSelectedManagementScopes((current) =>
+                                event.target.checked
+                                  ? [...new Set([...current, scope])]
+                                  : current.filter((value) => value !== scope),
+                              );
+                              setIdempotencyKey('');
+                            }}
+                          />
+                          <span>
+                            <strong>{presentation?.label ?? scope.replaceAll('-', ' ')}</strong>
+                            <small>
+                              {presentation?.description ?? 'Capacidad publicada por IACP.'}
+                            </small>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {selectedManagementScopes.filter((scope) => managementScopes.includes(scope))
+                    .length === 0 && (
+                    <p className="form-error" role="alert">
+                      Selecciona al menos un permiso para solicitar modalidad Managed.
+                    </p>
+                  )}
+                </fieldset>
+              )}
+              {managementMode === 'managed' && managementScopes.length === 0 && (
+                <p className="form-warning" role="status">
+                  El contrato de esta conexión no publica permisos Managed. Puedes elegir
+                  Self-managed o continuar cuando IACP publique el alcance.
+                </p>
               )}
               {isAdmin && isDevConnection && (
                 <details>

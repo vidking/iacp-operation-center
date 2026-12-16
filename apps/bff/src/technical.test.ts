@@ -1495,4 +1495,101 @@ describe('adaptador técnico ControlPlaneV2', () => {
     expect(result).toMatchObject({ source: 'not-published', available: false, items: [] });
     database.close();
   });
+
+  it('valida cada permiso Managed contra el OpenAPI de la conexión antes de enviar el aprovisionamiento', async () => {
+    const database = openDatabase(':memory:');
+    const keyring = keyringFile();
+    const serverConfig = config(keyring);
+    const connection = createConnection(database, keyring, {
+      name: 'managed-scope-fixture',
+      endpoint: 'https://fixture.invalid',
+      bearer: 'fixture-token',
+    });
+    const document = {
+      paths: {
+        '/v1/service-instances': {
+          post: {
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ServiceCreateRequest' },
+                },
+              },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          ServiceCreateRequest: {
+            properties: {
+              management: { anyOf: [{ $ref: '#/components/schemas/ManagementConfiguration' }] },
+            },
+          },
+          ManagementConfiguration: {
+            properties: {
+              mode: { enum: ['managed', 'self_managed'] },
+              scope: { items: { enum: ['restart', 'docker-management'] } },
+            },
+          },
+        },
+      },
+    };
+    const posted: Record<string, unknown>[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path === '/health/live') return Response.json({ status: 'live' });
+      if (path === '/health/ready') return Response.json({ status: 'ready' });
+      if (path === '/v1/plans') return Response.json({ plans: [] });
+      if (path === '/v1/environments')
+        return Response.json({ environments: [{ environment: 'lab', label: 'Laboratorio' }] });
+      if (path === '/v1/observability') return Response.json({ tenant_id: 'tenant-fixture' });
+      if (path === '/openapi.json') return Response.json(document);
+      if (path === '/v1/provisioning-catalog')
+        return Response.json({
+          version: 1,
+          applications: [{ application_id: 'n8n', enabled: true, images: ['ubuntu-2404'] }],
+        });
+      if (path === '/v1/service-instances' && init?.method === 'POST') {
+        posted.push(JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>);
+        return Response.json(
+          { service_id: 'service-managed-scope', status: 'queued' },
+          { status: 202 },
+        );
+      }
+      return Response.json({}, { status: 404 });
+    });
+    const validation = await validateConnection(database, serverConfig, connection.id);
+    expect(validation.ok).toBe(true);
+    activateConnection(
+      database,
+      connection.id,
+      { action: 'activate', confirmSingleTenant: true },
+      true,
+    );
+    const input = {
+      application_id: 'n8n' as const,
+      instance: {
+        name: 'scope-fixture',
+        plan_id: 'kvm-1',
+        image_id: 'ubuntu-2404',
+        environment: 'lab' as const,
+        access: { ssh_public_keys: ['ssh-ed25519 fixture'] },
+        tags: [],
+        start_on_create: true,
+      },
+      configuration: { access_mode: 'domain' as const, domain: 'n8n.example.test' },
+      management: { mode: 'managed' as const, scope: ['docker-management'] },
+    };
+    await createServiceInstance(database, serverConfig, connection.id, input);
+    expect(posted[0]?.management).toEqual(input.management);
+    await expect(
+      createServiceInstance(database, serverConfig, connection.id, {
+        ...input,
+        management: { mode: 'managed', scope: ['restart', 'firewall'] },
+      }),
+    ).rejects.toThrow('no publica todos los permisos');
+    expect(posted).toHaveLength(1);
+    database.close();
+  });
 });

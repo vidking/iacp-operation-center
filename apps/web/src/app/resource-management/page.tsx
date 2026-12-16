@@ -889,15 +889,30 @@ function ResourceWorkspace({
                         </small>
                       </span>
                     </div>
-                    {instanceItem && instanceId && (
-                      <InstancePowerActions
-                        key={instanceId}
-                        connectionId={connectionId}
-                        instanceId={instanceId}
-                        csrf={admin ? (csrf ?? undefined) : undefined}
-                        ready={instanceItem.status === 'ready'}
-                      />
-                    )}
+                    <div className="portal-server-actions">
+                      {instanceItem && instanceId && (
+                        <InstancePowerActions
+                          key={instanceId}
+                          connectionId={connectionId}
+                          instanceId={instanceId}
+                          csrf={admin ? (csrf ?? undefined) : undefined}
+                          ready={instanceItem.status === 'ready'}
+                        />
+                      )}
+                      <span className="portal-console-status">
+                        <button
+                          className="button button-small"
+                          type="button"
+                          disabled
+                          aria-describedby="portal-console-reason"
+                        >
+                          Consola web
+                        </button>
+                        <small id="portal-console-reason">
+                          IACP aún no publica acceso a consola.
+                        </small>
+                      </span>
+                    </div>
                   </header>
                   <UsageCards
                     current={
@@ -907,86 +922,90 @@ function ResourceWorkspace({
                             Record<string, unknown> | undefined)
                     }
                   />
-                </section>
-                <section className="portal-server-info" aria-labelledby="portal-server-info-title">
-                  <div className="portal-section-heading">
-                    <h3 id="portal-server-info-title">Información del servidor</h3>
-                    <Link
-                      to="/app/resources/$kind/$resourceId"
-                      params={{ kind, resourceId: id }}
-                      search={{ connection: connectionId, section: 'Infrastructure' }}
-                    >
-                      Ver infraestructura
-                    </Link>
-                  </div>
-                  <Facts
-                    values={[
-                      ['Ambiente', instanceItem?.environment],
-                      ['Usuario SSH', username],
-                      ['IP asignada por IACP', assignedAddress],
-                      ['IP observada por IACP', observedAddresses.join(', ') || undefined],
-                      ['Sistema operativo', imageLabel],
-                      [
-                        'Recursos asignados',
+                  <section
+                    className="portal-server-info"
+                    aria-labelledby="portal-server-info-title"
+                  >
+                    <div className="portal-section-heading">
+                      <h3 id="portal-server-info-title">Información del servidor</h3>
+                      <Link
+                        to="/app/resources/$kind/$resourceId"
+                        params={{ kind, resourceId: id }}
+                        search={{ connection: connectionId, section: 'Infrastructure' }}
+                      >
+                        Ver infraestructura
+                      </Link>
+                    </div>
+                    <Facts
+                      values={[
+                        ['Ambiente', instanceItem?.environment],
+                        ['Usuario SSH', username],
+                        ['IP asignada por IACP', assignedAddress],
+                        ['IP observada por IACP', observedAddresses.join(', ') || undefined],
+                        ['Sistema operativo', imageLabel],
                         [
-                          publishedResourceValue(instanceItem, publishedPlan, 'vcpus') === undefined
-                            ? undefined
-                            : `${publishedResourceValue(instanceItem, publishedPlan, 'vcpus')} vCPU`,
-                          publishedResourceValue(instanceItem, publishedPlan, 'memory_mb') ===
-                          undefined
-                            ? undefined
-                            : `${publishedResourceValue(instanceItem, publishedPlan, 'memory_mb')} MB RAM`,
-                          publishedResourceValue(instanceItem, publishedPlan, 'disk_gb') ===
-                          undefined
-                            ? undefined
-                            : `${publishedResourceValue(instanceItem, publishedPlan, 'disk_gb')} GB SSD`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ') || undefined,
-                      ],
-                      [
-                        'Modalidad de administración',
-                        policy?.mode === 'managed'
-                          ? 'Administrada'
-                          : policy?.mode === 'self_managed'
-                            ? 'Autoadministrada'
+                          'Recursos asignados',
+                          [
+                            publishedResourceValue(instanceItem, publishedPlan, 'vcpus') ===
+                            undefined
+                              ? undefined
+                              : `${publishedResourceValue(instanceItem, publishedPlan, 'vcpus')} vCPU`,
+                            publishedResourceValue(instanceItem, publishedPlan, 'memory_mb') ===
+                            undefined
+                              ? undefined
+                              : `${publishedResourceValue(instanceItem, publishedPlan, 'memory_mb')} MB RAM`,
+                            publishedResourceValue(instanceItem, publishedPlan, 'disk_gb') ===
+                            undefined
+                              ? undefined
+                              : `${publishedResourceValue(instanceItem, publishedPlan, 'disk_gb')} GB SSD`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ') || undefined,
+                        ],
+                        [
+                          'Modalidad de administración',
+                          policy?.mode === 'managed'
+                            ? 'Administrada'
+                            : policy?.mode === 'self_managed'
+                              ? 'Autoadministrada'
+                              : undefined,
+                        ],
+                        ['Dominio', publishedDomain ?? resource.domain],
+                        [
+                          'Estado DNS',
+                          typeof publication?.dns_status === 'string'
+                            ? statusLabel(publication.dns_status)
                             : undefined,
-                      ],
-                      ['Dominio', publishedDomain ?? resource.domain],
-                      [
-                        'Estado DNS',
-                        typeof publication?.dns_status === 'string'
-                          ? statusLabel(publication.dns_status)
-                          : undefined,
-                      ],
-                      [
-                        'HTTPS',
-                        typeof publication?.tls_status === 'string'
-                          ? statusLabel(publication.tls_status)
-                          : undefined,
-                      ],
-                      [
-                        'Estado del servicio',
-                        isService &&
-                        (serviceItem?.normalized_status !== undefined ||
-                          serviceItem?.status !== undefined)
-                          ? statusLabel(serviceItem.normalized_status ?? serviceItem.status)
-                          : undefined,
-                      ],
-                      [
-                        'Estado de la aplicación',
-                        typeof publication?.application_status === 'string'
-                          ? statusLabel(publication.application_status)
-                          : undefined,
-                      ],
-                      [
-                        'Estado de la infraestructura',
-                        instanceItem?.status !== undefined
-                          ? statusLabel(instanceItem.status)
-                          : undefined,
-                      ],
-                    ]}
-                  />
+                        ],
+                        [
+                          'HTTPS',
+                          typeof publication?.tls_status === 'string'
+                            ? statusLabel(publication.tls_status)
+                            : undefined,
+                        ],
+                        [
+                          'Estado del servicio',
+                          isService &&
+                          (serviceItem?.normalized_status !== undefined ||
+                            serviceItem?.status !== undefined)
+                            ? statusLabel(serviceItem.normalized_status ?? serviceItem.status)
+                            : undefined,
+                        ],
+                        [
+                          'Estado de la aplicación',
+                          typeof publication?.application_status === 'string'
+                            ? statusLabel(publication.application_status)
+                            : undefined,
+                        ],
+                        [
+                          'Estado de la infraestructura',
+                          instanceItem?.status !== undefined
+                            ? statusLabel(instanceItem.status)
+                            : undefined,
+                        ],
+                      ]}
+                    />
+                  </section>
                 </section>
                 {policy?.mode === 'managed' && (
                   <p>IACP administra las operaciones publicadas para esta aplicación.</p>

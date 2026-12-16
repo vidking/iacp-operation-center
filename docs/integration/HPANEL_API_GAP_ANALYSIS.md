@@ -1,5 +1,20 @@
 # Matriz de paridad de administración de VPS
 
+## Corte RC16 — edición de servicios y entorno
+
+DEV sigue publicando 93 rutas y 112 operaciones. El OpenAPI efectivo tiene SHA-256 `6cca5770cd0b7d7391009f6df6aa60857b4c2c9400d9b35b092be656240ae274`; las rutas y operaciones coinciden con el snapshot RC15, pero `ManagementConfiguration` ahora publica un `scope` explícito. El último commit remoto de IACP leído fue `aceb3c1` en `feat/plataforma-integral-dev`. `api/compose_policy.py` confirma los campos Compose admitidos y las restricciones de imágenes, volúmenes, puertos, redes y dependencias.
+
+| Capacidad | Preparación frontend RC16 | Contrato y dependencia |
+| --- | --- | --- |
+| Servicio Compose | Nombre, imagen, tag, listas simples de puertos, volúmenes, redes y dependencias, variables, labels, reinicio, comando, entrypoint, healthcheck y límites. Los formatos avanzados que el formulario no representa conservan su YAML | Validación y aplicación existentes. IACP decide los valores admisibles y protege proyectos administrados. `container_name` y `secrets` inline están fuera de la política publicada |
+| Consentimiento Managed | Selector visual basado en los scopes del OpenAPI; el BFF valida cada scope solicitado contra el contrato de la conexión | DEV requiere scopes explícitos para autorizar acciones. Sin alcance, IACP deniega operaciones Managed. El catálogo de producto sigue determinando cuáles acciones son realmente aplicables |
+| Entorno | Cambios por lotes, edición de filas del borrador, revisión de texto y separación entre revisión observada y operación | Validación previa disponible para aplicaciones. El contrato del proyecto valida durante la operación. La vista de texto omite valores sensibles y no se acepta como fuente de importación |
+| Resumen VPS | Información y métricas dentro de la tarjeta principal. Consola deshabilitada con motivo visible | Energía y métricas ya consumen IACP. La consola requiere una sesión autorizada publicada por IACP |
+| Terminales, registries e instalación en un VPS existente | Preparación parcial de RC15 | Contratos de sesión, credenciales y despliegue por instancia pendientes |
+| Reinstalación, backups, actualizaciones y AI Router | Pendiente de completar vistas específicas | Requieren contratos y reglas de admisión antes de habilitar sus acciones |
+
+La certificación física en DEV y la comparación visual con capturas reales de hPanel se mantienen pendientes. Las capturas de Chromium corresponden a fixtures de prueba.
+
 ## Corte RC15 — Workspace Docker y preparación
 
 `/docs`, `/swagger` y `/openapi.json` de DEV devolvieron 200. El SHA-256 del contrato efectivo sigue en `0c5540a080b1b3caad8d4bb1a9f9030b2f70297168957e3cd30c51c18d578f94`. El ref remoto `feat/plataforma-integral-dev` avanzó a `fca5f38` con documentación de la receta DEV. Se contrastó `worker/guest_docker.py` de `20b4c2a` para interpretar proyectos, nombres Docker, métricas observadas y Compose redactado.
