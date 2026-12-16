@@ -1,12 +1,30 @@
 # Publicación y rollback de IACoC V2
 
-La candidata del portal reconstruido es [RC8](validation/CLOUD_PORTAL_REBUILD.md#validación-publicación-y-rollback). Su baseline y rollback directo es [RC7](validation/HPANEL_CERTIFICATION.md#entrega-oci-y-rollback-de-rc7).
+La candidata QA vigente es **2.0.0-rc.16**. Los registros anteriores de RC8, RC7, RC5 y RC4 se conservan en los documentos enlazados y en el historial al final de esta página.
 
-La entrega anterior está en [RC5, fase II](validation/HPANEL_PHASE_II.md#entrega-oci-200-rc5). Incluye el digest para Portainer, el rollback y la clasificación de evidencia física.
+## RC16-QA · 15 de diciembre de 2026
 
-La entrega de hPanel Evolution `2.0.0-rc.4` tiene su [propia ficha de certificación, digest y procedimiento de Portainer](validation/HPANEL_CERTIFICATION.md). Esta página conserva la entrega histórica `2.0.0-rc.3`.
+RC16 es una imagen QA publicada para revisión manual. Pasó validación local, pull autenticado y smoke HTTP aislado por digest. No representa aceptación visual final, certificación física contra recursos DEV ni autorización GA. El usuario actualizará Portainer manualmente; ninguna Stack empresarial se modificó.
 
-## Estado de esta candidata
+- Rama: `feat/iacoc-hpanel-visual-rebuild`.
+- Commit fuente y etiqueta `org.opencontainers.image.revision`: `dd6e55bacda8a42dfc9693bddca79713c0884bad`.
+- Tag Forgejo: `2.0.0-rc.16-qa-dd6e55b`.
+- Tag OCI: `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.16-qa-dd6e55b`.
+- Digest del índice OCI: `sha256:a88ac6218f43c5678e6a69f7028846bca4c3bbb9a8deca2098cd2d48cf52d166`.
+- Manifiesto `linux/amd64`: `sha256:60243f9d8d1e70ae813d8f42e0b568b9baa2ec2f0d0f665f20a0dbe7b41b1c31`.
+- `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:a88ac6218f43c5678e6a69f7028846bca4c3bbb9a8deca2098cd2d48cf52d166`.
+- Pull autenticado por digest: PASS. Inspección remota confirmó `linux/amd64`, versión `2.0.0-rc.16-qa` y revisión fuente indicada.
+- Smoke efímero con red Docker `none`, rootfs de solo lectura, almacenamiento temporal y `LIVE_ENABLED=false`: `/`, `/health/live`, `/health/ready` devolvieron HTTP 200; `/api/v2/connections` anónimo devolvió HTTP 401. El contenedor se eliminó al terminar. La navegación Chromium al listener efímero no completó (`ERR_ABORTED`); no se cuenta como GUI smoke del digest.
+- `./scripts/validate.sh`: PASS, 46 pruebas de workspace y 122 escenarios Playwright; `./scripts/validate-persistence.sh`: PASS, 46 pruebas; drift del OpenAPI frente al snapshot DEV RC16: `OPENAPI_DRIFT_CLEAR`. Hay una advertencia de ESLint Fast Refresh y advertencias de tamaño del bundle.
+- Las capturas de [evidencia RC16](evidence/rc16-docker/README.md) son fixtures locales. `VISUAL_PASS`, `LIVE_GUI_READ_PASS`, `LIVE_GUI_MUTATION_PASS` y `PHYSICAL_PASS` siguen pendientes.
+
+### Rollback y prueba en Portainer
+
+El rollback inmediato es RC15: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:281e2a1da584be24a26010413d452db5ca9920c915ce30ddde73ee64d5dea481` (tag `2.0.0-rc.15-qa-8a7acdd`). La inspección del Registry confirmó su manifiesto `linux/amd64`.
+
+En Portainer, conserva la Stack y sus variables y cambia únicamente `IACOC_IMAGE` al digest RC16 indicado arriba. Usa el registro `scm.cyberfuel.com` autenticado con credencial de lectura de paquetes. Verifica que el Compose tome la imagen desde `IACOC_IMAGE`, que el contenedor resuelva al digest exacto y que readiness quede saludable. Para volver atrás, restaura el valor RC15 anterior. No introduzcas el Bearer DEV en Compose o en el navegador; no cambies LIVE/PROD ni el keyring empresarial como parte de esta revisión QA.
+
+## Registro histórico — RC3
 
 La candidata pasó validación en Docker y su imagen OCI está publicada y
 verificada por digest. No hay un entorno aislado de IACoC configurado. El
