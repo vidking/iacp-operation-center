@@ -1,6 +1,14 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA vigente es **2.0.0-rc.17**. Los registros anteriores se conservan a continuación.
+La candidata QA vigente es **2.0.0-rc.18**. Los registros anteriores se conservan a continuación.
+
+## RC18-QA
+
+- Commit funcional `6509bb70f44a4827528c0dfaa9b8491ed3433a43` y tag Git/OCI `2.0.0-rc.18-qa-6509bb7`.
+- `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:ea091a0760cc376671f69b4cc8a66550d471e3976fe77d2d2a1d76e1c7c3df50`.
+- Manifiesto `linux/amd64` `sha256:1325373965888f9451058c4c09cf85ea7176586e3311dc8731d2ecaf85bc80bd`.
+- Pull autenticado, readiness HTTP 200, API sin sesión HTTP 401 y Chromium sobre el digest aprobados. El smoke usó SQLite temporal y LIVE deshabilitado.
+- Para la actualización manual en Portainer, cambia `IACOC_IMAGE` y comprueba el digest y readiness después del redeploy. El rollback usa RC17 con los montajes originales: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:e760b4652cab695e68f10362d5ae9760bb94d128be1166eeaca079ea3b2be66e`.
 
 ## RC17-QA
 
