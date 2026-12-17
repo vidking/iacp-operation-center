@@ -1,6 +1,16 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA vigente es **2.0.0-rc.16**. Los registros anteriores de RC8, RC7, RC5 y RC4 se conservan en los documentos enlazados y en el historial al final de esta página.
+La candidata QA vigente es **2.0.0-rc.17**. Los registros anteriores se conservan a continuación.
+
+## RC17-QA
+
+- Commit funcional: `f757f1f90f655fed866f284a1a997beb63c572f9`.
+- Tag Git y OCI: `2.0.0-rc.17-qa-f757f1f`.
+- `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:e760b4652cab695e68f10362d5ae9760bb94d128be1166eeaca079ea3b2be66e`.
+- Manifiesto `linux/amd64`: `sha256:07d1c0f979b3715ee9bc80d81b45f082ab537a1aa6fbdc5c1a8e0c6126544b13`.
+- Pull autenticado, smoke HTTP y login público por Chromium aprobados. La certificación Managed en DEV está pendiente. [Handoff](engineering/SESSION_HANDOFF.md).
+
+Para probar RC17 en Portainer, cambia `IACOC_IMAGE` al valor anterior y verifica el digest y readiness tras el redeploy. El rollback consiste en restablecer `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:a88ac6218f43c5678e6a69f7028846bca4c3bbb9a8deca2098cd2d48cf52d166` y volver a desplegar con los montajes existentes.
 
 ## RC16-QA · 15 de diciembre de 2026
 

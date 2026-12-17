@@ -8,6 +8,7 @@
 - La credencial local disponible en Secret Service recibió `401 AUTH_INVALID` en la GUI del laboratorio. La lectura autenticada y la campaña Managed quedan pendientes. Antes del alta, comprobar el acceso local y confirmar con IACP la ausencia de campañas mutativas incompatibles según el [runbook](../validation/LIVE_GUI_CERTIFICATION_RUNBOOK.md).
 - El conteo de RC16 era un subtotal. La ejecución completa de workspace suma 85 pruebas: BFF 46, web 23, cliente API 7 y contratos 9. RC15 tenía 83 y el diff añade una prueba de BFF y una de contratos sin retirar suites. Persistencia ejecuta solo BFF.
 - Validación Docker: lint, TypeScript, 85 pruebas de workspace, build y 122 escenarios Playwright aprobados. La sesión de terminal se desconectó durante el E2E y se recogió el resumen final desde los logs del mismo contenedor. Persistencia 46/46. La repetición focalizada incorporó comprobaciones explícitas de puertos, redes y volúmenes a la regresión Compose y pasó en los cinco tamaños. OpenAPI DEV sin deriva. Compose de Portainer validado por interpolación local.
+- Publicación QA: commit `f757f1f90f655fed866f284a1a997beb63c572f9`, tag `2.0.0-rc.17-qa-f757f1f`. Se construyó desde `git archive`, se verificó el manifiesto `linux/amd64` y se hizo pull autenticado por digest. Readiness 200, API anónima 401 y Chromium HTTP 200 sobre el digest RC17 en un contenedor efímero con LIVE deshabilitado. [Imagen y rollback a RC16](../V2_DEPLOYMENT_ROLLBACK.md#rc17-qa).
 
 ## RC16-QA · scopes Managed, editor visual Compose y resumen VPS (15 de diciembre de 2026)
 

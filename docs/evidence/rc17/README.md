@@ -2,6 +2,7 @@
 
 - [Acceso RC16 por digest a 1440 px](rc16-digest-login-1440.png).
 - [Acceso RC16 por digest a 390 px](rc16-digest-login-390.png).
+- [Acceso RC17 por digest a 1440 px](rc17-digest-login-1440.png) en el contenedor efímero de aceptación.
 
 Chromium capturó la pantalla pública del laboratorio en Omarchy después de recuperar el servicio con el digest RC16 publicado. La navegación y el formulario de acceso cargaron correctamente. Estas capturas documentan el arranque web y no contienen sesiones, credenciales ni recursos DEV.
 
