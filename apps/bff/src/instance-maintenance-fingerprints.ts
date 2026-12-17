@@ -1,4 +1,5 @@
 export const instanceMaintenanceFingerprints = {
+  policy: '78f258f861896b4cca461310d92da054b9f99047ef038c98bd470dcc233c87cf',
   sshKeys: '35ae247cbe57c3f6db576c0d2c7dd28e970130ff472a2555c35e5b4118690d2f',
   addSshKey: '1b7c5fed0364e21a5870b2d44a401aff56f89c04062cf39ba5e29ccc8ed770b4',
   removeSshKey: 'f2d29d327cb6eab8afacb74ba34ad35c30f95015e1792d351a191195c0d68da1',
@@ -14,3 +15,13 @@ export const instanceMaintenanceFingerprints = {
   updateFirewallRule: 'bf023473cc8d002938aa0e30dac54e583be39e0782a21866b86fdfe21219b7f6',
   removeFirewallRule: 'c3fbe3c56d186b24116b58e6ba9b744a2ea1ed524b52365e87cc28f97cb26f7e',
 } as const;
+
+export const typedFirewallFingerprints: Partial<
+  Record<keyof typeof instanceMaintenanceFingerprints, string>
+> = {
+  firewall: 'b9abfe322f85a571032e8606da59a2988bf37cebdf435f7ef0b47942a7603507',
+  setFirewall: 'a32986fcc62234351a0681a7b15acaec8871cc70bbdb8ca887a3bf5d4fe335a3',
+  addFirewallRule: '321695d0cd66a9a673b7794d9955152de36f89aa43eebe35f229ce5e60c5ddff',
+  updateFirewallRule: 'de39393dcaec49c59c003885143172f7b61de968f3d6a20dc6f7e8db4e8ee46d',
+  removeFirewallRule: 'f2dc8e6dc0d87533ddf1bd499e35083d4ed08e272c421eaced04d88c69890833',
+};

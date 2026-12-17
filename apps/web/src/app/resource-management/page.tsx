@@ -12,6 +12,7 @@ import { remoteText } from '../provisioning/model';
 import { RuntimeUsage } from './runtime-usage';
 import { InstanceMetrics, InstanceSnapshots } from './instance-maintenance';
 import { InstanceSshKeys } from './instance-ssh-keys';
+import { InstancePolicyPanel } from './instance-policy';
 import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
 import { DockerPanel } from './docker-manager';
@@ -293,6 +294,10 @@ function ResourceWorkspace({
     Boolean(maintenanceConnectionAvailable),
   );
   const maintenanceCapabilities = maintenance.isError ? undefined : maintenance.data?.item;
+  const showPolicy =
+    maintenanceCapabilities?.policy === true &&
+    ['Overview', 'OS & Software', 'SSH Access', 'Security'].includes(section);
+  const instancePolicy = useInstanceMaintenance(connectionId, instanceId, 'policy', showPolicy);
   const showSnapshots = maintenanceAvailable && maintenanceCapabilities?.snapshots === true;
   const overviewMetrics = useInstanceMaintenance(
     connectionId,
@@ -948,6 +953,13 @@ function ResourceWorkspace({
                         ['IP asignada por IACP', assignedAddress],
                         ['IP observada por IACP', observedAddresses.join(', ') || undefined],
                         ['Sistema operativo', imageLabel],
+                        ['Plan', planLabel || undefined],
+                        [
+                          'Última respuesta de QEMU Guest Agent',
+                          instancePolicy.isError
+                            ? undefined
+                            : formatRemoteDate(instancePolicy.data?.item.guest_agent_seen_at),
+                        ],
                         [
                           'Recursos asignados',
                           [
@@ -1077,24 +1089,30 @@ function ResourceWorkspace({
               </>
             )}
             {section === 'OS & Software' && (
-              <section className="portal-server-card" aria-label="Imagen del sistema operativo">
-                <h3>Imagen instalada</h3>
-                <Facts
-                  values={[
-                    ['Sistema operativo', imageLabel],
-                    ['Distribución', publishedImage?.distribution],
-                    ['Versión', publishedImage?.version],
-                    ['Golden Image', instanceItem?.image_id],
-                  ]}
+              <>
+                <section className="portal-server-card" aria-label="Imagen del sistema operativo">
+                  <h3>Imagen instalada</h3>
+                  <Facts
+                    values={[
+                      ['Sistema operativo', imageLabel],
+                      ['Distribución', publishedImage?.distribution],
+                      ['Versión', publishedImage?.version],
+                      ['Golden Image', instanceItem?.image_id],
+                    ]}
+                  />
+                  <Link className="button button-small" to="/app/marketplace">
+                    Explorar imágenes en Marketplace
+                  </Link>
+                </section>
+                <InstancePolicyPanel
+                  purpose="reinstall"
+                  evidence={
+                    showPolicy && !instancePolicy.isError ? instancePolicy.data?.item : undefined
+                  }
+                  pending={showPolicy && instancePolicy.isPending}
+                  failed={instancePolicy.isError}
                 />
-                <p>
-                  La reinstalación requiere confirmación de pérdida de datos y garantías de
-                  recuperación de IACP.
-                </p>
-                <Link className="button button-small" to="/app/marketplace">
-                  Explorar imágenes en Marketplace
-                </Link>
-              </section>
+              </>
             )}
             {section === 'Docker Credentials' && (
               <section className="portal-resource-help">
@@ -1206,6 +1224,14 @@ function ResourceWorkspace({
                   </p>
                 )}
               </section>
+            )}
+            {['SSH Access', 'Security'].includes(section) && showPolicy && (
+              <InstancePolicyPanel
+                purpose="guest"
+                evidence={!instancePolicy.isError ? instancePolicy.data?.item : undefined}
+                pending={instancePolicy.isPending}
+                failed={instancePolicy.isError}
+              />
             )}
             {section === 'SSH Access' &&
               maintenanceConnectionAvailable &&
@@ -1451,8 +1477,12 @@ function ResourceWorkspace({
                     />
                   )}
                   {serviceItem && (
-                    <section aria-label="Estado de la aplicación">
+                    <section className="portal-server-card" aria-label="Estado de la aplicación">
                       <header className="portal-docker-heading">
+                        <ProductLogo
+                          productId={String(serviceItem.application_id)}
+                          label="Aplicación"
+                        />
                         <h3>
                           {serviceItem.application_id === 'hermes'
                             ? 'Hermes Agent'
@@ -1496,6 +1526,36 @@ function ResourceWorkspace({
                             : []),
                         ]}
                       />
+                      <div className="portal-server-actions">
+                        {(
+                          [
+                            [
+                              'Environment Variables',
+                              'Configuración y secretos',
+                              capabilities.environment,
+                            ],
+                            ['Domains & TLS', 'Publicación y certificados', Boolean(publication)],
+                            ['Logs', 'Registros de la aplicación', actions.includes('logs')],
+                            ['Docker Manager', 'Contenedores', dockerAvailable],
+                          ] as const
+                        )
+                          .filter(([, , available]) => available)
+                          .map(([view, label]) => (
+                            <Link
+                              key={view}
+                              className="button button-small"
+                              to="/app/resources/$kind/$resourceId"
+                              params={{ kind, resourceId: id }}
+                              search={{
+                                connection: connectionId,
+                                section: view,
+                                service: serviceId || undefined,
+                              }}
+                            >
+                              {label}
+                            </Link>
+                          ))}
+                      </div>
                     </section>
                   )}
                   <AgentOAuthContinuation
@@ -1779,6 +1839,15 @@ function ResourceWorkspace({
                 instanceId={instanceId}
                 csrf={admin ? (csrf ?? undefined) : undefined}
               />
+            )}
+            {section === 'Backups & Snapshots' && (
+              <section className="portal-resource-help" aria-label="Copias de seguridad">
+                <h3>Copias de seguridad</h3>
+                <p>
+                  Las copias con retención y restauración independiente requieren un contrato de
+                  backups de IACP.
+                </p>
+              </section>
             )}
             {['Monitoring', 'Backups & Snapshots'].includes(section) &&
               maintenanceAvailable &&

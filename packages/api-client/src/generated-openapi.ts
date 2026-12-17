@@ -272,6 +272,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/instances/{instance_id}/capabilities': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['getInstanceCapabilities'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/instances/{instance_id}/dns/reconcile': {
     parameters: {
       query?: never;
@@ -2344,6 +2360,32 @@ export interface components {
       /** Domain */
       domain: string;
     };
+    /** FirewallRule */
+    FirewallRule: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: 'accept' | 'drop';
+      /**
+       * Comment
+       * @default
+       */
+      comment: string;
+      /** Port */
+      port: number;
+      /** Port End */
+      port_end?: number | null;
+      /**
+       * Protocol
+       * @enum {string}
+       */
+      protocol: 'tcp' | 'udp';
+      /** Rule Id */
+      rule_id: string;
+      /** Source */
+      source?: string | null;
+    };
     /** FirewallRuleRequest */
     FirewallRuleRequest: {
       /**
@@ -2374,6 +2416,29 @@ export interface components {
       default_inbound?: ('accept' | 'drop') | null;
       /** Enabled */
       enabled?: boolean | null;
+    };
+    /** FirewallState */
+    FirewallState: {
+      /** Active */
+      active: boolean;
+      /**
+       * Default Inbound
+       * @enum {string}
+       */
+      default_inbound: 'accept' | 'drop';
+      /** Enabled */
+      enabled: boolean;
+      /** Instance Id */
+      instance_id: string;
+      /** Protected Ports */
+      protected_ports: number[];
+      /** Rules */
+      rules: components['schemas']['FirewallRule'][];
+      /**
+       * Scope
+       * @constant
+       */
+      scope: 'guest';
     };
     /** GuestDomainAction */
     GuestDomainAction: {
@@ -2428,6 +2493,25 @@ export interface components {
       /** Detail */
       detail?: components['schemas']['ValidationError'][];
     };
+    /** InstanceCapabilities */
+    InstanceCapabilities: {
+      /** Applications */
+      applications: components['schemas']['InstanceManagementGrant'][];
+      /** Guest Agent Checked At */
+      guest_agent_checked_at: string | null;
+      /** Guest Agent Seen At */
+      guest_agent_seen_at: string | null;
+      /** Guest Restrictions */
+      guest_restrictions: string[];
+      /** Instance Id */
+      instance_id: string;
+      /** Power State */
+      power_state: string;
+      /** Provisioning Status */
+      provisioning_status: string;
+      /** Reinstall Restrictions */
+      reinstall_restrictions: string[];
+    };
     /** InstanceCreateRequest */
     InstanceCreateRequest: {
       access?: components['schemas']['AccessRequest'];
@@ -2453,6 +2537,22 @@ export interface components {
       start_on_create: boolean;
       /** Tags */
       tags?: string[];
+    };
+    /** InstanceManagementGrant */
+    InstanceManagementGrant: {
+      /** Application Id */
+      application_id: string;
+      /** Application Status */
+      application_status: string;
+      /**
+       * Mode
+       * @enum {string}
+       */
+      mode: 'managed' | 'self_managed';
+      /** Revoked At */
+      revoked_at: string | null;
+      /** Service Id */
+      service_id: string;
     };
     /** InstancePublicationRequest */
     InstancePublicationRequest: {
@@ -2521,6 +2621,11 @@ export interface components {
        * @default 2
        */
       vcpus: number;
+    };
+    /** MaintenanceError */
+    MaintenanceError: {
+      /** Detail */
+      detail: string;
     };
     /** ManagedDomain */
     ManagedDomain: {
@@ -2853,6 +2958,29 @@ export interface components {
        * @default false
        */
       previous_execution_stopped: boolean;
+    };
+    /** ReinstallOperation */
+    ReinstallOperation: {
+      /**
+       * Action
+       * @constant
+       */
+      action: 'reinstall';
+      /** Created At */
+      created_at: string;
+      /** Error */
+      error: string;
+      /** Finished At */
+      finished_at: string | null;
+      /** Snapshot Name */
+      snapshot_name: string;
+      /** Snapshot Operation Id */
+      snapshot_operation_id: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'queued' | 'running' | 'succeeded' | 'failed';
     };
     /** ReinstallRequest */
     ReinstallRequest: {
@@ -3540,6 +3668,43 @@ export interface operations {
       };
     };
   };
+  getInstanceCapabilities: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InstanceCapabilities'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   reconcile_instance_dns_v1_instances__instance_id__dns_reconcile_post: {
     parameters: {
       query?: never;
@@ -3853,7 +4018,23 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['FirewallState'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
       422: {
@@ -3862,6 +4043,14 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
     };
@@ -3886,7 +4075,23 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['FirewallState'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
       422: {
@@ -3895,6 +4100,14 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
     };
@@ -3919,7 +4132,23 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['FirewallState'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
       422: {
@@ -3928,6 +4157,14 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
     };
@@ -3953,7 +4190,23 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['FirewallState'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
       422: {
@@ -3962,6 +4215,14 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
     };
@@ -3983,7 +4244,23 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['FirewallState'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
       422: {
@@ -3992,6 +4269,14 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
     };
@@ -4266,7 +4551,23 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['ReinstallOperation'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
+        };
+      };
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
       422: {
@@ -4275,6 +4576,14 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
     };
@@ -4296,7 +4605,15 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': unknown;
+          'application/json': components['schemas']['ReinstallOperation'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MaintenanceError'];
         };
       };
       422: {

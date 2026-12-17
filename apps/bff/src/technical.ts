@@ -4,12 +4,16 @@ import {
   firewallChange,
   firewallEvidence,
   instanceMetrics,
+  instancePolicy,
   snapshotInventory,
   snapshotOperation,
   sshKeyInventory,
   type InstanceMaintenanceRoute,
 } from './instance-maintenance';
-import { instanceMaintenanceFingerprints } from './instance-maintenance-fingerprints';
+import {
+  instanceMaintenanceFingerprints,
+  typedFirewallFingerprints,
+} from './instance-maintenance-fingerprints';
 import {
   environmentEvidence,
   applicationSchemaEvidence,
@@ -1928,8 +1932,10 @@ export async function requestInstanceMaintenance(
   const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
   const supported = (name: InstanceMaintenanceRoute) => {
     const [method, template] = instanceMaintenanceRoutes[name];
+    const fingerprint = operationFingerprint(document, method, template);
     return (
-      operationFingerprint(document, method, template) === instanceMaintenanceFingerprints[name]
+      fingerprint === instanceMaintenanceFingerprints[name] ||
+      fingerprint === typedFirewallFingerprints[name]
     );
   };
   const firewallCapabilities = () => ({
@@ -1944,6 +1950,7 @@ export async function requestInstanceMaintenance(
       metrics: supported('metrics'),
       snapshots: supported('snapshots'),
       sshKeys: supported('sshKeys'),
+      policy: supported('policy'),
       ...firewallCapabilities(),
     };
   }
@@ -2020,6 +2027,12 @@ export async function requestInstanceMaintenance(
     );
   }
   const sanitized = withoutRemoteSecrets(body, [bearer]);
+  if (route === 'policy') {
+    const parsed = instancePolicy.safeParse(sanitized);
+    if (!parsed.success || parsed.data.instance_id !== instanceId)
+      throw new UpstreamResponseError(502, { detail: 'INSTANCE_EVIDENCE_MISMATCH' });
+    return parsed.data;
+  }
   if (
     route === 'firewall' ||
     route === 'setFirewall' ||

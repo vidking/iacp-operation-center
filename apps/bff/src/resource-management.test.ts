@@ -10,7 +10,10 @@ import { openDatabase } from './db';
 import { createApp } from './server';
 import { managementRoutes, operationFingerprint } from './resource-management';
 import { instanceMaintenanceRoutes } from './instance-maintenance';
-import { instanceMaintenanceFingerprints } from './instance-maintenance-fingerprints';
+import {
+  instanceMaintenanceFingerprints,
+  typedFirewallFingerprints,
+} from './instance-maintenance-fingerprints';
 import {
   instanceDockerFingerprints,
   managementFingerprints,
@@ -30,6 +33,12 @@ const published = JSON.parse(
 const maintenancePublished = JSON.parse(
   readFileSync(
     new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-15_CURRENT.json', import.meta.url),
+    'utf8',
+  ),
+);
+const rc18Published = JSON.parse(
+  readFileSync(
+    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-17_RC18.json', import.meta.url),
     'utf8',
   ),
 );
@@ -79,10 +88,18 @@ it('comprueba las operaciones de métricas, snapshots y claves SSH publicadas en
   ) as (keyof typeof instanceMaintenanceRoutes)[]) {
     const [method, path] = instanceMaintenanceRoutes[name];
     const document =
-      name === 'firewall' || name.includes('Firewall') ? maintenancePublished : published;
+      name === 'policy'
+        ? rc18Published
+        : name === 'firewall' || name.includes('Firewall')
+          ? maintenancePublished
+          : published;
     expect(operationFingerprint(document, method, path)).toBe(
       instanceMaintenanceFingerprints[name],
     );
+    if (typedFirewallFingerprints[name])
+      expect(operationFingerprint(rc18Published, method, path)).toBe(
+        typedFirewallFingerprints[name],
+      );
   }
 });
 
@@ -130,6 +147,7 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let snapshotStatus: 'queued' | 'succeeded' = 'queued';
   let maintenanceRejected = false;
   let maintenanceDrift = false;
+  let policyInstance = serviceId;
   const snapshotRequests: string[] = [];
   const sshKey = 'a'.repeat(64);
   let sshPresent = false;
@@ -164,7 +182,7 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     if (path === '/openapi.json') {
       if (!maintenanceDrift)
         return Response.json(
-          bareDocker ? barePublished : latestMaintenanceContract ? maintenancePublished : published,
+          bareDocker ? barePublished : latestMaintenanceContract ? rc18Published : published,
         );
       const modified = structuredClone(maintenancePublished);
       delete modified.paths[instanceMaintenanceRoutes.metrics[1]];
@@ -190,6 +208,19 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         result: { status: 'done', token: bearer },
       });
     const resource = '/v1/instances/' + serviceId;
+    if (path === resource + '/capabilities') {
+      return Response.json({
+        instance_id: policyInstance,
+        provisioning_status: 'ready',
+        power_state: 'running',
+        applications: [],
+        guest_agent_checked_at: timestamp,
+        guest_agent_seen_at: null,
+        guest_restrictions: [],
+        reinstall_restrictions: ['INSTANCE_PROTECTED'],
+        unexpected: bearer,
+      });
+    }
     if (path === resource + '/firewall') {
       if (revoked)
         return Response.json({ detail: 'SERVICE_MANAGEMENT_NOT_GRANTED' }, { status: 409 });
@@ -877,6 +908,14 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
       409,
     );
     const maintenance = '/api/v2/instances/' + serviceId + '/maintenance/';
+    const policyRequest = { url: maintenance + 'policy' + query, headers: admin };
+    const policyResponse = await app.inject(policyRequest);
+    expect(policyResponse.statusCode, policyResponse.json().code).toBe(200);
+    expect(policyResponse.json().item.reinstall_restrictions).toEqual(['INSTANCE_PROTECTED']);
+    expect(policyResponse.body).not.toContain(bearer);
+    expect((await app.inject({ ...policyRequest, headers: {} })).statusCode).toBe(401);
+    policyInstance = randomUUID();
+    expect((await app.inject(policyRequest)).statusCode).toBe(502);
     const metrics = { url: maintenance + 'metrics' + query + '&timeframe=day', headers: admin };
     const response = await app.inject(metrics);
     expect(response.statusCode).toBe(200);

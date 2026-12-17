@@ -2145,7 +2145,28 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
     const view = url.pathname.slice(base.length);
     if (view === 'capabilities') {
       await route.fulfill({
-        json: { connectionId, item: { metrics: true, snapshots: true, sshKeys: true } },
+        json: {
+          connectionId,
+          item: { metrics: true, snapshots: true, sshKeys: true, policy: true },
+        },
+      });
+      return;
+    }
+    if (view === 'policy') {
+      await route.fulfill({
+        json: {
+          connectionId,
+          item: {
+            instance_id: instanceId,
+            provisioning_status: 'ready',
+            power_state: 'running',
+            guest_restrictions: [],
+            reinstall_restrictions: ['INSTANCE_PROTECTED'],
+            applications: [],
+            guest_agent_checked_at: null,
+            guest_agent_seen_at: null,
+          },
+        },
       });
       return;
     }
@@ -2321,6 +2342,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect(metrics.getByText('80 GB')).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Snapshots' }).click();
+  await expect(page.getByRole('region', { name: 'Copias de seguridad' })).toBeVisible();
   const snapshots = page.getByRole('region', { name: 'Snapshots de la KVM' });
   await snapshots.getByLabel('Descripción').fill(snapshot.description);
   page.once('dialog', (dialog) => dialog.accept());
@@ -2343,6 +2365,9 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await resourceNav.locator('details').filter({ hasText: 'Ajustes' }).locator('summary').click();
   await page.getByRole('link', { name: 'Acceso SSH' }).click();
   const sshKeys = page.getByRole('region', { name: 'Claves SSH de root' });
+  await expect(page.getByRole('region', { name: 'Acceso al invitado' })).toContainText(
+    'Última comprobación de QEMU Guest Agent',
+  );
   await sshKeys
     .getByLabel('Clave pública SSH', { exact: true })
     .fill('ssh-ed25519 ' + 'A'.repeat(55));
@@ -2353,6 +2378,20 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   page.once('dialog', (dialog) => dialog.accept());
   await sshKeys.getByRole('button', { name: 'Retirar clave' }).click();
   await expect(sshKeys.getByText('IACP no reporta claves autorizadas.')).toBeVisible();
+  await resourceNav
+    .locator('details')
+    .filter({ has: page.locator('summary').filter({ hasText: 'Sistema operativo y software' }) })
+    .locator('summary')
+    .click();
+  await resourceNav
+    .getByRole('link', { name: 'Sistema operativo y software', exact: true })
+    .click();
+  await expect(page.getByRole('region', { name: 'Reinstalación' })).toContainText(
+    'IACP protege esta instancia contra reinstalación.',
+  );
+  await page.screenshot({ path: testInfo.outputPath('rc18-os-dark.png'), fullPage: true });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
+  await page.screenshot({ path: testInfo.outputPath('rc18-os-light.png'), fullPage: true });
   expect(requests).toEqual(['create', 'restore', 'delete']);
 });
 

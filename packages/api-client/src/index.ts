@@ -608,7 +608,14 @@ export class IacocApiClient implements BffContract {
   instanceMaintenance(
     connectionId: string,
     instanceId: string,
-    view: 'capabilities' | 'metrics' | 'snapshots' | 'snapshotOperation' | 'sshKeys' | 'firewall',
+    view:
+      | 'capabilities'
+      | 'policy'
+      | 'metrics'
+      | 'snapshots'
+      | 'snapshotOperation'
+      | 'sshKeys'
+      | 'firewall',
     signal: AbortSignal,
     value?: string,
   ) {

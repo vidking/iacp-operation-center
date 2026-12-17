@@ -4,6 +4,7 @@ import { z } from 'zod';
 const base = '/v1/instances/{instance_id}';
 
 export const instanceMaintenanceRoutes = {
+  policy: ['GET', base + '/capabilities'],
   metrics: ['GET', base + '/metrics'],
   sshKeys: ['GET', base + '/ssh-keys'],
   addSshKey: ['POST', base + '/ssh-keys'],
@@ -21,6 +22,24 @@ export const instanceMaintenanceRoutes = {
 } as const;
 
 export type InstanceMaintenanceRoute = keyof typeof instanceMaintenanceRoutes;
+export const instancePolicy = z.object({
+  instance_id: z.uuid(),
+  provisioning_status: z.string(),
+  power_state: z.string(),
+  guest_agent_checked_at: z.string().nullable(),
+  guest_agent_seen_at: z.string().nullable(),
+  applications: z.array(
+    z.object({
+      service_id: z.uuid(),
+      application_id: z.string(),
+      application_status: z.string(),
+      mode: z.enum(['managed', 'self_managed']),
+      revoked_at: z.string().nullable(),
+    }),
+  ),
+  guest_restrictions: z.array(z.string()),
+  reinstall_restrictions: z.array(z.string()),
+});
 export const metricInterval = z.enum(['hour', 'day', 'week', 'month', 'year']);
 const snapshotName = z.string().regex(/^iacp_\d{14}$/);
 export const snapshotChange = z.discriminatedUnion('action', [

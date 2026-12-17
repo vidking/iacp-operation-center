@@ -1408,6 +1408,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   const maintenancePath = '/api/v2/instances/:instanceId/maintenance';
   for (const view of [
     'capabilities',
+    'policy',
     'metrics',
     'snapshots',
     'snapshotOperation',

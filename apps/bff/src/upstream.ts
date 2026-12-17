@@ -206,6 +206,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     '/v1/domains/availability',
     '/v1/network/retained-addresses',
     /^\/v1\/instances\/[^/]+\/(metrics|ssh-keys|snapshots|snapshot-operations\/[^/]+|firewall)$/,
+    /^\/v1\/instances\/[0-9a-f-]{36}\/capabilities$/i,
     /^\/v1\/instances\/[^/]+(?:\/(power|network))?$/,
     /^\/v1\/operations\/[^/]+$/,
     /^\/v1\/service-instances\/[^/]+(?:\/provisioning)?$/,

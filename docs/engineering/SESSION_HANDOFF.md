@@ -1,5 +1,11 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC18-QA · Capacidades del servidor y firewall tipado
+
+- DEV y Forgejo coinciden en `7b0a80d60d0af473a73f9fb5343b2d551e2adcb0`. OpenAPI `aa251f7b60253e5f42343b2732c92d8c9af623ceff12e79de3536f0a583f572d`. Se regeneró el cliente y se integraron capacidades por instancia y respuestas tipadas de firewall. Los cambios de permisos Managed de IACP se validan en el orquestador. [Matriz RC18](../integration/HPANEL_API_GAP_ANALYSIS.md#corte-rc18).
+- El laboratorio `http://localhost:5183` arranca por digest de RC17 con `/tmp/iacoc-acceptance-rc17.compose.json` y los volúmenes `iacoc-acceptance-data` y `iacoc-acceptance-keyring`. Readiness y acceso público Chromium HTTP 200. Rollback local con `/tmp/iacoc-acceptance-rc16.compose.json` bajo el mismo proyecto Compose.
+- El código `AUTH_INVALID` proviene de autenticación local, antes de seleccionar conector. Existe el usuario local administrador y una conexión DEV activa parcialmente y con alcance confirmado. Su última validación local es del 15 de diciembre y no verifica vigencia actual. Para certificar por GUI se necesita una credencial local vigente del perfil de aceptación en el gestor autorizado. Tras autenticarse, comprobar el conector DEV sin extraer secretos y ejecutar la admisión vigente antes de operar un recurso Managed.
+
 ## RC17-QA · Revisión base de Compose y recuperación del laboratorio
 
 - DEV sirve `aceb3c1ac5d487fe363bdefb3e8d65cebce2effa` y su OpenAPI coincide con RC16. `/docs` respondió 200. Se verificó contract drift directamente contra DEV en Docker. Las ramas de dominios y agentes de Forgejo tienen trabajo adicional que esta revisión de DEV aún no incorpora. [Matriz de capacidades](../integration/HPANEL_API_GAP_ANALYSIS.md).

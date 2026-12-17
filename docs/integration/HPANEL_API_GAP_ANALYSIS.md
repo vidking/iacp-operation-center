@@ -1,5 +1,23 @@
 # Matriz de paridad de administración de VPS
 
+## Corte RC18
+
+Forgejo y DEV coinciden en `7b0a80d`. `/docs` responde 200 y OpenAPI publica 94 rutas y 113 operaciones. Los cambios desde RC17 son `8101959` para capacidades, schemas de firewall y reinstalación, y `7b0a80d` para la autorización de Docker Managed en admisión y ejecución. El control del alcance se mantiene en IACP. La rama de agentes `93be948` y la rama de dominios `e476a61` no describen el runtime efectivo.
+
+| Área | Estado RC18 | Condición para avanzar |
+| --- | --- | --- |
+| Resumen, SSH y seguridad | CONTRACT_INTEGRATED para `GET /v1/instances/{instance_id}/capabilities`. Verifica identidad y muestra energía, observaciones QGA y restricciones | AUTH_BLOCKED para comprobación de lectura real desde la GUI |
+| Firewall del invitado | CONTRACT_INTEGRATED para las respuestas `FirewallState` de DEV. Se mantienen firmas anteriores compatibles y verificación de instancia | AUTH_BLOCKED para comprobar cambios y recuperación en un recurso Managed |
+| Reinstalación, Golden Images y accesos | UI_READY para evidencia de imagen y restricciones de reinstalación. IACP ya expone solicitud destructiva y operación tipadas | Validar precondiciones, entrega de acceso nuevo, recuperación tras fallo y limpieza en DEV. Confirmar con IACP la semántica de reintentos con cambio de contraseña, pues `submit_reinstall` distingue su presencia en la huella y no su valor |
+| Aplicaciones | UI_READY para accesos contextuales a configuración, variables, dominios, Docker y registros. Se conservan OAuth y gestión del agente condicionados al catálogo y permiso | AUTH_BLOCKED para certificación Managed de Hermes, OpenClaw, n8n y Nextcloud. Actualizaciones de aplicación requieren contrato específico |
+| Snapshots y backups | CONTRACT_INTEGRATED para snapshots y restauración. UI_READY para la sección independiente de backups | BACKEND_PENDING para backup, retención y restauración independiente |
+| Consola, terminales, cambio de root, registries, catálogo e instalación en VPS existente | BACKEND_PENDING | Sesiones auditadas o contratos de gestión por recurso con permisos, custodia y estados de operación |
+| Dominios, TLS y Multi-CA | CONTRACT_INTEGRATED para el estado y evidencia ya publicados. Se conserva política de CA en IACP | AUTH_BLOCKED para nueva evidencia LIVE. No hay operación adicional de política Multi-CA en este corte |
+
+### Concurrencia Compose
+
+En `api/docker_projects.py`, `_existing` compara `expected_revision` dentro del builder de `_idempotent_mutation`, que abre una transacción y encola antes de confirmar. Un índice único parcial de `api/guest_operations.py` impide dos operaciones activas para el mismo identificador de servicio. Esto protege la admisión concurrente normal para ese alcance. En `claim_parameters` y `finish` no se encontró una comparación de `base_revision` con la revisión persistida que cubra cambios fuera de esa cola. Dependencia IACP: confirmar la exclusión sobre todos los escritores o añadir precondición al reclamar y al persistir, con prueba de revisión obsoleta entre admisión y ejecución. El portal envía la revisión base, muestra 409 y solo confirma la revisión mediante evidencia correlacionada.
+
 ## Corte RC17
 
 El header de `/docs` confirma DEV `aceb3c1` y el OpenAPI sigue idéntico al snapshot RC16. En Forgejo, `feat/consola-dominios-dev` apunta a `e476a61` y `feat/plataforma-agentes-comercial-completion` a `93be948`. Sus cambios de matrices, publicación WAN y gateway no se atribuyen a DEV. Los contratos de consola, terminales, registries, catálogo Docker, instalación en VPS existente, contraseña root, backups y actualizaciones administradas siguen pendientes. Firewall invitado y snapshots conservan sus integraciones actuales. Reinstalación requiere garantías y respuesta de operación verificables.
