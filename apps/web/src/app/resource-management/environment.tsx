@@ -1,11 +1,11 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState } from 'react';
 import { statusLabel } from '../format';
 import { records, type ManagementRun } from './evidence';
 
-type EnvironmentChange =
-  | { name: string; action: 'remove' }
-  | { name: string; action: 'generate' }
-  | { name: string; action: 'set'; value: string; sensitive: boolean };
+type Change = { action: 'set' | 'remove' | 'generate'; value: string; sensitive: boolean };
+const secretName = /token|secret|password|credential|private.?key|api.?key/i;
+const redactedValue = /^(?:[•*]+|\[(?:oculto|redacted|masked)\]|<redacted>)$/i;
+const variableName = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
 export function EnvironmentPanel({
   data,
@@ -13,271 +13,363 @@ export function EnvironmentPanel({
   run,
   enabled,
   projectName,
+  operation,
 }: {
   data?: Record<string, unknown>;
   schema?: Record<string, unknown>;
   run: ManagementRun;
   enabled: boolean;
   projectName?: string;
+  operation?: Record<string, unknown>;
 }) {
-  const [name, setName] = useState('');
-  const [value, setValue] = useState('');
-  const [sensitive, setSensitive] = useState(true);
-  const [remove, setRemove] = useState(false);
-  const [generate, setGenerate] = useState(false);
-  const [validated, setValidated] = useState<number>();
-  const [queued, setQueued] = useState<EnvironmentChange[]>([]);
-  const [queueRevision, setQueueRevision] = useState<number>();
-  const [acceptedRevision, setAcceptedRevision] = useState<number>();
-  const revision = data?.revision;
-  const variables = records(data?.variables);
-  const allFields = records(schema?.fields);
-  const fields = allFields.filter((field) => field.editable === true);
-  const draftVersion = useRef(0);
-  function invalidateDraft() {
-    draftVersion.current += 1;
-    setValidated(undefined);
-  }
-  const field = fields.find((item) => item.name === name);
-  const declaredSensitive = Boolean(
-    field?.sensitive || variables.some((item) => item.name === name && item.sensitive),
+  const [draft, setDraft] = useState<Record<string, Change>>({});
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newType, setNewType] = useState('variable');
+  const [base, setBase] = useState<number>();
+  const [validated, setValidated] = useState(false);
+  const [waiting, setWaiting] = useState<{ revision: number; id?: string }>();
+  const generation = useRef(0);
+  const revision = typeof data?.revision === 'number' ? data.revision : undefined;
+  const lastChange = data?.last_change as { status?: unknown } | null | undefined;
+  const entries = Object.entries(draft);
+  const stale = entries.length > 0 && revision !== base;
+  const operationFailed = Boolean(
+    waiting?.id && operation?.guest_operation_id === waiting.id && operation.status === 'failed',
   );
-  const options = Array.isArray(field?.enum)
-    ? field.enum.filter((item): item is string => typeof item === 'string')
-    : [];
-  const canGenerate =
-    Boolean(projectName) ||
-    (Array.isArray(schema?.capabilities) &&
-      schema.capabilities.includes('generate') &&
-      (!field || field.type === 'string'));
-  function isProtected(variable: string) {
-    const definition = allFields.find((item) => item.name === variable);
-    if (definition) return definition.editable !== true;
-    return (
+  const awaitingEvidence =
+    waiting?.revision === revision && waiting !== undefined && !operationFailed;
+  const canEdit =
+    enabled && data?.available === true && revision !== undefined && !stale && !awaitingEvidence;
+  const variables = records(data?.variables);
+  const fields = records(schema?.fields);
+  const names = [
+    ...new Set(
+      [...variables, ...fields]
+        .flatMap((row) => (typeof row.name === 'string' ? [row.name] : []))
+        .concat(Object.keys(draft)),
+    ),
+  ];
+  const canGenerate = Boolean(
+    projectName ||
+    (Array.isArray(schema?.capabilities) && schema.capabilities.includes('generate')),
+  );
+  const editable = (name: string) => {
+    const field = fields.find((item) => item.name === name);
+    if (field) return field.editable === true;
+    return !(
       Array.isArray(schema?.reserved) &&
-      schema.reserved.some((entry) => {
-        if (typeof entry !== 'string') return false;
-        if (entry.startsWith('*')) return variable.endsWith(entry.slice(1));
-        if (entry.endsWith('*')) return variable.startsWith(entry.slice(0, -1));
-        return entry === variable;
-      })
+      schema.reserved.some(
+        (item) =>
+          typeof item === 'string' &&
+          (item === name ||
+            (item.startsWith('*') && name.endsWith(item.slice(1))) ||
+            (item.endsWith('*') && name.startsWith(item.slice(0, -1)))),
+      )
     );
-  }
-  const reserved = isProtected(name);
+  };
 
-  function selectVariable(variable: string, currentValue: string, masked: boolean) {
-    setName(variable);
-    setValue(masked ? '' : currentValue);
-    setSensitive(masked);
-    setGenerate(false);
-    setRemove(false);
-    invalidateDraft();
-  }
-  const lastChange = data?.last_change as Record<string, unknown> | undefined;
-
-  function currentChange(): EnvironmentChange | undefined {
-    if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) || reserved) return;
-    if (remove) return { name, action: 'remove' };
-    if (canGenerate && generate) return { name, action: 'generate' };
-    if (!value.length || value.length > 8192) return;
-    return { name, action: 'set', value, sensitive: sensitive || declaredSensitive };
-  }
-
-  const current = currentChange();
-  const batch = current
-    ? [...queued.filter((change) => change.name !== current.name), current]
-    : queued;
-  const stale = queued.length > 0 && queueRevision !== revision;
-  const ready =
-    enabled &&
-    data?.available === true &&
-    typeof revision === 'number' &&
-    !stale &&
-    batch.length > 0 &&
-    batch.length <= 64 &&
-    (!name || Boolean(current)) &&
-    !batch.some((change) => isProtected(change.name));
-
-  function stageVariable() {
-    if (!current || !ready || typeof revision !== 'number') return;
-    setQueued(batch);
-    setQueueRevision(revision);
-    selectVariable('', '', true);
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!ready || typeof revision !== 'number') return;
-    const applying =
-      Boolean(projectName) ||
-      (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'apply';
-    if (
-      applying &&
-      ((!projectName && validated !== revision) ||
-        !window.confirm(
-          projectName
-            ? '¿Aplicar los cambios y recrear los servicios del proyecto?'
-            : '¿Aplicar los cambios y recrear la aplicación?',
-        ))
-    )
-      return;
-    const body = {
-      expected_revision: revision,
-      ...(projectName ? { name: projectName } : {}),
-      set: batch.flatMap<Record<string, unknown>>((change) => {
-        if (change.action === 'remove') return [];
-        if (change.action === 'generate')
-          return [{ name: change.name, generate: true, sensitive: true }];
-        return [{ name: change.name, value: change.value, sensitive: change.sensitive }];
-      }),
-      unset: batch.filter((change) => change.action === 'remove').map((change) => change.name),
-    };
-    const submittedVersion = draftVersion.current;
-    void run(
-      projectName ? 'applyProjectVariables' : applying ? 'applyEnvironment' : 'validateEnvironment',
-      body,
-    ).then((accepted) => {
-      if (submittedVersion !== draftVersion.current) return;
-      if (applying && accepted) {
-        setAcceptedRevision(revision);
-        setQueued([]);
-        selectVariable('', '', true);
-      } else if (!applying) setValidated(accepted ? revision : undefined);
+  function stage(name: string, change?: Change) {
+    if (change && (!canEdit || !editable(name))) return;
+    generation.current += 1;
+    setValidated(false);
+    if (!entries.length) setBase(revision);
+    setDraft((previous) => {
+      const next = { ...previous };
+      if (change) next[name] = change;
+      else delete next[name];
+      return next;
     });
   }
-  if (!data) return <p>Sin evidencia de variables disponible.</p>;
+
+  function discard() {
+    generation.current += 1;
+    setDraft({});
+    setValidated(false);
+    setAdding(false);
+  }
+
+  const valid =
+    canEdit &&
+    entries.length > 0 &&
+    entries.length <= 64 &&
+    entries.every(
+      ([name, change]) =>
+        variableName.test(name) &&
+        editable(name) &&
+        (change.action !== 'set' ||
+          (change.value.length > 0 &&
+            change.value.length <= 8192 &&
+            !redactedValue.test(change.value.trim()))),
+    );
+  async function submit(apply: boolean) {
+    if (!valid || base === undefined || (apply && !projectName && !validated)) return;
+    if (apply && !window.confirm('¿Aplicar el borrador y recrear los servicios afectados?')) return;
+    const version = generation.current;
+    let operationId: string | undefined;
+    const accepted = await run(
+      projectName ? 'applyProjectVariables' : apply ? 'applyEnvironment' : 'validateEnvironment',
+      {
+        expected_revision: base,
+        ...(projectName ? { name: projectName } : {}),
+        set: entries.flatMap<Record<string, unknown>>(([name, change]) =>
+          change.action === 'remove'
+            ? []
+            : change.action === 'generate'
+              ? [{ name, generate: true, sensitive: true }]
+              : [{ name, value: change.value, sensitive: change.sensitive }],
+        ),
+        unset: entries.filter(([, change]) => change.action === 'remove').map(([name]) => name),
+      },
+      (id) => {
+        operationId = id;
+      },
+    );
+    if (version !== generation.current) return;
+    if (apply && accepted) {
+      setWaiting({ revision: base, id: operationId });
+      discard();
+    } else if (!apply) setValidated(accepted);
+  }
+
+  if (!data) return <p role="status">Sin evidencia de variables disponible.</p>;
   return (
     <section
-      className="environment-panel"
+      className="environment-panel managed-environment"
       aria-label={projectName ? 'Entorno del proyecto' : 'Entorno de la aplicación'}
     >
-      <p>
-        {typeof revision === 'number' ? 'Revisión aplicada ' + revision : 'Revisión sin publicar'}
-        {lastChange ? ' · último cambio ' + statusLabel(lastChange.status) : ''}
-      </p>
-      {acceptedRevision !== undefined && revision === acceptedRevision && (
+      <header className="managed-panel-heading">
+        <div>
+          <h3>Variables y secretos</h3>
+          <p>
+            {projectName
+              ? 'Proyecto Compose · ' + projectName
+              : 'Ámbito de la aplicación administrada'}{' '}
+            ·{' '}
+            {revision === 0
+              ? 'Sin revisión administrada registrada'
+              : revision === undefined
+                ? 'Revisión sin publicar'
+                : 'Revisión aplicada ' + revision}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="button button-small"
+          disabled={!canEdit}
+          onClick={() => setAdding((value) => !value)}
+        >
+          Agregar variable
+        </button>
+      </header>
+      {adding && (
+        <form
+          className="managed-env-add"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const name = newName.trim();
+            if (!variableName.test(name) || names.includes(name) || !editable(name)) return;
+            stage(name, {
+              action: 'set',
+              value: '',
+              sensitive: newType === 'secret' || secretName.test(name),
+            });
+            setNewName('');
+            setAdding(false);
+          }}
+        >
+          <label>
+            Nombre
+            <input
+              value={newName}
+              onChange={(event) => setNewName(event.target.value)}
+              pattern="[A-Za-z_][A-Za-z0-9_]{0,127}"
+              required
+            />
+          </label>
+          <label>
+            Tipo
+            <select value={newType} onChange={(event) => setNewType(event.target.value)}>
+              <option value="variable">Variable</option>
+              <option value="secret">Secreto</option>
+            </select>
+          </label>
+          <button
+            className="button button-small"
+            disabled={!canEdit || names.includes(newName.trim()) || !editable(newName.trim())}
+          >
+            Agregar al borrador
+          </button>
+        </form>
+      )}
+      {data.available !== true && (
         <p role="status">
-          IACP aún publica la misma revisión. Consulta la operación y actualiza la evidencia para
-          confirmar el cambio.
+          IACP restringe los cambios
+          {typeof data.unavailable_reason === 'string' ? ' · ' + data.unavailable_reason : ''}.
         </p>
       )}
       {stale && (
         <p role="alert">
-          La revisión del entorno cambió. Retira los cambios pendientes y revisa los valores
-          aplicados.
+          La revisión remota cambió. Descarta el borrador y revisa los valores publicados.
         </p>
       )}
-      {queued.length > 0 && (
-        <section aria-label="Cambios de entorno pendientes">
-          <h4>Borrador de entorno</h4>
-          <ul className="environment-draft-list">
-            {queued.map((change) => (
-              <li key={change.name}>
-                <code>{change.name}</code>
-                <span>
-                  {change.action === 'remove'
-                    ? 'Eliminar'
-                    : change.action === 'generate'
-                      ? 'Generar o rotar'
-                      : change.sensitive
-                        ? 'Actualizar secreto'
-                        : 'Actualizar valor'}
-                </span>
-                <button
-                  type="button"
-                  className="button button-small"
-                  disabled={!enabled || stale}
-                  aria-label={'Editar en borrador ' + change.name}
-                  onClick={() => {
-                    selectVariable(
-                      change.name,
-                      change.action === 'set' ? change.value : '',
-                      change.action !== 'set' || change.sensitive,
-                    );
-                    if (change.action === 'set' && change.sensitive) setValue(change.value);
-                    setRemove(change.action === 'remove');
-                    setGenerate(change.action === 'generate');
-                  }}
-                >
-                  Editar
-                </button>
-                <button
-                  type="button"
-                  className="button button-small"
-                  aria-label={'Retirar ' + change.name}
-                  onClick={() => {
-                    setQueued((items) => items.filter((item) => item.name !== change.name));
-                    invalidateDraft();
-                  }}
-                >
-                  Retirar
-                </button>
-              </li>
-            ))}
-          </ul>
-          <details>
-            <summary>Vista de texto del borrador</summary>
-            <pre>
-              {queued
-                .map((change) => {
-                  if (change.action === 'remove') return '# Eliminar ' + change.name;
-                  if (change.action === 'generate') return '# Generar o rotar ' + change.name;
-                  return change.sensitive
-                    ? '# Actualizar secreto ' + change.name
-                    : change.name + '=' + JSON.stringify(change.value);
-                })
-                .join('\n')}
-            </pre>
-          </details>
-        </section>
+      {awaitingEvidence && (
+        <p role="status">Solicitud aceptada. IACP todavía publica la revisión anterior.</p>
       )}
-      {data.available !== true && typeof data.unavailable_reason === 'string' && (
-        <p role="status">IACP restringe los cambios: {data.unavailable_reason}</p>
+      {typeof lastChange?.status === 'string' && (
+        <p>Última operación de entorno publicada · {statusLabel(lastChange.status)}</p>
       )}
-      {variables.length === 0 ? (
-        <p>Aún no hay variables registradas para este recurso.</p>
-      ) : (
+      {operationFailed && (
+        <p role="alert">IACP reportó un fallo. Revisa la revisión aplicada antes de reintentar.</p>
+      )}
+      {variables.length === 0 && (
+        <p>
+          IACP no registra variables administradas en este ámbito. El entorno efectivo del
+          contenedor puede contener otros valores.
+        </p>
+      )}
+      {names.length > 0 && (
         <div className="resource-table-scroll">
-          <table className="resource-table" aria-label="Variables aplicadas">
+          <table className="resource-table managed-env-table" aria-label="Variables aplicadas">
             <thead>
               <tr>
-                <th>Variable</th>
-                <th>Valor aplicado</th>
+                <th>Nombre</th>
+                <th>Valor</th>
                 <th>Tipo</th>
-                <th>Acceso</th>
+                <th>Estado</th>
+                <th>Acciones</th>
               </tr>
             </thead>
             <tbody>
-              {variables.map((item) => {
-                const definition = allFields.find((entry) => entry.name === item.name);
-                const masked =
-                  definition?.sensitive === true || item.sensitive === true || item.masked === true;
-                const protectedVariable = isProtected(String(item.name));
+              {names.map((name) => {
+                const item = variables.find((row) => row.name === name);
+                const field = fields.find((row) => row.name === name);
+                const change = Object.hasOwn(draft, name) ? draft[name] : undefined;
+                const sensitive = Boolean(
+                  field?.sensitive ||
+                  item?.sensitive ||
+                  item?.masked ||
+                  change?.sensitive ||
+                  secretName.test(name),
+                );
+                const protectedVariable = !editable(name);
+                const options = Array.isArray(field?.enum)
+                  ? (field.enum.filter((value) => typeof value === 'string') as string[])
+                  : [];
+                const label = 'Valor de ' + name;
+                const set = (value: string) => stage(name, { action: 'set', value, sensitive });
                 return (
-                  <tr key={String(item.name)}>
+                  <tr key={name}>
                     <th scope="row">
-                      <code>{String(item.name)}</code>
-                      {typeof definition?.description === 'string' && (
-                        <p>{definition.description}</p>
-                      )}
+                      <code>{name}</code>
+                      {typeof field?.description === 'string' && <small>{field.description}</small>}
                     </th>
-                    <td>{masked ? '••••••••' : String(item.value ?? 'Sin valor publicado')}</td>
-                    <td>{masked ? 'Secreto' : String(definition?.type ?? 'string')}</td>
                     <td>
-                      {protectedVariable ? 'Protegida' : 'Sujeta a validación de IACP'}
-                      {!protectedVariable && (
-                        <button
-                          type="button"
-                          className="button button-small"
-                          disabled={!enabled || data.available !== true}
-                          aria-label={`Editar ${String(item.name)}`}
-                          onClick={() =>
-                            selectVariable(String(item.name), String(item.value ?? ''), masked)
-                          }
-                        >
-                          Editar
-                        </button>
+                      {change?.action === 'set' ? (
+                        options.length && !sensitive ? (
+                          <select
+                            aria-label={label}
+                            value={change.value}
+                            disabled={!canEdit}
+                            onChange={(event) => set(event.target.value)}
+                          >
+                            <option value="">Seleccionar</option>
+                            {options.map((value) => (
+                              <option key={value}>{value}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            aria-label={label}
+                            type={sensitive ? 'password' : 'text'}
+                            autoComplete="off"
+                            value={change.value}
+                            disabled={!canEdit}
+                            onChange={(event) => set(event.target.value)}
+                          />
+                        )
+                      ) : sensitive && item ? (
+                        '••••••••'
+                      ) : typeof item?.value === 'string' ? (
+                        item.value
+                      ) : (
+                        'Sin valor publicado'
                       )}
+                    </td>
+                    <td>{sensitive ? 'Secreto' : 'Variable'}</td>
+                    <td>
+                      {protectedVariable
+                        ? 'Protegida'
+                        : change?.action === 'generate'
+                          ? 'Generación pendiente'
+                          : change?.action === 'remove'
+                            ? 'Eliminación pendiente'
+                            : change
+                              ? 'En borrador'
+                              : item
+                                ? 'Publicado'
+                                : 'Disponible en la receta'}
+                    </td>
+                    <td>
+                      <div className="managed-row-actions">
+                        {!protectedVariable && !change && (
+                          <button
+                            type="button"
+                            className="button button-small"
+                            aria-label={'Editar ' + name}
+                            disabled={!canEdit}
+                            onClick={() =>
+                              set(
+                                !sensitive &&
+                                  typeof item?.value === 'string' &&
+                                  !redactedValue.test(item.value.trim())
+                                  ? item.value
+                                  : '',
+                              )
+                            }
+                          >
+                            Editar
+                          </button>
+                        )}
+                        {!protectedVariable &&
+                          sensitive &&
+                          canGenerate &&
+                          !options.length &&
+                          change?.action !== 'generate' && (
+                            <button
+                              type="button"
+                              className="button button-small"
+                              aria-label={(item ? 'Rotar ' : 'Generar ') + name}
+                              disabled={!canEdit}
+                              onClick={() =>
+                                stage(name, { action: 'generate', value: '', sensitive: true })
+                              }
+                            >
+                              {item ? 'Rotar' : 'Generar'}
+                            </button>
+                          )}
+                        {!protectedVariable && item && !change && (
+                          <button
+                            type="button"
+                            className="button button-small"
+                            aria-label={'Eliminar ' + name}
+                            disabled={!canEdit}
+                            onClick={() => stage(name, { action: 'remove', value: '', sensitive })}
+                          >
+                            Eliminar
+                          </button>
+                        )}
+                        {change && (
+                          <button
+                            type="button"
+                            className="button button-small"
+                            aria-label={'Retirar ' + name}
+                            onClick={() => stage(name)}
+                          >
+                            Retirar
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -286,129 +378,49 @@ export function EnvironmentPanel({
           </table>
         </div>
       )}
-      {(lastChange?.status === 'queued' || lastChange?.status === 'running') && (
-        <p role="status">La recreación sigue pendiente. La tabla conserva la revisión aplicada.</p>
-      )}
-      {fields.length > 0 && (
-        <div className="resource-actions" aria-label="Variables por producto">
-          {fields.map((field) => (
+      {entries.length > 0 && (
+        <footer className="managed-env-footer">
+          <details>
+            <summary>Vista de texto del borrador</summary>
+            <pre>
+              {entries
+                .map(([name, change]) =>
+                  change.action === 'remove'
+                    ? '# Eliminar ' + name
+                    : change.action === 'generate'
+                      ? '# Generar o rotar ' + name
+                      : change.sensitive
+                        ? '# Actualizar secreto ' + name
+                        : name + '=' + JSON.stringify(change.value),
+                )
+                .join('\n')}
+            </pre>
+          </details>
+          <div className="managed-row-actions">
+            <button type="button" className="button button-small" onClick={discard}>
+              Descartar borrador
+            </button>
+            {!projectName && (
+              <button
+                type="button"
+                className="button button-small"
+                disabled={!valid}
+                onClick={() => void submit(false)}
+              >
+                {validated ? 'Borrador validado' : 'Validar cambio'}
+              </button>
+            )}
             <button
-              key={String(field.name)}
               type="button"
-              className="button button-small"
-              disabled={!enabled}
-              onClick={() => selectVariable(String(field.name), '', field.sensitive === true)}
+              className="button button-small button-primary"
+              disabled={!valid || (!projectName && !validated)}
+              onClick={() => void submit(true)}
             >
-              {String(field.name)}
+              Aplicar y recrear
             </button>
-          ))}
-        </div>
+          </div>
+        </footer>
       )}
-      {field && <p>{String(field.description)}</p>}
-      <form className="resource-editor" onSubmit={submit} onChange={invalidateDraft}>
-        <label>
-          Variable{' '}
-          <input
-            value={name}
-            disabled={!enabled}
-            onChange={(event) => {
-              setName(event.target.value);
-              setValue('');
-              setGenerate(false);
-              setSensitive(true);
-            }}
-            pattern="[A-Za-z_][A-Za-z0-9_]{0,127}"
-          />
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={remove}
-            disabled={!enabled}
-            onChange={(event) => setRemove(event.target.checked)}
-          />{' '}
-          Eliminar variable
-        </label>
-        {reserved && <p role="status">Variable reservada por la receta de IACP.</p>}
-        {!remove && canGenerate && (
-          <label>
-            <input
-              type="checkbox"
-              checked={generate}
-              disabled={!enabled || reserved}
-              onChange={(event) => {
-                setGenerate(event.target.checked);
-                setValue('');
-              }}
-            />
-            Generar o rotar en IACP
-          </label>
-        )}
-        {!remove && !(canGenerate && generate) && (
-          <>
-            <label>
-              Nuevo valor{' '}
-              {!declaredSensitive && options.length > 0 ? (
-                <select
-                  value={value}
-                  disabled={!enabled}
-                  onChange={(event) => setValue(event.target.value)}
-                >
-                  <option value="">Selecciona un valor publicado</option>
-                  {options.map((option) => (
-                    <option key={option}>{option}</option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  autoComplete="off"
-                  type={sensitive || declaredSensitive ? 'password' : 'text'}
-                  value={value}
-                  disabled={!enabled}
-                  onChange={(event) => setValue(event.target.value)}
-                />
-              )}
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={sensitive || declaredSensitive}
-                disabled={!enabled || declaredSensitive}
-                onChange={(event) => setSensitive(event.target.checked)}
-              />{' '}
-              Valor sensible
-            </label>
-          </>
-        )}
-        <div className="resource-actions">
-          <button
-            className="button button-small"
-            type="button"
-            disabled={!current || !ready}
-            onClick={stageVariable}
-          >
-            + Guardar en el borrador
-          </button>
-          {!projectName && (
-            <button
-              className="button button-small"
-              disabled={!ready}
-              type="submit"
-              value="validate"
-            >
-              Validar cambio
-            </button>
-          )}
-          <button
-            className="button button-small"
-            disabled={!ready || (!projectName && validated !== revision)}
-            type="submit"
-            value="apply"
-          >
-            Aplicar y recrear
-          </button>
-        </div>
-      </form>
     </section>
   );
 }

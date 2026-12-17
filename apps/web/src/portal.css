@@ -2401,3 +2401,112 @@ body {
   margin-bottom: 0;
   padding-top: 1rem;
 }
+
+.managed-environment,
+.managed-log-viewer {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: var(--surface);
+}
+
+.managed-panel-heading,
+.managed-env-footer,
+.managed-log-toolbar,
+.managed-env-add,
+.managed-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.65rem;
+}
+
+.managed-panel-heading,
+.managed-env-footer {
+  justify-content: space-between;
+}
+
+.managed-panel-heading :is(h3, p) {
+  margin: 0;
+}
+
+.managed-panel-heading p,
+.managed-env-table small,
+.managed-log-meta {
+  color: var(--muted-strong);
+  font-size: 0.85rem;
+}
+
+.managed-env-table small {
+  display: block;
+}
+
+.managed-env-table :is(input, select) {
+  min-width: 10rem;
+  width: 100%;
+}
+
+.managed-log-toolbar label,
+.managed-env-add label {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.managed-log-toolbar input[type='number'] {
+  width: 6rem;
+}
+
+.managed-log-output {
+  max-height: 32rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface-soft);
+}
+
+.managed-log-output > :is(p, pre) {
+  padding: 0.85rem;
+}
+
+.managed-log-output ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.managed-log-output li {
+  padding: 0.6rem 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.managed-log-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+  margin-bottom: 0.25rem;
+}
+
+.managed-log-output pre,
+.managed-env-footer pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.managed-log-tools button[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+.managed-project-environment .environment-panel {
+  margin-top: 0.8rem;
+}
+
+.docker-environment-workspace[hidden] {
+  display: none;
+}

@@ -1546,7 +1546,18 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
         available: true,
         variables: [{ name: 'APP_TOKEN', masked: true, sensitive: true, value: null }],
       };
-    else if (path.endsWith('/docker')) {
+    else if (path.endsWith('/application')) {
+      expect(route.request().postDataJSON()).toEqual({ action: 'logs', tail: 200 });
+      item = { guest_operation_id: 'fixture-application-logs', status: 'queued' };
+    } else if (path.endsWith('/fixture-application-logs')) {
+      item = {
+        status: 'succeeded',
+        action: 'logs',
+        result: {
+          logs: '{"level":"warn","msg":"Registro de aplicación","timestamp":"2026-12-15T10:00:00Z"}',
+        },
+      };
+    } else if (path.endsWith('/docker')) {
       const body = route.request().postDataJSON();
       expect(route.request().headers()['idempotency-key']).toBeTruthy();
       if (body.action === 'inventory') {
@@ -1581,7 +1592,9 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
       item = {
         status: 'succeeded',
         action: 'docker_logs',
-        result: { logs: '2026-12-15T10:00:00Z Started fixture' },
+        result: {
+          logs: 'automation-1 | 2026-12-15T10:00:00Z {"level":"info","msg":"Started fixture","logger":"qa","token":"fixture-secret"}\nautomation-1 | 2026-12-15T10:00:01Z Error: fixture\nautomation-1 |     at worker (fixture.js:7:2)',
+        },
       };
     } else {
       item = {
@@ -1671,6 +1684,17 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   });
   await projectsTable.getByRole('button', { name: 'Administrar', exact: true }).click();
   await expect(page.getByText('n8nio/n8n').last()).toBeVisible();
+  await page.getByText(/Compose observado en el invitado/).click();
+  await page
+    .locator('summary')
+    .filter({ hasText: /^compose\.json$/ })
+    .click();
+  await expect(page.locator('.resource-logs').filter({ hasText: 'n8nio/n8n' })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('compose-observed-rebuild.png'),
+    fullPage: true,
+  });
+  await page.getByText(/Compose observado en el invitado/).click();
   await page.getByRole('tab', { name: 'Editor .yaml' }).click();
   await expect(page.getByLabel('Compose YAML')).toContainText('n8nio/n8n');
   await page.getByRole('button', { name: 'Introducir borrador' }).click();
@@ -1716,7 +1740,21 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   });
   await page.getByRole('tab', { name: 'Registros' }).click();
   await page.getByRole('button', { name: 'Actualizar', exact: true }).last().click();
-  await expect(page.getByText('Started fixture', { exact: false })).toBeVisible();
+  await expect(page.getByText('Started fixture', { exact: true })).toBeVisible();
+  await page.getByText('Ver JSON', { exact: true }).click();
+  await expect(page.getByLabel('Contenido de los registros')).toContainText('[redactado]');
+  await expect(page.getByLabel('Contenido de los registros')).not.toContainText('fixture-secret');
+  await expect(page.getByLabel('Contenido de los registros')).toContainText(
+    'at worker (fixture.js:7:2)',
+  );
+  await page.getByRole('button', { name: 'Vista original' }).click();
+  await expect(page.getByLabel('Contenido de los registros')).toContainText('automation-1 |');
+  await page.screenshot({
+    path: testInfo.outputPath('compose-logs-original-fixture.png'),
+    fullPage: true,
+  });
+  await page.getByRole('button', { name: 'Vista estructurada' }).click();
+  await page.getByText('Ver JSON', { exact: true }).click();
   await page.getByLabel('Buscar en registros').fill('no existe');
   await expect(page.getByText('No hay líneas que coincidan con la búsqueda.')).toBeVisible();
   await page.getByLabel('Buscar en registros').clear();
@@ -1725,25 +1763,32 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.getByText('Variables y secretos del proyecto', { exact: true }).click();
   await expect(page.getByRole('table', { name: 'Variables aplicadas' })).toContainText('••••••••');
   const environment = page.getByRole('region', { name: 'Entorno del proyecto' });
-  await environment.getByLabel('Variable', { exact: true }).fill('QA_TEMP_TOKEN');
-  await environment.getByLabel('Nuevo valor').fill('fixture-environment-value');
-  await environment.getByRole('button', { name: '+ Guardar en el borrador' }).click();
+  await expect(environment.getByRole('checkbox')).toHaveCount(0);
+  await environment.getByRole('button', { name: 'Agregar variable', exact: true }).click();
+  await environment.getByLabel('Nombre', { exact: true }).fill('QA_TEMP_TOKEN');
+  await environment.getByRole('button', { name: 'Agregar al borrador' }).click();
+  await environment.getByLabel('Valor de QA_TEMP_TOKEN').fill('fixture-environment-value');
   await environment.getByText('Vista de texto del borrador', { exact: true }).click();
   await expect(environment.locator('pre')).toHaveText('# Actualizar secreto QA_TEMP_TOKEN');
-  await environment.getByRole('button', { name: 'Editar en borrador QA_TEMP_TOKEN' }).click();
-  await expect(environment.getByLabel('Nuevo valor')).toHaveAttribute('type', 'password');
+  await expect(environment.getByLabel('Valor de QA_TEMP_TOKEN')).toHaveAttribute(
+    'type',
+    'password',
+  );
   await environment.getByRole('button', { name: 'Retirar QA_TEMP_TOKEN' }).click();
-  await page.getByRole('button', { name: 'Editar PROJECT_TOKEN' }).click();
-  await page.getByLabel('Generar o rotar en IACP').check();
+  await page.screenshot({
+    path: testInfo.outputPath('project-environment-rebuild.png'),
+    fullPage: true,
+  });
+  await page.getByRole('button', { name: 'Rotar PROJECT_TOKEN' }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Aplicar y recrear' }).click();
-  await expect(page.getByText('Revisión aplicada 2', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Revisión aplicada 2/)).toBeVisible();
   await expect(
     page.getByText('Operación Docker: aplicar configuración · Completada'),
   ).toBeVisible();
   publishedRevision = projectRevision;
   await page.getByRole('button', { name: 'Actualizar evidencia' }).click();
-  await expect(page.getByText('Revisión aplicada 3', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Revisión aplicada 3/)).toBeVisible();
   await expect(page.getByText(/La revisión cambió en IACP/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Validar Compose', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Implementar', exact: true })).toBeDisabled();
@@ -1771,6 +1816,9 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await expect(page.getByText('APP_TOKEN')).toBeVisible();
   await page.getByRole('button', { name: 'N8N_LOG_LEVEL' }).click();
   await expect(page.getByRole('option', { name: 'debug' })).toBeAttached();
+  await expect(
+    page.getByRole('region', { name: 'Entorno de la aplicación' }).getByRole('checkbox'),
+  ).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('environment-fixture.png'), fullPage: true });
   for (const section of [
     'Application Settings',
@@ -1808,6 +1856,13 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
       await expect(operationId).toBeHidden();
       await page.getByText('Detalles de la operación', { exact: true }).click();
       await expect(operationId).toBeVisible();
+    }
+    if (section === 'Logs') {
+      const viewer = page.getByRole('region', { name: 'Visor de registros' });
+      await viewer.getByRole('button', { name: 'Actualizar', exact: true }).click();
+      await expect(viewer.getByText('Registro de aplicación', { exact: true })).toBeVisible();
+      await viewer.getByLabel('Severidad').selectOption('warn');
+      await viewer.getByText('Ver JSON', { exact: true }).click();
     }
     if (section === 'Monitoring')
       await expect(page.getByRole('cell', { name: '0%' })).toBeVisible();
@@ -2475,6 +2530,7 @@ test('administra Docker de una KVM mediante su propio contrato DEV', async ({ pa
   await expect(page.getByRole('heading', { name: 'Proyectos de Docker' })).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Instalar Docker' }).click();
+  await page.getByText('Diagnóstico de IACP', { exact: true }).click();
   await expect(page.getByText('Completada', { exact: false }).first()).toBeVisible();
   expect(requests).toBe(1);
   await page.screenshot({

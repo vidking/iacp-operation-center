@@ -3,6 +3,7 @@ import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
 import { statusLabel } from '../format';
 import { useManagementRead } from '../query';
 import { EnvironmentPanel } from './environment';
+import { LogViewer } from './log-viewer';
 import { ComposeServiceEditor } from './compose-service-editor';
 import { remoteText } from '../provisioning/model';
 import { records, type ManagementRun } from './evidence';
@@ -114,6 +115,7 @@ export function DockerPanel({
         scope={selected ? projectScope : undefined}
         composeText={activeComposeText}
         composeFile={composeFile}
+        observedFiles={files}
         composePending={composeProject === selectedProject && composePending}
         composeValidation={composeValidation}
         result={result}
@@ -586,6 +588,7 @@ function ProjectWorkspace({
   scope,
   composeText,
   composeFile,
+  observedFiles,
   composePending,
   composeValidation,
   result,
@@ -607,6 +610,7 @@ function ProjectWorkspace({
   scope?: NonNullable<Parameters<typeof DockerPanel>[0]['projectScope']>;
   composeText: string;
   composeFile?: Record<string, unknown>;
+  observedFiles: Record<string, unknown>[];
   composePending: boolean;
   composeValidation?: Record<string, unknown>;
   result?: Record<string, unknown>;
@@ -625,8 +629,6 @@ function ProjectWorkspace({
   const [validationAttempted, setValidationAttempted] = useState(false);
   const [notice, setNotice] = useState('');
   const [logContainer, setLogContainer] = useState(initialContainer ?? '');
-  const [logSearch, setLogSearch] = useState('');
-  const [logsPaused, setLogsPaused] = useState(false);
   const [dirty, setDirty] = useState(false);
   const revision = typeof project?.revision === 'number' ? project.revision : undefined;
   const loadedCompose = typeof composeFile?.content === 'string' ? composeText : '';
@@ -714,11 +716,6 @@ function ProjectWorkspace({
       setValidated(undefined);
     }
   }
-
-  const searchedLogs = (logsContainer === logContainer ? logs : undefined)
-    ?.split('\n')
-    .filter((line) => !logSearch || line.toLowerCase().includes(logSearch.toLowerCase()))
-    .join('\n');
 
   return (
     <section className="docker-project-workspace" aria-label={`Proyecto ${projectName}`}>
@@ -849,7 +846,7 @@ function ProjectWorkspace({
           Consultando la configuración Compose activa en IACP…
         </p>
       )}
-      {!composePending && !loadedCompose && (
+      {!composePending && observedFiles.length === 0 && (
         <p className="docker-workspace-message" role="status">
           IACP todavía no publicó el archivo Compose para este proyecto. La configuración no se
           sustituirá por una plantilla.
@@ -862,6 +859,26 @@ function ProjectWorkspace({
             Consultar de nuevo
           </button>
         </p>
+      )}
+      {tab !== 'logs' && observedFiles.length > 0 && (
+        <details className="managed-project-environment">
+          <summary>
+            Compose observado en el invitado
+            {revision === undefined ? '' : ' · revisión registrada ' + revision}
+          </summary>
+          <p>
+            IACP devuelve una copia redactada. El borrador de edición y su revisión base se muestran
+            por separado.
+          </p>
+          {observedFiles.map((file, index) => (
+            <details key={index}>
+              <summary>{typeof file.name === 'string' ? file.name : 'Archivo publicado'}</summary>
+              <pre className="resource-logs">
+                {typeof file.content === 'string' ? file.content : 'Contenido sin publicar'}
+              </pre>
+            </details>
+          ))}
+        </details>
       )}
       {tab !== 'logs' && (
         <div className="docker-workspace-editor">
@@ -918,23 +935,6 @@ function ProjectWorkspace({
               <ComposeDifference reference={draftBase.reference} proposed={draft} />
             </details>
           )}
-          <section className="docker-environment-workspace">
-            <h4>Entorno del proyecto</h4>
-            <p>
-              Las variables se consultan y guardan por el contrato de entorno de proyectos de IACP;
-              los valores protegidos no se vuelven a revelar.
-            </p>
-            {scope ? (
-              <ProjectVariables
-                name={projectName}
-                scope={scope}
-                enabled={enabled && scope.canApply}
-                run={run}
-              />
-            ) : (
-              <p>IACP no publica un adaptador de variables para este alcance.</p>
-            )}
-          </section>
           <div className="docker-validation-row">
             <div>
               {validation?.valid === true && validated === draft && (
@@ -980,9 +980,32 @@ function ProjectWorkspace({
           </div>
         </div>
       )}
+      <section className="docker-environment-workspace" hidden={tab === 'logs'}>
+        <h4>Entorno del proyecto</h4>
+        <p>
+          Las variables se consultan y guardan por el contrato de entorno de proyectos de IACP; los
+          valores protegidos no se vuelven a revelar.
+        </p>
+        {scope ? (
+          <ProjectVariables
+            name={projectName}
+            scope={scope}
+            enabled={enabled && scope.canApply}
+            run={run}
+            operation={result}
+          />
+        ) : (
+          <p>IACP no publica un adaptador de variables para este alcance.</p>
+        )}
+      </section>
       {tab === 'logs' && (
-        <section className="docker-logs-workspace">
-          <header>
+        <LogViewer
+          source={logsContainer === logContainer ? logs : undefined}
+          target={logContainer || projectName}
+          busy={Boolean(result?.status === 'queued' || result?.status === 'running')}
+          failed={logsContainer === logContainer && result?.status === 'failed'}
+          enabled={enabled && Boolean(logContainer)}
+          controls={
             <label>
               Contenedor
               <select
@@ -997,47 +1020,9 @@ function ProjectWorkspace({
                 ))}
               </select>
             </label>
-            <label>
-              Buscar en registros
-              <input
-                value={logSearch}
-                onChange={(event) => setLogSearch(event.target.value)}
-                placeholder="Texto o código"
-              />
-            </label>
-            <button
-              type="button"
-              className="button button-small"
-              disabled={!enabled || !logContainer || logsPaused}
-              onClick={() =>
-                void run('docker', { action: 'logs', container: logContainer, tail: 200 })
-              }
-            >
-              Actualizar
-            </button>
-            <button
-              type="button"
-              className="button button-small"
-              onClick={() => setLogsPaused((paused) => !paused)}
-            >
-              {logsPaused ? 'Reanudar actualización' : 'Pausar'}
-            </button>
-          </header>
-          {typeof searchedLogs === 'string' ? (
-            <pre className="resource-logs docker-logs-output">
-              {searchedLogs || 'No hay líneas que coincidan con la búsqueda.'}
-            </pre>
-          ) : (
-            <p className="docker-empty-state">
-              Selecciona un contenedor y actualiza para consultar los registros publicados por IACP.
-            </p>
-          )}
-          {logsContainer === logContainer && result?.status === 'failed' && (
-            <p className="form-error" role="alert">
-              IACP no pudo completar la consulta de registros.
-            </p>
-          )}
-        </section>
+          }
+          read={(tail) => void run('docker', { action: 'logs', container: logContainer, tail })}
+        />
       )}
     </section>
   );
@@ -1312,38 +1297,39 @@ function ProjectVariables({
   scope,
   enabled,
   run,
+  operation,
 }: {
   name: string;
   scope: NonNullable<Parameters<typeof DockerPanel>[0]['projectScope']>;
   enabled: boolean;
   run: ManagementRun;
+  operation?: Record<string, unknown>;
 }) {
-  const [open, setOpen] = useState(false);
   const query = useManagementRead(
     scope.connectionId,
     scope.resourceId,
     'projectVariables',
-    open,
+    true,
     name,
     scope.target,
   );
   const data = query.isSuccess ? { ...query.data.item, available: true } : undefined;
   return (
-    <details className="resource-editor" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <details className="managed-project-environment">
       <summary>Variables y secretos del proyecto</summary>
-      {open &&
-        (query.isPending ? (
-          <p role="status">Consultando variables…</p>
-        ) : query.isError ? (
-          <p role="alert">No se pudieron consultar las variables de este proyecto.</p>
-        ) : (
-          <EnvironmentPanel
-            projectName={name}
-            data={data}
-            run={run}
-            enabled={enabled && scope.canApply && !query.isFetching}
-          />
-        ))}
+      {query.isPending ? (
+        <p role="status">Consultando variables…</p>
+      ) : query.isError ? (
+        <p role="alert">No se pudieron consultar las variables de este proyecto.</p>
+      ) : (
+        <EnvironmentPanel
+          projectName={name}
+          data={data}
+          run={run}
+          operation={operation}
+          enabled={enabled && scope.canApply && !query.isFetching}
+        />
+      )}
     </details>
   );
 }

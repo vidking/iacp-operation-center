@@ -1,5 +1,13 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC19-QA · Reconstrucción de entorno, Compose y registros
+
+- La ampliación previa de productos y releases permanece preservada en el stash denominado `RC19 product and release integration paused for mandatory GUI reconstruction`. La candidata correctiva parte de RC18.
+- `EnvironmentPanel` reemplaza el formulario con checkboxes por filas, acciones contextuales, borrador por revisión y vista de texto redactada. La aplicación y el proyecto mantienen consultas, validación y mutaciones diferenciadas por ámbito. `LogViewer` alimenta las rutas de instancia, servicio y Docker con resultados acotados. Los datos técnicos se pliegan bajo diagnóstico. Compose conserva los editores existentes y muestra separadamente la copia observada.
+- DEV `35ccff6`. El hash `0ce0db51d804355bf241948071aba28fb4a7977e82a5adf505f63134179515c9` coincide con el snapshot RC19. La revisión incorpora releases de Hermes, que quedan fuera de la reconstrucción. Se verificó que revisión cero significa ausencia de entorno administrado persistido, según `_applied` de IACP.
+- El laboratorio `localhost:5183` se mantiene en RC18 con SQLite y keyring originales. `laboratorio.admin` es el único usuario local y Secret Service devolvió `401 AUTH_INVALID`. La entrada IACoC localizada en el archivo autorizado corresponde a otra identidad y al origen empresarial. Pendiente credencial local vigente para consultar `hermes-cert-r11` mediante la GUI. [Causas, rutas y evidencias](../evidence/rc19-reconstruction/README.md).
+- Validación en Docker: 86 pruebas de workspace, 46 de persistencia y 122 escenarios Playwright. La regresión del workspace pasó en cinco tamaños. Se volvió a comprobar lint y TypeScript tras conservar la última operación de entorno publicada en la pantalla. Drift limpio contra DEV.
+
 ## RC18-QA · Capacidades del servidor y firewall tipado
 
 - DEV y Forgejo coinciden en `7b0a80d60d0af473a73f9fb5343b2d551e2adcb0`. OpenAPI `aa251f7b60253e5f42343b2732c92d8c9af623ceff12e79de3536f0a583f572d`. Se regeneró el cliente y se integraron capacidades por instancia y respuestas tipadas de firewall. Los cambios de permisos Managed de IACP se validan en el orquestador. [Matriz RC18](../integration/HPANEL_API_GAP_ANALYSIS.md#corte-rc18).

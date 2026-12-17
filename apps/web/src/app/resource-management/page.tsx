@@ -17,6 +17,7 @@ import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
 import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
+import { LogViewer } from './log-viewer';
 import { Facts, records, type ManagementRun } from './evidence';
 import { type ResourceSection } from './sections';
 import {
@@ -317,6 +318,8 @@ function ResourceWorkspace({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [operationId, setOperationId] = useState<string>();
+  const [logProject, setLogProject] = useState('');
+  const [logContainerName, setLogContainerName] = useState('');
   const [logTarget, setLogTarget] = useState<{ operationId: string; container: string }>();
   const [inventoryId, setInventoryId] = useState<string>();
   const [composeRead, setComposeRead] = useState<{ project: string; operationId: string }>();
@@ -407,7 +410,7 @@ function ResourceWorkspace({
       managementGranted &&
       dockerAvailable &&
       capabilities.operation &&
-      ['Docker Manager', 'Monitoring'].includes(section),
+      ['Docker Manager', 'Monitoring', 'Logs'].includes(section),
     ),
     inventoryId,
     managementTarget,
@@ -534,7 +537,11 @@ function ResourceWorkspace({
           );
         return item.valid === true;
       }
-      setNotice('Solicitud aceptada por IACP.');
+      const inspection =
+        (command === 'application' && ['logs', 'status'].includes(String(body.action))) ||
+        (command === 'docker' &&
+          ['logs', 'inventory', 'compose', 'inspect'].includes(String(body.action)));
+      if (!inspection) setNotice('Solicitud aceptada por IACP.');
       return true;
     } catch (cause) {
       if (cause instanceof ApiError && cause.status < 500) intent.current = undefined;
@@ -607,6 +614,28 @@ function ResourceWorkspace({
     operationItem?.action === 'logs' || operationItem?.action === 'docker_logs'
       ? result?.logs
       : undefined;
+  const runtimeLogProjects = records(inventory?.projects);
+  const runtimeLogNames = [
+    ...new Set(
+      records(inventory?.containers).flatMap((container) =>
+        typeof container.project === 'string' ? [container.project] : [],
+      ),
+    ),
+  ];
+  const logContainers = records(inventory?.containers).filter(
+    (container) =>
+      !logProject ||
+      container.project === logProject ||
+      runtimeLogProjects.some(
+        (project) => project.project === logProject && project.name === container.project,
+      ),
+  );
+  const selectedLogName = logContainers.some((container) => container.name === logContainerName)
+    ? logContainerName
+    : '';
+  const wantsContainerLogs = Boolean(
+    logProject || selectedLogName || !managed || !actions.includes('logs'),
+  );
   const planLabel = remoteText(publishedPlan, ['display_name', 'name', 'plan_id', 'id']);
   const imageLabel = remoteText(publishedImage, [
     'display_name',
@@ -671,7 +700,9 @@ function ResourceWorkspace({
                   case 'Application Settings':
                     return Boolean(serviceId && serviceItem);
                   case 'Logs':
-                    return Boolean(serviceId && managed && capabilities.application);
+                    return Boolean(
+                      dockerAvailable || (serviceId && managed && capabilities.application),
+                    );
                   case 'Environment Variables':
                     return Boolean(
                       serviceId && policy?.mode === 'managed' && capabilities.environment,
@@ -1422,6 +1453,7 @@ function ResourceWorkspace({
                     Boolean(capabilities.validateEnvironment && capabilities.applyEnvironment)
                   }
                   run={run}
+                  operation={operationItem}
                 />
               ) : (
                 <Availability
@@ -1678,12 +1710,91 @@ function ResourceWorkspace({
                     />
                   )}
                 </>
-              ) : managed && capabilities.application ? (
-                <ApplicationActions
-                  section={section}
-                  actions={actions}
-                  run={run}
-                  enabled={canRequest}
+              ) : dockerAvailable || (managed && capabilities.application) ? (
+                <LogViewer
+                  key={managementResourceId}
+                  source={
+                    typeof logs === 'string' &&
+                    (wantsContainerLogs
+                      ? operationItem?.action === 'docker_logs' &&
+                        logTarget?.operationId === operationId &&
+                        logTarget?.container === selectedLogName
+                      : operationItem?.action === 'logs')
+                      ? logs
+                      : undefined
+                  }
+                  target={
+                    wantsContainerLogs
+                      ? selectedLogName || 'Contenedores del VPS'
+                      : String(serviceItem?.name ?? serviceItem?.application_id ?? 'Aplicación')
+                  }
+                  busy={Boolean(busy || pending)}
+                  failed={
+                    operationStatus === 'failed' &&
+                    (wantsContainerLogs
+                      ? operationItem?.action === 'docker_logs' &&
+                        logTarget?.container === selectedLogName
+                      : operationItem?.action === 'logs')
+                  }
+                  enabled={
+                    canRequest &&
+                    (wantsContainerLogs
+                      ? dockerAvailable && Boolean(selectedLogName)
+                      : actions.includes('logs'))
+                  }
+                  controls={
+                    dockerAvailable && (
+                      <>
+                        <label>
+                          Proyecto
+                          <select
+                            value={logProject}
+                            onChange={(event) => {
+                              setLogProject(event.target.value);
+                              setLogContainerName('');
+                            }}
+                          >
+                            <option value="">
+                              {managed && actions.includes('logs')
+                                ? 'Aplicación / todos los proyectos'
+                                : 'Todos los proyectos'}
+                            </option>
+                            {runtimeLogNames.map((name) => (
+                              <option key={name}>{name}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Contenedor
+                          <select
+                            value={selectedLogName}
+                            onChange={(event) => setLogContainerName(event.target.value)}
+                          >
+                            <option value="">Seleccionar contenedor</option>
+                            {logContainers.flatMap((container) =>
+                              typeof container.name === 'string'
+                                ? [<option key={container.name}>{container.name}</option>]
+                                : [],
+                            )}
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          className="button button-small"
+                          disabled={!canRequest}
+                          onClick={() => void run('docker', { action: 'inventory' })}
+                        >
+                          Consultar contenedores
+                        </button>
+                      </>
+                    )
+                  }
+                  read={(tail) => {
+                    if (wantsContainerLogs) {
+                      if (selectedLogName)
+                        void run('docker', { action: 'logs', container: selectedLogName, tail });
+                    } else void run('application', { action: 'logs', tail });
+                  }}
                 />
               ) : (
                 <Availability
@@ -1861,9 +1972,19 @@ function ResourceWorkspace({
                 !(maintenanceAvailable && maintenance.isPending))) && (
               <Availability reason="Esta sección requiere un contrato compatible y una KVM disponible." />
             )}
-            {notice && <p role="status">{notice}</p>}
+            {notice && !(section === 'Logs' && notice === 'Solicitud aceptada por IACP.') && (
+              <p role="status">{notice}</p>
+            )}
             {operationId && (managed || dockerAvailable) && (
-              <div className="resource-operation" aria-live="polite">
+              <details
+                className="resource-operation"
+                open={
+                  ['docker_apply', 'domain', 'environment'].includes(String(operationItem?.action))
+                    ? true
+                    : undefined
+                }
+              >
+                <summary>Diagnóstico de IACP</summary>
                 <strong>
                   {operationItem?.action === 'docker_apply'
                     ? 'Operación Docker: aplicar configuración'
@@ -1898,9 +2019,6 @@ function ResourceWorkspace({
                     {formatRemoteDate(operationItem?.finished_at ?? operationItem?.created_at)}
                   </small>
                 </details>
-                {typeof logs === 'string' && section === 'Logs' && (
-                  <pre className="resource-logs">{logs}</pre>
-                )}
                 {operationStatus === 'succeeded' && (
                   <button
                     className="button button-small"
@@ -1913,7 +2031,7 @@ function ResourceWorkspace({
                     Actualizar evidencia
                   </button>
                 )}
-              </div>
+              </details>
             )}
           </section>
         </div>
@@ -1933,30 +2051,8 @@ function ApplicationActions({
   run: ManagementRun;
   enabled: boolean;
 }) {
-  const [tail, setTail] = useState(100);
   return (
     <div className="resource-actions">
-      {section === 'Logs' && actions.includes('logs') && (
-        <>
-          <label>
-            Líneas{' '}
-            <input
-              type="number"
-              min={1}
-              max={500}
-              value={tail}
-              onChange={(event) => setTail(event.target.valueAsNumber)}
-            />
-          </label>
-          <button
-            className="button button-small"
-            disabled={!enabled || !(tail >= 1 && tail <= 500)}
-            onClick={() => void run('application', { action: 'logs', tail })}
-          >
-            Consultar logs
-          </button>
-        </>
-      )}
       {section !== 'Logs' &&
         ['status', 'start', 'stop', 'restart', 'recreate']
           .filter((action) => actions.includes(action))
