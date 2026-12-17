@@ -1,6 +1,20 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA vigente es **2.0.0-rc.19**.
+La candidata QA vigente es **2.0.0-rc.20**.
+
+## RC20-QA · integración de releases y workspaces contextuales
+
+- Commit funcional `bffab7fd1df7f5b4aaddbe40db1ed5de274b3fd8` y tag Git `2.0.0-rc.20-qa-bffab7f`.
+- Tag OCI `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.20-qa-bffab7f`.
+- `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:3361c3748c93bb104255a3cee48ae8540b440f586422c43d1aba0d80fedc28b0` (índice OCI).
+- Manifiesto de plataforma `linux/amd64`: `sha256:fcce56624f33448875affff8c241ea033393d4722611a0d040b3d21eabb43a6d`. Pull autenticado y etiquetas `org.opencontainers.image.version=2.0.0-rc.20-qa`, `revision=bffab7f` verificados.
+- Smoke sobre el digest publicado: contenedor efímero, red `none`, rootfs de solo lectura, SQLite temporal, sin keyring montado y `LIVE_ENABLED=false`. `/`, `/health/live` y `/health/ready` devolvieron HTTP 200; `/api/v2/connections` anónimo devolvió HTTP 401. El contenedor se eliminó al terminar.
+- `./scripts/validate.sh`: PASS; lint, TypeScript, build, suites workspace y 122/122 Playwright. `./scripts/validate-persistence.sh`: 46/46. Drift OpenAPI: `OPENAPI_DRIFT_CLEAR`, DEV SHA-256 `0ce0db51d804355bf241948071aba28fb4a7977e82a5adf505f63134179515c9`. Compose empresarial pasó `config --quiet`; no se modificó ninguna Stack.
+- El adaptador integra los endpoints publicados de releases de Hermes. Se recuperaron selectivamente del stash RC19 la administración contextual y el panel de releases; el stash se conserva intacto. Se retiraron el dashboard sin ruta, el placeholder genérico y el modal duplicado de detalle de aplicación. La auditoría de rutas documenta los componentes efectivamente activos y las capacidades pendientes.
+- Evidencia de rutas renderizadas con fixtures QA, nunca con inventario LIVE: [capturas RC20](evidence/rc20/README.md) y [auditoría de rutas](audits/PORTAL_ROUTE_AUDIT_RC20.md). Es evidencia de regresión funcional, no `VISUAL_APPROVED`.
+- Portainer no se inspeccionó: no había sesión de navegador visible ni URL del panel en el repositorio. La comparación de assets públicos confirma RC19, pero no determina el digest actualmente configurado en la Stack. No se hizo redeploy; el usuario conserva la actualización manual.
+- El laboratorio local conserva los volúmenes SQLite/keyring y continúa con RC19. La autenticación local de aceptación respondió `401 AUTH_INVALID`; no se restableció el usuario ni se rotaron credenciales. Certificación GUI autenticada, mutaciones Managed, aceptación visual y física quedan pendientes.
+- Rollback QA a RC19: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:80b731ec17ef2342d4e65838aabeadb11676cd8d135d2fa850e0ea52daf62a0d`. Mantener los volúmenes SQLite y keyring existentes. Esta referencia no ordena modificar Portainer empresarial.
 
 ## RC19-QA · Reconstrucción de entorno, Compose y registros
 
