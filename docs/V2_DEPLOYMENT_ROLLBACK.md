@@ -1,6 +1,15 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA vigente es **2.0.0-rc.18**. Los registros anteriores se conservan a continuación.
+La candidata QA vigente es **2.0.0-rc.19**.
+
+## RC19-QA · Reconstrucción de entorno, Compose y registros
+
+- Commit funcional `6b691c2555ce73670ec219953ae222318e53ca39` y tag Git/OCI `2.0.0-rc.19-qa-6b691c2`.
+- `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:80b731ec17ef2342d4e65838aabeadb11676cd8d135d2fa850e0ea52daf62a0d`.
+- Manifiesto `linux/amd64` `sha256:252adfe6ca2073602e18c776ecd6e1ce83a36e10f88bbfbb48a4925ecf8adf89`.
+- Pull autenticado y smoke aislado por digest con LIVE deshabilitado. Login y health respondieron HTTP 200 y la API anónima respondió HTTP 401. Chromium recorrió Variables y Registros desde un VPS con respuestas fixture. El laboratorio en `http://localhost:5183` quedó en el mismo digest, con readiness 200, acceso público Chromium y los montajes previos.
+- Compose empresarial validado mediante `config --images` con un valor de interpolación de prueba para la ruta del keyring. En Portainer sustituir solo `IACOC_IMAGE`, conservar los montajes y comprobar digest y readiness tras el redeploy manual. La candidata queda disponible para evaluación QA. [Evidencias y estado de certificación](evidence/rc19-reconstruction/README.md).
+- Rollback manual a `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:ea091a0760cc376671f69b4cc8a66550d471e3976fe77d2d2a1d76e1c7c3df50`, con los mismos volúmenes. En el laboratorio, usar `docker compose -p iacoc-acceptance -f /tmp/iacoc-acceptance-rc18.compose.json up -d --no-deps --wait portal`.
 
 ## RC18-QA
 
