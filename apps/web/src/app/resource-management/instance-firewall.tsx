@@ -40,11 +40,12 @@ export function InstanceFirewall({
   const [notice, setNotice] = useState('');
   const [enabledDraft, setEnabledDraft] = useState<boolean>();
   const [defaultDraft, setDefaultDraft] = useState<'accept' | 'drop'>();
-  const state = listing.data?.item as FirewallState | undefined;
+  const state = listing.isError ? undefined : (listing.data?.item as FirewallState | undefined);
   const capabilities = state?.capabilities ?? {};
 
   async function change(input: InstanceFirewallChange, confirmText: string) {
-    if (!csrf || !enabled || busy || submitting.current || listing.isFetching) return false;
+    if (!csrf || !enabled || !state || busy || submitting.current || listing.isFetching)
+      return false;
     if (!window.confirm(confirmText)) return false;
     submitting.current = true;
     setBusy(true);
@@ -61,7 +62,9 @@ export function InstanceFirewall({
       setNotice(
         response.item.changed === true
           ? 'IACP confirmó el cambio del firewall.'
-          : 'IACP confirmó que la configuración ya coincidía con la solicitud.',
+          : response.item.changed === false
+            ? 'IACP confirmó que la configuración ya coincidía con la solicitud.'
+            : 'IACP devolvió el estado del firewall. Revisa la configuración publicada.',
       );
       return true;
     } catch (cause) {

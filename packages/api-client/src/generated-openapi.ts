@@ -1296,6 +1296,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/service-instances/{service_id}/release-operations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['createApplicationReleaseOperation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/releases': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['getApplicationReleases'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/service-instances/{service_id}/tls-ca': {
     parameters: {
       query?: never;
@@ -1804,6 +1836,16 @@ export interface components {
       wan_only: boolean;
     } & {
       [key: string]: unknown;
+    };
+    /** ApplicationReleaseRequest */
+    ApplicationReleaseRequest: {
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: 'update' | 'rollback';
+      /** Target Recipe */
+      target_recipe: string;
     };
     /** ApplicationSecrets */
     ApplicationSecrets: {
@@ -6325,6 +6367,70 @@ export interface operations {
     };
     responses: {
       202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  createApplicationReleaseOperation: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string | null;
+      };
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApplicationReleaseRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  getApplicationReleases: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
         headers: {
           [name: string]: unknown;
         };

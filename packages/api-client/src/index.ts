@@ -698,6 +698,7 @@ export class IacocApiClient implements BffContract {
     serviceId: string,
     view:
       | 'management'
+      | 'releases'
       | 'projects'
       | 'projectVariables'
       | 'environment'
@@ -730,6 +731,7 @@ export class IacocApiClient implements BffContract {
     serviceId: string,
     command:
       | 'application'
+      | 'releaseChange'
       | 'docker'
       | 'validateEnvironment'
       | 'applyEnvironment'

@@ -231,7 +231,7 @@ export function AdvancedWorkspace() {
         <h1>Administración avanzada</h1>
       </header>
       <div className="portal-admin-grid">
-        <Link to="/app/advanced/overview">
+        <Link to="/app/overview">
           Centro de mando <ArrowRight size={17} />
         </Link>
         {advancedNavigation.slice(1).map(({ to, label, icon: Icon }) => (

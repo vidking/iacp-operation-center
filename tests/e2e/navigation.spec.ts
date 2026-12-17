@@ -646,7 +646,7 @@ test('presenta Operations como historial compacto y abre el detalle correlaciona
   await expect.poll(() => content.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
 });
 
-test('presenta los dominios del servicio y sus registros DNS sin desbordar', async ({
+test('abre el workspace contextual desde el inventario de aplicaciones', async ({
   page,
 }, testInfo) => {
   const connection = {
@@ -697,49 +697,12 @@ test('presenta los dominios del servicio y sus registros DNS sin desbordar', asy
       },
     }),
   );
-  await page.route('**/api/v2/service-instances/fixture-service/domains?**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId: connection.id,
-        item: {
-          primary: null,
-          active_primary: null,
-          domains: [
-            {
-              domain_id: 'fixture-domain',
-              fqdn: 'automatizaciones.cliente-con-un-nombre-largo.com',
-              mode: 'external',
-              primary: false,
-              status: 'pending_verification',
-              tls_status: 'not_configured',
-              access_url: null,
-              redirect_target: null,
-              expires_at: '2026-12-08T10:00:00.000Z',
-              generation: 1,
-              records: [
-                {
-                  type: 'TXT',
-                  name: '_iacp-verification.automatizaciones.cliente-con-un-nombre-largo.com',
-                  value: 'fixture-challenge-value-0123456789-abcdefghi',
-                  ttl: 300,
-                },
-              ],
-              guest_action: null,
-              publication_verification: null,
-            },
-          ],
-        },
-      },
-    }),
-  );
   await page.goto('/app/applications');
   await page.locator('.service-instance-main').click();
-  const panel = page.getByRole('region', { name: 'Dominios del servicio' });
-  await expect(panel.getByRole('button', { name: 'Desvincular' })).toBeVisible();
-  await panel.getByRole('button', { name: 'Desvincular' }).scrollIntoViewIfNeeded();
-  const content = page.getByRole('region', { name: 'Contenido del detalle' });
-  expect(await content.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath('service-domains-fixture.png') });
+  await expect(page).toHaveURL(/\/app\/resources\/service\/fixture-service/);
+  await expect(page.getByRole('region', { name: 'Estado de la aplicación' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'n8n' })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('application-workspace-fixture.png') });
 });
 
 test('correlaciona el VMID del inventario en eventos sin VMID duplicado', async ({ page }) => {
@@ -1761,7 +1724,9 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.screenshot({ path: testInfo.outputPath('compose-logs-fixture.png'), fullPage: true });
   await page.getByRole('tab', { name: 'Editor visual' }).click();
   await page.getByText('Variables y secretos del proyecto', { exact: true }).click();
-  await expect(page.getByRole('table', { name: 'Variables aplicadas' })).toContainText('••••••••');
+  await expect(page.getByRole('table', { name: 'Variables administradas por IACP' })).toContainText(
+    '••••••••',
+  );
   const environment = page.getByRole('region', { name: 'Entorno del proyecto' });
   await expect(environment.getByRole('checkbox')).toHaveCount(0);
   await environment.getByRole('button', { name: 'Agregar variable', exact: true }).click();
@@ -2397,8 +2362,8 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect(metrics.getByText('80 GB')).toHaveCount(0);
 
   await page.getByRole('link', { name: 'Snapshots' }).click();
-  await expect(page.getByRole('region', { name: 'Copias de seguridad' })).toBeVisible();
   const snapshots = page.getByRole('region', { name: 'Snapshots de la KVM' });
+  await expect(snapshots).toBeVisible();
   await snapshots.getByLabel('Descripción').fill(snapshot.description);
   page.once('dialog', (dialog) => dialog.accept());
   await snapshots.getByRole('button', { name: 'Crear snapshot' }).click();
@@ -2414,6 +2379,10 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   page.once('dialog', (dialog) => dialog.accept());
   await snapshots.getByRole('button', { name: 'Eliminar snapshot' }).click();
   await expect(snapshots.getByText('IACP no reporta snapshots', { exact: false })).toBeVisible();
+  await page.getByRole('link', { name: 'Backups', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Copias de seguridad' })).toContainText(
+    'Contrato pendiente',
+  );
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     .toBe(true);

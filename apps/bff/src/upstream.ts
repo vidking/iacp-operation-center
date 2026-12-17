@@ -202,6 +202,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/instances\/[^/]+\/docker\/projects$/,
     /^\/v1\/application-schemas\/[a-z][a-z0-9_-]{0,62}$/,
     /^\/v1\/service-instances\/[^/]+\/(management|environment|docker\/projects)$/,
+    /^\/v1\/service-instances\/[0-9a-f-]{36}\/releases$/i,
     /^\/v1\/guest-operations\/[^/]+$/,
     '/v1/domains/availability',
     '/v1/network/retained-addresses',
@@ -224,6 +225,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}\/environment$/,
   ],
   POST: [
+    /^\/v1\/service-instances\/[0-9a-f-]{36}\/release-operations$/i,
     '/v1/agent-providers/models',
     /^\/v1\/instances\/[^/]+\/docker\/(operations|projects(?:\/validate)?)$/,
     /^\/v1\/instances\/[^/]+\/ssh-keys$/,

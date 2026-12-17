@@ -1220,8 +1220,9 @@ test('Nextcloud, n8n, OpenClaw, CRM modes and AI management use the shared catal
   await expect(page.getByText('qa-hermes-fixture')).toBeVisible();
   await screenshot(page, 'ai-agent-management-inventory.png');
   await page.getByRole('button', { name: /qa-hermes-fixture/ }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await screenshot(page, 'ai-agent-management-detail.png');
+  await expect(page).toHaveURL(/\/app\/resources\/service\/service-hermes-fixture/);
+  await expect(page.getByRole('region', { name: 'Agente de IA' })).toBeVisible();
+  await screenshot(page, 'ai-agent-management-workspace.png');
   await expect(page.getByText('Operación y autenticación')).toBeVisible();
   await page.getByLabel('Método de autenticación').selectOption('api_key');
   await expect(page.getByLabel('Proveedor de IA')).toHaveValue('openai');

@@ -1,4 +1,6 @@
 export const managementFingerprints = {
+  releases: 'cc71a21e389823daf5e1ab548d9e4993defa2a1d62b40161be19c9f5f852ac18',
+  releaseChange: 'a0fa678b55d183a4326ff1c1e79046081ad57e9b4b1111a8015f2529e9823580',
   projectVariables: '09730427bab19a7cdf0718db73fba4ebdd85f4e5452ce87154bf3ae434f02f6e',
   applyProjectVariables: 'f18a13ecd2976abd6256525c2c12e9846b19037b521c1ec2f5ada46556f7037c',
   management: '1783b0a0ac5ac68e5d0dc4eaa248d1517061766e98c5b8dfbdf60e5339fd4071',

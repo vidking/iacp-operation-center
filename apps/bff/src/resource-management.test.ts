@@ -42,6 +42,12 @@ const rc18Published = JSON.parse(
     'utf8',
   ),
 );
+const rc19Published = JSON.parse(
+  readFileSync(
+    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-17_RC19.json', import.meta.url),
+    'utf8',
+  ),
+);
 
 const barePublished = JSON.parse(
   readFileSync(
@@ -68,7 +74,8 @@ it('verifica Docker para KVM y la extensión compatible de Docker para servicios
 
 it('detecta cambios de contrato en operaciones y en sus schemas referenciados', () => {
   for (const [key, [method, path]] of Object.entries(managementRoutes)) {
-    expect(operationFingerprint(published, method, path)).toBe(
+    const document = key === 'releases' || key === 'releaseChange' ? rc19Published : published;
+    expect(operationFingerprint(document, method, path)).toBe(
       managementFingerprints[key as keyof typeof managementRoutes],
     );
   }
@@ -137,6 +144,8 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let sent = 0;
   let bareDocker = false;
   let latestMaintenanceContract = false;
+  let releasePermitted = false;
+  let releaseRequests = 0;
   const bareInstance = randomUUID();
   const bareOperation = randomUUID();
   let bareOperationInstance = bareInstance;
@@ -182,7 +191,7 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     if (path === '/openapi.json') {
       if (!maintenanceDrift)
         return Response.json(
-          bareDocker ? barePublished : latestMaintenanceContract ? rc18Published : published,
+          bareDocker ? barePublished : latestMaintenanceContract ? rc19Published : published,
         );
       const modified = structuredClone(maintenancePublished);
       delete modified.paths[instanceMaintenanceRoutes.metrics[1]];
@@ -208,6 +217,30 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         result: { status: 'done', token: bearer },
       });
     const resource = '/v1/instances/' + serviceId;
+    if (path === '/v1/service-instances/' + serviceId + '/releases')
+      return Response.json({
+        service_id: serviceId,
+        application_id: 'hermes',
+        current_recipe: '10',
+        transitions: [
+          {
+            action: 'update',
+            target_recipe: '11',
+            target_version: '1.1.0',
+            source_version: '1.0.0',
+            required_scope: 'update-application',
+            permitted: releasePermitted,
+            available: true,
+            precondition: null,
+          },
+        ],
+      });
+    if (path === '/v1/service-instances/' + serviceId + '/release-operations') {
+      releaseRequests++;
+      expect(JSON.parse(String(init?.body))).toEqual({ action: 'update', target_recipe: '11' });
+      expect(new Headers(init?.headers).get('Idempotency-Key')).toBe(intent);
+      return Response.json({ guest_operation_id: operationId, status: 'queued' }, { status: 202 });
+    }
     if (path === resource + '/capabilities') {
       return Response.json({
         instance_id: policyInstance,
@@ -746,6 +779,28 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     ).toEqual([]);
     const firewallUrl = '/api/v2/instances/' + serviceId + '/maintenance/firewall' + query;
     latestMaintenanceContract = true;
+    const releaseRequest = {
+      ...command,
+      headers: { ...admin, 'idempotency-key': intent },
+      url: root + 'releaseChange' + query,
+      payload: { action: 'update', target_recipe: '11' },
+    };
+    expect((await app.inject(releaseRequest)).json().code).toBe('RELEASE_TRANSITION_NOT_APPROVED');
+    expect(releaseRequests).toBe(0);
+    releasePermitted = true;
+    expect(
+      (
+        await app.inject({
+          ...releaseRequest,
+          payload: { ...releaseRequest.payload, image: 'fixture' },
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect((await app.inject(releaseRequest)).json().item).toEqual({
+      guest_operation_id: operationId,
+      status: 'queued',
+    });
+    expect(releaseRequests).toBe(1);
     const firewallCapabilities = await app.inject({
       url: '/api/v2/instances/' + serviceId + '/maintenance/capabilities' + query,
       headers: admin,

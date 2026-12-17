@@ -7,6 +7,7 @@ import {
 import { z } from 'zod';
 import {
   applicationAction,
+  releaseChange,
   domainChange,
   projectRemove,
   dockerAction,
@@ -1630,13 +1631,17 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       '/:serviceId/manage';
     for (const route of [
       'management',
+      'releases',
       'projects',
       'projectVariables',
       'environment',
       'applicationSchema',
       'operation',
     ] as const) {
-      if (target === 'instance' && (route === 'environment' || route === 'applicationSchema'))
+      if (
+        target === 'instance' &&
+        (route === 'environment' || route === 'applicationSchema' || route === 'releases')
+      )
         continue;
       app.get(
         managementPath +
@@ -1702,6 +1707,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
 
     for (const [route, schema] of [
       ['application', applicationAction],
+      ['releaseChange', releaseChange],
       ['docker', dockerAction],
       ['validateEnvironment', environmentChange],
       ['applyEnvironment', environmentChange],

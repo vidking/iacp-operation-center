@@ -41,7 +41,7 @@ const advancedRoute = createRoute({
 const legacyOverviewRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'advanced/overview',
-  component: lazyRouteComponent(loadPages, 'OverviewPage'),
+  component: lazyRouteComponent(loadPages, 'HomeRedirect'),
 });
 const domainsRoute = createRoute({
   getParentRoute: () => appRoute,

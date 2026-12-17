@@ -1409,6 +1409,22 @@ body {
 .portal-resource-page .portal-server-card header h3 {
   font-size: 17px;
 }
+.portal-resource-page .agent-management-panel .detail-section-heading {
+  align-items: center;
+  margin: 0 0 12px;
+}
+.portal-resource-page .agent-management-panel .detail-section-heading strong {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+}
+.portal-resource-page .agent-management-panel form.form-grid {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
 .portal-resource-page .portal-server-card .portal-usage-grid {
   margin-top: 14px;
 }
@@ -2509,4 +2525,163 @@ body {
 
 .docker-environment-workspace[hidden] {
   display: none;
+}
+
+.application-workspace {
+  margin-block: 1rem;
+}
+
+.application-workspace > header > div {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.application-workspace > header h3,
+.application-workspace > header small {
+  margin: 0;
+}
+
+.application-workspace > header small {
+  color: var(--muted-strong);
+}
+
+.application-release-list {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.application-release-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.application-release-list small {
+  display: block;
+  color: var(--muted-strong);
+}
+
+.docker-capability-panel > header,
+.docker-capability-panel > header > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.docker-capability-panel > header > div {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.docker-capability-panel > header :is(h3, p) {
+  margin: 0;
+}
+
+.docker-capability-panel > header p,
+.docker-capability-editor > p,
+.docker-catalog-empty p {
+  color: var(--muted-strong);
+}
+
+.docker-capability-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: fit-content;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted-strong);
+  background: var(--surface-soft);
+  font-size: 0.82rem;
+}
+
+.docker-capability-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(16rem, 0.85fr);
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.docker-capability-grid > section,
+.docker-catalog-empty {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--surface-soft);
+}
+
+.docker-capability-grid h4,
+.docker-catalog-empty h4 {
+  margin: 0 0 0.8rem;
+}
+
+.docker-capability-editor fieldset {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.docker-capability-editor label,
+.docker-catalog-toolbar label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--text);
+  font-size: 0.9rem;
+}
+
+.docker-capability-editor input:disabled,
+.docker-catalog-toolbar input:disabled,
+.docker-catalog-toolbar select:disabled {
+  cursor: not-allowed;
+  opacity: 0.72;
+}
+
+.docker-catalog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+.docker-catalog-toolbar label {
+  grid-template-columns: auto minmax(14rem, 1fr);
+  align-items: center;
+}
+
+.docker-catalog-toolbar select {
+  min-width: 12rem;
+}
+
+.docker-catalog-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+  padding: 2.5rem 1rem;
+  text-align: center;
+}
+
+.docker-catalog-empty > :is(h4, p) {
+  max-width: 42rem;
+  margin: 0;
+}
+
+@media (max-width: 820px) {
+  .docker-capability-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

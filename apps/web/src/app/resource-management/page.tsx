@@ -13,11 +13,13 @@ import { RuntimeUsage } from './runtime-usage';
 import { InstanceMetrics, InstanceSnapshots } from './instance-maintenance';
 import { InstanceSshKeys } from './instance-ssh-keys';
 import { InstancePolicyPanel } from './instance-policy';
+import { ApplicationWorkspace, ApplicationReleases } from './application-workspace';
 import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
 import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
 import { LogViewer } from './log-viewer';
+import { DockerCatalogPanel, DockerRegistryPanel } from './docker-capabilities';
 import { Facts, records, type ManagementRun } from './evidence';
 import { type ResourceSection } from './sections';
 import {
@@ -57,7 +59,7 @@ const resourceGroups = [
   {
     title: 'Protección y monitorización',
     icon: Activity,
-    sections: ['Monitoring', 'Backups & Snapshots', 'Activity'],
+    sections: ['Monitoring', 'Backups & Snapshots', 'Backups', 'Activity'],
   },
   { title: 'Seguridad y dominios', icon: ShieldCheck, sections: ['Security', 'Domains & TLS'] },
 ] as const satisfies readonly {
@@ -79,6 +81,7 @@ const resourceLabels: Partial<Record<ResourceSection, string>> = {
   Logs: 'Registros',
   Monitoring: 'Monitorización',
   'Backups & Snapshots': 'Snapshots',
+  Backups: 'Backups',
   Activity: 'Actividad',
   Security: 'Seguridad',
   'Domains & TLS': 'Dominios y TLS',
@@ -356,10 +359,23 @@ function ResourceWorkspace({
   const capabilities = (policy?.capabilities ?? {}) as Record<string, boolean>;
   const managed = policy?.mode === 'managed' && policy.available === true;
   const managementGranted = policy?.available === true;
-  const firewallOwnershipAllowed = Boolean(managed || bareInstanceManagementAvailable);
+  const guestRestrictions = instancePolicy.isError
+    ? undefined
+    : instancePolicy.data?.item.guest_restrictions;
+  const guestAllowed =
+    !showPolicy || (Array.isArray(guestRestrictions) && guestRestrictions.length === 0);
+  const firewallOwnershipAllowed = Boolean(
+    (managed || bareInstanceManagementAvailable) && guestAllowed,
+  );
   const dockerAvailable = Boolean(managementGranted && capabilities.docker);
   const managementTarget = serviceId ? 'service' : 'instance';
   const managementResourceId = serviceId || id;
+  const showReleases =
+    section === 'Application Settings' &&
+    agentApplication === 'hermes' &&
+    policy?.mode === 'managed' &&
+    capabilities.releases === true;
+  const releases = useManagementRead(connectionId, serviceId, 'releases', showReleases);
   const projects = useManagementRead(
     connectionId,
     managementResourceId,
@@ -600,6 +616,9 @@ function ResourceWorkspace({
         });
         void queryClient.invalidateQueries({
           queryKey: ['service-detail', connectionId, serviceId],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ['resource-management', connectionId, serviceId, 'releases'],
         });
       }
       void queryClient.invalidateQueries({
@@ -1134,6 +1153,25 @@ function ResourceWorkspace({
                   <Link className="button button-small" to="/app/marketplace">
                     Explorar imágenes en Marketplace
                   </Link>
+                  {instanceItem && !images.isError && (images.data?.items.length ?? 0) > 0 && (
+                    <details>
+                      <summary>Golden Images publicadas por IACP</summary>
+                      <ul>
+                        {(images.data?.items ?? [])
+                          .filter((image) => image.enabled !== false && image.authorized !== false)
+                          .map((image) => (
+                            <li key={String(image.image_id)}>
+                              {remoteText(image, ['display_name', 'name', 'image_id'])}
+                              {typeof image.version === 'string' ? ' · ' + image.version : ''}
+                            </li>
+                          ))}
+                      </ul>
+                      <small>
+                        La compatibilidad de una reinstalación requiere validación de IACP para este
+                        VPS.
+                      </small>
+                    </details>
+                  )}
                 </section>
                 <InstancePolicyPanel
                   purpose="reinstall"
@@ -1145,41 +1183,8 @@ function ResourceWorkspace({
                 />
               </>
             )}
-            {section === 'Docker Credentials' && (
-              <section className="portal-resource-help">
-                <div className="portal-section-heading">
-                  <h3>Registros privados</h3>
-                  <button type="button" className="button button-small" disabled>
-                    Agregar registro
-                  </button>
-                </div>
-                <EvidenceState
-                  title="Integración pendiente"
-                  reason="El registro de credenciales estará disponible cuando IACP publique un contrato para este VPS."
-                />
-              </section>
-            )}
-            {section === 'Docker Catalog' && (
-              <section className="portal-resource-help">
-                <h3>Instalar en este servidor</h3>
-                <p>
-                  El catálogo requiere un contrato de instalación de aplicaciones en un VPS
-                  existente.
-                </p>
-                <Link
-                  className="button button-small"
-                  to="/app/resources/$kind/$resourceId"
-                  params={{ kind, resourceId: id }}
-                  search={{
-                    connection: connectionId,
-                    section: 'Docker Manager',
-                    service: serviceId || undefined,
-                  }}
-                >
-                  Ver proyectos de Docker
-                </Link>
-              </section>
-            )}
+            {section === 'Docker Credentials' && <DockerRegistryPanel />}
+            {section === 'Docker Catalog' && <DockerCatalogPanel />}
             {section === 'Infrastructure' && (
               <Facts
                 values={[
@@ -1509,86 +1514,33 @@ function ResourceWorkspace({
                     />
                   )}
                   {serviceItem && (
-                    <section className="portal-server-card" aria-label="Estado de la aplicación">
-                      <header className="portal-docker-heading">
-                        <ProductLogo
-                          productId={String(serviceItem.application_id)}
-                          label="Aplicación"
-                        />
-                        <h3>
-                          {serviceItem.application_id === 'hermes'
-                            ? 'Hermes Agent'
-                            : serviceItem.application_id === 'openclaw'
-                              ? 'Gateway de OpenClaw'
-                              : serviceItem.application_id === 'n8n'
-                                ? 'Automatización n8n'
-                                : serviceItem.application_id === 'nextcloud'
-                                  ? 'Espacio Nextcloud'
-                                  : 'Aplicación'}
-                        </h3>
-                        {appUrl && (
-                          <a
-                            className="button button-small"
-                            href={appUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Abrir aplicación
-                          </a>
-                        )}
-                      </header>
-                      <Facts
-                        values={[
-                          ['Infraestructura', statusLabel(serviceItem.infrastructure_status)],
-                          [
-                            'Servicio',
-                            statusLabel(serviceItem.normalized_status ?? serviceItem.status),
-                          ],
-                          ['Aplicación', statusLabel(publication?.application_status)],
-                          ['Acceso web', statusLabel(publication?.web_access_status)],
-                          ['TLS', statusLabel(publication?.tls_status)],
-                          ...(serviceItem.application_id === 'hermes' ||
-                          serviceItem.application_id === 'openclaw'
-                            ? ([
-                                ['Autenticación', statusLabel(publication?.authentication_status)],
-                                ['Inferencia', statusLabel(publication?.inference_status)],
-                                ['Proveedor', publication?.provider_summary],
-                                ['Modelo', publication?.model_summary],
-                              ] as [string, unknown][])
-                            : []),
-                        ]}
-                      />
-                      <div className="portal-server-actions">
-                        {(
-                          [
-                            [
-                              'Environment Variables',
-                              'Configuración y secretos',
-                              capabilities.environment,
-                            ],
-                            ['Domains & TLS', 'Publicación y certificados', Boolean(publication)],
-                            ['Logs', 'Registros de la aplicación', actions.includes('logs')],
-                            ['Docker Manager', 'Contenedores', dockerAvailable],
-                          ] as const
-                        )
-                          .filter(([, , available]) => available)
-                          .map(([view, label]) => (
-                            <Link
-                              key={view}
-                              className="button button-small"
-                              to="/app/resources/$kind/$resourceId"
-                              params={{ kind, resourceId: id }}
-                              search={{
-                                connection: connectionId,
-                                section: view,
-                                service: serviceId || undefined,
-                              }}
-                            >
-                              {label}
-                            </Link>
-                          ))}
-                      </div>
-                    </section>
+                    <ApplicationWorkspace
+                      service={serviceItem}
+                      publication={publication}
+                      trace={!serviceProvisioning.isError ? provisioningTrace : undefined}
+                      catalog={agentCatalog}
+                      url={appUrl}
+                      links={{
+                        environment: Boolean(managed && capabilities.environment),
+                        docker: dockerAvailable,
+                        logs: managed && actions.includes('logs'),
+                      }}
+                      kind={kind}
+                      resourceId={id}
+                      connection={connectionId}
+                      serviceId={serviceId}
+                    />
+                  )}
+                  {showReleases && (
+                    <ApplicationReleases
+                      key={serviceId}
+                      evidence={releases.isError ? undefined : releases.data?.item}
+                      checking={releases.isPending}
+                      failed={releases.isError}
+                      enabled={canRequest && capabilities.releaseChange === true}
+                      operation={operationItem}
+                      run={run}
+                    />
                   )}
                   <AgentOAuthContinuation
                     connectionId={apiConnection}
@@ -1951,13 +1903,28 @@ function ResourceWorkspace({
                 csrf={admin ? (csrf ?? undefined) : undefined}
               />
             )}
-            {section === 'Backups & Snapshots' && (
+            {section === 'Backups' && (
               <section className="portal-resource-help" aria-label="Copias de seguridad">
                 <h3>Copias de seguridad</h3>
-                <p>
-                  Las copias con retención y restauración independiente requieren un contrato de
-                  backups de IACP.
-                </p>
+                <Facts
+                  values={[
+                    ['Inventario y restauración', 'Contrato pendiente'],
+                    ['Programación', 'Contrato pendiente'],
+                    ['Retención de copias', 'Contrato pendiente'],
+                  ]}
+                />
+                <Link
+                  className="button button-small"
+                  to="/app/resources/$kind/$resourceId"
+                  params={{ kind, resourceId: id }}
+                  search={{
+                    connection: connectionId,
+                    section: 'Backups & Snapshots',
+                    service: serviceId || undefined,
+                  }}
+                >
+                  Consultar snapshots del VPS
+                </Link>
               </section>
             )}
             {['Monitoring', 'Backups & Snapshots'].includes(section) &&

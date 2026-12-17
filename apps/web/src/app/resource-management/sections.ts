@@ -12,6 +12,7 @@ export const resourceSections = [
   'SSH Access',
   'Terminal',
   'Backups & Snapshots',
+  'Backups',
   'Monitoring',
   'Logs',
   'Activity',

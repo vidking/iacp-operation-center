@@ -162,6 +162,10 @@ export function EnvironmentPanel({
           Agregar variable
         </button>
       </header>
+      <p className="managed-env-scope-note">
+        Esta vista refleja las variables declaradas y administradas por IACP en este ámbito. No
+        representa todas las variables efectivas que el proceso o contenedor tenga en ejecución.
+      </p>
       {adding && (
         <form
           className="managed-env-add"
@@ -230,7 +234,10 @@ export function EnvironmentPanel({
       )}
       {names.length > 0 && (
         <div className="resource-table-scroll">
-          <table className="resource-table managed-env-table" aria-label="Variables aplicadas">
+          <table
+            className="resource-table managed-env-table"
+            aria-label="Variables administradas por IACP"
+          >
             <thead>
               <tr>
                 <th>Nombre</th>

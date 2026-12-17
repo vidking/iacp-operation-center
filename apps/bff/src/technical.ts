@@ -21,6 +21,8 @@ import {
   guestOperation,
   managementEvidence,
   managementRoutes,
+  releaseChange,
+  releaseEvidence,
   operationFingerprint,
   projectEvidence,
   projectVariableEvidence,
@@ -1781,6 +1783,30 @@ export async function serviceManagementRequest(
   }
   if ((!bare && management?.mode !== 'managed') || (input && !(listing ?? management)?.available))
     throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_UNAVAILABLE' });
+  if (route === 'releases' || route === 'releaseChange') {
+    if (!supported('releases'))
+      throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_CONTRACT_INCOMPATIBLE' });
+    const evidence = releaseEvidence.safeParse(
+      withoutRemoteSecrets(await send('releases'), [bearer]),
+    );
+    if (!evidence.success || evidence.data.service_id !== serviceId)
+      throw new UpstreamResponseError(502, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
+    if (route === 'releases') return evidence.data;
+    const requested = releaseChange.parse(input?.body);
+    if (
+      evidence.data.application_id !== 'hermes' ||
+      !evidence.data.transitions.some(
+        (transition) =>
+          transition.action === requested.action &&
+          transition.required_scope ===
+            (requested.action === 'update' ? 'update-application' : 'rollback') &&
+          transition.target_recipe === requested.target_recipe &&
+          transition.available &&
+          transition.permitted,
+      )
+    )
+      throw new UpstreamResponseError(409, { detail: 'RELEASE_TRANSITION_NOT_APPROVED' });
+  }
   if (
     route === 'application' &&
     !management?.actions.includes(String(recordValue(input?.body)?.action))

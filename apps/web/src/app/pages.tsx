@@ -10,7 +10,6 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
-  CircleOff,
   Cpu,
   Filter,
   LockKeyhole,
@@ -20,7 +19,6 @@ import {
   PlugZap,
   PowerOff,
   RefreshCw,
-  Server,
   Settings2,
   Trash2,
   UserRoundPlus,
@@ -39,7 +37,6 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { GlassSurface } from '@iacoc/ui';
 import { ApiError, apiClient } from '@iacoc/api-client';
-import { AgentOAuthContinuation } from './agent-oauth-continuation';
 import { applicationProvisioningImages, isProvisionableApplicationId } from '@iacoc/contracts';
 import type {
   Connection,
@@ -68,13 +65,9 @@ import {
   useInstances,
   useOperation,
   useInstanceEvidence,
-  useManagementRead,
-  useServiceDetail,
   useServiceProvisioning,
-  useServiceJob,
   useOperations,
   useOverviewSourceSnapshots,
-  useOverview,
   usePlans,
   useSession,
   useServiceInstances,
@@ -83,7 +76,6 @@ import {
   useUsers,
   useWorkers,
 } from './query';
-import type { OverviewSourceSnapshot } from './query';
 import {
   DetailFact,
   DetailModal,
@@ -95,7 +87,6 @@ import {
   UnavailableState,
 } from './components';
 import { RetainedAddresses } from './retained-addresses';
-import { ServiceDomainsPanel } from './domains';
 import { ProductLogo } from './provisioning/catalog-components';
 import { stringOptions } from './provisioning/model';
 import { formatRemoteDate, statusLabel } from './format';
@@ -177,288 +168,13 @@ function useStateMessage() {
   return [value, setValue] as const;
 }
 
-export function OverviewPage() {
-  const session = useSession();
-  const queryClient = useQueryClient();
-  const overview = useOverview(Boolean(session.data?.authenticated));
-  const connections = useConnections(Boolean(session.data?.authenticated));
-  const [refreshKey, setRefreshKey] = useState('');
-  const [selectedActivity, setSelectedActivity] = useState<{
-    selected: SelectedRemoteRecord;
-    connectionId: string;
-    source: string;
-  } | null>(null);
-  const snapshots = useOverviewSourceSnapshots(
-    connections.data ?? [],
-    Boolean(session.data?.authenticated),
-    refreshKey,
-  );
-  if (session.isPending)
-    return (
-      <PageFrame
-        eyebrow="COMMAND CENTER"
-        title="Overview"
-        description="Estado real de la plataforma."
-      >
-        <div className="module-grid">
-          <GlassSurface className="loading-state">
-            <span>Verificando sesión...</span>
-          </GlassSurface>
-        </div>
-      </PageFrame>
-    );
-  if (!session.data?.authenticated)
-    return (
-      <PageFrame
-        eyebrow="COMMAND CENTER"
-        title="Overview"
-        description="Estado real de la plataforma."
-      >
-        <LoginRequired />
-      </PageFrame>
-    );
-  const activeConnections = connections.data?.filter((connection) => connection.active) ?? [];
-  const connected = activeConnections.length > 0;
-  const operationalData = overview.data ?? null;
+function EvidenceRow({ label, value }: { label: string; value: string }) {
   return (
-    <PageFrame
-      eyebrow="COMMAND CENTER"
-      title="Overview"
-      description="Centro de mando consolidado con evidencia real de cada fuente autorizada."
-      onRefresh={() => {
-        setRefreshKey(String(Date.now()));
-        return queryClient.invalidateQueries({
-          type: 'active',
-          predicate: (query) => query.queryKey[0] !== 'overview-snapshot',
-        });
-      }}
-    >
-      <div className="overview-dashboard">
-        <GlassSurface className="overview-hero">
-          <div className="hero-copy">
-            <div className="overview-kicker">
-              <span className="eyebrow">CENTRO DE MANDO</span>
-              <FreshnessIndicator
-                updatedAt={overview.dataUpdatedAt}
-                fetching={overview.isFetching || connections.isFetching}
-                label="workspace"
-              />
-            </div>
-            <h2>{connected ? 'Workspace conectado' : 'Workspace desconectado'}</h2>
-            <p>
-              {operationalData?.message ??
-                'Cargando el alcance autorizado y las primeras observaciones publicadas.'}
-            </p>
-          </div>
-          <div
-            className={['overview-status-inline', connected ? 'overview-status-live' : ''].join(
-              ' ',
-            )}
-          >
-            {connected ? <CheckCircle2 size={28} /> : <CircleOff size={28} />}
-            <div>
-              <strong>
-                {connected ? `${activeConnections.length} fuentes activas` : 'Sin alcance remoto'}
-              </strong>
-              <span>{connected ? 'Lectura autorizada' : 'Conecta una fuente para observarla'}</span>
-            </div>
-          </div>
-        </GlassSurface>
-
-        <div className="overview-kpi-grid">
-          <MetricCard
-            icon={<Server size={18} />}
-            label="Fuentes activas"
-            value={String(activeConnections.length)}
-          />
-          <MetricCard
-            icon={<MonitorCog size={18} />}
-            label="Instancias activas / listas"
-            value={overviewOperationalCount(snapshots, connections.isPending)}
-          />
-          <MetricCard
-            icon={<Activity size={18} />}
-            label="Operaciones activas"
-            value={overviewActiveOperations(snapshots)}
-          />
-          <MetricCard
-            icon={<PlugZap size={18} />}
-            label="Workers observados"
-            value={overviewVisibleCount(snapshots, 'workers')}
-          />
-          <MetricCard
-            icon={<CircleOff size={18} />}
-            label="Incidencias visibles"
-            value={overviewVisibleCount(snapshots, 'incidents')}
-          />
-        </div>
-
-        <EventActivity snapshots={snapshots} />
-        <GlassSurface className="overview-sources-panel">
-          <div className="panel-heading">
-            <div>
-              <span className="eyebrow">FUENTES AUTORIZADAS</span>
-              <h3>Salud por fuente IACP</h3>
-            </div>
-            <ArrowUpRight size={18} />
-          </div>
-          {snapshots.length > 0 ? (
-            <div className="overview-source-grid">
-              {snapshots.map((snapshot) => (
-                <OverviewSourceCard key={snapshot.connection.id} snapshot={snapshot} />
-              ))}
-            </div>
-          ) : (
-            <EvidenceState
-              title={connections.isPending ? 'Cargando fuentes' : 'Sin fuentes activas'}
-              reason={
-                connections.isPending
-                  ? 'La estructura del tablero está lista; esperamos la lista autorizada de conexiones.'
-                  : 'No hay conexiones LIVE autorizadas para consolidar en Overview.'
-              }
-            />
-          )}
-        </GlassSurface>
-
-        <GlassSurface className="overview-activity-panel">
-          <div className="panel-heading">
-            <div>
-              <span className="eyebrow">ACTIVIDAD RECIENTE</span>
-              <h3>Operaciones y eventos publicados</h3>
-            </div>
-            <FreshnessIndicator
-              updatedAt={overviewSnapshotUpdatedAt(snapshots)}
-              fetching={overviewSnapshotFetching(snapshots)}
-              label="actividad"
-            />
-          </div>
-          <OverviewActivity
-            snapshots={snapshots}
-            onOpen={(item, kind, snapshot) =>
-              setSelectedActivity({
-                selected: { item, kind },
-                connectionId: snapshot.connection.id,
-                source: snapshot.connection.name,
-              })
-            }
-          />
-        </GlassSurface>
-      </div>
-      {selectedActivity ? (
-        <RemoteRecordModal
-          selected={selectedActivity.selected}
-          connectionId={selectedActivity.connectionId}
-          source={selectedActivity.source}
-          onClose={() => setSelectedActivity(null)}
-        />
-      ) : null}
-    </PageFrame>
+    <div className="evidence-row">
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
   );
-}
-
-function EventActivity({ snapshots }: { snapshots: OverviewSourceSnapshot[] }) {
-  const published = snapshots
-    .flatMap(({ events }) => (events.isError ? [] : resourceItems(events)))
-    .map((item) => ({ timestamp: evidenceTimestamp(item), status: normalizedStatus(item) }))
-    .filter(({ timestamp }) => timestamp > 0);
-  if (!published.length) return null;
-  const end = Math.max(...published.map(({ timestamp }) => timestamp));
-  const start = Math.min(...published.map(({ timestamp }) => timestamp));
-  const bins = Array.from({ length: 18 }, () => ({ count: 0, failures: 0 }));
-  const width = Math.max(1, (end - start) / bins.length);
-  for (const event of published) {
-    const bin = bins[Math.min(bins.length - 1, Math.floor((event.timestamp - start) / width))];
-    if (!bin) continue;
-    bin.count++;
-    if (['failed', 'uncertain', 'stale'].includes(event.status)) bin.failures++;
-  }
-  const peak = Math.max(1, ...bins.map((bin) => bin.count));
-  return (
-    <GlassSurface className="event-activity-panel">
-      <div className="panel-heading">
-        <h3>Actividad de eventos</h3>
-        <span className="muted-copy">{published.length} eventos de las páginas recientes</span>
-      </div>
-      <div
-        className="event-activity-chart"
-        role="img"
-        aria-label={`${published.length} eventos entre ${formatRemoteDate(new Date(start).toISOString())} y ${formatRemoteDate(new Date(end).toISOString())}`}
-      >
-        {bins.map((bin, index) => (
-          <div
-            className="event-activity-column"
-            key={index}
-            title={`${bin.count} eventos · ${bin.failures} con incidencias`}
-          >
-            <div style={{ height: `${(bin.count / peak) * 100}%` }}>
-              <span style={{ height: `${bin.count ? (bin.failures / bin.count) * 100 : 0}%` }} />
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="event-activity-axis">
-        <time>{formatRemoteDate(new Date(start).toISOString())}</time>
-        <span>CST</span>
-        <time>{formatRemoteDate(new Date(end).toISOString())}</time>
-      </div>
-    </GlassSurface>
-  );
-}
-
-type SnapshotResource = 'instances' | 'workers' | 'incidents';
-
-function resourceItems(query: { data?: unknown }): Record<string, unknown>[] {
-  const data = query.data;
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return [];
-  const items = (data as { items?: unknown }).items;
-  return Array.isArray(items)
-    ? items.filter((item): item is Record<string, unknown> =>
-        Boolean(item && typeof item === 'object'),
-      )
-    : [];
-}
-
-function observationItems(snapshot: OverviewSourceSnapshot): Record<string, unknown> {
-  const data = snapshot.workers.data;
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
-  const observation = (data as { observability?: unknown }).observability;
-  return observation && typeof observation === 'object' && !Array.isArray(observation)
-    ? (observation as Record<string, unknown>)
-    : {};
-}
-
-function overviewVisibleCount(
-  snapshots: OverviewSourceSnapshot[],
-  resource: SnapshotResource,
-): string {
-  if (snapshots.length === 0) return '0';
-  const queries = snapshots.map((snapshot) => snapshot[resource]);
-  if (queries.some((query) => query.isPending && !query.data)) return '…';
-  if (queries.some((query) => query.isError && !query.data)) return 'No disponible';
-  if (resource === 'instances') {
-    const counts = queries.map((query) => {
-      const page =
-        query.data && typeof query.data === 'object' && !Array.isArray(query.data)
-          ? (query.data as { page?: { total?: unknown } }).page
-          : undefined;
-      return typeof page?.total === 'number' ? page.total : resourceItems(query).length;
-    });
-    return String(counts.reduce((sum, count) => sum + count, 0));
-  }
-  if (resource === 'incidents') {
-    const count = snapshots.reduce((total, snapshot) => {
-      const data = snapshot.incidents.data;
-      if (!data || typeof data !== 'object' || Array.isArray(data)) return total;
-      const summary = (data as { summary?: unknown }).summary;
-      if (!summary || typeof summary !== 'object' || Array.isArray(summary)) return total;
-      const publishedTotal = (summary as { total?: unknown }).total;
-      return total + (typeof publishedTotal === 'number' ? publishedTotal : 0);
-    }, 0);
-    return String(count);
-  }
-  const items = snapshots.flatMap((snapshot) => resourceItems(snapshot[resource]));
-  if (resource === 'workers' && items.length === 0) return 'No publicado';
-  return String(items.length);
 }
 
 function isOperationalInstance(item: Record<string, unknown>): boolean {
@@ -483,233 +199,6 @@ function isOperationalInstance(item: Record<string, unknown>): boolean {
     .trim()
     .toLowerCase();
   return ['running', 'on', 'powered_on'].includes(power);
-}
-
-function overviewOperationalCount(
-  snapshots: OverviewSourceSnapshot[],
-  connectionsPending: boolean,
-): string {
-  if (snapshots.length === 0) return connectionsPending ? '…' : '0';
-  const queries = snapshots.map((snapshot) => snapshot.instances);
-  if (queries.some((query) => query.isPending && !query.data)) return '…';
-  if (queries.some((query) => query.isError && !query.data)) return 'No disponible';
-  return String(
-    snapshots.flatMap((snapshot) => resourceItems(snapshot.instances)).filter(isOperationalInstance)
-      .length,
-  );
-}
-
-function overviewActiveOperations(snapshots: OverviewSourceSnapshot[]): string {
-  const values = snapshots
-    .map((snapshot) => observationItems(snapshot).active_operations)
-    .filter((value): value is number => typeof value === 'number');
-  if (values.length === 0)
-    return snapshots.some((snapshot) => snapshot.workers.isPending) ? '…' : 'No publicado';
-  return String(values.reduce((total, value) => total + value, 0));
-}
-
-function overviewSnapshotUpdatedAt(snapshots: OverviewSourceSnapshot[]): number | undefined {
-  const timestamps = snapshots.flatMap((snapshot) => [
-    snapshot.instances.dataUpdatedAt,
-    snapshot.serviceInstances.dataUpdatedAt,
-    snapshot.operations.dataUpdatedAt,
-    snapshot.events.dataUpdatedAt,
-    snapshot.workers.dataUpdatedAt,
-    snapshot.incidents.dataUpdatedAt,
-  ]);
-  return Math.max(...timestamps.filter(Boolean)) || undefined;
-}
-
-function overviewSnapshotFetching(snapshots: OverviewSourceSnapshot[]): boolean {
-  return snapshots.some((snapshot) =>
-    [
-      snapshot.instances,
-      snapshot.serviceInstances,
-      snapshot.operations,
-      snapshot.events,
-      snapshot.workers,
-      snapshot.incidents,
-    ].some((query) => query.isFetching),
-  );
-}
-
-function OverviewSourceCard({ snapshot }: { snapshot: OverviewSourceSnapshot }) {
-  const { connection } = snapshot;
-  return (
-    <div className="overview-source-card">
-      <div className="overview-source-heading">
-        <div>
-          <span className="source-badge">
-            {connection.kind === 'controlplane' ? 'PROD' : 'DEV'}
-          </span>
-          <h4>{connection.name}</h4>
-          <small>{connection.endpoint}</small>
-        </div>
-        <span className={['state-chip', statusClass(connection.status)].join(' ')}>
-          {connection.active ? connection.mode : statusLabel(connection.status)}
-        </span>
-      </div>
-      <div className="overview-source-facts">
-        <EvidenceRow label="KVM" value={overviewCountText(snapshot.instances)} />
-        <EvidenceRow label="Servicios" value={overviewCountText(snapshot.serviceInstances)} />
-        <EvidenceRow label="Activas / listas" value={overviewOperationalCount([snapshot], false)} />
-        <EvidenceRow label="Operaciones" value={overviewCountText(snapshot.operations)} />
-        <EvidenceRow label="Eventos" value={overviewCountText(snapshot.events)} />
-        <EvidenceRow label="Workers" value={overviewCountText(snapshot.workers, true)} />
-      </div>
-      <FreshnessIndicator
-        updatedAt={overviewSnapshotUpdatedAt([snapshot])}
-        fetching={overviewSnapshotFetching([snapshot])}
-        label="fuente"
-      />
-    </div>
-  );
-}
-
-function overviewCountText(
-  query: { data?: unknown; isPending: boolean; isError?: boolean },
-  workers = false,
-): string {
-  if (query.isPending && !query.data) return '…';
-  if (query.isError && !query.data) return 'No disponible';
-  if (query.data && typeof query.data === 'object' && !Array.isArray(query.data)) {
-    const page = (query.data as { page?: { total?: unknown } }).page;
-    if (typeof page?.total === 'number') return String(page.total);
-  }
-  const count = resourceItems(query).length;
-  return workers && count === 0 ? 'No publicado' : String(count);
-}
-
-function OverviewActivity({
-  snapshots,
-  onOpen,
-}: {
-  snapshots: OverviewSourceSnapshot[];
-  onOpen: (
-    item: Record<string, unknown>,
-    kind: RemoteRecordKind,
-    snapshot: OverviewSourceSnapshot,
-  ) => void;
-}) {
-  const records = snapshots
-    .flatMap((snapshot) => [
-      ...resourceItems(snapshot.operations).map((item) => ({ item, kind: 'operation', snapshot })),
-      ...resourceItems(snapshot.events).map((item) => ({ item, kind: 'event', snapshot })),
-    ])
-    .sort((left, right) => evidenceTimestamp(right.item) - evidenceTimestamp(left.item))
-    .slice(0, 8);
-  if (records.length === 0)
-    return (
-      <EvidenceState
-        title="Esperando actividad publicada"
-        reason="Las fuentes aún no han entregado operaciones o eventos para esta vista."
-      />
-    );
-  return (
-    <div className="overview-activity-list">
-      {records.map(({ item, kind, snapshot }, index) => (
-        <button
-          className="overview-activity-row overview-activity-button"
-          type="button"
-          key={`${snapshot.connection.id}-${kind}-${String((kind === 'event' ? item.event_id : item.operation_id) ?? index)}`}
-          onClick={() => onOpen(item, kind === 'operation' ? 'operation' : 'event', snapshot)}
-        >
-          <span
-            className={[
-              'activity-type',
-              kind === 'operation' ? 'activity-type-operation' : '',
-            ].join(' ')}
-          >
-            {kind === 'operation' ? 'OP' : 'EV'}
-          </span>
-          <div className="primary-cell">
-            <strong>
-              {kind === 'event'
-                ? humanize(firstRemoteValue(item, ['kind', 'code']))
-                : operationTitle(item)}
-            </strong>
-            <span>
-              {remoteText(item, ['instance_name', 'instance_id'], 'Instancia no publicada')}
-            </span>
-          </div>
-          <span className={['state-chip', statusClass(normalizedStatus(item))].join(' ')}>
-            {statusLabel(normalizedStatus(item))}
-          </span>
-          <span className="activity-source">{snapshot.connection.name}</span>
-          <time>
-            {formatRemoteDate(firstRemoteValue(item, ['occurred_at', 'updated_at', 'created_at']))}
-          </time>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function MetricCard({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
-  return (
-    <GlassSurface className="metric-card" interactive>
-      <span className="metric-icon">{icon}</span>
-      <span className="metric-label">{label}</span>
-      <strong>{value}</strong>
-    </GlassSurface>
-  );
-}
-
-function EvidenceRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="evidence-row">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
-  );
-}
-
-const modules = {
-  instances: ['INVENTORY', 'Instances', 'Inventario técnico publicado por IACP.'],
-  provisioning: [
-    'CONTROL PLANE',
-    'Provisioning',
-    'Solicitudes técnicas sujetas al contrato OpenAPI y a las decisiones de IACP.',
-  ],
-  operations: ['AUDIT TRAIL', 'Operations', 'Historial global de operaciones, estados y fases.'],
-  events: ['EVENT STREAM', 'Events', 'Feed incremental de eventos auditables con correlación.'],
-  workers: [
-    'TELEMETRY',
-    'Workers & Queues',
-    'Representación de Control Plane, queues y workers sin inferencias.',
-  ],
-  incidents: [
-    'RECOVERY',
-    'Incidents & Recovery',
-    'Diagnóstico y recuperación autorizada de estados inciertos.',
-  ],
-  users: [
-    'ADMINISTRATION',
-    'Users & Access',
-    'Identidades locales y permisos efectivos del tenant.',
-  ],
-  settings: [
-    'PREFERENCES',
-    'Settings',
-    'Preferencias de usuario y configuración funcional segura.',
-  ],
-} as const;
-
-export function ModulePage({ module }: { module: keyof typeof modules }) {
-  const session = useSession();
-  const [eyebrow, title, description] = modules[module];
-  return (
-    <PageFrame eyebrow={eyebrow} title={title} description={description}>
-      {!session.data?.authenticated && !session.isPending ? (
-        <LoginRequired />
-      ) : (
-        <EvidenceState
-          title="Datos no publicados"
-          reason="La ruta está disponible; esta capacidad aparece cuando IACP la publique y la sesión tenga permiso."
-        />
-      )}
-    </PageFrame>
-  );
 }
 
 const ACTIVE_CONNECTION_STORAGE_KEY = 'iacoc-v2-active-connection';
@@ -2339,12 +1828,6 @@ export function ApplicationsPage({ agentOnly = false }: { agentOnly?: boolean } 
   const workers = useServiceWorkers(connectionId, Boolean(session.data?.authenticated));
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [selectedService, setSelectedService] = useState<Record<string, unknown> | null>(null);
-  const isAdmin = session.data?.user?.role === 'Administrador';
-  const csrfToken = session.data?.csrfToken;
   useEffect(() => setServiceOffset(0), [connectionId]);
 
   const visibleApplications = (applications.data?.items ?? []).filter((item) =>
@@ -2363,66 +1846,6 @@ export function ApplicationsPage({ agentOnly = false }: { agentOnly?: boolean } 
   const pageDescription = agentOnly
     ? 'Catalog, lifecycle and published authentication state for Hermes Agent, OpenClaw and other IACP agents.'
     : 'IACP-published application catalog, service instances, jobs and workers. Provisioning runs in the shared Provisioning Studio.';
-
-  async function serviceAction(
-    action: 'retry' | 'cancel' | 'deliver' | 'delete',
-    item: Record<string, unknown>,
-  ) {
-    if (
-      !connectionId ||
-      !csrfToken ||
-      !isAdmin ||
-      busy ||
-      !isProvisionableApplicationId(item.application_id)
-    )
-      return;
-    const serviceId = String(item.service_id ?? item.id ?? '');
-    const job = (item.latest_job ?? item.job ?? item) as Record<string, unknown>;
-    const jobId = String(job.job_id ?? item.job_id ?? '');
-    const uncertain = String(job.status ?? '').toLowerCase() === 'uncertain';
-    const prompt =
-      action === 'delete'
-        ? 'Delete this service and request its lifecycle through IACP?'
-        : action === 'deliver'
-          ? 'Confirm that the service is configured and request delivery?'
-          : action === 'retry'
-            ? 'Request a retry for job ' + jobId + '?'
-            : 'Cancel job ' +
-              jobId +
-              '? If it is uncertain, confirm only after verifying that execution ended.';
-    if (!window.confirm(prompt)) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      let result;
-      if (action === 'retry')
-        result = await apiClient.retryServiceJob(connectionId, jobId, uncertain, csrfToken);
-      else if (action === 'cancel')
-        result = await apiClient.cancelServiceJob(connectionId, jobId, uncertain, csrfToken);
-      else if (action === 'deliver')
-        result = await apiClient.deliverService(connectionId, serviceId, csrfToken);
-      else result = await apiClient.deleteServiceInstance(connectionId, serviceId, csrfToken);
-      setNotice(
-        'IACP responded HTTP ' +
-          result.status +
-          '; the inventory will refresh with its published status.',
-      );
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] }),
-        queryClient.invalidateQueries({ queryKey: ['service-workers', connectionId] }),
-        queryClient.invalidateQueries({ queryKey: ['service-detail', connectionId] }),
-        queryClient.invalidateQueries({ queryKey: ['service-job', connectionId] }),
-        queryClient.invalidateQueries({ queryKey: ['service-provisioning', connectionId] }),
-      ]);
-    } catch (cause) {
-      setError(
-        cause instanceof ApiError ? cause.message : 'The service action could not be completed.',
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
 
   if (!session.data?.authenticated && !session.isPending)
     return (
@@ -2462,16 +1885,6 @@ export function ApplicationsPage({ agentOnly = false }: { agentOnly?: boolean } 
           connectionId={connectionId}
           onChange={setConnectionId}
         />
-        {notice ? (
-          <p className="form-success" role="status">
-            {notice}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        ) : null}
         <div className="module-toolbar">
           <span className="live-caption">
             <Activity size={14} /> Catalog, service inventory and workers use live IACP evidence.
@@ -2620,12 +2033,29 @@ export function ApplicationsPage({ agentOnly = false }: { agentOnly?: boolean } 
               const job = (item.latest_job ?? item.job ?? {}) as Record<string, unknown>;
               const jobStatus = String(job.status ?? item.job_status ?? '').toLowerCase();
               const serviceId = String(item.service_id ?? item.id ?? index);
+              const publishedServiceId =
+                typeof item.service_id === 'string' && item.service_id.trim()
+                  ? item.service_id
+                  : '';
               return (
                 <article className="service-instance-row" key={serviceId}>
                   <button
                     className="service-instance-main"
                     type="button"
-                    onClick={() => setSelectedService(item)}
+                    disabled={!connectionId || !publishedServiceId}
+                    aria-label={`Administrar ${remoteText(item, ['name', 'service_id', 'id'])}`}
+                    onClick={() => {
+                      if (!connectionId || !publishedServiceId) return;
+                      void navigate({
+                        to: '/app/resources/$kind/$resourceId',
+                        params: { kind: 'service', resourceId: publishedServiceId },
+                        search: {
+                          connection: connectionId,
+                          service: publishedServiceId,
+                          section: 'Application Settings',
+                        },
+                      });
+                    }}
                   >
                     <span className="service-instance-icon">
                       <AppWindow size={16} />
@@ -2667,42 +2097,6 @@ export function ApplicationsPage({ agentOnly = false }: { agentOnly?: boolean } 
           />
         </section>
       </GlassSurface>
-      {selectedService ? (
-        <DetailModal
-          open
-          title={remoteText(selectedService, ['name', 'service_id'], 'Service instance')}
-          subtitle="Application, lifecycle and domain state published by IACP. Secrets are omitted."
-          onClose={() => setSelectedService(null)}
-          className="record-detail-modal"
-        >
-          {connectionId && typeof selectedService.service_id === 'string' && (
-            <Link
-              className="button button-small"
-              to="/app/resources/$kind/$resourceId"
-              params={{ kind: 'service', resourceId: selectedService.service_id }}
-              search={{ connection: connectionId, section: 'Overview' }}
-            >
-              Administrar servicio
-            </Link>
-          )}
-          <ServiceDetailContent
-            service={selectedService}
-            application={applications.data?.items.find(
-              (application) => application.application_id === selectedService.application_id,
-            )}
-            connectionId={connectionId}
-            serviceId={String(selectedService.service_id ?? selectedService.id ?? '')}
-            canOperate={Boolean(isAdmin && !busy)}
-            canManageDomains={Boolean(
-              isAdmin &&
-              applications.data?.items.find(
-                (application) => application.application_id === selectedService.application_id,
-              )?.managed_dns === true,
-            )}
-            onAction={serviceAction}
-          />
-        </DetailModal>
-      ) : null}
     </PageFrame>
   );
 }
@@ -2897,7 +2291,7 @@ export function AgentManagementPanel({
   }
 
   return (
-    <section className="detail-section agent-management-panel" aria-label="Agente de IA">
+    <section className="portal-server-card agent-management-panel" aria-label="Agente de IA">
       <div className="detail-section-heading">
         <span className="eyebrow">AGENTE DE IA · {appId.toUpperCase()}</span>
         <strong>Operación y autenticación</strong>
@@ -3114,313 +2508,6 @@ export function AgentManagementPanel({
         <p className="muted-copy">Solo Administrator puede cambiar la autenticación del agente.</p>
       )}
     </section>
-  );
-}
-
-function ServiceDetailContent({
-  service: summary,
-  application,
-  connectionId,
-  serviceId,
-  canOperate,
-  canManageDomains,
-  onAction,
-}: {
-  service: Record<string, unknown>;
-  application?: Record<string, unknown>;
-  connectionId: string | null;
-  serviceId: string;
-  canOperate: boolean;
-  canManageDomains: boolean;
-  onAction: (
-    action: 'retry' | 'cancel' | 'deliver' | 'delete',
-    item: Record<string, unknown>,
-  ) => Promise<void>;
-}) {
-  const queryClient = useQueryClient();
-  const session = useSession();
-  const detail = useServiceDetail(connectionId, serviceId);
-  const service = detail.data?.item ?? summary;
-  const management = useManagementRead(
-    connectionId ?? '',
-    serviceId,
-    'management',
-    Boolean(connectionId && detail.data),
-    undefined,
-    'service',
-  );
-  const managementPolicy = management.isError ? undefined : management.data?.item;
-  const authorizedOperate = Boolean(canOperate && managementPolicy?.available === true);
-  const instanceId = String(service.instance_id ?? '');
-  const instance = useInstance(connectionId, instanceId, Boolean(instanceId));
-  const infra = instance.data?.item ?? {};
-  const publishedJobs = Array.isArray(service.jobs)
-    ? service.jobs.filter((entry): entry is Record<string, unknown> =>
-        Boolean(entry && typeof entry === 'object'),
-      )
-    : [];
-  const embeddedJob =
-    publishedJobs.at(-1) ??
-    (service.latest_job && typeof service.latest_job === 'object'
-      ? (service.latest_job as Record<string, unknown>)
-      : service.job && typeof service.job === 'object'
-        ? (service.job as Record<string, unknown>)
-        : {});
-  const job = useServiceJob(connectionId, String(embeddedJob.job_id ?? service.job_id ?? ''));
-  const latestJob = job.data?.item ?? embeddedJob;
-  const jobEvents = Array.isArray(latestJob.events)
-    ? (latestJob.events as Record<string, unknown>[])
-    : [];
-  const jobError = latestJob.error ?? latestJob.error_message;
-  const publishedUrls = ['access_url', 'application_url', 'public_url', 'url']
-    .map((key) => ({ key, value: service[key] }))
-    .filter((entry): entry is { key: string; value: string } => {
-      if (typeof entry.value !== 'string') return false;
-      try {
-        return new URL(entry.value).protocol === 'https:';
-      } catch {
-        return false;
-      }
-    });
-  const ips = Array.isArray(infra.ip_addresses)
-    ? infra.ip_addresses.filter((value): value is string => typeof value === 'string')
-    : [];
-  const access =
-    infra.access && typeof infra.access === 'object'
-      ? (infra.access as Record<string, unknown>)
-      : {};
-  return (
-    <>
-      <div className="detail-status-line">
-        <span className={['state-chip', statusClass(service.status)].join(' ')}>
-          {statusLabel(service.status)}
-        </span>
-        <span className="muted-copy">
-          Servicio · {remoteText(service, ['application_id', 'application'])}
-        </span>
-      </div>
-      <AgentManagementPanel
-        service={service}
-        application={application}
-        connectionId={connectionId}
-        serviceId={serviceId}
-        canOperate={authorizedOperate}
-      />
-      <AgentOAuthContinuation
-        connectionId={connectionId}
-        serviceId={serviceId}
-        applicationId={String(service.application_id ?? '')}
-        jobId={String(latestJob.job_id ?? '')}
-        job={latestJob}
-        authorized={authorizedOperate}
-        csrf={session.data?.csrfToken ?? undefined}
-        onChanged={() => {
-          void queryClient.invalidateQueries({
-            queryKey: ['service-job', connectionId, latestJob.job_id],
-          });
-          void queryClient.invalidateQueries({
-            queryKey: ['service-provisioning', connectionId, serviceId],
-          });
-          void queryClient.invalidateQueries({
-            queryKey: ['service-detail', connectionId, serviceId],
-          });
-        }}
-      />
-      {management.isPending ? (
-        <p role="status">Verificando permisos de administración publicados por IACP…</p>
-      ) : management.isError ? (
-        <EvidenceState
-          title="No se pudo verificar la administración del servicio"
-          reason="Las acciones se mantienen bloqueadas mientras la autorización de IACP sea desconocida."
-          tone="warning"
-        />
-      ) : managementPolicy?.available !== true ? (
-        <EvidenceState
-          title={
-            managementPolicy?.mode === 'self_managed'
-              ? 'El propietario administra este servicio'
-              : 'La administración del servicio no está disponible'
-          }
-          reason={String(
-            managementPolicy?.unavailable_reason ??
-              'IACP no ha concedido permisos de administración para esta aplicación.',
-          )}
-          tone="warning"
-        />
-      ) : null}
-      <section className="detail-section">
-        <div className="detail-section-heading">
-          <span className="eyebrow">APLICACIÓN</span>
-          <strong>Instancia de servicio</strong>
-        </div>
-        <div className="detail-fact-grid">
-          <DetailFact label="ID de servicio" value={remoteText(service, ['service_id', 'id'])} />
-          <DetailFact
-            label="Aplicación"
-            value={remoteText(service, ['application_id', 'application'])}
-          />
-          <DetailFact label="ID de instancia" value={remoteText(service, ['instance_id'])} />
-          <DetailFact
-            label="Estado de infraestructura"
-            value={remoteText(service, ['infrastructure_status'])}
-          />
-          <DetailFact
-            label="Trabajo"
-            value={remoteText(latestJob, ['job_id'], remoteText(service, ['job_id']))}
-          />
-          <DetailFact
-            label="Estado del trabajo"
-            value={remoteText(
-              latestJob,
-              ['status', 'normalized_status'],
-              remoteText(service, ['job_status']),
-            )}
-          />
-          <DetailFact
-            label="Creada"
-            value={formatRemoteDate(firstRemoteValue(service, ['created_at']))}
-          />
-          <DetailFact
-            label="Actualizada"
-            value={formatRemoteDate(firstRemoteValue(service, ['updated_at']))}
-          />
-        </div>
-        {detail.isError || job.isError ? (
-          <EvidenceState
-            title="Detalle de servicio o trabajo no disponible"
-            reason="IACP no devolvió el detalle solicitado."
-            tone="warning"
-          />
-        ) : null}
-        {authorizedOperate &&
-        detail.data &&
-        !detail.isError &&
-        isProvisionableApplicationId(service.application_id) ? (
-          <div className="service-row-actions">
-            {service.status === 'awaiting_customer' && service.credentials_available === false ? (
-              <button
-                type="button"
-                className="button button-small"
-                onClick={() => void onAction('deliver', service)}
-              >
-                Entregar
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="button button-small button-danger"
-              onClick={() => void onAction('delete', service)}
-            >
-              Eliminar
-            </button>
-            {latestJob.job_id &&
-            !job.isError &&
-            ['failed', 'blocked', 'uncertain'].includes(normalizedStatus(latestJob)) ? (
-              <button
-                type="button"
-                className="button button-small"
-                onClick={() => void onAction('retry', { ...service, latest_job: latestJob })}
-              >
-                Reintentar
-              </button>
-            ) : null}
-            {latestJob.job_id &&
-            !job.isError &&
-            ['queued', 'blocked', 'uncertain'].includes(normalizedStatus(latestJob)) ? (
-              <button
-                type="button"
-                className="button button-small"
-                onClick={() => void onAction('cancel', { ...service, latest_job: latestJob })}
-              >
-                Cancelar
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        {service.status === 'awaiting_customer' && service.credentials_available === true ? (
-          <EvidenceState
-            title="Entrega pendiente"
-            reason="El cliente debe reclamar las credenciales por el canal autorizado de IACP."
-          />
-        ) : null}
-        {typeof jobError === 'string' && jobError ? (
-          <div className="detail-callout">
-            <span className="eyebrow">ÚLTIMO ERROR PUBLICADO</span>
-            <p>{jobError}</p>
-          </div>
-        ) : null}
-        {jobEvents.length > 0 ? (
-          <div className="detail-fact-grid">
-            {jobEvents.map((event, index) => (
-              <DetailFact
-                key={String(event.event_id ?? index)}
-                label={remoteText(event, ['event', 'kind', 'status'])}
-                value={formatRemoteDate(firstRemoteValue(event, ['occurred_at', 'created_at']))}
-              />
-            ))}
-          </div>
-        ) : null}
-      </section>
-      <section className="detail-section">
-        <div className="detail-section-heading">
-          <span className="eyebrow">ACCESO</span>
-          <strong>Aplicación y conexión</strong>
-        </div>
-        <div className="detail-fact-grid">
-          <DetailFact
-            label="IP publicada"
-            value={ips.join(', ') || (instance.isError ? 'Detalle no disponible' : 'No publicada')}
-          />
-          <DetailFact
-            label="VMID"
-            value={remoteText(infra, ['vmid'], remoteText(service, ['vmid']))}
-          />
-          <DetailFact
-            label="Nodo"
-            value={remoteText(infra, ['node', 'target_node'], remoteText(service, ['node']))}
-          />
-          <DetailFact
-            label="SSH"
-            value={
-              access.ssh_authenticated === true
-                ? `Autenticación verificada (${remoteText(access, ['username'])})`
-                : 'Sin verificación publicada'
-            }
-          />
-        </div>
-        {publishedUrls.length ? (
-          <div className="published-link-list">
-            {publishedUrls.map(({ key, value }) => (
-              <a key={key} href={value} target="_blank" rel="noreferrer noopener">
-                <span>{key.replaceAll('_', ' ')}</span>
-                <strong>{value}</strong>
-                <ArrowUpRight size={15} />
-              </a>
-            ))}
-          </div>
-        ) : (
-          <EvidenceState
-            title="URL de aplicación no publicada"
-            reason="IACP no incluyó una URL HTTPS de acceso en el registro de servicio."
-          />
-        )}
-        {instance.isError ? (
-          <EvidenceState
-            title="Detalle KVM no disponible"
-            tone="warning"
-            reason="No se pudo correlacionar la instancia de servicio con su inventario técnico."
-          />
-        ) : null}
-      </section>
-      {connectionId && serviceId ? (
-        <ServiceDomainsPanel
-          key={connectionId + ':' + serviceId}
-          connectionId={connectionId}
-          serviceId={serviceId}
-          canOperate={canManageDomains && authorizedOperate}
-        />
-      ) : null}
-    </>
   );
 }
 

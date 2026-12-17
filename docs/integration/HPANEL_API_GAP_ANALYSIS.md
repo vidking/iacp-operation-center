@@ -1,5 +1,57 @@
 # Matriz de paridad de administración de VPS
 
+## Corte post-RC19 · integración y rutas activas (17 de diciembre de 2026)
+
+La revisión de RC19 (`6b691c2`) se conserva como base visual. DEV responde `200` en `/openapi.json`; el SHA-256 efectivo es `0ce0db51d804355bf241948071aba28fb4a7977e82a5adf505f63134179515c9` y publica 96 rutas. El checkout de IACoC y el contenedor del laboratorio se contrastaron con ese documento.
+
+El Control Plane publicado incluye `GET /v1/service-instances/{service_id}/releases` y `POST /v1/service-instances/{service_id}/release-operations`. RC19 ya los presentó en el inventario, pero su adaptador BFF quedó en el stash. El BFF RC20 integra las dos rutas con huellas OpenAPI, validación del recurso, transición y scope publicados por IACP, clave de idempotencia y seguimiento de operación. La pantalla solo confirma la versión al observar tanto la operación exitosa como la receta destino publicada. El schema de respuesta GET sigue vacío en OpenAPI; el DTO interno del adaptador está validado y no se trata como contrato generado.
+
+### Preparación independiente por capacidad · RC20
+
+Los estados describen dimensiones distintas; `UI_READY` no habilita una mutación LIVE.
+
+| Capacidad | UI | Adaptador | Contrato DEV | LIVE verificado | Aprobación visual | Dependencia |
+| --- | --- | --- | --- | --- | --- | --- |
+| Compose, proyectos y contenedores | UI_READY | ADAPTER_READY | CONTRACT_INTEGRATED | Pendiente de sesión local autorizada y campaña | Pendiente | Historial completo de revisiones |
+| Variables y secretos declarados | UI_READY | ADAPTER_READY | CONTRACT_INTEGRATED | Pendiente de sesión local autorizada y campaña | Pendiente | Entorno efectivo del contenedor aún no publicado |
+| Logs | UI_READY | ADAPTER_READY | CONTRACT_INTEGRATED | Pendiente de sesión local autorizada y campaña | Pendiente | Terminal/streaming independiente |
+| Releases Hermes | UI_READY | ADAPTER_READY | CONTRACT_INTEGRATED | Pendiente de admisión y recurso desechable | Pendiente | Cambios de actualización de otros productos |
+| Hermes/OpenClaw, proveedores y modelos | UI_READY | ADAPTER_READY | CONTRACT_INTEGRATED parcialmente | Pendiente de credencial local/API autorizada | Pendiente | Schema de respuesta de modelos y prueba funcional |
+| n8n/Nextcloud, configuración contextual | UI_READY | ADAPTER_READY | CONTRACT_INTEGRATED parcialmente | Pendiente de sesión local autorizada | Pendiente | Capacidades específicas por producto |
+| Registries y catálogo Docker | UI_READY | ADAPTER_READY | BACKEND_PENDING | No disponible | Pendiente | Custodia de credenciales e instalación en KVM existente |
+| Consola/terminal de KVM o aplicación | UI_READY | ADAPTER_READY | BACKEND_PENDING | No disponible | Pendiente | Contrato de sesiones auditables |
+| Backups independientes | UI_READY | ADAPTER_READY | BACKEND_PENDING | No disponible | Pendiente | Inventario, política, retención y restore |
+| Firewall y snapshots | UI_READY | ADAPTER_READY | CONTRACT_INTEGRATED | Pendiente de admisión y recurso desechable | Pendiente | Validación física y semántica publicada |
+
+La tabla de brechas más abajo documenta los schemas faltantes y criterios de aceptación para IACP. La GUI distingue explícitamente variables declaradas por IACP de variables efectivas del proceso/contenedor.
+
+Forgejo, consultado en modo lectura el 17 de diciembre: el ref `feat/plataforma-integral-dev` apunta a `7aa413c`, cuyo padre `35ccff6` incorpora el contrato de releases. El commit `7aa413c` agrega detalle de etapa y salida acotada cuando falla una actualización; aún no se atribuye a DEV ni a OpenAPI. `feat/consola-dominios-dev` apunta a `e476a61`; su presencia en Forgejo no publica sesiones de consola en DEV. No se modificó el checkout del Control Plane.
+
+| Capacidad | Estado frontend | Contrato DEV efectivo | Límite comprobado |
+| --- | --- | --- | --- |
+| Compose administrado y Compose observado | CONTRACT_INTEGRATED; workspace RC19 conservado | Proyectos, operaciones y resultado Compose | La definición observada se presenta aparte del borrador. La revisión expuesta es actual; DEV no publica una lista histórica completa de revisiones |
+| Variables y secretos | CONTRACT_INTEGRATED; editor por lotes RC19 | Entorno declarado/administrado por aplicación o proyecto | No existe en DEV una consulta de todas las variables efectivas del proceso o contenedor. La GUI lo declara explícitamente y no las infiere del Compose |
+| Logs | CONTRACT_INTEGRATED; visor RC19 reutilizado en aplicación y Docker | Logs acotados mediante operación de aplicación/contenedor | Sin sesión de terminal interactiva ni streaming publicado |
+| Releases de Hermes | CONTRACT_INTEGRATED; panel integrado en Application Settings | Inventario y operación de transición | DEV decide receta y scope. OpenClaw, n8n y Nextcloud no tienen transición equivalente en este contrato |
+| Revisiones | CONTRACT_INTEGRATED para revisión vigente y precondición | Revisión de proyecto/entorno en lecturas y mutaciones | No hay endpoint publicado de historial auditable de revisiones |
+| Firewall, OS, reinstalación, snapshots | CONTRACT_INTEGRATED / UI_READY según sección | Capacidades tipadas publicadas | La ejecución destructiva y los cambios requieren admisión y certificación física; no se usó una campaña en este corte |
+| Backups independientes | UI_READY, acciones no disponibles | BACKEND_PENDING | Snapshots permanecen separados; no se presentan como backups |
+| Terminal y consola web | UI_READY, acceso deshabilitado con explicación | BACKEND_PENDING | No hay contrato de sesión autorizado en DEV |
+
+La evidencia remota de `https://iacoc.cyberfuel.com/` entrega los mismos cuatro recursos estáticos que el laboratorio RC19: bundle principal `8f98552c…`, router `132394a1…`, runtime React `68547b09…` y CSS `f5a7c08f…` (hashes SHA-256 de respuestas). Esto confirma que la GUI pública sirve el mismo frontend RC19. No prueba el digest del contenedor Portainer, la sesión autenticada ni una mutación LIVE.
+
+## Corte RC19 · administración de productos y releases
+
+DEV publica 96 rutas y 115 operaciones; el hash del OpenAPI efectivo es `0ce0db51d804355bf241948071aba28fb4a7977e82a5adf505f63134179515c9`. El cambio `35ccff6` añade inventario de releases y actualización/reversión por receta aprobada.
+
+| Capacidad | Estado RC19 | Evidencia y dependencia |
+| --- | --- | --- |
+| Hermes | CONTRACT_INTEGRATED para autenticación y releases | `GET …/releases`, `POST …/release-operations` y lectura de operación; IACP decide scope, transición y snapshot |
+| OpenClaw | UI_READY para resumen, proveedor, modelo dinámico, autenticación e inferencia | Pairing, SSO y releases requieren capacidades específicas publicadas |
+| n8n / Nextcloud | UI_READY para configuración contextual, entorno, Docker, logs y dominios | No hay release Managed ni esquema de acceso completo común |
+| Backups | UI_READY | BACKEND_PENDING; snapshots no se reutilizan como backups |
+| Certificación Managed | AUTH_BLOCKED | La credencial local disponible produjo `401 AUTH_INVALID`; no se restablecieron usuarios ni se rotaron secretos |
+
 ## Corte RC18
 
 Forgejo y DEV coinciden en `7b0a80d`. `/docs` responde 200 y OpenAPI publica 94 rutas y 113 operaciones. Los cambios desde RC17 son `8101959` para capacidades, schemas de firewall y reinstalación, y `7b0a80d` para la autorización de Docker Managed en admisión y ejecución. El control del alcance se mantiene en IACP. La rama de agentes `93be948` y la rama de dominios `e476a61` no describen el runtime efectivo.

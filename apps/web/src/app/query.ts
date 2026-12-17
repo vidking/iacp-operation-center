@@ -681,6 +681,7 @@ export function useManagementRead(
   serviceId: string,
   view:
     | 'management'
+    | 'releases'
     | 'projects'
     | 'projectVariables'
     | 'environment'

@@ -5,6 +5,8 @@ import { z } from 'zod';
 const servicePath = '/v1/service-instances/{service_id}';
 
 export const managementRoutes = {
+  releases: ['GET', servicePath + '/releases'],
+  releaseChange: ['POST', servicePath + '/release-operations'],
   management: ['GET', servicePath + '/management'],
   revokeManagement: ['DELETE', servicePath + '/management'],
   projects: ['GET', servicePath + '/docker/projects'],
@@ -25,6 +27,32 @@ export const managementRoutes = {
 } as const;
 
 export type ManagementRoute = keyof typeof managementRoutes;
+
+const recipe = z.string().regex(/^[1-9][0-9]{0,2}$/);
+export const releaseChange = z
+  .object({
+    action: z.enum(['update', 'rollback']),
+    target_recipe: recipe,
+  })
+  .strict();
+
+export const releaseEvidence = z.object({
+  service_id: z.uuid(),
+  application_id: z.string(),
+  current_recipe: z.string(),
+  transitions: z.array(
+    releaseChange
+      .extend({
+        source_version: z.string(),
+        target_version: z.string(),
+        required_scope: z.enum(['update-application', 'rollback']),
+        permitted: z.boolean(),
+        available: z.boolean(),
+        precondition: z.string().nullable(),
+      })
+      .strip(),
+  ),
+});
 
 export const applicationAction = z.union([
   z.object({ action: z.enum(['status', 'start', 'stop', 'restart', 'recreate']) }).strict(),
