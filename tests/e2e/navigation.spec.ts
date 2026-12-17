@@ -1504,11 +1504,26 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
         ],
       };
     else if (path.endsWith('/validateProject')) {
+      const body = route.request().postDataJSON();
+      expect(body.name).toBe('automation-tools');
+      item =
+        body.compose === 'services: {}'
+          ? { valid: false, code: 'COMPOSE_SERVICE_REQUIRED', path: 'services' }
+          : { valid: true };
+    } else if (path.endsWith('/updateProject')) {
       expect(route.request().postDataJSON()).toEqual({
         name: 'automation-tools',
-        compose: 'services: {}',
+        expected_revision: 3,
+        compose: 'services:\n  worker:\n    image: redis:7.4\n',
       });
-      item = { valid: false, code: 'COMPOSE_SERVICE_REQUIRED', path: 'services' };
+      item = { guest_operation_id: 'fixture-compose-apply', status: 'queued' };
+    } else if (path.endsWith('/fixture-compose-apply')) {
+      item = {
+        guest_operation_id: 'fixture-compose-apply',
+        status: 'succeeded',
+        action: 'docker_apply',
+        result: { applied: true },
+      };
     } else if (path.endsWith('/revokeManagement')) {
       expect(route.request().postDataJSON()).toEqual({ confirm: true });
       managed = false;
@@ -1671,6 +1686,8 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await worker.getByRole('button', { name: 'Editar servicio', exact: true }).click();
   await worker.getByLabel('Tag', { exact: true }).fill('7.4');
   await worker.getByLabel('Puertos').fill('127.0.0.1:16379:6379/tcp');
+  await worker.getByLabel('Volúmenes').fill('worker-data:/data');
+  await worker.getByLabel('Redes').fill('default');
   await worker.getByLabel('Límite de memoria').fill('512m');
   await page.screenshot({
     path: testInfo.outputPath('compose-service-fixture.png'),
@@ -1686,6 +1703,8 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await expect(page.getByLabel('Compose YAML')).toContainText('x-fixture: kept');
   await expect(page.getByLabel('Compose YAML')).toContainText('redis:7.4');
   await expect(page.getByLabel('Compose YAML')).toContainText('127.0.0.1:16379:6379/tcp');
+  await expect(page.getByLabel('Compose YAML')).toContainText('worker-data:/data');
+  await expect(page.getByLabel('Compose YAML')).toContainText(/networks:\s*- default/);
   await expect(page.getByLabel('Compose YAML')).toContainText('512m');
   await page.getByLabel('Compose YAML').fill('services: {}');
   await page.getByRole('button', { name: 'Validar Compose', exact: true }).click();
@@ -1725,6 +1744,24 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   publishedRevision = projectRevision;
   await page.getByRole('button', { name: 'Actualizar evidencia' }).click();
   await expect(page.getByText('Revisión aplicada 3', { exact: true })).toBeVisible();
+  await expect(page.getByText(/La revisión cambió en IACP/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Validar Compose', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Implementar', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Cancelar cambios' }).click();
+  await page.getByRole('tab', { name: 'Editor .yaml' }).click();
+  const startDraft = page.getByRole('button', { name: 'Introducir borrador' });
+  if (await startDraft.isVisible()) await startDraft.click();
+  await page.getByLabel('Compose YAML').fill('services:\n  worker:\n    image: redis:7.4\n');
+  await page.getByRole('tab', { name: 'Editor visual' }).click();
+  await expect(page.getByText('redis:7.4', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Validar Compose', exact: true }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Implementar', exact: true }).click();
+  await expect(page.getByText(/IACP aceptó la solicitud. La revisión aplicada/)).toBeVisible();
+  await expect(page.getByText('IACP confirmó la revisión Compose 4.')).toHaveCount(0);
+  publishedRevision = 4;
+  await page.getByRole('button', { name: 'Actualizar evidencia' }).click();
+  await expect(page.getByText('IACP confirmó la revisión Compose 4.')).toBeVisible();
   await page.getByRole('button', { name: 'Cancelar cambios' }).click();
   await page.getByRole('button', { name: '← Proyectos' }).click();
   await page.getByRole('button', { name: 'Actualizar inventario' }).click();

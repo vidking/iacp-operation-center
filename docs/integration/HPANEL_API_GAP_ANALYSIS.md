@@ -1,5 +1,11 @@
 # Matriz de paridad de administración de VPS
 
+## Corte RC17
+
+El header de `/docs` confirma DEV `aceb3c1` y el OpenAPI sigue idéntico al snapshot RC16. En Forgejo, `feat/consola-dominios-dev` apunta a `e476a61` y `feat/plataforma-agentes-comercial-completion` a `93be948`. Sus cambios de matrices, publicación WAN y gateway no se atribuyen a DEV. Los contratos de consola, terminales, registries, catálogo Docker, instalación en VPS existente, contraseña root, backups y actualizaciones administradas siguen pendientes. Firewall invitado y snapshots conservan sus integraciones actuales. Reinstalación requiere garantías y respuesta de operación verificables.
+
+El workspace Compose usa la revisión original como precondición de escritura. La comparación conserva la referencia redactada de esa misma base. Se exige tanto el resultado `applied: true` de la operación correlacionada como la publicación de la revisión siguiente para anunciar que el cambio se aplicó.
+
 ## Corte RC16 — edición de servicios y entorno
 
 DEV sigue publicando 93 rutas y 112 operaciones. El OpenAPI efectivo tiene SHA-256 `6cca5770cd0b7d7391009f6df6aa60857b4c2c9400d9b35b092be656240ae274`; las rutas y operaciones coinciden con el snapshot RC15, pero `ManagementConfiguration` ahora publica un `scope` explícito. El último commit remoto de IACP leído fue `aceb3c1` en `feat/plataforma-integral-dev`. `api/compose_policy.py` confirma los campos Compose admitidos y las restricciones de imágenes, volúmenes, puertos, redes y dependencias.

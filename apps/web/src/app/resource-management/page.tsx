@@ -430,7 +430,11 @@ function ResourceWorkspace({
   );
   const actions = Array.isArray(policy?.actions) ? policy.actions : [];
 
-  async function run(command: Command, body: Record<string, unknown>) {
+  async function run(
+    command: Command,
+    body: Record<string, unknown>,
+    onQueued?: (operationId: string) => void,
+  ) {
     const authorized = command === 'revokeManagement' ? admin && managed && !pending : canRequest;
     if (!csrf || !authorized || !capabilities[command] || submitting.current) return false;
     submitting.current = true;
@@ -494,6 +498,7 @@ function ResourceWorkspace({
       }
       if (typeof item.guest_operation_id === 'string') {
         setOperationId(item.guest_operation_id);
+        onQueued?.(item.guest_operation_id);
         if (command === 'docker' && body.action === 'logs' && typeof body.container === 'string')
           setLogTarget({ operationId: item.guest_operation_id, container: body.container });
         if (body.action === 'inventory' && command === 'docker')

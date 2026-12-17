@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
 import { statusLabel } from '../format';
 import { useManagementRead } from '../query';
@@ -628,9 +628,18 @@ function ProjectWorkspace({
   const [logSearch, setLogSearch] = useState('');
   const [logsPaused, setLogsPaused] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const draftRevision = useRef<number | undefined>(undefined);
   const revision = typeof project?.revision === 'number' ? project.revision : undefined;
   const loadedCompose = typeof composeFile?.content === 'string' ? composeText : '';
+  const [draftBase, setDraftBase] = useState<{ revision?: number; reference: string }>();
+  const [submission, setSubmission] = useState<{ id: string; revision: number }>();
+  const draftOutdated = dirty && draftBase?.revision !== revision;
+  const applied =
+    submission &&
+    result?.guest_operation_id === submission.id &&
+    result?.action === 'docker_apply' &&
+    result?.status === 'succeeded' &&
+    resultRecord(result)?.applied === true &&
+    revision === submission.revision;
   const source = dirty ? draft : loadedCompose;
   const parsed = useMemo(() => parseComposeServices(source), [source]);
   const validation =
@@ -642,9 +651,20 @@ function ProjectWorkspace({
     canUpdate &&
     revision !== undefined &&
     dirty &&
+    !draftOutdated &&
     validated === draft &&
     validation?.valid === true,
   );
+
+  useEffect(() => {
+    if (!dirty) return;
+    function warnBeforeLeaving(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    window.addEventListener('beforeunload', warnBeforeLeaving);
+    return () => window.removeEventListener('beforeunload', warnBeforeLeaving);
+  }, [dirty]);
 
   useEffect(() => {
     if (!containers.length) {
@@ -659,7 +679,7 @@ function ProjectWorkspace({
   }, [containers]);
 
   function changeDraft(value: string) {
-    if (!dirty) draftRevision.current = revision;
+    if (!dirty) setDraftBase({ revision, reference: loadedCompose });
     setDirty(true);
     setDraft(value);
     setValidated(undefined);
@@ -674,18 +694,19 @@ function ProjectWorkspace({
   }
 
   async function applyDraft() {
-    if (!canApply || revision === undefined) return;
+    if (!canApply || draftBase?.revision === undefined) return;
     if (
       !window.confirm(
         `¿Aplicar Compose al proyecto ${projectName}? IACP puede recrear sus servicios.`,
       )
     )
       return;
-    const accepted = await run('updateProject', {
-      name: projectName,
-      compose: draft,
-      expected_revision: revision,
-    });
+    const expectedRevision = draftBase.revision;
+    const accepted = await run(
+      'updateProject',
+      { name: projectName, compose: draft, expected_revision: expectedRevision },
+      (id) => setSubmission({ id, revision: expectedRevision + 1 }),
+    );
     if (accepted) {
       setNotice(
         'IACP aceptó la solicitud. La revisión aplicada y los contenedores se confirmarán con evidencia actualizada.',
@@ -745,6 +766,7 @@ function ProjectWorkspace({
             disabled={!dirty}
             onClick={() => {
               setDirty(false);
+              setDraftBase(undefined);
               setDraft('');
               setValidated(undefined);
               setValidationAttempted(false);
@@ -890,10 +912,10 @@ function ProjectWorkspace({
               )}
             </>
           )}
-          {dirty && loadedCompose && (
+          {dirty && draftBase?.reference && (
             <details>
-              <summary>Comparar con la revisión activa redactada</summary>
-              <ComposeDifference reference={loadedCompose} proposed={draft} />
+              <summary>Comparar con la revisión base redactada</summary>
+              <ComposeDifference reference={draftBase.reference} proposed={draft} />
             </details>
           )}
           <section className="docker-environment-workspace">
@@ -925,8 +947,12 @@ function ProjectWorkspace({
                     .join(' · ') || 'IACP no confirmó la validación.'}
                 </span>
               )}
-              {notice && <span role="status">{notice}</span>}
-              {dirty && draftRevision.current !== revision && (
+              {applied ? (
+                <span role="status">IACP confirmó la revisión Compose {revision}.</span>
+              ) : (
+                notice && <span role="status">{notice}</span>
+              )}
+              {draftOutdated && !applied && (
                 <span role="status">
                   La revisión cambió en IACP. Descarta el borrador y vuelve a consultar antes de
                   editar.
@@ -942,6 +968,7 @@ function ProjectWorkspace({
               disabled={
                 !enabled ||
                 !canUpdate ||
+                draftOutdated ||
                 !draft.trim() ||
                 Boolean(parsed.error) ||
                 draft.length > 16384

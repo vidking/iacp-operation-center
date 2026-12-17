@@ -1,5 +1,14 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC17-QA · Revisión base de Compose y recuperación del laboratorio
+
+- DEV sirve `aceb3c1ac5d487fe363bdefb3e8d65cebce2effa` y su OpenAPI coincide con RC16. `/docs` respondió 200. Se verificó contract drift directamente contra DEV en Docker. Las ramas de dominios y agentes de Forgejo tienen trabajo adicional que esta revisión de DEV aún no incorpora. [Matriz de capacidades](../integration/HPANEL_API_GAP_ANALYSIS.md).
+- El workspace Docker conserva la revisión base y la referencia redactada del borrador. Un cambio remoto bloquea validar e implementar sobre esa base. La implementación usa la revisión base como precondición. La confirmación de aplicación exige el resultado positivo de la operación identificada y la revisión esperada que publica IACP.
+- El laboratorio en `http://localhost:5183` se recuperó desde la configuración del contenedor previo porque sus archivos temporales de Compose ya no existían. La configuración reconstruida está en `/tmp/iacoc-acceptance-rc16.compose.json`. Los volúmenes originales `iacoc-acceptance-data` y `iacoc-acceptance-keyring` se montaron en la imagen RC16 publicada. Readiness y acceso Chromium sin sesión respondieron HTTP 200. En el mismo listener, `--disable-crashpad-for-testing` reproduce `ERR_ABORTED`. El runner estándar navega correctamente. [Evidencias RC17](../evidence/rc17/README.md).
+- La credencial local disponible en Secret Service recibió `401 AUTH_INVALID` en la GUI del laboratorio. La lectura autenticada y la campaña Managed quedan pendientes. Antes del alta, comprobar el acceso local y confirmar con IACP la ausencia de campañas mutativas incompatibles según el [runbook](../validation/LIVE_GUI_CERTIFICATION_RUNBOOK.md).
+- El conteo de RC16 era un subtotal. La ejecución completa de workspace suma 85 pruebas: BFF 46, web 23, cliente API 7 y contratos 9. RC15 tenía 83 y el diff añade una prueba de BFF y una de contratos sin retirar suites. Persistencia ejecuta solo BFF.
+- Validación Docker: lint, TypeScript, 85 pruebas de workspace, build y 122 escenarios Playwright aprobados. La sesión de terminal se desconectó durante el E2E y se recogió el resumen final desde los logs del mismo contenedor. Persistencia 46/46. La repetición focalizada incorporó comprobaciones explícitas de puertos, redes y volúmenes a la regresión Compose y pasó en los cinco tamaños. OpenAPI DEV sin deriva. Compose de Portainer validado por interpolación local.
+
 ## RC16-QA · scopes Managed, editor visual Compose y resumen VPS (15 de diciembre de 2026)
 
 - Rama `feat/iacoc-hpanel-visual-rebuild`, código RC16 commit `dd6e55bacda8a42dfc9693bddca79713c0884bad`, publicado por fast-forward desde RC15 `69158d2`. Tag Git/OCI `2.0.0-rc.16-qa-dd6e55b`.
