@@ -384,7 +384,7 @@
     "state": "integrada",
     "surface": "Configuración de aplicación: entrega explícita solo cuando el servicio espera al cliente y no hay credenciales pendientes",
     "gui": "Control condicionado por estado y credentials_available; prueba de componente, Chromium LIVE pendiente",
-    "physical": "El flujo del orquestador está disponible; la certificación de IACoC queda pendiente"
+    "physical": "Campaña IACP 20261218043654: entrega PASS para n8n, Nextcloud, Hermes y OpenClaw; GUI IACoC pendiente"
   },
   "retrieve_service_credentials_v1_service_instances__service_id__credentials_post": {
     "endpoint": "POST /v1/service-instances/{service_id}/credentials",
@@ -395,7 +395,7 @@
     "endpoint": "GET /v1/service-instances/{service_id}/management",
     "state": "integrada",
     "surface": "Configuración contextual de aplicaciones",
-    "physical": "IACP n8n en 1e853de; GUI física pendiente"
+    "physical": "Campaña IACP 20261218040657: n8n 14/14, scope Managed PASS; campaña 20261218043654: gestión Managed PASS en n8n, Nextcloud, Hermes y OpenClaw; GUI IACoC pendiente"
   },
   "revoke_service_management_v1_service_instances__service_id__management_delete": {
     "endpoint": "DELETE /v1/service-instances/{service_id}/management",
@@ -416,7 +416,7 @@
     "endpoint": "POST /v1/service-instances/{service_id}/guest-operations",
     "state": "integrada",
     "surface": "Seguimiento de operaciones",
-    "physical": "IACP n8n en 1e853de; GUI física pendiente"
+    "physical": "Campaña IACP 20261218043654: lectura de entorno PASS en n8n, Nextcloud, Hermes y OpenClaw; GUI IACoC pendiente"
   },
   "retained_addresses_v1_network_retained_addresses_get": {
     "endpoint": "GET /v1/network/retained-addresses",
@@ -438,7 +438,7 @@
     "endpoint": "GET /v1/service-instances/{service_id}/environment",
     "state": "integrada",
     "surface": "Entorno, validación y secretos enmascarados",
-    "physical": "IACP n8n en 1e853de; GUI física pendiente"
+    "physical": "Campaña IACP 20261218043654: PATCH aplicado/verificado en n8n, Nextcloud y Hermes; OpenClaw tuvo GUEST_OPERATION_TIMEOUT a 600 s, reintento idéntico PASS en 111 s; persistencia/reinicio de OpenClaw sin verificar; GUI IACoC pendiente"
   },
   "change_service_environment_v1_service_instances__service_id__environment_patch": {
     "endpoint": "PATCH /v1/service-instances/{service_id}/environment",
@@ -494,7 +494,8 @@
   "docker_project_list_v1_service_instances__service_id__docker_projects_get": {
     "endpoint": "GET /v1/service-instances/{service_id}/docker/projects",
     "state": "integrada",
-    "surface": "Docker Manager y workspace Compose"
+    "surface": "Docker Manager y workspace Compose",
+    "physical": "Campaña IACP 20261218043654: inventario PASS n8n, Nextcloud y Hermes; OpenClaw no ejecutado; edición/aplicación Compose e integración GUI IACoC pendientes"
   },
   "docker_project_create_v1_service_instances__service_id__docker_projects_post": {
     "endpoint": "POST /v1/service-instances/{service_id}/docker/projects",
@@ -535,7 +536,7 @@
     "endpoint": "GET /v1/guest-operations/{guest_operation_id}",
     "state": "integrada",
     "surface": "Seguimiento de operaciones",
-    "physical": "IACP n8n en 1e853de; GUI física pendiente"
+    "physical": "Campaña IACP 20261218043654: seguimiento de operación de entorno PASS en n8n, Nextcloud y Hermes; OpenClaw tuvo timeout intermitente y reintento exitoso; GUI IACoC pendiente"
   },
   "service_workers_v1_service_workers_get": {
     "endpoint": "GET /v1/service-workers",
