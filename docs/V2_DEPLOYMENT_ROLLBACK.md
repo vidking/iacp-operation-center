@@ -1,6 +1,20 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA más reciente es **2.0.0-rc23-lifecycle-qa-c2b7f30**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+La candidata QA más reciente es **2.0.0-rc24-owner-admin-qa-941ea32**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+
+## RC24 QA · administración del propietario e integración por operación
+
+- Commit funcional `941ea325563e247bb090cd0fd21b67bc2e1d7a55`, rama `feat/iacoc-hpanel-visual-rebuild`; tag Git/OCI `2.0.0-rc24-owner-admin-qa-941ea32`.
+- Imagen: `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc24-owner-admin-qa-941ea32`.
+- Índice OCI: `sha256:7d9483e8e58663203d9b5b407b380673105321f83b53a41e8a8707cbd933eee5`; manifiesto `linux/amd64`: `sha256:f428b9a9986e087362c27d096fe904ee4f293ab3cfe3762f319ce8f10eb8831f`.
+- Valor exacto para Portainer: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:7d9483e8e58663203d9b5b407b380673105321f83b53a41e8a8707cbd933eee5`.
+- Registry confirmó el índice y la plataforma; pull autenticado por digest e inspección confirmaron `linux/amd64`, `org.opencontainers.image.version=2.0.0-rc24-owner-admin-qa` y revisión `941ea325563e247bb090cd0fd21b67bc2e1d7a55`.
+- Calidad: `./scripts/validate.sh` PASS (124/124 Playwright); `./scripts/validate-persistence.sh` PASS (52/52 BFF); `npm run contract:drift` consultó OpenAPI DEV desde el runner y obtuvo `OPENAPI_DRIFT_CLEAR` (96 rutas, 115 operaciones, SHA-256 `a7fed731e424194345cbf30f0313667814b5ece0876c868af6b6cadc080a49df`). La matriz por operationId deja una sola operación sin integración: `POST /v1/service-instances/{service_id}/credentials`, cuya respuesta no describe de forma segura el recibo que puede contener secretos.
+- Smoke del digest aislado, `--network none`, rootfs read-only, capabilities eliminadas y almacenamiento temporal: `/`, `/health/live`, `/health/ready` HTTP 200 y API de conexiones anónima HTTP 401. Compose empresarial pasó `config --quiet` con placeholders; no se cambió la Stack de Portainer.
+- El laboratorio `http://localhost:5183` ejecuta el digest y está healthy. Se conservaron `iacoc-acceptance-data` (SQLite) y `iacoc-acceptance-keyring`; raíz/readiness 200 y API anónima 401. Chromium Playwright recorrió la raíz y `/app/overview`; sin sesión ambos mostraron “Sesión requerida”. Evidencia `LOCAL_OCI · ANÓNIMO`: [captura y alcance](evidence/rc24/README.md). No se reclama GUI LIVE autenticada ni certificación física de estos flujos.
+- Rollback empresarial a RC23: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:9e3e4d3403f6b87f8baaaaff49f55e571936a46162584df7c395b1f238eb31a1`. El usuario debe registrar el digest realmente activo antes de cualquier redeploy y conservar configuración, SQLite y keyring.
+- Rollback del laboratorio, sin eliminar volúmenes: `docker compose -p iacoc-acceptance -f /tmp/iacoc-acceptance-rc24-before-published.compose.json up -d --no-deps --wait portal`. Ese Compose restaura la imagen local previa `2.0.0-rc24-local`.
+- Handoff actualizado en [SESSION_HANDOFF.md](engineering/SESSION_HANDOFF.md). No se ejecutaron mutaciones DEV ni se modificó PROD, Tailscale, el repositorio IACP o la Stack empresarial.
 
 ## RC23 lifecycle QA · acciones del VPS desde resumen, aplicación e inventario
 

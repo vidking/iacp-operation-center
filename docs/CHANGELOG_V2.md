@@ -1,6 +1,6 @@
 # Changelog V2
 
-## 2026-12-18 · RC24 QA · validaciones completas, publicación en curso
+## 2026-12-18 · RC24 QA · administración del propietario y cobertura DEV
 
 - Adopta el valor predeterminado de administración del propietario publicado por IACP. Llegar a la revisión del wizard exige una acción independiente para enviar el alta.
 - Incorpora la descarga de la CA pública del piloto para servicios por IP, con validación X.509 y huella SHA-256. El Explorer ejecuta la consulta DEV del catálogo de esquemas y reserva la CA PEM para el workspace TLS.
@@ -8,7 +8,9 @@
 - Conecta las ofertas de dominio y las acciones delegables del propietario a sus contratos respectivos. Los códigos de emparejamiento se muestran una sola vez en la GUI, permanecen en memoria de la vista y no se recuperan desde inventarios.
 - Integra la entrega del servicio solo en el estado publicado `awaiting_customer` con `credentials_available=false`. La interfaz distingue aceptación HTTP de entrega completada; la verificación sigue leyendo el estado de IACP.
 - Añade una matriz por operación OpenAPI y un listado generado de tareas de integración. Los resultados físicos de IACP se registran por separado de la verificación de IACoC.
-- La recuperación de credenciales permanece pendiente: el contrato DEV publica una respuesta vacía para una operación que devuelve secretos y no define una interfaz segura de recibo y custodia. `./scripts/validate.sh`, `./scripts/validate-persistence.sh` y el drift OpenAPI DEV ya aprobaron; RC23 sigue como referencia OCI publicada hasta concluir la nueva publicación.
+- La recuperación de credenciales permanece pendiente: el contrato DEV publica una respuesta vacía para una operación que devuelve secretos y no define una interfaz segura de recibo y custodia. La matriz por operación mantiene este endpoint como la única tarea de integración pendiente.
+- Calidad: `./scripts/validate.sh` PASS (124/124 Playwright), `./scripts/validate-persistence.sh` PASS (52/52 BFF), OpenAPI drift DEV PASS. OCI linux/amd64 publicada y descargada por digest. El smoke de Chromium del laboratorio fue anónimo; los flujos nuevos aún no tienen `LIVE_GUI_READ_PASS` ni certificación física desde IACoC.
+- Tag `2.0.0-rc24-owner-admin-qa-941ea32`; `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:7d9483e8e58663203d9b5b407b380673105321f83b53a41e8a8707cbd933eee5`. Rollback a RC23: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:9e3e4d3403f6b87f8baaaaff49f55e571936a46162584df7c395b1f238eb31a1`.
 
 ## 2026-12-17 · RC22 QA: domain evidence and guarded reinstall
 
