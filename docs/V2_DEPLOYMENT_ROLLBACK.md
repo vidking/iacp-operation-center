@@ -1,6 +1,16 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA vigente es **2.0.0-rc.23**. El usuario realizará el redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+La candidata QA más reciente es **2.0.0-rc23-lifecycle-qa-c2b7f30**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+
+## RC23 lifecycle QA · acciones del VPS desde resumen, aplicación e inventario
+
+- Commit funcional `c2b7f30002925c401b7f16b345b5be0f6e4145a3`, rama `feat/iacoc-hpanel-visual-rebuild`; tag Git/OCI `2.0.0-rc23-lifecycle-qa-c2b7f30`.
+- Índice OCI `sha256:9e3e4d3403f6b87f8baaaaff49f55e571936a46162584df7c395b1f238eb31a`; manifiesto `linux/amd64` `sha256:0bd69c4f3375110ac1bd1d2d73949f29d142bdfe3ec4e9ed2d872a7526b5b60b`. Se comprobó pull autenticado por índice, arquitectura, versión y revisión.
+- `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:9e3e4d3403f6b87f8baaaaff49f55e571936a46162584df7c395b1f238eb31a1`.
+- La imagen digest arrancó aislada con rootfs read-only, red `none` y almacenamiento efímero: `/`, `/health/live`, `/health/ready` HTTP 200; `/api/v2/connections` sin sesión HTTP 401. `deploy/portainer/docker-compose.yml config --quiet` pasó con placeholders. El laboratorio `localhost:5183` ahora ejecuta el digest nuevo, healthy, con los mismos volúmenes SQLite/keyring; Chromium revalidó la barra desde rutas de servicio, VPS e inventario sin emitir mutaciones.
+- `./scripts/validate.sh` PASS, 123/123 Playwright; `./scripts/validate-persistence.sh` PASS, 49/49. La confirmación destructiva, elegibilidad y alcance se verifican en pruebas GUI locales; el recurso LIVE observado está encendido, por lo que no se abrió el diálogo ni se intentó eliminarlo. No se certifica mutación física ni aceptación empresarial.
+- Estado empresarial de este corte: `authenticated=false`; la navegación anónima observó `/assets/index-jxB40LNN.js`, pero no pudo determinar la versión semántica. El asset local de la candidata es distinto. El login empresarial queda pendiente de credencial restablecida en el gestor autorizado; no se usaron los valores del archivo de secretos tras el incidente de exposición descrito sin valores en [la auditoría RC23](audits/PORTAL_LIVE_ACCEPTANCE_RC23.md). No se modificó Portainer.
+- Rollback: volver a `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:1df52b78b180cafb43ebf10524cb57b855e20160c3ac7bb3b3b8827e47db57dc` y desplegar manualmente conservando configuración, SQLite y keyring. Para revertir solo el laboratorio: `docker compose -p iacoc-acceptance -f /tmp/iacoc-acceptance-rc23.compose.json up -d --no-deps --wait portal`.
 
 ## RC23-QA · auditoría LIVE y ciclo de vida
 
