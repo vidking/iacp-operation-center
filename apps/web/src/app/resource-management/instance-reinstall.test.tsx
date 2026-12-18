@@ -89,7 +89,7 @@ describe('workspace de reinstalación', () => {
     expect(confirm).toHaveBeenCalledOnce();
   });
 
-  it('bloquea una KVM protegida y bloquea la vista de servicio administrado', () => {
+  it('no presenta el formulario destructivo cuando IACP publica restricciones', () => {
     const protectedView = render(
       <QueryClientProvider client={new QueryClient()}>
         <InstanceReinstall
@@ -107,11 +107,13 @@ describe('workspace de reinstalación', () => {
         />
       </QueryClientProvider>,
     );
-    expect(screen.getByRole('button', { name: 'Reinstalar y borrar datos' })).toBeDisabled();
-    expect(screen.getByText('Instancia protegida')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Reinstalar y borrar datos' })).toBeNull();
+    expect(screen.getByText('IACP protege este VPS y no permite reinstalarlo.')).toBeVisible();
+    fireEvent.click(screen.getByText('Detalles de diagnóstico'));
+    expect(screen.getByText('INSTANCE_PROTECTED')).toBeVisible();
     protectedView.unmount();
     show({ isService: true });
-    expect(screen.getByRole('button', { name: 'Reinstalar y borrar datos' })).toBeDisabled();
-    expect(screen.getByText(/No se ofrece reinstalación desde un servicio/i)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Reinstalar y borrar datos' })).toBeNull();
+    expect(screen.getByText(/se solicita desde el VPS/i)).toBeVisible();
   });
 });

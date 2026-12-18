@@ -94,6 +94,7 @@ import {
   ApplicationProvisioningUnavailable,
   ConnectionUnavailableError,
   deleteInstance,
+  isIacpCleanupCandidate,
   createServiceInstance,
   domainAvailability,
   domainGrants,
@@ -2960,15 +2961,18 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     if (!parsed.success || !key.success)
       return error(reply, 400, 'INVALID_REQUEST', 'La eliminación no cumple el contrato.', request);
     try {
-      const power = await getInstancePower(database, config, connectionId, instanceId);
-      if (power.power_state !== 'stopped') {
-        return error(
-          reply,
-          409,
-          'INSTANCE_NOT_STOPPED',
-          'La instancia debe estar confirmada como apagada antes de eliminarla.',
-          request,
-        );
+      const current = await getInstance(database, config, connectionId, instanceId);
+      if (!isIacpCleanupCandidate(current)) {
+        const power = await getInstancePower(database, config, connectionId, instanceId);
+        if (power.power_state !== 'stopped') {
+          return error(
+            reply,
+            409,
+            'INSTANCE_NOT_STOPPED',
+            'La instancia debe estar confirmada como apagada antes de eliminarla.',
+            request,
+          );
+        }
       }
       const result = await deleteInstance(database, config, {
         connectionId,

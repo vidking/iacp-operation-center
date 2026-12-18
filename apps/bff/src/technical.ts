@@ -91,6 +91,24 @@ export type RemoteImage = {
 export type RemoteNetworkProfile = Record<string, unknown>;
 
 export type RemoteInstance = Record<string, unknown>;
+
+/**
+ * IACP permits destroying only these two non-running provisioning states without
+ * a stopped-power observation. The upstream still verifies the plan, leases,
+ * and physical absence before it accepts the cleanup.
+ */
+export function isIacpCleanupCandidate(instance: RemoteInstance): boolean {
+  const status = String(instance.normalized_status ?? instance.status ?? '').toLowerCase();
+  if (!Object.hasOwn(instance, 'vmid')) return false;
+  if (instance.vmid === null) return status === 'failed' || status === 'uncertain';
+  return (
+    status === 'planned' &&
+    typeof instance.vmid === 'number' &&
+    Number.isInteger(instance.vmid) &&
+    instance.vmid > 0
+  );
+}
+
 export type RemoteOperation = Record<string, unknown>;
 export type RemoteEvent = Record<string, unknown>;
 export type RemoteIncident = {

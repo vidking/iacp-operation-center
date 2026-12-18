@@ -11,6 +11,17 @@ const session = {
   csrfToken: 'test-csrf',
 };
 
+const lifecycleContract = {
+  document: {
+    paths: {
+      '/v1/instances/{instance_id}': { delete: {} },
+      '/v1/instances/{instance_id}/power/start': { post: {} },
+      '/v1/instances/{instance_id}/power/shutdown': { post: {} },
+      '/v1/instances/{instance_id}/power/reboot': { post: {} },
+    },
+  },
+};
+
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/v2/session', (route) => route.fulfill({ json: session }));
   await page.route('**/api/v2/overview', (route) =>
@@ -28,6 +39,15 @@ test.beforeEach(async ({ page }) => {
     }),
   );
   await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/v2/openapi?**', (route) => route.fulfill({ json: lifecycleContract }));
+  await page.route('**/api/v2/service-instances?**', (route) =>
+    route.fulfill({
+      json: {
+        items: [],
+        page: { total: 0, limit: 100, offset: 0, nextOffset: null },
+      },
+    }),
+  );
   await page.route('**/api/v2/environments**', (route) =>
     route.fulfill({
       json: {
@@ -215,8 +235,14 @@ test('abre el ciclo de vida de una instancia con IP y acceso publicados', async 
   });
   await page.route('**/api/v2/instances/*/power/shutdown?**', (route) => {
     instance.power_state = 'stopped';
-    return route.fulfill({ status: 202, json: { status: 202, result: {} } });
+    return route.fulfill({
+      status: 202,
+      json: { status: 202, result: { operation_id: 'fixture-power-shutdown' } },
+    });
   });
+  await page.route('**/api/v2/operations/fixture-power-shutdown?**', (route) =>
+    route.fulfill({ json: { item: { status: 'succeeded' } } }),
+  );
   await page.route('**/api/v2/instances?**', (route) =>
     route.fulfill({
       json: {
@@ -294,12 +320,22 @@ test('abre el ciclo de vida de una instancia con IP y acceso publicados', async 
   await expect(detail.getByText('fixture-password-never-display')).toHaveCount(0);
   await detail.screenshot({ path: testInfo.outputPath('instance-detail.png') });
   page.on('dialog', async (confirmation) => {
-    expect(confirmation.message()).toContain(instance.instance_id);
+    expect(confirmation.message()).toContain(instance.name);
     await confirmation.accept();
   });
   await detail.getByRole('button', { name: 'Apagar' }).click();
   await expect(detail.getByRole('button', { name: 'Encender' })).toBeEnabled();
-  await detail.getByRole('button', { name: 'Eliminar' }).click();
+  const remove = detail.getByRole('button', { name: 'Eliminar' });
+  await expect(remove).toBeEnabled();
+  await remove.click();
+  const deleteDialog = page.getByRole('dialog', { name: 'Eliminar VPS' });
+  await expect(deleteDialog).toContainText('IACP elimina este VPS.');
+  const confirmRemoval = deleteDialog.getByRole('button', { name: 'Confirmar eliminación' });
+  await expect(confirmRemoval).toBeDisabled();
+  await deleteDialog.getByLabel('Para confirmar, escribe el nombre del VPS').fill(instance.name);
+  await expect(confirmRemoval).toBeEnabled();
+  await expect.poll(() => deletion).toBeNull();
+  await confirmRemoval.click();
   await expect.poll(() => deletion).toEqual({ confirm: true });
 });
 
@@ -1007,7 +1043,12 @@ test('bloquea energía y eliminación mientras IACP publica una operación activ
     route.fulfill({ json: { connectionId: connection.id, item: instance } }),
   );
   await page.route('**/api/v2/instances/instance-active-operation-1/power**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, item: { power_state: 'running' } } }),
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: { power_state: 'running', mutations_available: false },
+      },
+    }),
   );
   await page.route('**/api/v2/instances/instance-active-operation-1/network**', (route) =>
     route.fulfill({
@@ -1032,12 +1073,10 @@ test('bloquea energía y eliminación mientras IACP publica una operación activ
   await page.getByRole('button', { name: 'Detalles y acciones' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('IACP tiene una operación en curso')).toBeVisible();
+  await expect(dialog.getByText(/IACP informa que hay una operación activa/).first()).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Apagar', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Reiniciar', exact: true })).toBeDisabled();
-  await expect(dialog.getByRole('button', { name: 'Eliminar instancia', exact: true })).toHaveCount(
-    0,
-  );
+  await expect(dialog.getByRole('button', { name: 'Eliminar', exact: true })).toBeDisabled();
 });
 
 test('muestra eliminadas solo en el historial explícito', async ({ page }) => {
@@ -1147,7 +1186,9 @@ test('incluye fallidas apagadas en el filtro de apagadas y excluye eliminadas', 
   expect(requests.some((url) => url.searchParams.get('include_deleted') === 'true')).toBe(true);
 });
 
-test('permite solicitar a IACP retirar una provisión fallida sin VMID', async ({ page }) => {
+test('permite a IACP limpiar una provisión fallida sin VMID y exige confirmar el nombre', async ({
+  page,
+}) => {
   await page.unroute('**/api/v2/connections');
   const connection = {
     id: 'controlplane-v2-failed-cleanup-test',
@@ -1174,7 +1215,6 @@ test('permite solicitar a IACP retirar una provisión fallida sin VMID', async (
     vmid: null,
   };
   let deleteRequest: { method: string; body: unknown } | null = null;
-  page.on('dialog', (dialog) => dialog.accept());
   await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
   await page.route('**/api/v2/instances?**', (route) =>
     route.fulfill({ json: { connectionId: connection.id, items: [failed] } }),
@@ -1202,21 +1242,32 @@ test('permite solicitar a IACP retirar una provisión fallida sin VMID', async (
       json: { status: 202, result: { operation_id: 'delete-1' } },
     });
   });
+  await page.route('**/api/v2/operations/delete-1?**', (route) =>
+    route.fulfill({ json: { connectionId: connection.id, item: { status: 'succeeded' } } }),
+  );
   await page.goto('/app/instances');
   await page.locator('select').nth(1).selectOption('failed');
   const target = page.getByRole('article').filter({ hasText: 'failed-without-vmid' });
   await target.locator('.instance-ip').scrollIntoViewIfNeeded();
   await target.getByRole('button', { name: 'Detalles y acciones' }).click();
-  const dialog = page.getByRole('dialog');
-  const deleteButton = dialog.getByRole('button', { name: 'Eliminar instancia' });
+  const detail = page.getByRole('dialog', { name: 'failed-without-vmid' });
+  const deleteButton = detail.getByRole('button', { name: 'Eliminar', exact: true });
   await expect(deleteButton).toBeEnabled();
-  await deleteButton.scrollIntoViewIfNeeded();
   await deleteButton.click();
+  const confirmation = page.getByRole('dialog', { name: 'Limpiar provisión' });
+  await expect(confirmation).toContainText('IACP verificará la provisión fallida');
+  await expect(confirmation).toContainText('reservas o recursos físicos pendientes');
+  const confirm = confirmation.getByRole('button', { name: 'Confirmar limpieza' });
+  await expect(confirm).toBeDisabled();
+  await confirmation.getByLabel('Para confirmar, escribe el nombre del VPS').fill(failed.name);
+  await expect(confirm).toBeEnabled();
+  expect(deleteRequest).toBeNull();
+  await confirm.click();
   await expect.poll(() => deleteRequest).not.toBeNull();
   expect(deleteRequest).toEqual({ method: 'DELETE', body: { confirm: true } });
 });
 
-test('permite solicitar a IACP retirar un registro pendiente sin VMID ni operación activa', async ({
+test('bloquea la limpieza de un registro pendiente mientras IACP no publique elegibilidad', async ({
   page,
 }) => {
   await page.unroute('**/api/v2/connections');
@@ -1245,7 +1296,6 @@ test('permite solicitar a IACP retirar un registro pendiente sin VMID ni operaci
     vmid: null,
   };
   let deleteRequest: { method: string; body: unknown } | null = null;
-  page.on('dialog', (dialog) => dialog.accept());
   await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
   await page.route('**/api/v2/instances?**', (route) =>
     route.fulfill({ json: { connectionId: connection.id, items: [pending] } }),
@@ -1278,13 +1328,11 @@ test('permite solicitar a IACP retirar un registro pendiente sin VMID ni operaci
   const target = page.getByRole('article').filter({ hasText: 'pending-without-vmid' });
   await target.locator('.instance-ip').scrollIntoViewIfNeeded();
   await target.getByRole('button', { name: 'Detalles y acciones' }).click();
-  const dialog = page.getByRole('dialog');
-  const deleteButton = dialog.getByRole('button', { name: 'Eliminar instancia' });
-  await expect(deleteButton).toBeEnabled();
-  await deleteButton.scrollIntoViewIfNeeded();
-  await deleteButton.click();
-  await expect.poll(() => deleteRequest).not.toBeNull();
-  expect(deleteRequest).toEqual({ method: 'DELETE', body: { confirm: true } });
+  const detail = page.getByRole('dialog', { name: 'pending-without-vmid' });
+  const deleteButton = detail.getByRole('button', { name: 'Eliminar', exact: true });
+  await expect(deleteButton).toBeDisabled();
+  await expect(detail).toContainText('IACP todavía no confirma que el VPS esté listo');
+  expect(deleteRequest).toBeNull();
 });
 
 test('reintenta una consulta de red temporalmente no disponible', async ({ page }) => {
@@ -1990,8 +2038,11 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
     }),
   );
   await page.route('**/api/v2/instances/' + instanceId + '/power?**', (route) =>
-    route.fulfill({ json: { connectionId, item: { power_state: 'running' } } }),
+    route.fulfill({
+      json: { connectionId, item: { power_state: 'stopped', mutations_available: true } },
+    }),
   );
+  await page.route('**/api/v2/openapi?**', (route) => route.fulfill({ json: lifecycleContract }));
   await page.route('**/api/v2/instances/' + instanceId + '/maintenance/capabilities?**', (route) =>
     route.fulfill({
       json: { connectionId, item: { metrics: true, snapshots: true, sshKeys: true } },
@@ -2090,35 +2141,12 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await page.getByText('Detalles técnicos').click();
   await expect(page.getByText('SERVICE_MANAGEMENT_NOT_GRANTED')).toBeVisible();
 
-  await page.route('**/api/v2/openapi?**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId,
-        document: {
-          paths: {
-            '/v1/instances/{instance_id}': { delete: {} },
-            '/v1/instances/{instance_id}/power/start': { post: {} },
-            '/v1/instances/{instance_id}/power/shutdown': { post: {} },
-            '/v1/instances/{instance_id}/power/reboot': { post: {} },
-          },
-        },
-      },
-    }),
-  );
-  await page.getByRole('link', { name: 'Administración del recurso' }).click();
-  const danger = page.getByRole('region', { name: 'Acciones destructivas' });
-  await expect(danger).toContainText('Hermes Context Lab');
-  await expect(danger).not.toContainText('Verificando las aplicaciones asociadas');
-  await expect(danger).toContainText('Apaga el VPS');
-  await expect(danger.getByRole('button', { name: 'Eliminar aplicación y VPS' })).toBeDisabled();
-
-  await page.route('**/api/v2/instances/' + instanceId + '/power?**', (route) =>
-    route.fulfill({ json: { connectionId, item: { power_state: 'stopped' } } }),
-  );
   let deletionKey: string | undefined;
+  let deletionSent = false;
   await page.route('**/api/v2/instances/' + instanceId + '?**', (route) => {
     if (route.request().method() !== 'DELETE') return route.fallback();
     deletionKey = route.request().headers()['idempotency-key'];
+    deletionSent = true;
     return route.fulfill({
       status: 202,
       json: { status: 202, result: { operation_id: 'fixture-destroy' } },
@@ -2127,17 +2155,39 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await page.route('**/api/v2/operations/fixture-destroy?**', (route) =>
     route.fulfill({ json: { connectionId, item: { status: 'succeeded' } } }),
   );
+  const instanceActions = page.getByRole('region', { name: 'Acciones principales del VPS' });
+  await expect(
+    instanceActions.getByRole('button', { name: 'Encender', exact: true }),
+  ).toBeEnabled();
+  await expect(
+    instanceActions.getByRole('button', { name: 'Eliminar', exact: true }),
+  ).toBeEnabled();
+
   await page.goto(
-    `/app/resources/service/${serviceId}?connection=${connectionId}&section=Resource%20Administration`,
+    `/app/resources/service/${serviceId}?connection=${connectionId}&section=Overview`,
   );
-  await expect(danger).toContainText('Hermes Context Lab');
-  await expect(page.getByRole('button', { name: 'Encender', exact: true })).toBeEnabled();
-  await danger.getByLabel('Escribe el nombre del VPS para confirmar').fill('KVM Context Lab');
-  const remove = danger.getByRole('button', { name: 'Eliminar aplicación y VPS' });
+  const applicationActions = page.getByRole('region', { name: 'Acciones principales del VPS' });
+  await expect(applicationActions).toContainText('KVM Context Lab');
+  const remove = applicationActions.getByRole('button', { name: 'Eliminar', exact: true });
   await expect(remove).toBeEnabled();
-  page.once('dialog', (dialog) => dialog.accept());
   await remove.click();
-  await expect(danger).toContainText('IACP completó la operación');
+  const deleteDialog = page.getByRole('dialog', { name: 'Eliminar VPS y aplicaciones' });
+  await expect(deleteDialog).toContainText(
+    'IACP elimina conjuntamente este VPS y las aplicaciones asociadas.',
+  );
+  await expect(
+    deleteDialog.getByRole('list', { name: 'Aplicaciones que se eliminarán' }),
+  ).toContainText('Hermes Context Lab');
+  const confirmRemoval = deleteDialog.getByRole('button', { name: 'Confirmar eliminación' });
+  await expect(confirmRemoval).toBeDisabled();
+  await deleteDialog
+    .getByLabel('Para confirmar, escribe el nombre del VPS')
+    .fill('KVM Context Lab');
+  await expect(confirmRemoval).toBeEnabled();
+  expect(deletionSent).toBe(false);
+  await confirmRemoval.click();
+  await expect(applicationActions).toContainText('IACP aceptó la eliminación');
+  expect(deletionSent).toBe(true);
   expect(deletionKey).toMatch(/^[0-9a-f-]{36}$/i);
 });
 
@@ -2152,6 +2202,7 @@ test('controla energía desde el workspace de KVM y sigue la operación de IACP'
     active: true,
     status: 'active-partial',
     name: 'DEV fixture',
+    endpoint: 'https://dev.fixture.invalid',
   };
   const instanceId = 'fixture-kvm-policy';
   let state = 'stopped';
@@ -2185,12 +2236,14 @@ test('controla energía desde el workspace de KVM y sigue la operación de IACP'
   await page.route('**/api/v2/operations/fixture-kvm-power?**', (route) =>
     route.fulfill({ json: { connectionId: connection.id, item: { status: 'succeeded' } } }),
   );
+  await page.route('**/api/v2/openapi?**', (route) => route.fulfill({ json: lifecycleContract }));
   await page.goto('/app/resources/instance/' + instanceId + '?connection=' + connection.id);
-  const power = page.getByRole('region', { name: 'Energía de la instancia' });
+  const power = page.getByRole('region', { name: 'Acciones principales del VPS' });
   await expect(power.getByRole('button', { name: 'Apagar' })).toBeDisabled();
   page.once('dialog', (dialog) => dialog.accept());
   await power.getByRole('button', { name: 'Encender' }).click();
-  await expect(power.getByText('Operación Completada · fixture-kvm-power')).toBeVisible();
+  await expect(power.getByText(/IACP aceptó encender/i)).toBeVisible();
+  await expect(power.locator('details').getByText('Operación Completada')).toBeVisible();
   await expect(power.getByRole('button', { name: 'Apagar' })).toBeEnabled();
   expect(submitted).toBe(true);
   await page.screenshot({
@@ -2419,7 +2472,9 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect(serverRegion).toBeVisible();
   const serverInfo = serverRegion.getByRole('region', { name: 'Información del servidor' });
   await expect(serverInfo.locator('.resource-facts')).toBeVisible();
-  await expect(serverRegion.getByRole('button', { name: 'Consola web' })).toBeDisabled();
+  const topActions = page.getByRole('region', { name: 'Acciones principales del VPS' });
+  await expect(topActions.getByRole('button', { name: 'Terminal' })).toBeDisabled();
+  await expect(topActions).toContainText('IACP no publica sesiones de terminal web');
   const viewportWidth = page.viewportSize()?.width ?? 0;
   if (viewportWidth >= 1060) {
     const columns = await page
@@ -2495,9 +2550,13 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await resourceNav
     .getByRole('link', { name: 'Sistema operativo y software', exact: true })
     .click();
-  await expect(page.getByRole('region', { name: 'Reinstalación' })).toContainText(
-    'IACP protege esta instancia contra reinstalación.',
-  );
+  const software = page.getByRole('region', { name: 'Operaciones de sistema y software' });
+  await expect(software).toContainText('IACP no publica una operación compatible de reinstalación');
+  await expect(
+    software.getByRole('heading', { name: 'Reinstalar sistema operativo' }),
+  ).toBeVisible();
+  await expect(software.getByRole('textbox')).toHaveCount(0);
+  await expect(software).not.toContainText('INSTANCE_PROTECTED');
   await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
   await page.screenshot({
     path: testInfo.outputPath('rc22-os-reinstall-dark.png'),

@@ -15,9 +15,7 @@ import {
   LockKeyhole,
   MonitorCog,
   Network,
-  Power,
   PlugZap,
-  PowerOff,
   RefreshCw,
   Settings2,
   Trash2,
@@ -90,6 +88,8 @@ import { RetainedAddresses } from './retained-addresses';
 import { ProductLogo } from './provisioning/catalog-components';
 import { stringOptions } from './provisioning/model';
 import { formatRemoteDate, statusLabel } from './format';
+import { InstancePowerActions } from './resource-management/instance-power-actions';
+import { isAuthorizedLiveControlPlaneConnection } from './resource-management/live-connection';
 export { ApiExplorerPage } from './api-explorer';
 
 const UnifiedProvisioningWizard = lazy(() =>
@@ -891,9 +891,6 @@ export function InstancesPage() {
   const [name, setName] = useState('');
   const [offset, setOffset] = useState(0);
   const [serviceOffset, setServiceOffset] = useState(0);
-  const [instanceActionId, setInstanceActionId] = useState<string | null>(null);
-  const [instanceActionMessage, setInstanceActionMessage] = useState<string | null>(null);
-  const [instanceActionError, setInstanceActionError] = useState<string | null>(null);
   const [selectedInstance, setSelectedInstance] = useState<Record<string, unknown> | null>(null);
   // Apagadas incluye las fallidas que el inventario por defecto de IACP omite.
   const query = {
@@ -934,68 +931,10 @@ export function InstancesPage() {
   });
   const canOperate = session.data?.user?.role === 'Administrador';
   const csrfToken = session.data?.csrfToken;
-  async function instanceAction(
-    action: 'start' | 'shutdown' | 'reboot' | 'delete',
-    item: Record<string, unknown>,
-  ) {
-    if (!connectionId || !csrfToken || !canOperate) return;
-    const instanceId = String(item.instance_id ?? item.id ?? '');
-    const instanceName = String(item.name ?? item.instance_name ?? instanceId);
-    const powerState = String(item.power_state ?? item.power ?? '').toLowerCase();
-    if (!instanceId) return;
-    // Sin VMID publicado no hay energía que confirmar; IACP valida el retiro.
-    const withoutVmid = String(item.vmid ?? '').trim() === '';
-    if (action === 'delete' && powerState !== 'stopped' && !withoutVmid) {
-      setInstanceActionError(
-        'Apaga la instancia y espera a que IACP confirme el estado Apagada antes de eliminarla.',
-      );
-      return;
-    }
-    const actionLabel = { start: 'encender', shutdown: 'apagar', reboot: 'reiniciar' };
-    if (action === 'delete' && ['uncertain', 'deleting'].includes(normalizedStatus(item))) {
-      setInstanceActionError(
-        'IACP publicó una eliminación en curso o incierta. Revisa su operación antes de volver a solicitarla.',
-      );
-      return;
-    }
-    const confirmation =
-      action === 'delete'
-        ? withoutVmid
-          ? `“${instanceName}” (${instanceId}) no tiene VMID publicado ni operación activa. ¿Solicitas a IACP retirarlo? La API validará si la solicitud es segura.`
-          : `¿Eliminar “${instanceName}” (${instanceId}) de forma permanente?`
-        : `¿Solicitar a IACP ${actionLabel[action]} “${instanceName}” (${instanceId})?`;
-    if (!window.confirm(confirmation)) return;
-    setInstanceActionId(instanceId);
-    setInstanceActionError(null);
-    setInstanceActionMessage(null);
-    try {
-      const result =
-        action === 'delete'
-          ? await apiClient.deleteInstance(connectionId, instanceId, { confirm: true }, csrfToken)
-          : await apiClient.changeInstancePower(connectionId, instanceId, action, csrfToken);
-      setInstanceActionMessage(
-        `${instanceName}: IACP respondió HTTP ${result.status}; el inventario se actualizará con el estado publicado.`,
-      );
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['instance', connectionId, instanceId] }),
-        queryClient.invalidateQueries({
-          queryKey: ['instance-power', connectionId, instanceId],
-        }),
-        queryClient.invalidateQueries({ queryKey: ['instances', connectionId] }),
-        queryClient.invalidateQueries({ queryKey: ['operations', connectionId] }),
-      ]);
-    } catch (cause) {
-      setInstanceActionError(
-        cause instanceof ApiError
-          ? `${instanceName}: ${cause.message} · ${cause.code}`
-          : cause instanceof Error
-            ? `${instanceName}: ${cause.message}`
-            : `${instanceName}: no se pudo completar la acción.`,
-      );
-    } finally {
-      setInstanceActionId(null);
-    }
-  }
+  const selectedConnection = connections.data?.find(
+    (connection) => connection.id === connectionId && connection.active,
+  );
+  const lifecycleConnectionAllowed = isAuthorizedLiveControlPlaneConnection(selectedConnection);
   const visibleInstances =
     (instances.data?.items ?? []).filter((item) => {
       const remoteStatus = normalizedStatus(item).toLowerCase();
@@ -1082,16 +1021,6 @@ export function InstancesPage() {
             Crear servidor <ArrowUpRight size={13} />
           </button>
         </div>
-        {instanceActionMessage ? (
-          <p className="muted-copy" role="status">
-            {instanceActionMessage}
-          </p>
-        ) : null}
-        {instanceActionError ? (
-          <p className="form-error" role="alert">
-            {instanceActionError}
-          </p>
-        ) : null}
         {instances.isPending ? <p className="muted-copy">Cargando inventario...</p> : null}
         {instances.isError ? (
           <EvidenceState
@@ -1205,11 +1134,9 @@ export function InstancesPage() {
             selectedInstance
           }
           canOperate={canOperate}
+          csrf={lifecycleConnectionAllowed && canOperate ? (csrfToken ?? undefined) : undefined}
+          connectionAllowed={lifecycleConnectionAllowed}
           networkConflictAddresses={conflictAddresses}
-          actionPending={instanceActionId !== null}
-          actionError={instanceActionError}
-          actionMessage={instanceActionMessage}
-          onAction={instanceAction}
           connectionId={connectionId}
           onClose={() => setSelectedInstance(null)}
         />
@@ -1222,23 +1149,16 @@ function InstanceDetailModal({
   item,
   connectionId,
   canOperate,
-  actionPending,
-  actionError,
-  actionMessage,
-  onAction,
+  csrf,
+  connectionAllowed,
   onClose,
   networkConflictAddresses = new Set<string>(),
 }: {
   item: Record<string, unknown>;
   connectionId: string | null;
   canOperate: boolean;
-  actionPending: boolean;
-  actionError: string | null;
-  actionMessage: string | null;
-  onAction: (
-    action: 'start' | 'shutdown' | 'reboot' | 'delete',
-    target: Record<string, unknown>,
-  ) => Promise<void>;
+  csrf?: string;
+  connectionAllowed: boolean;
   onClose: () => void;
   networkConflictAddresses?: Set<string>;
 }) {
@@ -1283,17 +1203,7 @@ function InstanceDetailModal({
     );
   });
   const actionsDisabled =
-    actionPending || Boolean(busyAction) || operationInProgress || operationPending || powerBlocked;
-  const withoutVmid = String(current.vmid ?? '').trim() === '';
-  const canRequestDelete = actualPower === 'stopped' || withoutVmid;
-  // Un registro sin VMID puede retirarse aunque siga publicado como pendiente.
-  const deleteDisabled =
-    !canRequestDelete ||
-    actionPending ||
-    Boolean(busyAction) ||
-    powerBlocked ||
-    (!withoutVmid && operationInProgress);
-  const target = { ...current, power_state: actualPower };
+    Boolean(busyAction) || operationInProgress || operationPending || powerBlocked;
   const ipList = addressList(
     networkEvidence.isError
       ? current.ip_addresses
@@ -1368,33 +1278,21 @@ function InstanceDetailModal({
           Administrar instancia
         </Link>
       )}
+      {connectionId && instanceId && current.status !== 'deleted' && (
+        <InstancePowerActions
+          connectionId={connectionId}
+          instanceId={instanceId}
+          instanceName={remoteText(current, ['name', 'display_name', 'instance_name'], '')}
+          instanceStatus={current.normalized_status ?? current.status}
+          csrf={csrf}
+          connectionAllowed={connectionAllowed}
+          className="resource-action-bar-inventory"
+        />
+      )}
       {canOperate && current.status !== 'deleted' ? (
-        <div className="instance-control-panel">
-          <div className="instance-controls" aria-label="Acciones de instancia">
-            <button
-              type="button"
-              className="button button-small"
-              disabled={actionsDisabled || actualPower !== 'stopped'}
-              onClick={() => void onAction('start', target)}
-            >
-              <Power size={14} /> Encender
-            </button>
-            <button
-              type="button"
-              className="button button-small"
-              disabled={actionsDisabled || actualPower !== 'running'}
-              onClick={() => void onAction('shutdown', target)}
-            >
-              <PowerOff size={14} /> Apagar
-            </button>
-            <button
-              type="button"
-              className="button button-small"
-              disabled={actionsDisabled || actualPower !== 'running'}
-              onClick={() => void onAction('reboot', target)}
-            >
-              <RefreshCw size={14} /> Reiniciar
-            </button>
+        <details className="instance-control-panel">
+          <summary>Diagnóstico y reconciliación</summary>
+          <div className="instance-controls" aria-label="Diagnóstico y reconciliación">
             <button
               type="button"
               className="button button-small"
@@ -1419,7 +1317,7 @@ function InstanceDetailModal({
               onClick={() =>
                 void runDetailAction(
                   'Sincronizar estado',
-                  'Sincronizar estado enviada a IACP. El estado se actualizará con la próxima evidencia.',
+                  'Sincronización solicitada a IACP. El estado se actualizará con la próxima evidencia.',
                   () =>
                     apiClient.reconcileInstance(
                       String(connectionId),
@@ -1456,64 +1354,32 @@ function InstanceDetailModal({
             >
               <RefreshCw size={14} /> Reconciliar DNS
             </button>
-            {!operationPending ? (
-              <button
-                type="button"
-                className="button button-small button-danger"
-                disabled={deleteDisabled}
-                onClick={() => void onAction('delete', target)}
-              >
-                <Trash2 size={14} /> Eliminar instancia
-              </button>
-            ) : null}
           </div>
           {powerBlocked ? (
             <p className="muted-copy">
               {remoteText(
                 power.data?.item ?? {},
                 ['blocked_reason'],
-                'IACP no permite acciones sobre esta instancia.',
+                'IACP restringe acciones sobre esta instancia.',
               )}
             </p>
-          ) : operationPending ? (
+          ) : operationPending || operationInProgress ? (
             <p className="muted-copy">
-              IACP tiene una operación en curso; los controles de energía y eliminación se
-              habilitarán cuando publique su resultado.
-            </p>
-          ) : operationInProgress ? (
-            <p className="muted-copy">
-              Revisa la operación en curso o incierta antes de enviar otra acción.
-            </p>
-          ) : actualPower === 'running' ? (
-            <p className="muted-copy">Apaga la instancia para habilitar la eliminación.</p>
-          ) : null}
-          {actionError ? (
-            <p className="form-error" role="alert">
-              {actionError}
+              Consulta la operación activa antes de solicitar otra acción.
             </p>
           ) : null}
-          {power.isError ? (
-            <p className="muted-copy">
-              No se pudo confirmar la energía; los retiros sin VMID quedan sujetos a validación de
-              IACP.
-            </p>
-          ) : null}
-          {message ? (
+          {power.isError && <p className="muted-copy">No se pudo confirmar la energía del VPS.</p>}
+          {message && (
             <p className="form-success" role="status">
               {message}
             </p>
-          ) : null}
-          {error ? (
+          )}
+          {error && (
             <p className="form-error" role="alert">
               {error}
             </p>
-          ) : null}
-          {actionMessage ? (
-            <p className="form-success" role="status">
-              {actionMessage}
-            </p>
-          ) : null}
-        </div>
+          )}
+        </details>
       ) : null}
       <section className="detail-section">
         <div className="detail-section-heading">

@@ -377,12 +377,14 @@ export function DetailModal({
   onClose,
   children,
   className = '',
+  titleId = 'detail-modal-title',
 }: PropsWithChildren<{
   open: boolean;
   title: string;
   subtitle?: string;
   onClose: () => void;
   className?: string;
+  titleId?: string;
 }>) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -432,7 +434,7 @@ export function DetailModal({
           className="detail-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-labelledby="detail-modal-title"
+          aria-labelledby={titleId}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -451,7 +453,7 @@ export function DetailModal({
           >
             <div className="detail-modal-header">
               <div>
-                <h2 id="detail-modal-title">{title}</h2>
+                <h2 id={titleId}>{title}</h2>
                 {subtitle ? <p>{subtitle}</p> : null}
               </div>
               <button

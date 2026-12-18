@@ -3152,3 +3152,296 @@ body {
 .resource-lifecycle-danger > h3 {
   color: var(--danger);
 }
+
+.resource-action-bar {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.resource-action-bar-heading,
+.resource-action-buttons,
+.resource-delete-actions,
+.resource-lifecycle-destination {
+  display: flex;
+  align-items: center;
+}
+.resource-action-bar-heading {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.resource-action-bar-heading > div {
+  display: grid;
+  gap: 3px;
+}
+.resource-action-bar-heading .eyebrow {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.resource-action-bar-heading strong {
+  font-size: 14px;
+}
+.resource-action-state {
+  color: var(--muted-strong);
+  font-size: 12px;
+}
+.resource-action-buttons {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.resource-action-buttons .button {
+  min-height: 36px;
+  padding-inline: 12px;
+}
+.resource-power-action {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.resource-power-action small {
+  max-width: 230px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+}
+.resource-action-buttons .button-danger,
+.resource-delete-actions .button-danger {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--line));
+  color: var(--danger);
+}
+.resource-action-buttons .button-danger:not(:disabled):hover,
+.resource-delete-actions .button-danger:not(:disabled):hover {
+  color: #fff;
+  background: var(--danger);
+}
+.resource-terminal-action {
+  display: grid;
+  gap: 3px;
+}
+.resource-terminal-action small {
+  max-width: 220px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.resource-action-reason,
+.resource-action-feedback {
+  margin: 0;
+  color: var(--muted-strong);
+  font-size: 12px;
+}
+.resource-action-operation {
+  color: var(--muted-strong);
+  font-size: 12px;
+}
+.resource-action-operation p {
+  margin: 6px 0 0;
+}
+.resource-action-bar p:empty {
+  display: none;
+}
+.resource-delete-confirmation {
+  width: min(620px, calc(100vw - 28px));
+}
+.resource-delete-impact {
+  display: grid;
+  gap: 9px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 5%, var(--surface));
+}
+.resource-delete-impact p,
+.resource-delete-impact ul {
+  margin: 0;
+}
+.resource-delete-impact ul {
+  padding-inline-start: 20px;
+}
+.resource-delete-name {
+  display: grid;
+  gap: 6px;
+  margin-block: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.resource-delete-name input {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface);
+}
+.resource-delete-actions {
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.resource-lifecycle-destinations {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+.resource-lifecycle-destination {
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  background: var(--surface-soft);
+  text-decoration: none;
+}
+.resource-lifecycle-destination > span {
+  display: grid;
+  gap: 4px;
+}
+.resource-lifecycle-destination small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.resource-lifecycle-destination:hover {
+  border-color: var(--accent);
+}
+.resource-lifecycle-panel .resource-lifecycle-destinations > p {
+  margin: 0;
+}
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+.os-software-overview-grid,
+.os-software-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.os-software-card,
+.os-operation-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+.os-software-card > .eyebrow,
+.os-operation-card .eyebrow {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.os-software-card > h3,
+.os-operation-card h3 {
+  margin: -6px 0 0;
+  font-size: 16px;
+}
+.os-software-card .resource-facts {
+  margin-top: 0;
+}
+.os-image-catalog {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.os-image-catalog summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.os-image-catalog ul {
+  display: grid;
+  gap: 8px;
+  max-height: 220px;
+  overflow: auto;
+  padding-inline-start: 18px;
+}
+.os-image-catalog li {
+  font-size: 12px;
+}
+.os-image-catalog small {
+  color: var(--muted);
+}
+.os-installed-applications {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.os-installed-applications li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-soft);
+}
+.os-installed-applications li > span {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+.os-installed-applications small {
+  color: var(--muted);
+}
+.os-installed-applications a {
+  white-space: nowrap;
+}
+.os-operation-card > div {
+  display: grid;
+  gap: 9px;
+}
+.os-operation-card > div p,
+.os-operation-card > p {
+  margin: 0;
+  color: var(--muted-strong);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.os-operation-card > .instance-reinstall-panel {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.os-operation-unavailable {
+  background: var(--surface-soft) !important;
+}
+.os-operation-unavailable button {
+  justify-self: start;
+}
+@media (max-width: 760px) {
+  .resource-action-bar {
+    padding: 12px;
+  }
+  .resource-action-buttons > button,
+  .resource-terminal-action {
+    flex: 1 1 140px;
+  }
+  .resource-action-buttons > button {
+    justify-content: center;
+  }
+  .resource-terminal-action small {
+    max-width: none;
+  }
+  .os-software-overview-grid,
+  .os-software-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

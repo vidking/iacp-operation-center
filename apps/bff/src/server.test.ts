@@ -1,11 +1,15 @@
-import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import type { Connection } from '@iacoc/contracts';
 import { readServerConfig } from '@iacoc/config';
 import { createUser } from './auth';
 import { openDatabase } from './db';
 import { createApp } from './server';
 import { fingerprintEndpoint } from './scope';
+import { createConnection } from './connections';
 
 function insertTestConnection(
   database: ReturnType<typeof openDatabase>,
@@ -40,6 +44,106 @@ function insertTestConnection(
 }
 
 describe('BFF V2', () => {
+  it('delega a IACP el cleanup de una provisión fallida sin VMID y preserva idempotencia', async () => {
+    const database = openDatabase(':memory:');
+    await createUser(
+      database,
+      'administrator.cleanup',
+      'cleanup-password-long',
+      'Administrador',
+      'tenant-test',
+    );
+    const directory = mkdtempSync(join(tmpdir(), 'iacoc-cleanup-test-'));
+    const keyring = join(directory, 'keyring.json');
+    const keyId = randomUUID();
+    writeFileSync(
+      keyring,
+      JSON.stringify({
+        version: 1,
+        activeKeyId: keyId,
+        keys: { [keyId]: randomBytes(32).toString('base64') },
+      }),
+    );
+    const config = readServerConfig({
+      NODE_ENV: 'test',
+      LIVE_ENABLED: 'true',
+      IACOC_KEYRING_FILE: keyring,
+      IACP_ALLOWED_TARGETS: JSON.stringify([
+        { origin: 'https://fixture.invalid', addresses: ['127.0.0.1'] },
+      ]),
+    });
+    const connection = createConnection(database, keyring, {
+      name: 'cleanup fixture',
+      endpoint: 'https://fixture.invalid',
+      bearer: 'fixture-bearer',
+    });
+    database
+      .prepare(
+        "UPDATE connections SET status='active', scope_confirmed=1, mode='LIVE', active=1, tenant_id='tenant-test', tenant_published=1, dependencies='published', last_validation_at=?, evidence_at=?, contract_fingerprint='fixture-contract' WHERE id=?",
+      )
+      .run(new Date().toISOString(), new Date().toISOString(), connection.id);
+    const requests: Array<{ path: string; method: string; idempotencyKey?: string }> = [];
+    const instanceId = 'failed-without-vmid';
+    const idempotencyKey = randomUUID();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      requests.push({
+        path: url.pathname,
+        method: init?.method ?? 'GET',
+        idempotencyKey: new Headers(init?.headers).get('Idempotency-Key') ?? undefined,
+      });
+      if (url.pathname === '/v1/instances/' + instanceId && init?.method !== 'DELETE')
+        return Response.json({
+          instance_id: instanceId,
+          name: 'failed fixture',
+          status: 'failed',
+          vmid: null,
+        });
+      if (url.pathname === '/v1/instances/' + instanceId && init?.method === 'DELETE')
+        return Response.json(
+          { status: 'queued', operation_id: 'cleanup-operation' },
+          { status: 202 },
+        );
+      throw new Error('Unexpected upstream request');
+    });
+    const app = await createApp({ database, config });
+    try {
+      const login = await app.inject({
+        method: 'POST',
+        url: '/api/v2/auth/login',
+        payload: { username: 'administrator.cleanup', password: 'cleanup-password-long' },
+        headers: { origin: 'http://localhost:5174' },
+      });
+      const cookies = login.cookies.map((item) => item.name + '=' + item.value).join('; ');
+      const response = await app.inject({
+        method: 'DELETE',
+        url: `/api/v2/instances/${instanceId}?connectionId=${connection.id}`,
+        payload: { confirm: true },
+        headers: {
+          cookie: cookies,
+          origin: 'http://localhost:5174',
+          'x-csrf-token': login.json().csrfToken,
+          'idempotency-key': idempotencyKey,
+        },
+      });
+      expect(response.statusCode).toBe(202);
+      expect(response.json()).toMatchObject({ result: { operation_id: 'cleanup-operation' } });
+      expect(requests).toEqual([
+        { path: '/v1/instances/' + instanceId, method: 'GET' },
+        {
+          path: '/v1/instances/' + instanceId,
+          method: 'DELETE',
+          idempotencyKey,
+        },
+      ]);
+    } finally {
+      await app.close();
+      database.close();
+      rmSync(directory, { recursive: true, force: true });
+      vi.restoreAllMocks();
+    }
+  });
+
   it('arranca desconectado y no crea usuarios predeterminados', async () => {
     const database = openDatabase(':memory:');
     const app = await createApp({

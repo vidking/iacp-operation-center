@@ -29,6 +29,7 @@ import {
   listWorkers,
   provisionInstance,
   getInstanceNetwork,
+  isIacpCleanupCandidate,
   listIncidents,
   listEvents,
   getApiExplorerDocument,
@@ -81,6 +82,15 @@ afterEach(() => {
 });
 
 describe('adaptador técnico ControlPlaneV2', () => {
+  it('solo reconoce los candidatos de cleanup sin energía que IACP admite', () => {
+    expect(isIacpCleanupCandidate({ status: 'failed', vmid: null })).toBe(true);
+    expect(isIacpCleanupCandidate({ status: 'uncertain', vmid: null })).toBe(true);
+    expect(isIacpCleanupCandidate({ status: 'planned', vmid: 40001 })).toBe(true);
+    expect(isIacpCleanupCandidate({ status: 'pending', vmid: null })).toBe(false);
+    expect(isIacpCleanupCandidate({ status: 'failed', vmid: 40002 })).toBe(false);
+    expect(isIacpCleanupCandidate({ status: 'failed' })).toBe(false);
+  });
+
   it('explora el OpenAPI conectado y permite únicamente lecturas GET publicadas', async () => {
     const database = openDatabase(':memory:');
     const keyring = keyringFile();

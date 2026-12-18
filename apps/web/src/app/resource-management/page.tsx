@@ -18,6 +18,7 @@ import { ApplicationWorkspace, ApplicationReleases } from './application-workspa
 import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
 import { ResourceLifecycle } from './resource-lifecycle';
+import { isAuthorizedLiveControlPlaneConnection } from './live-connection';
 import { InstanceReinstall } from './instance-reinstall';
 import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
@@ -296,12 +297,7 @@ function ResourceWorkspace({
   const publishedImage = (images.data?.items ?? []).find(
     (item) => String(item.image_id ?? item.id ?? '') === String(instanceItem?.image_id ?? ''),
   );
-  const maintenanceConnectionAvailable =
-    connection?.kind === 'controlplane-v2' &&
-    connection.mode === 'LIVE' &&
-    connection.scopeConfirmed &&
-    connection.endpoint &&
-    new URL(connection.endpoint).hostname.replace(/\.$/, '') !== 'iac.cyberfuel.com';
+  const maintenanceConnectionAvailable = isAuthorizedLiveControlPlaneConnection(connection);
   const instanceProvisioned = ['ready', 'stopped'].includes(String(instanceItem?.status));
   const maintenanceAvailable = maintenanceConnectionAvailable && instanceItem?.status === 'ready';
   const maintenance = useInstanceMaintenance(
@@ -819,6 +815,18 @@ function ResourceWorkspace({
                   ? `Administración de ${productName}`
                   : (resourceLabels[section] ?? section)}
             </h2>
+            {instanceId && (
+              <InstancePowerActions
+                key={`resource-actions:${connectionId}:${instanceId}`}
+                connectionId={connectionId}
+                instanceId={instanceId}
+                instanceName={remoteText(instanceItem, ['name', 'display_name', 'instance_name'])}
+                instanceStatus={instanceItem?.normalized_status ?? instanceItem?.status}
+                csrf={admin ? (csrf ?? undefined) : undefined}
+                connectionAllowed={Boolean(maintenanceConnectionAvailable)}
+                className="resource-action-bar-sticky"
+              />
+            )}
             {!isService && relatedServices.isPending && (
               <p role="status">Resolviendo las aplicaciones asociadas publicadas por IACP…</p>
             )}
@@ -970,30 +978,6 @@ function ResourceWorkspace({
                           {typeof instanceItem?.status === 'string' && (
                             <> · Infraestructura {statusLabel(instanceItem.status).toLowerCase()}</>
                           )}
-                        </small>
-                      </span>
-                    </div>
-                    <div className="portal-server-actions">
-                      {instanceItem && instanceId && (
-                        <InstancePowerActions
-                          key={instanceId}
-                          connectionId={connectionId}
-                          instanceId={instanceId}
-                          csrf={admin ? (csrf ?? undefined) : undefined}
-                          ready={instanceProvisioned}
-                        />
-                      )}
-                      <span className="portal-console-status">
-                        <button
-                          className="button button-small"
-                          type="button"
-                          disabled
-                          aria-describedby="portal-console-reason"
-                        >
-                          Consola web
-                        </button>
-                        <small id="portal-console-reason">
-                          IACP aún no publica acceso a consola.
                         </small>
                       </span>
                     </div>
@@ -1165,96 +1149,220 @@ function ResourceWorkspace({
             )}
             {section === 'OS & Software' && (
               <>
-                <section className="portal-server-card" aria-label="Imagen del sistema operativo">
-                  <h3>Imagen instalada</h3>
-                  <Facts
-                    values={[
-                      ['Sistema operativo', imageLabel],
-                      ['Distribución', publishedImage?.distribution],
-                      ['Versión', publishedImage?.version],
-                      ['Golden Image', instanceItem?.image_id],
-                    ]}
-                  />
-                  <Link className="button button-small" to="/app/marketplace">
-                    Explorar imágenes en Marketplace
-                  </Link>
-                  {instanceItem && !images.isError && (images.data?.items.length ?? 0) > 0 && (
-                    <details>
-                      <summary>Golden Images publicadas por IACP</summary>
-                      <ul>
-                        {(images.data?.items ?? [])
-                          .filter((image) => image.enabled !== false && image.authorized !== false)
-                          .map((image) => (
-                            <li key={String(image.image_id)}>
-                              {remoteText(image, ['display_name', 'name', 'image_id'])}
-                              {typeof image.version === 'string' ? ' · ' + image.version : ''}
-                            </li>
-                          ))}
-                      </ul>
-                      <small>
-                        La compatibilidad de una reinstalación requiere validación de IACP para este
-                        VPS.
-                      </small>
-                    </details>
-                  )}
-                </section>
-                {maintenanceConnectionAvailable && maintenance.isPending && (
-                  <p role="status">Verificando la reinstalación administrada con IACP…</p>
-                )}
-                {maintenanceCapabilities?.reinstall !== true && (
-                  <InstancePolicyPanel
-                    purpose="reinstall"
-                    evidence={!instancePolicy.isError ? instancePolicy.data?.item : undefined}
-                    pending={showPolicy && instancePolicy.isPending}
-                    failed={instancePolicy.isError}
-                  />
-                )}
-                {maintenanceConnectionAvailable && maintenance.isError && (
-                  <Availability reason="No se pudieron verificar las capacidades de reinstalación de IACP." />
-                )}
-                {maintenanceConnectionAvailable &&
-                  !maintenance.isPending &&
-                  !maintenance.isError &&
-                  maintenanceCapabilities?.reinstall === true && (
-                    <InstanceReinstall
-                      connectionId={connectionId}
-                      instanceId={instanceId}
-                      instanceName={remoteText(instanceItem, ['name', 'display_name'], '')}
-                      currentImageId={String(instanceItem?.image_id ?? '')}
-                      planId={String(instanceItem?.plan_id ?? '')}
-                      images={images.data?.items}
-                      policy={instancePolicy.isError ? undefined : instancePolicy.data?.item}
-                      policyLoading={showPolicy && instancePolicy.isPending}
-                      policyFailed={!showPolicy || instancePolicy.isError}
-                      capabilityAvailable={maintenanceCapabilities.reinstall === true}
-                      accessGranted={admin}
-                      targetReady={Boolean(maintenanceConnectionAvailable && instanceProvisioned)}
-                      isService={isService}
-                      csrf={admin ? (csrf ?? undefined) : undefined}
+                <div className="os-software-overview-grid">
+                  <section
+                    className="portal-server-card os-software-card"
+                    aria-label="Sistema operativo actual"
+                  >
+                    <span className="eyebrow">SISTEMA OPERATIVO</span>
+                    <h3>{imageLabel || 'Sistema operativo sin identificar'}</h3>
+                    <Facts
+                      values={[
+                        ['Distribución', publishedImage?.distribution],
+                        ['Versión', publishedImage?.version],
+                        ['Imagen publicada', publishedImage?.display_name],
+                        [
+                          'Estado del VPS',
+                          statusLabel(instanceItem?.normalized_status ?? instanceItem?.status),
+                        ],
+                      ]}
                     />
-                  )}
-                {maintenanceConnectionAvailable &&
-                  !maintenance.isPending &&
-                  !maintenance.isError &&
-                  maintenanceCapabilities?.reinstall !== true && (
-                    <Availability reason="IACP no publica una pareja compatible de solicitud y seguimiento de reinstalación." />
-                  )}
+                    {!images.isError && (images.data?.items.length ?? 0) > 0 ? (
+                      <details className="os-image-catalog">
+                        <summary>
+                          Imágenes disponibles (
+                          {
+                            (images.data?.items ?? []).filter(
+                              (image) => image.enabled !== false && image.authorized !== false,
+                            ).length
+                          }
+                          )
+                        </summary>
+                        <ul>
+                          {(images.data?.items ?? [])
+                            .filter(
+                              (image) => image.enabled !== false && image.authorized !== false,
+                            )
+                            .map((image) => (
+                              <li key={String(image.image_id ?? image.id)}>
+                                <strong>
+                                  {remoteText(image, ['display_name', 'name', 'image_id'])}
+                                </strong>
+                                {typeof image.version === 'string' ? (
+                                  <span> · {image.version}</span>
+                                ) : null}
+                              </li>
+                            ))}
+                        </ul>
+                        <small>
+                          La compatibilidad se valida con IACP antes de una reinstalación.
+                        </small>
+                      </details>
+                    ) : images.isError ? (
+                      <p role="status">No se pudo consultar el catálogo de imágenes de IACP.</p>
+                    ) : (
+                      <p role="status">
+                        No hay imágenes disponibles publicadas para esta conexión.
+                      </p>
+                    )}
+                  </section>
+
+                  <section
+                    className="portal-server-card os-software-card"
+                    aria-label="Aplicaciones instaladas"
+                  >
+                    <span className="eyebrow">SOFTWARE INSTALADO</span>
+                    <h3>Aplicaciones en este VPS</h3>
+                    {relatedApplications.filter(
+                      (app) =>
+                        String(app.status ?? app.normalized_status ?? '').toLowerCase() !==
+                        'deleted',
+                    ).length > 0 ? (
+                      <ul className="os-installed-applications">
+                        {relatedApplications
+                          .filter(
+                            (app) =>
+                              String(app.status ?? app.normalized_status ?? '').toLowerCase() !==
+                              'deleted',
+                          )
+                          .map((app, index) => {
+                            const appId = String(app.service_id ?? '');
+                            const label = remoteText(
+                              app,
+                              ['display_name', 'name', 'application_id'],
+                              'Aplicación',
+                            );
+                            return (
+                              <li key={appId || index}>
+                                <ProductLogo
+                                  productId={remoteText(app, ['application_id'])}
+                                  label={label}
+                                />
+                                <span>
+                                  <strong>{label}</strong>
+                                  <small>{statusLabel(app.normalized_status ?? app.status)}</small>
+                                </span>
+                                {appId ? (
+                                  <Link
+                                    to="/app/resources/$kind/$resourceId"
+                                    params={{ kind: 'service', resourceId: appId }}
+                                    search={{
+                                      connection: connectionId,
+                                      section: 'Application Settings',
+                                    }}
+                                  >
+                                    Administrar
+                                  </Link>
+                                ) : null}
+                              </li>
+                            );
+                          })}
+                      </ul>
+                    ) : relatedServices.isPending && !isService ? (
+                      <p role="status">Consultando aplicaciones asociadas en IACP…</p>
+                    ) : relatedServices.isError && !isService ? (
+                      <p role="alert">No se pudo verificar qué aplicaciones están instaladas.</p>
+                    ) : (
+                      <p>IACP no publica aplicaciones instaladas en este VPS.</p>
+                    )}
+                  </section>
+                </div>
+
+                <section
+                  className="os-software-options"
+                  aria-label="Operaciones de sistema y software"
+                >
+                  <article className="portal-server-card os-operation-card">
+                    <div>
+                      <span className="eyebrow">SISTEMA OPERATIVO</span>
+                      <h3>Reinstalar sistema operativo</h3>
+                      <p>
+                        Reemplaza el disco de arranque y elimina los datos y snapshots
+                        administrados.
+                      </p>
+                    </div>
+                    {maintenanceConnectionAvailable && maintenance.isPending ? (
+                      <p role="status">Verificando compatibilidad y permisos con IACP…</p>
+                    ) : maintenance.isError ? (
+                      <p role="alert">No se pudo verificar si IACP permite reinstalar este VPS.</p>
+                    ) : !maintenanceConnectionAvailable ? (
+                      <p>La reinstalación requiere una conexión IACP DEV validada.</p>
+                    ) : maintenanceCapabilities?.reinstall !== true ? (
+                      <p>
+                        IACP no publica una operación compatible de reinstalación para este VPS.
+                      </p>
+                    ) : isService ||
+                      relatedApplications.some(
+                        (app) =>
+                          String(app.status ?? app.normalized_status ?? '').toLowerCase() !==
+                          'deleted',
+                      ) ? (
+                      <p>
+                        La reinstalación no está disponible porque este VPS tiene una aplicación
+                        asociada. Administra o retira primero la aplicación mediante las operaciones
+                        autorizadas.
+                      </p>
+                    ) : (
+                      <InstanceReinstall
+                        connectionId={connectionId}
+                        instanceId={instanceId}
+                        instanceName={remoteText(instanceItem, ['name', 'display_name'], '')}
+                        currentImageId={String(instanceItem?.image_id ?? '')}
+                        planId={String(instanceItem?.plan_id ?? '')}
+                        images={images.data?.items}
+                        policy={instancePolicy.isError ? undefined : instancePolicy.data?.item}
+                        policyLoading={showPolicy && instancePolicy.isPending}
+                        policyFailed={!showPolicy || instancePolicy.isError}
+                        capabilityAvailable={maintenanceCapabilities.reinstall === true}
+                        accessGranted={admin}
+                        targetReady={Boolean(maintenanceConnectionAvailable && instanceProvisioned)}
+                        isService={false}
+                        csrf={admin ? (csrf ?? undefined) : undefined}
+                      />
+                    )}
+                  </article>
+
+                  <article className="portal-server-card os-operation-card os-operation-unavailable">
+                    <div>
+                      <span className="eyebrow">APLICACIÓN ACTUAL</span>
+                      <h3>Reinstalar aplicación</h3>
+                      <p>
+                        Vuelve a desplegar solo el producto y conserva la infraestructura del VPS.
+                      </p>
+                    </div>
+                    <button type="button" className="button button-small" disabled>
+                      Reinstalar aplicación
+                    </button>
+                    <p>
+                      IACP no publica un contrato para reinstalar una aplicación conservando el VPS.
+                    </p>
+                  </article>
+
+                  <article className="portal-server-card os-operation-card os-operation-unavailable">
+                    <div>
+                      <span className="eyebrow">CATÁLOGO</span>
+                      <h3>Cambiar software</h3>
+                      <p>Instala otro producto sobre un VPS que ya existe.</p>
+                    </div>
+                    <button type="button" className="button button-small" disabled>
+                      Cambiar software
+                    </button>
+                    <p>
+                      IACP no publica instalación o sustitución de aplicaciones sobre un VPS
+                      existente. Marketplace crea recursos nuevos.
+                    </p>
+                  </article>
+                </section>
               </>
             )}
             {section === 'Resource Administration' && (
               <ResourceLifecycle
-                key={connectionId + ':' + instanceId}
                 kind={kind}
                 resourceId={id}
                 connectionId={connectionId}
-                instanceId={instanceId}
-                instance={instanceItem}
                 serviceId={serviceId || undefined}
                 service={serviceItem}
                 policy={policy}
-                reinstallAvailable={maintenanceCapabilities?.reinstall === true}
-                connectionAllowed={Boolean(maintenanceConnectionAvailable)}
-                csrf={admin ? (csrf ?? undefined) : undefined}
               />
             )}
             {section === 'Docker Credentials' && <DockerRegistryPanel />}

@@ -16,6 +16,16 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
+const reinstallRestrictionLabels: Record<string, string> = {
+  INSTANCE_NOT_READY: 'El VPS todavía no está listo para reinstalarse.',
+  INSTANCE_NOT_RUNNING: 'IACP requiere que el VPS esté encendido para iniciar la reinstalación.',
+  INSTANCE_SNAPSHOT_IN_PROGRESS: 'Hay un snapshot en curso; espera a que termine.',
+  SERVICE_MANAGEMENT_NOT_GRANTED: 'La aplicación no está bajo administración autorizada de IACP.',
+  INSTANCE_HAS_APPLICATION:
+    'La reinstalación no está disponible mientras exista una aplicación asociada.',
+  INSTANCE_PROTECTED: 'IACP protege este VPS y no permite reinstalarlo.',
+};
+
 function remoteError(cause: unknown): string {
   if (cause instanceof ApiError) return cause.code;
   return 'No se pudo confirmar la respuesta de IACP. La operación podría seguir en curso.';
@@ -108,6 +118,26 @@ export function InstanceReinstall({
     confirmName === instanceName &&
     sshPublicKey.trim().length >= 40,
   );
+  const unavailableReason = !capabilityAvailable
+    ? 'IACP no publica una operación compatible de reinstalación para esta conexión.'
+    : !accessGranted || !csrf
+      ? 'Tu usuario no tiene permiso para solicitar una reinstalación.'
+      : isService
+        ? 'La reinstalación se solicita desde el VPS, no desde la página de una aplicación.'
+        : !targetReady
+          ? 'El estado actual del VPS no permite solicitar una reinstalación.'
+          : policyLoading
+            ? 'Consultando la elegibilidad del VPS con IACP…'
+            : policyFailed || !policyReady
+              ? 'No se pudo verificar la elegibilidad con IACP; por seguridad, el formulario permanece cerrado.'
+              : restrictions?.length
+                ? (reinstallRestrictionLabels[String(restrictions[0])] ??
+                  'IACP publicó una restricción que impide reinstalar este VPS.')
+                : managedApplications.length > 0
+                  ? 'El VPS tiene una aplicación administrada asociada. IACP no permite reinstalar el sistema desde este recurso.'
+                  : !instanceName
+                    ? 'IACP no publicó el nombre necesario para confirmar la operación.'
+                    : undefined;
 
   useEffect(() => {
     if (status !== 'succeeded' && status !== 'failed') return;
@@ -118,6 +148,36 @@ export function InstanceReinstall({
     });
     void queryClient.invalidateQueries({ queryKey: ['instance-power', connectionId, instanceId] });
   }, [connectionId, instanceId, queryClient, status]);
+
+  if (!canRequest) {
+    return (
+      <section
+        className="instance-reinstall-panel instance-reinstall-unavailable"
+        aria-labelledby="instance-reinstall-title"
+      >
+        <header>
+          <div>
+            <span className="eyebrow">SISTEMA OPERATIVO</span>
+            <h3 id="instance-reinstall-title">Reinstalar sistema operativo</h3>
+          </div>
+          <span className="state-chip state-warn">No disponible</span>
+        </header>
+        <p role={policyFailed ? 'alert' : 'status'}>{unavailableReason}</p>
+        {Array.isArray(restrictions) && restrictions.length > 0 && (
+          <details>
+            <summary>Detalles de diagnóstico</summary>
+            <ul>
+              {restrictions.map((restriction, index) => (
+                <li key={`${String(restriction)}-${index}`}>
+                  <code>{String(restriction)}</code>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
+    );
+  }
 
   async function submit() {
     if (!csrf || !canSubmit || busy || !instanceName) return;
