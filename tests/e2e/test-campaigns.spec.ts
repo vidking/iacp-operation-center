@@ -138,3 +138,70 @@ test('oculta las acciones de campaña a los roles de observación', async ({ pag
   await expect(page.getByText('Solo Administrador puede crear o cerrar campañas.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Registrar campaña en IACP' })).toBeDisabled();
 });
+
+test('envía el ensayo Multi-CA por caso usando los campos publicados por DEV', async ({
+  page,
+}, testInfo) => {
+  let createPayload: Record<string, unknown> | null = null;
+  await page.unroute('**/api/v2/test-campaigns?**');
+  await page.route('**/api/v2/test-campaigns?**', async (route) => {
+    if (route.request().method() === 'POST') {
+      createPayload = route.request().postDataJSON() as Record<string, unknown>;
+      return route.fulfill({
+        status: 201,
+        json: {
+          connectionId: connection.id,
+          status: 201,
+          result: { run_id: '987654321', state: 'active' },
+          tracking: {
+            connectionId: connection.id,
+            runId: '987654321',
+            submissionStatus: 'accepted',
+            lastAction: 'create',
+            evidence: 'local-intent',
+          },
+        },
+      });
+    }
+    return route.fulfill({ json: { connectionId: connection.id, items: [] } });
+  });
+
+  await page.goto('/app/test-campaigns');
+  await page.getByLabel('run_id numérico').fill('987654321');
+  await page.getByLabel('Nombre de instancia').fill('kvm-service-n8n-123');
+  await page.getByLabel('Aplicación').selectOption('n8n');
+  await page.getByLabel('Emisor staging preferido').selectOption('google-staging');
+  await page.getByLabel('Simular indisponibilidad de google-staging').check();
+  await page.getByLabel('Simular indisponibilidad de letsencrypt-staging').check();
+  await page.getByLabel('Duración de interrupción del caso 1').fill('120');
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
+  await page.screenshot({
+    path: testInfo.outputPath('campaign-multica-light-fixture.png'),
+    fullPage: true,
+  });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
+  await page.screenshot({
+    path: testInfo.outputPath('campaign-multica-dark-fixture.png'),
+    fullPage: true,
+  });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
+  await page.getByLabel('Autoridad TLS de campaña').selectOption('public');
+  await expect(page.getByRole('alert')).toContainText('solo acepta campañas staging');
+  await expect(page.getByRole('button', { name: 'Registrar campaña en IACP' })).toBeDisabled();
+  await page.getByLabel('Autoridad TLS de campaña').selectOption('staging');
+  await page.getByRole('button', { name: 'Registrar campaña en IACP' }).click();
+
+  await expect(page.getByText('IACP aceptó la solicitud de campaña 987654321.')).toBeVisible();
+  expect(createPayload).toMatchObject({
+    tls_mode: 'staging',
+    cases: [
+      {
+        name: 'kvm-service-n8n-123',
+        application: 'n8n',
+        acme_issuer: 'google-staging',
+        acme_outage_issuers: ['google-staging', 'letsencrypt-staging'],
+        acme_outage_seconds: 120,
+      },
+    ],
+  });
+});

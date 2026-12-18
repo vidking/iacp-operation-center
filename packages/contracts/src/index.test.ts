@@ -152,6 +152,61 @@ describe('contratos de datos publicados', () => {
     expect(parsed.duration_seconds).toBe(14_400);
     expect(parsed.tls_mode).toBe('public');
     expect(parsed.cases[2]?.agent_recipe).toBe('10');
+    const multiCa = createTestCampaignRequestSchema.parse({
+      ...request,
+      cases: [
+        {
+          name: 'kvm-service-n8n-123',
+          application: 'n8n',
+          acme_issuer: 'google-staging',
+          acme_outage_issuers: ['google-staging', 'letsencrypt-staging'],
+          acme_outage_seconds: 120,
+        },
+      ],
+    });
+    expect(multiCa.cases[0]?.acme_outage_issuers).toEqual([
+      'google-staging',
+      'letsencrypt-staging',
+    ]);
+    expect(multiCa.cases[0]?.acme_outage_seconds).toBe(120);
+    expect(
+      createTestCampaignRequestSchema.safeParse({
+        ...request,
+        tls_mode: 'public',
+        cases: [
+          {
+            name: 'kvm-service-n8n-123',
+            application: 'n8n',
+            acme_issuer: 'google-staging',
+          },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      createTestCampaignRequestSchema.safeParse({
+        ...request,
+        cases: [
+          {
+            name: 'kvm-service-n8n-123',
+            application: 'n8n',
+            acme_outage_issuers: ['google-staging'],
+          },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      createTestCampaignRequestSchema.safeParse({
+        ...request,
+        cases: [
+          {
+            name: 'kvm-service-n8n-123',
+            application: 'n8n',
+            acme_outage_issuers: ['google-staging'],
+            acme_outage_seconds: 1801,
+          },
+        ],
+      }).success,
+    ).toBe(false);
     expect(
       createTestCampaignRequestSchema.safeParse({
         ...request,

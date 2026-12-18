@@ -17,7 +17,7 @@ Fecha: 17 de diciembre de 2026. La fuente del inventario es el route tree de `ap
 | `/app/advanced/overview` | `HomeRedirect` | Alias de compatibilidad que vuelve al resumen; no monta el dashboard anterior. |
 | `/app/operations`, `/app/events`, `/app/workers`, `/app/incidents` | Inventarios remotos de `pages.tsx` | La consulta depende de sesión y conexión. `RemoteModulePage` es un renderizador común de estas rutas activas, no el placeholder legacy `ModulePage`. |
 | `/app/connectors`, `/app/users`, `/app/settings` | `ConnectorsPage`, `UsersPage`, `SettingsPage` | Administración local; no replica el estado autoritativo de IACP. |
-| `/app/api-explorer`, `/app/test-campaigns`, `/app/crm-simulator` | Herramientas internas existentes | Mantienen contrato y permisos propios. El formulario de campañas ahora incluye `agent_recipe` y `tls_mode` del OpenAPI DEV. |
+| `/app/api-explorer`, `/app/test-campaigns`, `/app/crm-simulator` | Herramientas internas existentes | Mantienen contrato y permisos propios. El formulario de campañas incluye `agent_recipe`, `tls_mode` y los campos Multi-CA de staging publicados por DEV. |
 
 ## Administración contextual de aplicaciones
 
@@ -33,7 +33,7 @@ Los centros muestran capacidades y condiciones de acceso de entorno, Docker, log
 
 ## Sesión local y evidencia LIVE
 
-El laboratorio `localhost:5183` se encuentra en RC20, con sus volúmenes SQLite/keyring originales. La credencial local QA se recuperó mediante `updateUser` con Argon2id; antes se copiaron ambos volúmenes a los respaldos RC21. Chromium llegó a `/app/overview` autenticado. El inventario DEV consultado desde `/app/instances` respondió sin errores, pero no publicó servidores ni aplicaciones para el filtro `hermes-agent`; por ello no se realizaron acciones mutativas ni certificación física.
+El laboratorio `localhost:5183` se encuentra en RC21, con sus volúmenes SQLite/keyring originales. La credencial local QA se recuperó mediante `updateUser` con Argon2id; antes se copiaron ambos volúmenes a los respaldos RC21. Chromium llegó a `/app/overview` autenticado. El inventario DEV consultado desde `/app/instances` publicó 25 VPS y una aplicación en total, pero ninguna coincidencia para el filtro `hermes-agent`; por ello no se realizaron acciones mutativas ni certificación física.
 
 La regresión GUI se ajustó a la búsqueda y tarjetas actuales. Distingue login correcto de `LIVE_GUI_BLOCKED` cuando DEV no publica un recurso objetivo, y no crea ni modifica infraestructura. Esta lectura es evidencia de acceso/inventario, no `LIVE_VERIFIED` de administración ni aprobación visual.
 

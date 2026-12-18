@@ -1896,6 +1896,12 @@ export interface components {
     };
     /** CampaignCase */
     CampaignCase: {
+      /** Acme Issuer */
+      acme_issuer?: ('google-staging' | 'letsencrypt-staging') | null;
+      /** Acme Outage Issuers */
+      acme_outage_issuers?: ('google-staging' | 'letsencrypt-staging')[];
+      /** Acme Outage Seconds */
+      acme_outage_seconds?: number | null;
       /** Agent Recipe */
       agent_recipe?: string | null;
       /**

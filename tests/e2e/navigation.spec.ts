@@ -1821,7 +1821,11 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
             : undefined;
     if (group) await expandGroup(group);
     await nav.getByRole('link', { name: label }).click();
-    await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible();
+    const expectedHeading = section === 'Application Settings' ? 'Administración de n8n' : label;
+    await expect(page.getByRole('heading', { name: expectedHeading, exact: true })).toBeVisible();
+    if (section === 'Application Settings') {
+      await expect(page.getByRole('heading', { name: 'Centro de n8n' })).toBeVisible();
+    }
     if (section === 'Domains & TLS') {
       await expect(page.getByText('Estado TLS', { exact: true })).toBeVisible();
       page.once('dialog', (dialog) => dialog.accept());

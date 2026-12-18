@@ -7,15 +7,33 @@ import { EvidenceState, LoginRequired, PageFrame } from './components';
 import { useConnections, useSession, useTestCampaign, useTestCampaignTracks } from './query';
 
 type CampaignApplication = TestCampaignCase['application'];
+type AcmeStagingIssuer = NonNullable<TestCampaignCase['acme_issuer']>;
 type CampaignDraftCase = {
   name: string;
   application: CampaignApplication;
   externalDomain: string;
   isolatedBootstrap: boolean;
   agentRecipe: string;
+  acmeIssuer: AcmeStagingIssuer | '';
+  acmeOutageIssuers: AcmeStagingIssuer[];
+  acmeOutageSeconds: string;
 };
 
 const applications: CampaignApplication[] = ['kvm', 'n8n', 'nextcloud', 'hermes', 'openclaw'];
+const acmeStagingIssuers: AcmeStagingIssuer[] = ['google-staging', 'letsencrypt-staging'];
+
+function emptyCampaignCase(): CampaignDraftCase {
+  return {
+    name: '',
+    application: 'kvm',
+    externalDomain: '',
+    isolatedBootstrap: false,
+    agentRecipe: '',
+    acmeIssuer: '',
+    acmeOutageIssuers: [],
+    acmeOutageSeconds: '',
+  };
+}
 
 function storedRunId(connectionId: string): string | null {
   try {
@@ -49,8 +67,37 @@ function campaignRequest(
       ...(item.externalDomain.trim() ? { external_domain: item.externalDomain.trim() } : {}),
       isolated_bootstrap: item.isolatedBootstrap,
       ...(item.agentRecipe.trim() ? { agent_recipe: item.agentRecipe.trim() } : {}),
+      ...(item.acmeIssuer ? { acme_issuer: item.acmeIssuer } : {}),
+      ...(item.acmeOutageIssuers.length ? { acme_outage_issuers: item.acmeOutageIssuers } : {}),
+      ...(item.acmeOutageSeconds.trim()
+        ? { acme_outage_seconds: Number(item.acmeOutageSeconds) }
+        : {}),
     })),
   };
+}
+
+function campaignAcmeIssues(tlsMode: 'staging' | 'public', cases: CampaignDraftCase[]) {
+  return cases.flatMap((item, index) => {
+    const hasAcmeSettings =
+      Boolean(item.acmeIssuer) ||
+      item.acmeOutageIssuers.length > 0 ||
+      Boolean(item.acmeOutageSeconds.trim());
+    if (!hasAcmeSettings) return [];
+    if (tlsMode !== 'staging')
+      return [`Caso ${index + 1}: el ensayo Multi-CA solo acepta campañas staging.`];
+    if (item.application === 'kvm')
+      return [`Caso ${index + 1}: el ensayo Multi-CA requiere una aplicación administrada.`];
+    if (Boolean(item.acmeOutageIssuers.length) !== Boolean(item.acmeOutageSeconds.trim()))
+      return [
+        `Caso ${index + 1}: selecciona emisores y duración para configurar una interrupción.`,
+      ];
+    if (item.acmeOutageSeconds.trim()) {
+      const seconds = Number(item.acmeOutageSeconds);
+      if (!Number.isInteger(seconds) || seconds < 30 || seconds > 1800)
+        return [`Caso ${index + 1}: la interrupción debe durar entre 30 y 1800 segundos.`];
+    }
+    return [];
+  });
 }
 
 function shellQuote(value: string) {
@@ -73,9 +120,7 @@ export function TestCampaignsPage() {
   const [runId, setRunId] = useState('');
   const [durationSeconds, setDurationSeconds] = useState('14400');
   const [tlsMode, setTlsMode] = useState<'staging' | 'public'>('staging');
-  const [cases, setCases] = useState<CampaignDraftCase[]>([
-    { name: '', application: 'kvm', externalDomain: '', isolatedBootstrap: false, agentRecipe: '' },
-  ]);
+  const [cases, setCases] = useState<CampaignDraftCase[]>([emptyCampaignCase()]);
   const [finishResult, setFinishResult] = useState<'PASS' | 'FAIL' | 'BLOCKED' | 'CANCELLED'>(
     'PASS',
   );
@@ -121,6 +166,7 @@ export function TestCampaignsPage() {
     if (!runId.trim() || !cases[0]?.name.trim()) return null;
     return campaignRequest(runId, durationSeconds, tlsMode, cases);
   }, [cases, durationSeconds, runId, tlsMode]);
+  const acmeIssues = useMemo(() => campaignAcmeIssues(tlsMode, cases), [cases, tlsMode]);
 
   function selectRunId(value: string) {
     setSelectedRunId(value || null);
@@ -129,7 +175,7 @@ export function TestCampaignsPage() {
 
   async function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!connectionId || !csrfToken || !canMutate || !requestPreview) return;
+    if (!connectionId || !csrfToken || !canMutate || !requestPreview || acmeIssues.length) return;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -419,6 +465,90 @@ export function TestCampaignsPage() {
                     }
                   />
                 </label>
+                <fieldset className="access-fieldset campaign-acme-drill">
+                  <legend>Ensayo Multi-CA · staging</legend>
+                  <p className="muted-copy">
+                    El ensayo es opcional y se limita a esta aplicación de la campaña. IACP no
+                    cambia el comportamiento TLS global de DEV.
+                  </p>
+                  <div className="form-grid-two">
+                    <label>
+                      Emisor staging preferido
+                      <select
+                        value={item.acmeIssuer}
+                        onChange={(event) =>
+                          setCases((current) =>
+                            current.map((entry, at) =>
+                              at === index
+                                ? {
+                                    ...entry,
+                                    acmeIssuer: event.target.value as AcmeStagingIssuer | '',
+                                  }
+                                : entry,
+                            ),
+                          )
+                        }
+                      >
+                        <option value="">Usar preferencia publicada por IACP</option>
+                        {acmeStagingIssuers.map((issuer) => (
+                          <option value={issuer} key={issuer}>
+                            {issuer}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Duración de la interrupción (segundos)
+                      <input
+                        type="number"
+                        min={30}
+                        max={1800}
+                        step={1}
+                        value={item.acmeOutageSeconds}
+                        onChange={(event) =>
+                          setCases((current) =>
+                            current.map((entry, at) =>
+                              at === index
+                                ? { ...entry, acmeOutageSeconds: event.target.value }
+                                : entry,
+                            ),
+                          )
+                        }
+                        aria-label={`Duración de interrupción del caso ${index + 1}`}
+                      />
+                      <small>Entre 30 y 1800 segundos. Requiere al menos un emisor marcado.</small>
+                    </label>
+                  </div>
+                  <div className="form-grid-two">
+                    {acmeStagingIssuers.map((issuer) => (
+                      <label className="setting-toggle" key={issuer}>
+                        <input
+                          type="checkbox"
+                          checked={item.acmeOutageIssuers.includes(issuer)}
+                          onChange={(event) =>
+                            setCases((current) =>
+                              current.map((entry, at) => {
+                                if (at !== index) return entry;
+                                const issuers = new Set(entry.acmeOutageIssuers);
+                                if (event.target.checked) issuers.add(issuer);
+                                else issuers.delete(issuer);
+                                return { ...entry, acmeOutageIssuers: [...issuers] };
+                              }),
+                            )
+                          }
+                        />
+                        <span>
+                          <strong>Simular indisponibilidad de {issuer}</strong>
+                          <small>Solo durante la ventana de este caso de campaña.</small>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <small>
+                    Disponible para servicios administrados en una campaña con TLS de staging; no
+                    aplica a KVM independiente ni a campañas públicas.
+                  </small>
+                </fieldset>
                 <label className="setting-toggle">
                   <input
                     type="checkbox"
@@ -448,11 +578,7 @@ export function TestCampaignsPage() {
                 setCases((current) => [
                   ...current,
                   {
-                    name: '',
-                    application: 'kvm',
-                    externalDomain: '',
-                    isolatedBootstrap: false,
-                    agentRecipe: '',
+                    ...emptyCampaignCase(),
                   },
                 ])
               }
@@ -469,10 +595,17 @@ export function TestCampaignsPage() {
                 {message}
               </p>
             ) : null}
+            {acmeIssues.length ? (
+              <div className="form-error" role="alert">
+                {acmeIssues.map((issue) => (
+                  <p key={issue}>{issue}</p>
+                ))}
+              </div>
+            ) : null}
             <button
               className="button button-primary"
               type="submit"
-              disabled={!canMutate || busy || !requestPreview}
+              disabled={!canMutate || busy || !requestPreview || acmeIssues.length > 0}
             >
               <Send size={15} /> {busy ? 'Enviando...' : 'Registrar campaña en IACP'}
             </button>

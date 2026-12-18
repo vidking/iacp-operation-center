@@ -246,6 +246,7 @@ export const instanceProvisionRequestSchema = z
 export type InstanceProvisionRequest = z.infer<typeof instanceProvisionRequestSchema>;
 
 export const testCampaignRunIdSchema = z.string().regex(/^[0-9]{1,14}$/);
+const acmeStagingIssuerSchema = z.enum(['google-staging', 'letsencrypt-staging']);
 
 export const testCampaignCaseSchema = z
   .object({
@@ -263,8 +264,30 @@ export const testCampaignCaseSchema = z
       .regex(/^[1-9][0-9]{0,2}$/)
       .nullable()
       .optional(),
+    acme_issuer: acmeStagingIssuerSchema.nullable().optional(),
+    acme_outage_issuers: z.array(acmeStagingIssuerSchema).max(2).optional(),
+    acme_outage_seconds: z.number().int().min(30).max(1800).nullable().optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((item, context) => {
+    const hasOutageIssuers = (item.acme_outage_issuers?.length ?? 0) > 0;
+    const hasOutageDuration = item.acme_outage_seconds != null;
+    if (hasOutageIssuers !== hasOutageDuration)
+      context.addIssue({
+        code: 'custom',
+        message: 'Una interrupción de emisores requiere emisores y duración.',
+        path: ['acme_outage_seconds'],
+      });
+    if (
+      item.application === 'kvm' &&
+      (item.acme_issuer != null || hasOutageIssuers || hasOutageDuration)
+    )
+      context.addIssue({
+        code: 'custom',
+        message: 'El ensayo Multi-CA requiere una aplicación administrada.',
+        path: ['application'],
+      });
+  });
 export type TestCampaignCase = z.input<typeof testCampaignCaseSchema>;
 
 export const createTestCampaignRequestSchema = z
@@ -274,7 +297,23 @@ export const createTestCampaignRequestSchema = z
     duration_seconds: z.number().int().min(300).max(21_600).default(14_400),
     tls_mode: z.enum(['staging', 'public']).default('staging'),
   })
-  .strict();
+  .strict()
+  .superRefine((item, context) => {
+    if (
+      item.tls_mode === 'public' &&
+      item.cases.some(
+        (testCase) =>
+          testCase.acme_issuer != null ||
+          (testCase.acme_outage_issuers?.length ?? 0) > 0 ||
+          testCase.acme_outage_seconds != null,
+      )
+    )
+      context.addIssue({
+        code: 'custom',
+        message: 'El ensayo Multi-CA solo existe en campañas staging.',
+        path: ['tls_mode'],
+      });
+  });
 export type CreateTestCampaignRequest = z.input<typeof createTestCampaignRequestSchema>;
 
 export const finishTestCampaignRequestSchema = z
