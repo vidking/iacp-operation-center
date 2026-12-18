@@ -549,6 +549,166 @@ export type DomainGrant = z.infer<typeof domainGrantSchema>;
 export type DomainGrantOffered = z.infer<typeof domainGrantOfferedSchema>;
 export type DomainGrantRevoked = z.infer<typeof domainGrantRevokedSchema>;
 
+export const ownerActionSchema = z.enum([
+  'set-model',
+  'configure-telegram',
+  'remove-telegram',
+  'reauthenticate-openai-codex',
+  'rotate-provider-credential',
+  'configure-channel',
+  'remove-channel',
+  'create-backup',
+  'restore-backup',
+  'update-application',
+  'rollback-application',
+]);
+
+export const ownerActionOfferSchema = z
+  .object({
+    action: ownerActionSchema,
+    ttl_seconds: z.number().int().min(60).max(1800).default(900),
+    provider: z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[a-z][a-z0-9-]*$/)
+      .optional(),
+    model_id: z
+      .string()
+      .min(1)
+      .max(128)
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]*$/)
+      .optional(),
+    channel: z
+      .string()
+      .min(1)
+      .max(32)
+      .regex(/^[a-z][a-z0-9_-]*$/)
+      .optional(),
+    backup_id: z.string().uuid().optional(),
+    target_recipe: z
+      .string()
+      .regex(/^[1-9][0-9]{0,2}$/)
+      .optional(),
+  })
+  .strict()
+  .superRefine((offer, context) => {
+    const supplied = (...fields: Array<keyof typeof offer>) =>
+      fields.some((field) => offer[field] !== undefined);
+    const requireOnly = (
+      required: Array<keyof typeof offer>,
+      forbidden: Array<keyof typeof offer>,
+    ) => {
+      for (const field of required) {
+        if (offer[field] === undefined)
+          context.addIssue({
+            code: 'custom',
+            path: [field],
+            message: 'Campo requerido para esta acción.',
+          });
+      }
+      if (supplied(...forbidden))
+        context.addIssue({
+          code: 'custom',
+          path: ['action'],
+          message: 'La acción no admite esos parámetros.',
+        });
+    };
+    const parameterFields = [
+      'provider',
+      'model_id',
+      'channel',
+      'backup_id',
+      'target_recipe',
+    ] as const;
+    if (offer.action === 'set-model')
+      requireOnly(['provider', 'model_id'], ['channel', 'backup_id', 'target_recipe']);
+    else if (offer.action === 'rotate-provider-credential')
+      requireOnly(['provider'], ['model_id', 'channel', 'backup_id', 'target_recipe']);
+    else if (offer.action === 'restore-backup')
+      requireOnly(['backup_id'], ['provider', 'model_id', 'channel', 'target_recipe']);
+    else if (offer.action === 'configure-channel' || offer.action === 'remove-channel')
+      requireOnly(['channel'], ['provider', 'model_id', 'backup_id', 'target_recipe']);
+    else if (offer.action === 'update-application' || offer.action === 'rollback-application')
+      requireOnly(['target_recipe'], ['provider', 'model_id', 'channel', 'backup_id']);
+    else if (parameterFields.some((field) => offer[field] !== undefined))
+      context.addIssue({
+        code: 'custom',
+        path: ['action'],
+        message: 'La acción no admite parámetros adicionales.',
+      });
+  });
+
+const ownerDelegationState = z.enum([
+  'offered',
+  'claimed',
+  'running',
+  'applied',
+  'verified',
+  'failed',
+  'unknown',
+  'revoked',
+  'expired',
+]);
+
+export const ownerDelegationSchema = z
+  .object({
+    grant_id: z.string().uuid(),
+    service_id: z.string().uuid(),
+    domain_id: z.string().uuid().nullable(),
+    instance_id: z.string().uuid(),
+    application: z.string(),
+    action: z.string(),
+    expires_at: z.string(),
+    state: ownerDelegationState,
+    execution_deadline: z.string().nullable(),
+    reconcile_after: z.string().nullable(),
+    next_action: z.enum(['verify_publication', 'inspect_guest_and_report']).nullable(),
+    reconcile_attempts: z.number().int(),
+    reconciliation_error: z.string().nullable(),
+    evidence: z.unknown().nullable(),
+    events: z.array(
+      z.object({ event: ownerDelegationState, occurred_at: z.string() }).passthrough(),
+    ),
+    created_at: z.string(),
+    updated_at: z.string(),
+  })
+  .passthrough()
+  .transform((grant) => {
+    const safe = { ...grant };
+    // A pairing code is returned only by the one-time POST offer, never by inventory reads.
+    delete safe.pairing_code;
+    return safe;
+  });
+
+export const ownerDelegationCapabilitiesSchema = z.record(z.string(), z.unknown());
+export const serviceDelegationsSchema = z.object({
+  delegations: z.array(ownerDelegationSchema),
+  capabilities: ownerDelegationCapabilitiesSchema,
+});
+
+export const ownerDelegationOfferResultSchema = z
+  .object({
+    grant_id: z.string().uuid(),
+    service_id: z.string().uuid(),
+    domain_id: z.string().uuid().nullable(),
+    instance_id: z.string().uuid(),
+    application: z.string(),
+    action: ownerActionSchema,
+    expires_at: z.string(),
+    scope: z.string(),
+    identity_generation: z.string(),
+    state: z.literal('offered'),
+    pairing_code: z.string().min(1).max(128),
+  })
+  .passthrough();
+
+export type OwnerAction = z.infer<typeof ownerActionSchema>;
+export type OwnerActionOffer = z.infer<typeof ownerActionOfferSchema>;
+export type OwnerDelegation = z.infer<typeof ownerDelegationSchema>;
+export type ServiceDelegations = z.infer<typeof serviceDelegationsSchema>;
+export type OwnerDelegationOfferResult = z.infer<typeof ownerDelegationOfferResultSchema>;
+
 const publication = z
   .object({
     mode: z.enum(['managed_auto', 'managed_custom', 'external']).default('managed_auto'),
@@ -994,94 +1154,68 @@ export function displayDependencyState(
   return 'Desconocido';
 }
 
-export function publishedManagementModes(document: unknown): ('managed' | 'self_managed')[] {
-  const schema = z
-    .object({
-      paths: z.object({
-        '/v1/service-instances': z.object({
-          post: z.object({
-            requestBody: z.object({
-              content: z.object({
-                'application/json': z.object({
-                  schema: z.object({
-                    $ref: z.literal('#/components/schemas/ServiceCreateRequest'),
-                  }),
-                }),
-              }),
+const managementMode = z.enum(['managed', 'self_managed']);
+const managementRef = '#/components/schemas/ManagementConfiguration';
+const schemaRef = z.object({ $ref: z.string().optional() });
+
+const serviceManagementContract = z.object({
+  paths: z.object({
+    '/v1/service-instances': z.object({
+      post: z.object({
+        requestBody: z.object({
+          content: z.object({
+            'application/json': z.object({
+              schema: z.object({ $ref: z.literal('#/components/schemas/ServiceCreateRequest') }),
             }),
           }),
         }),
       }),
-      components: z.object({
-        schemas: z.object({
-          ServiceCreateRequest: z.object({
-            properties: z.object({
-              management: z.object({ anyOf: z.array(z.object({ $ref: z.string().optional() })) }),
-            }),
-          }),
-          ManagementConfiguration: z.object({
-            properties: z.object({
-              mode: z.object({ enum: z.array(z.enum(['managed', 'self_managed'])) }),
-            }),
-          }),
+    }),
+  }),
+  components: z.object({
+    schemas: z.object({
+      ServiceCreateRequest: z.object({
+        required: z.array(z.string()).optional(),
+        properties: z.object({
+          management: schemaRef.extend({ anyOf: z.array(schemaRef).optional() }),
         }),
       }),
-    })
-    .safeParse(document);
-  if (
-    !schema.success ||
-    !schema.data.components.schemas.ServiceCreateRequest.properties.management.anyOf.some(
-      (item) => item.$ref === '#/components/schemas/ManagementConfiguration',
-    )
-  )
-    return [];
-  return [...new Set(schema.data.components.schemas.ManagementConfiguration.properties.mode.enum)];
+      ManagementConfiguration: z.object({
+        properties: z.object({
+          mode: z.object({ enum: z.array(managementMode), default: managementMode.optional() }),
+          scope: z.object({ items: z.object({ enum: z.array(z.string()) }) }).optional(),
+        }),
+      }),
+    }),
+  }),
+});
+
+export function publishedServiceManagement(document: unknown) {
+  const parsed = serviceManagementContract.safeParse(document);
+  if (!parsed.success) return { modes: [], scopes: [], ownerAdministrationDefault: false };
+  const { ServiceCreateRequest: request, ManagementConfiguration: configuration } =
+    parsed.data.components.schemas;
+  const management = request.properties.management;
+  const direct = management.$ref === managementRef && management.anyOf === undefined;
+  if (!direct && !management.anyOf?.some((item) => item.$ref === managementRef))
+    return { modes: [], scopes: [], ownerAdministrationDefault: false };
+  const { mode, scope } = configuration.properties;
+  return {
+    modes: [...new Set(mode.enum)],
+    scopes: [...new Set(scope?.items.enum ?? [])],
+    ownerAdministrationDefault:
+      direct &&
+      request.required !== undefined &&
+      !request.required.includes('management') &&
+      mode.default === 'managed' &&
+      mode.enum.includes('managed'),
+  };
 }
 
-export function publishedManagementScopes(document: unknown): string[] {
-  const schema = z
-    .object({
-      paths: z.object({
-        '/v1/service-instances': z.object({
-          post: z.object({
-            requestBody: z.object({
-              content: z.object({
-                'application/json': z.object({
-                  schema: z.object({
-                    $ref: z.literal('#/components/schemas/ServiceCreateRequest'),
-                  }),
-                }),
-              }),
-            }),
-          }),
-        }),
-      }),
-      components: z.object({
-        schemas: z.object({
-          ServiceCreateRequest: z.object({
-            properties: z.object({
-              management: z.object({ anyOf: z.array(z.object({ $ref: z.string().optional() })) }),
-            }),
-          }),
-          ManagementConfiguration: z.object({
-            properties: z.object({
-              scope: z.object({
-                items: z.object({ enum: z.array(z.string()) }),
-              }),
-            }),
-          }),
-        }),
-      }),
-    })
-    .safeParse(document);
-  if (
-    !schema.success ||
-    !schema.data.components.schemas.ServiceCreateRequest.properties.management.anyOf.some(
-      (item) => item.$ref === '#/components/schemas/ManagementConfiguration',
-    )
-  )
-    return [];
-  return [
-    ...new Set(schema.data.components.schemas.ManagementConfiguration.properties.scope.items.enum),
-  ];
+export function publishedManagementModes(document: unknown) {
+  return publishedServiceManagement(document).modes;
+}
+
+export function publishedManagementScopes(document: unknown) {
+  return publishedServiceManagement(document).scopes;
 }

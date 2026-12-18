@@ -1,5 +1,15 @@
 # Changelog V2
 
+## 2026-12-18 · RC24 QA · validaciones completas, publicación en curso
+
+- Adopta el valor predeterminado de administración del propietario publicado por IACP. Llegar a la revisión del wizard exige una acción independiente para enviar el alta.
+- Incorpora la descarga de la CA pública del piloto para servicios por IP, con validación X.509 y huella SHA-256. El Explorer ejecuta la consulta DEV del catálogo de esquemas y reserva la CA PEM para el workspace TLS.
+- Incorpora lectura, revocación y verificación del resultado de concesiones DNS en el dominio correspondiente. Las operaciones DNS y del invitado conservan sus propias comprobaciones.
+- Conecta las ofertas de dominio y las acciones delegables del propietario a sus contratos respectivos. Los códigos de emparejamiento se muestran una sola vez en la GUI, permanecen en memoria de la vista y no se recuperan desde inventarios.
+- Integra la entrega del servicio solo en el estado publicado `awaiting_customer` con `credentials_available=false`. La interfaz distingue aceptación HTTP de entrega completada; la verificación sigue leyendo el estado de IACP.
+- Añade una matriz por operación OpenAPI y un listado generado de tareas de integración. Los resultados físicos de IACP se registran por separado de la verificación de IACoC.
+- La recuperación de credenciales permanece pendiente: el contrato DEV publica una respuesta vacía para una operación que devuelve secretos y no define una interfaz segura de recibo y custodia. `./scripts/validate.sh`, `./scripts/validate-persistence.sh` y el drift OpenAPI DEV ya aprobaron; RC23 sigue como referencia OCI publicada hasta concluir la nueva publicación.
+
 ## 2026-12-17 · RC22 QA: domain evidence and guarded reinstall
 
 - Adds a contextual Domains/TLS evidence panel that separates DNS publication,

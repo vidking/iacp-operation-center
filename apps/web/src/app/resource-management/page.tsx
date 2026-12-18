@@ -7,9 +7,9 @@ import { ApiError, apiClient } from '@iacoc/api-client';
 import { EvidenceState } from '../components';
 import { AgentOAuthContinuation } from '../agent-oauth-continuation';
 import { ServiceDomainsPanel } from '../domains';
-import { DomainPublicationOverview } from './domain-publication';
+import { DomainPublicationOverview, ServicePilotCa } from './domain-publication';
 import { formatRemoteDate, statusLabel } from '../format';
-import { remoteText } from '../provisioning/model';
+import { objectValue, remoteText } from '../provisioning/model';
 import { RuntimeUsage } from './runtime-usage';
 import { InstanceMetrics, InstanceSnapshots } from './instance-maintenance';
 import { InstanceSshKeys } from './instance-ssh-keys';
@@ -24,6 +24,8 @@ import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
 import { LogViewer } from './log-viewer';
 import { DockerCatalogPanel, DockerRegistryPanel } from './docker-capabilities';
+import { ServiceOwnerOperations } from './service-owner-operations';
+import { ServiceDeliveryAction } from './service-delivery-action';
 import { Facts, records, type ManagementRun } from './evidence';
 import { type ResourceSection } from './sections';
 import {
@@ -371,6 +373,9 @@ function ResourceWorkspace({
   const capabilities = (policy?.capabilities ?? {}) as Record<string, boolean>;
   const managed = policy?.mode === 'managed' && policy.available === true;
   const managementGranted = policy?.available === true;
+  const effectiveScope = Array.isArray(policy?.scope) ? policy.scope : undefined;
+  const hasScope = (scope: string) =>
+    effectiveScope === undefined || effectiveScope.includes(scope);
   const guestRestrictions = instancePolicy.isError
     ? undefined
     : instancePolicy.data?.item.guest_restrictions;
@@ -379,7 +384,9 @@ function ResourceWorkspace({
   const firewallOwnershipAllowed = Boolean(
     (managed || bareInstanceManagementAvailable) && guestAllowed,
   );
-  const dockerAvailable = Boolean(managementGranted && capabilities.docker);
+  const dockerAvailable = Boolean(
+    managementGranted && capabilities.docker && hasScope('docker-management'),
+  );
   const managementTarget = serviceId ? 'service' : 'instance';
   const managementResourceId = serviceId || id;
   const showReleases =
@@ -1479,14 +1486,22 @@ function ResourceWorkspace({
               (serviceId && serviceItem ? (
                 <>
                   <DomainPublicationOverview publication={publication} appUrl={appUrl} />
+                  {objectValue(serviceItem.configuration)?.access_mode === 'ip' && (
+                    <ServicePilotCa
+                      key={connectionId + ':' + serviceId}
+                      connectionId={connectionId}
+                      serviceId={serviceId}
+                    />
+                  )}
                   <ServiceDomainsPanel
                     connectionId={connectionId}
                     serviceId={serviceId}
-                    canOperate={admin && managed}
+                    canOperate={admin}
+                    canManageDelegations={admin}
                     managed={managed}
                     operationPending={Boolean(pending || busy)}
                     onApply={
-                      canRequest && capabilities.applyDomain
+                      canRequest && capabilities.applyDomain && hasScope('domain-management')
                         ? (domainId, change) => void run('applyDomain', { domainId, change })
                         : undefined
                     }
@@ -1634,6 +1649,7 @@ function ResourceWorkspace({
                   schema={applicationSchema.isError ? undefined : applicationSchema.data?.item}
                   enabled={
                     canRequest &&
+                    hasScope('environment-management') &&
                     Boolean(capabilities.validateEnvironment && capabilities.applyEnvironment)
                   }
                   run={run}
@@ -1716,6 +1732,32 @@ function ResourceWorkspace({
                       resourceId={id}
                       connection={connectionId}
                       serviceId={serviceId}
+                    />
+                  )}
+                  {serviceItem && (
+                    <ServiceOwnerOperations
+                      key={`owner-actions:${connectionId}:${serviceId}`}
+                      connectionId={connectionId}
+                      serviceId={serviceId}
+                      applicationId={String(serviceItem.application_id ?? '')}
+                      serviceStatus={String(
+                        serviceItem.status ?? serviceItem.normalized_status ?? '',
+                      )}
+                      service={serviceItem}
+                      administrator={admin}
+                    />
+                  )}
+                  {serviceItem && (
+                    <ServiceDeliveryAction
+                      connectionId={connectionId}
+                      serviceId={serviceId}
+                      status={String(serviceItem.status ?? '')}
+                      credentialsAvailable={
+                        typeof serviceItem.credentials_available === 'boolean'
+                          ? serviceItem.credentials_available
+                          : undefined
+                      }
+                      administrator={admin}
                     />
                   )}
                   {showReleases && (
@@ -1990,7 +2032,7 @@ function ResourceWorkspace({
                     ['Estado de red', instanceItem?.network_status],
                   ]}
                 />
-                {managed && capabilities.docker && (
+                {dockerAvailable && (
                   <button
                     className="button button-small"
                     disabled={!canRequest}
@@ -1999,7 +2041,7 @@ function ResourceWorkspace({
                     Consultar uso actual de Docker
                   </button>
                 )}
-                {managed && capabilities.docker && (
+                {dockerAvailable && (
                   <RuntimeUsage
                     inventory={inventory}
                     observedAt={inventoryEvidence.data?.item.finished_at}
@@ -2012,7 +2054,16 @@ function ResourceWorkspace({
               <>
                 <Facts
                   values={[
-                    ['Modalidad de aplicación', policy?.mode],
+                    [
+                      'Alcance de administración publicado',
+                      effectiveScope?.length
+                        ? effectiveScope
+                            .map((scope) => String(scope).replaceAll('-', ' '))
+                            .join(', ')
+                        : effectiveScope
+                          ? 'Sin permisos concedidos'
+                          : undefined,
+                    ],
                     [
                       'Operaciones de invitado',
                       policy?.available === true
@@ -2066,26 +2117,29 @@ function ResourceWorkspace({
                 {!maintenanceConnectionAvailable && (
                   <Availability reason="El firewall del invitado requiere una conexión DEV de IACP validada y autorizada." />
                 )}
-                {managed && capabilities.revokeManagement && admin && (
-                  <button
-                    className="button button-small button-danger"
-                    disabled={
-                      busy ||
-                      Boolean(pending) ||
-                      records(policy?.operations).some((item) => item.status === 'running')
-                    }
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          `¿Traspasar la administración de ${title} al propietario? IACP perderá la custodia de variables y proyectos registrados. Los servicios seguirán en la instancia y el traspaso es definitivo.`,
+                {managed &&
+                  capabilities.revokeManagement &&
+                  admin &&
+                  policy?.ownerAdministrationDefault !== true && (
+                    <button
+                      className="button button-small button-danger"
+                      disabled={
+                        busy ||
+                        Boolean(pending) ||
+                        records(policy?.operations).some((item) => item.status === 'running')
+                      }
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            `¿Traspasar la administración de ${title} al propietario? IACP perderá la custodia de variables y proyectos registrados. Los servicios seguirán en la instancia y el traspaso es definitivo.`,
+                          )
                         )
-                      )
-                        void run('revokeManagement', { confirm: true });
-                    }}
-                  >
-                    Traspasar administración al propietario
-                  </button>
-                )}
+                          void run('revokeManagement', { confirm: true });
+                      }}
+                    >
+                      Traspasar administración al propietario
+                    </button>
+                  )}
               </>
             )}
             {section === 'Backups & Snapshots' && instanceId && showSnapshots && (

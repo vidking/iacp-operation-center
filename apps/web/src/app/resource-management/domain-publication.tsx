@@ -1,5 +1,66 @@
 import type { IacpOpenApiComponents } from '@iacoc/api-client';
+import { ApiError, apiClient } from '@iacoc/api-client';
+import { useState } from 'react';
 import { formatRemoteDate, statusLabel } from '../format';
+
+export function ServicePilotCa({
+  connectionId,
+  serviceId,
+}: {
+  connectionId: string;
+  serviceId: string;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  async function download() {
+    setBusy(true);
+    setNotice('');
+    try {
+      const { item } = await apiClient.servicePilotCa(connectionId, serviceId);
+      const url = URL.createObjectURL(new Blob([item.pem], { type: 'application/x-pem-file' }));
+      try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'iacp-pilot-ca.crt';
+        link.click();
+        setNotice('Huella SHA-256 de la CA: ' + item.fingerprint);
+      } finally {
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (cause) {
+      setNotice(
+        cause instanceof ApiError && cause.code === 'SERVICE_NOT_USING_PILOT_CA'
+          ? 'IACP indica que este servicio ya no usa la CA del piloto.'
+          : 'No se pudo descargar la CA del piloto desde IACP.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="domain-publication-panel" aria-label="CA del piloto">
+      <header className="domain-publication-heading">
+        <div>
+          <h3>Certificado de la CA del piloto</h3>
+          <p>Certificado público para clientes autorizados que acceden al servicio por IP.</p>
+        </div>
+        <button
+          className="button button-small"
+          type="button"
+          disabled={busy}
+          onClick={() => void download()}
+        >
+          {busy ? 'Consultando CA…' : 'Descargar certificado CA'}
+        </button>
+      </header>
+      {notice && (
+        <p role="status" style={{ overflowWrap: 'anywhere' }}>
+          {notice}
+        </p>
+      )}
+    </section>
+  );
+}
 
 type PublicationStatus = IacpOpenApiComponents['schemas']['PublicationStatus'];
 type TlsObservation = NonNullable<PublicationStatus['tls_observation']>;

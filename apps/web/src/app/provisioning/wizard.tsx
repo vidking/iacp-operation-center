@@ -29,13 +29,12 @@ import { useAgentModelDiscovery } from '../agent-model-discovery';
 import { ApiError, apiClient, type ServiceCreateInput } from '@iacoc/api-client';
 import {
   applicationProvisioningImages,
-  publishedManagementModes,
-  publishedManagementScopes,
+  publishedServiceManagement,
   isProvisionableApplicationId,
   type Connection,
   type InstanceProvisionRequest,
 } from '@iacoc/contracts';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   useApplications,
   useEnvironments,
@@ -1442,12 +1441,11 @@ export function UnifiedProvisioningWizard({
   const provisioningHistory = useProvisioning(connectionId, authenticated);
   const queryClient = useQueryClient();
   const contract = useOpenApiDocument(connectionId, authenticated);
-  const managementModes = publishedManagementModes(
-    contract.isError ? undefined : contract.data?.document,
-  );
-  const managementScopes = publishedManagementScopes(
-    contract.isError ? undefined : contract.data?.document,
-  );
+  const {
+    modes: managementModes,
+    scopes: managementScopes,
+    ownerAdministrationDefault,
+  } = publishedServiceManagement(contract.isError ? undefined : contract.data?.document);
   const [managementMode, setManagementMode] = useState('');
   const [selectedManagementScopes, setSelectedManagementScopes] = useState<string[]>([]);
   const [campaignRunId, setCampaignRunId] = useState('');
@@ -1894,11 +1892,11 @@ export function UnifiedProvisioningWizard({
     productFieldsValid &&
     domainFieldsValid &&
     (isKvm ||
+      ownerAdministrationDefault ||
       managementModes.length === 0 ||
-      managementModes.some((mode) => mode === managementMode)) &&
-    (managementMode !== 'managed' ||
-      (managementScopes.length > 0 &&
-        selectedManagementScopes.some((scope) => managementScopes.includes(scope)))) &&
+      (managementModes.some((mode) => mode === managementMode) &&
+        (managementMode !== 'managed' ||
+          selectedManagementScopes.some((scope) => managementScopes.includes(scope))))) &&
     !busy,
   );
 
@@ -1959,7 +1957,7 @@ export function UnifiedProvisioningWizard({
       ...campaign,
       connectionId,
       application_id: productId,
-      ...(managementModes.find((mode) => mode === managementMode)
+      ...(!ownerAdministrationDefault && managementModes.find((mode) => mode === managementMode)
         ? {
             management: {
               mode: managementMode,
@@ -2084,9 +2082,9 @@ export function UnifiedProvisioningWizard({
     }
   }
 
-  async function submit(event?: FormEvent<HTMLFormElement>) {
-    event?.preventDefault();
+  async function submit() {
     if (
+      effectiveStep !== 'review' ||
       !canDeploy ||
       !connectionId ||
       !csrfToken ||
@@ -2442,7 +2440,7 @@ export function UnifiedProvisioningWizard({
           validity={validity}
           onSelect={navigateToStep}
         />
-        <form className="provisioning-wizard-main" onSubmit={submit}>
+        <form className="provisioning-wizard-main" onSubmit={(event) => event.preventDefault()}>
           <div className="wizard-stage-heading">
             <span className="eyebrow">
               STEP {Math.max(1, activeStepIndex + 1)} / {steps.length}
@@ -3125,14 +3123,20 @@ export function UnifiedProvisioningWizard({
                   create CRM orders or billing data.
                 </div>
               ) : null}
-              {!isKvm && managementModes.length === 0 && (
+              {!isKvm && ownerAdministrationDefault && (
+                <EvidenceState
+                  title="Administración desde el portal"
+                  reason="IACP asignará el alcance de administración del producto. Las acciones disponibles se consultarán al abrir el recurso."
+                />
+              )}
+              {!isKvm && !ownerAdministrationDefault && managementModes.length === 0 && (
                 <EvidenceState
                   title="Modalidad de administración sin confirmar"
                   reason="El contrato consultado no permite seleccionar una modalidad. IACP aplicará su política de entrega. La administración posterior de Docker, entorno y registros no está garantizada."
                   tone="warning"
                 />
               )}
-              {!isKvm && managementModes.length > 0 && (
+              {!isKvm && !ownerAdministrationDefault && managementModes.length > 0 && (
                 <label className="resource-selector">
                   Modalidad de administración
                   <select
@@ -3162,56 +3166,65 @@ export function UnifiedProvisioningWizard({
                   </small>
                 </label>
               )}
-              {managementMode === 'managed' && managementScopes.length > 0 && (
-                <fieldset className="management-scope-picker" data-testid="management-scope-picker">
-                  <legend>Permisos de administración para IACP</legend>
-                  <p>
-                    Selecciona las capacidades que autorizas para esta aplicación. IACP valida el
-                    producto, el estado y cada acción. Este alcance no habilita capacidades que el
-                    producto no publique.
-                  </p>
-                  <div className="management-scope-grid">
-                    {managementScopes.map((scope) => {
-                      const presentation = managementScopeLabels[scope];
-                      const checked = selectedManagementScopes.includes(scope);
-                      return (
-                        <label key={scope} className="management-scope-option">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(event) => {
-                              setSelectedManagementScopes((current) =>
-                                event.target.checked
-                                  ? [...new Set([...current, scope])]
-                                  : current.filter((value) => value !== scope),
-                              );
-                              setIdempotencyKey('');
-                            }}
-                          />
-                          <span>
-                            <strong>{presentation?.label ?? scope.replaceAll('-', ' ')}</strong>
-                            <small>
-                              {presentation?.description ?? 'Capacidad publicada por IACP.'}
-                            </small>
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                  {selectedManagementScopes.filter((scope) => managementScopes.includes(scope))
-                    .length === 0 && (
-                    <p className="form-error" role="alert">
-                      Selecciona al menos un permiso para solicitar modalidad Managed.
+              {!isKvm &&
+                !ownerAdministrationDefault &&
+                managementMode === 'managed' &&
+                managementScopes.length > 0 && (
+                  <fieldset
+                    className="management-scope-picker"
+                    data-testid="management-scope-picker"
+                  >
+                    <legend>Permisos de administración para IACP</legend>
+                    <p>
+                      Selecciona las capacidades que autorizas para esta aplicación. IACP valida el
+                      producto, el estado y cada acción. Este alcance no habilita capacidades que el
+                      producto no publique.
                     </p>
-                  )}
-                </fieldset>
-              )}
-              {managementMode === 'managed' && managementScopes.length === 0 && (
-                <p className="form-warning" role="status">
-                  El contrato de esta conexión no publica permisos Managed. Puedes elegir
-                  Self-managed o continuar cuando IACP publique el alcance.
-                </p>
-              )}
+                    <div className="management-scope-grid">
+                      {managementScopes.map((scope) => {
+                        const presentation = managementScopeLabels[scope];
+                        const checked = selectedManagementScopes.includes(scope);
+                        return (
+                          <label key={scope} className="management-scope-option">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(event) => {
+                                setSelectedManagementScopes((current) =>
+                                  event.target.checked
+                                    ? [...new Set([...current, scope])]
+                                    : current.filter((value) => value !== scope),
+                                );
+                                setIdempotencyKey('');
+                              }}
+                            />
+                            <span>
+                              <strong>{presentation?.label ?? scope.replaceAll('-', ' ')}</strong>
+                              <small>
+                                {presentation?.description ?? 'Capacidad publicada por IACP.'}
+                              </small>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {selectedManagementScopes.filter((scope) => managementScopes.includes(scope))
+                      .length === 0 && (
+                      <p className="form-error" role="alert">
+                        Selecciona al menos un permiso para solicitar modalidad Managed.
+                      </p>
+                    )}
+                  </fieldset>
+                )}
+              {!isKvm &&
+                !ownerAdministrationDefault &&
+                managementMode === 'managed' &&
+                managementScopes.length === 0 && (
+                  <p className="form-warning" role="status">
+                    El contrato de esta conexión no publica permisos Managed. Puedes elegir
+                    Self-managed o continuar cuando IACP publique el alcance.
+                  </p>
+                )}
               {isAdmin && isDevConnection && (
                 <details>
                   <summary>Campaña de certificación DEV</summary>
@@ -3287,9 +3300,10 @@ export function UnifiedProvisioningWizard({
             {effectiveStep === 'review' ? (
               <button
                 className="button button-primary wizard-deploy-button"
-                type="submit"
+                type="button"
                 disabled={!canDeploy || busy}
                 data-testid="deploy-button"
+                onClick={() => void submit()}
               >
                 {busy ? 'Submitting to IACP…' : isKvm ? 'Deploy instance' : 'Deploy service'}{' '}
                 <ArrowRight size={15} />

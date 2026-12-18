@@ -43,6 +43,7 @@ No cambiar el script para reiniciar, restaurar, editar, borrar o reprovisionar e
 2. Capturar inventario inicial, IDs, estados de recursos y operaciones activas mediante la GUI. No asumir que los recursos preexistentes son desechables.
 3. Elegir un producto/plan/imagen publicados y habilitados para `lab`. Guardar la combinación real usada, no generar combinaciones implícitas.
 4. Aprovisionar desde Marketplace/Wizard. Confirmar que el POST procede del flujo de navegador y seguir el estado asíncrono hasta terminal.
+   En DEV con administración del propietario por defecto, verificar que el alta omite `management` y que el alcance efectivo se puede leer después de la entrega. La revocación solo se prueba cuando sea el caso específico de la campaña.
 5. Abrir el recurso desde la tarjeta de resultado y repetir el acceso por VPS/Applications si aplica. Confirmar identidad común por IDs publicados de IACP.
 6. Ejecutar únicamente capacidades que `/management`, capabilities, ownership, estado y permisos autoricen. Para una KVM: infra, red observada, Monitoring y series; SSH con clave pública temporal; snapshot create/list/restore/delete solo si son compatibles. Usar marcador verificable en restore; si no hay marcador permitido, clasificar `BLOCKED`.
 7. Para aplicaciones: configuración específica, variables redactadas, Docker, logs, dominios/TLS, auth/OAuth y actions según policy. OAuth requiere consentimiento humano real; capturas de pantalla/trace desactivadas mientras haya códigos. No simular aprobaciones.

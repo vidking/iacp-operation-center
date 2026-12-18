@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { isDocumentedIacpPath } from './upstream';
+
+describe('allowlist de delegaciones oficiales de IACP', () => {
+  const serviceId = '72c300a8-84e4-4e93-b349-c2c63914a8a0';
+  const grantId = '5863caca-bf40-4a64-bdd0-fb5f98c0b22a';
+
+  it('permite leer, ofrecer y revocar una delegación del servicio', () => {
+    expect(isDocumentedIacpPath(`/v1/service-instances/${serviceId}/delegations`, 'GET')).toBe(
+      true,
+    );
+    expect(isDocumentedIacpPath(`/v1/service-instances/${serviceId}/delegations`, 'POST')).toBe(
+      true,
+    );
+    expect(
+      isDocumentedIacpPath(`/v1/service-instances/${serviceId}/delegations/${grantId}`, 'DELETE'),
+    ).toBe(true);
+  });
+
+  it('rechaza identificadores y rutas fuera del contrato', () => {
+    expect(isDocumentedIacpPath('/v1/service-instances/not-a-uuid/delegations', 'POST')).toBe(
+      false,
+    );
+    expect(
+      isDocumentedIacpPath(`/v1/service-instances/${serviceId}/delegations/other`, 'POST'),
+    ).toBe(false);
+  });
+});

@@ -160,7 +160,14 @@ export function ApiExplorerPage() {
   }
 
   async function executeRead() {
-    if (!connectionId || !selected || selected.method !== 'GET' || busy) return;
+    if (
+      !connectionId ||
+      !selected ||
+      selected.method !== 'GET' ||
+      selected.operation['x-iacoc-explorer-read'] === false ||
+      busy
+    )
+      return;
     setBusy(true);
     setRequestError(null);
     setResult(null);
@@ -383,7 +390,8 @@ export function ApiExplorerPage() {
                   </p>
                   <pre className="result-block">{curl}</pre>
                 </details>
-                {selected.method === 'GET' ? (
+                {selected.method === 'GET' &&
+                selected.operation['x-iacoc-explorer-read'] !== false ? (
                   <div className="api-explorer-execute">
                     <button
                       className="button button-primary"
@@ -396,8 +404,12 @@ export function ApiExplorerPage() {
                   </div>
                 ) : (
                   <EvidenceState
-                    title="Solicitud mutativa no ejecutable desde Explorer"
-                    reason="Inspecciona su contrato aquí. Usa el módulo operativo correspondiente para aplicar RBAC, CSRF, confirmaciones e idempotencia."
+                    title={
+                      selected.method === 'GET'
+                        ? 'Lectura fuera del Explorer'
+                        : 'Solicitud mutativa no ejecutable desde Explorer'
+                    }
+                    reason="Inspecciona el contrato aquí. El módulo correspondiente aplica los controles de acceso y el formato de respuesta de esta operación."
                   />
                 )}
                 {requestError ? (

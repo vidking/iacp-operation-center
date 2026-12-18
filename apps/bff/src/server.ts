@@ -37,6 +37,7 @@ import {
   domainGrantParamsSchema,
   domainResourceParamsSchema,
   domainServiceParamsSchema,
+  ownerActionOfferSchema,
   domainVerificationActions,
   type Capability,
   type Role,
@@ -100,6 +101,10 @@ import {
   domainGrants,
   mutateDomain,
   serviceDomains,
+  getServicePilotCa,
+  serviceDelegations,
+  createOwnerDelegation,
+  revokeOwnerDelegation,
   configureAgent,
   getServiceProvisioning,
   getApiExplorerDocument,
@@ -1945,6 +1950,158 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     }
   });
 
+  const ownerDelegationsPath = '/api/v2/service-instances/:serviceId/delegations';
+  const ownerGrantPath = ownerDelegationsPath + '/:grantId';
+  const ownerOfferRequestSchema = z
+    .object({ offer: ownerActionOfferSchema, confirm: z.literal(true) })
+    .strict();
+
+  app.get(ownerDelegationsPath, async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    const params = domainServiceParamsSchema.safeParse(request.params);
+    if (!query.success || !params.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'Indica una conexión y un servicio válidos.',
+        request,
+      );
+    const { connectionId } = query.data;
+    const { serviceId } = params.data;
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      if (!(await requireServiceAccess(appRequest, reply, connectionId, serviceId))) return;
+      const item = await serviceDelegations(database, config, connectionId, serviceId);
+      return reply.header('cache-control', 'no-store').send({ connectionId, item });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.post(ownerDelegationsPath, async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    const params = domainServiceParamsSchema.safeParse(request.params);
+    const body = ownerOfferRequestSchema.safeParse(request.body);
+    if (!query.success || !params.success || !body.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'La autorización no cumple el contrato IACP.',
+        request,
+      );
+    const { connectionId } = query.data;
+    const { serviceId } = params.data;
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+    try {
+      if (!(await requireServiceAccess(appRequest, reply, connectionId, serviceId))) return;
+      const result = await createOwnerDelegation(
+        database,
+        config,
+        connectionId,
+        serviceId,
+        body.data.offer,
+      );
+      database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'offer-owner-delegation',
+          'service:' + serviceId,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      return reply
+        .header('cache-control', 'no-store')
+        .header('pragma', 'no-cache')
+        .code(result.status)
+        .send(result);
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.delete(ownerGrantPath, async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    const params = z
+      .object({ serviceId: z.string().uuid(), grantId: z.string().uuid() })
+      .strict()
+      .safeParse(request.params);
+    if (
+      !query.success ||
+      !params.success ||
+      !domainConfirmationSchema.safeParse(request.body).success
+    )
+      return error(
+        reply,
+        400,
+        'CONFIRMATION_REQUIRED',
+        'Confirma la revocación de la autorización.',
+        request,
+      );
+    const { connectionId } = query.data;
+    const { serviceId, grantId } = params.data;
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+    try {
+      if (!(await requireServiceAccess(appRequest, reply, connectionId, serviceId))) return;
+      const result = await revokeOwnerDelegation(
+        database,
+        config,
+        connectionId,
+        serviceId,
+        grantId,
+      );
+      database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'revoke-owner-delegation',
+          'service:' + serviceId,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      return reply.header('cache-control', 'no-store').send(result);
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
   const serviceDomainsPath = '/api/v2/service-instances/:serviceId/domains';
   const domainPath = serviceDomainsPath + '/:domainId';
   const domainGrantPath = domainPath + '/delegations/:grantId';
@@ -1992,6 +2149,32 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       if (!(await requireServiceAccess(appRequest, reply, connectionId, parameters.data.serviceId)))
         return;
       const item = await serviceDomains(database, config, connectionId, parameters.data.serviceId);
+      return reply.header('cache-control', 'no-store').send({ connectionId, item });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get('/api/v2/service-instances/:serviceId/tls-ca', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    const params = domainServiceParamsSchema.safeParse(request.params);
+    if (!query.success || !params.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'Indica una conexión y un servicio válidos.',
+        request,
+      );
+    const { connectionId } = query.data;
+    const { serviceId } = params.data;
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+    try {
+      if (!(await requireServiceAccess(appRequest, reply, connectionId, serviceId))) return;
+      const item = await getServicePilotCa(database, config, connectionId, serviceId);
       return reply.header('cache-control', 'no-store').send({ connectionId, item });
     } catch (cause) {
       return remoteError(reply, request, cause);
@@ -2125,6 +2308,17 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       if (parameters.success && domainConfirmationSchema.safeParse(request.body).success) {
         const { serviceId, domainId, grantId } = parameters.data;
         return { serviceId, input: { action: 'revoke', domainId, grantId } };
+      }
+    }),
+  );
+
+  app.post(
+    domainGrantPath + '/reconcile',
+    domainMutationHandler((request) => {
+      const params = domainGrantParamsSchema.safeParse(request.params);
+      if (params.success && domainConfirmationSchema.safeParse(request.body).success) {
+        const { serviceId, domainId, grantId } = params.data;
+        return { serviceId, input: { action: 'reconcileGrant', domainId, grantId } };
       }
     }),
   );

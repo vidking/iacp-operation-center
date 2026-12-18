@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readServerConfig } from '@iacoc/config';
 import {
   serviceCreateRequestSchema,
+  publishedServiceManagement,
   agentConnectionsSchema,
   agentReauthenticationSchema,
 } from '@iacoc/contracts';
@@ -101,6 +102,15 @@ describe('adaptador técnico ControlPlaneV2', () => {
       bearer: 'fixture-token',
     });
     const calls: string[] = [];
+    const ownerContract = JSON.parse(
+      readFileSync(
+        new URL(
+          '../../../docs/audits/IACP_DEV_OPENAPI_2026-12-18_OWNER_ADMIN.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    );
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = new URL(String(input));
       calls.push(url.pathname + url.search);
@@ -113,6 +123,10 @@ describe('adaptador técnico ControlPlaneV2', () => {
           openapi: '3.1.0',
           info: { title: 'IACP fixture', version: 'test' },
           paths: {
+            '/v1/application-schemas': ownerContract.paths['/v1/application-schemas'],
+            '/v1/service-instances/{service_id}/tls-ca':
+              ownerContract.paths['/v1/service-instances/{service_id}/tls-ca'],
+            '/v1/service-instances': ownerContract.paths['/v1/service-instances'],
             '/v1/plans': {
               get: {
                 operationId: 'listPlans',
@@ -131,6 +145,8 @@ describe('adaptador técnico ControlPlaneV2', () => {
           },
           components: {
             schemas: {
+              ServiceCreateRequest: ownerContract.components.schemas.ServiceCreateRequest,
+              ManagementConfiguration: ownerContract.components.schemas.ManagementConfiguration,
               Credentials: {
                 properties: {
                   provider_api_key: {
@@ -143,6 +159,8 @@ describe('adaptador técnico ControlPlaneV2', () => {
             },
           },
         });
+      if (url.pathname === '/v1/application-schemas')
+        return Response.json({ items: [{ application_id: 'n8n' }] });
       if (url.pathname === '/v1/plans')
         return Response.json({ plans: [{ plan_id: 'kvm-1', bearer: 'response-secret' }] });
       if (url.pathname === '/v1/service-jobs/job-1/device-login')
@@ -159,6 +177,21 @@ describe('adaptador técnico ControlPlaneV2', () => {
       true,
     );
     const document = await getApiExplorerDocument(database, serverConfig, connection.id);
+    expect(publishedServiceManagement(document).ownerAdministrationDefault).toBe(true);
+    expect(document.paths).toMatchObject({
+      '/v1/application-schemas': { get: { 'x-iacoc-explorer-read': true } },
+      '/v1/service-instances/{service_id}/tls-ca': { get: { 'x-iacoc-explorer-read': false } },
+    });
+    expect(
+      (
+        await executeApiExplorerRead(database, serverConfig, {
+          connectionId: connection.id,
+          operationId: 'application_schemas_v1_application_schemas_get',
+          pathParams: {},
+          queryParams: {},
+        })
+      ).result,
+    ).toEqual({ items: [{ application_id: 'n8n' }] });
     expect(document.info).toMatchObject({ title: 'IACP fixture', version: 'test' });
     expect(JSON.stringify(document)).not.toContain('schema-secret-sentinel');
     expect(JSON.stringify(document)).not.toContain('schema-example-secret-sentinel');

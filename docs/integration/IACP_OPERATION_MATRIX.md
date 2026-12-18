@@ -1,0 +1,139 @@
+# Integración de operaciones IACP
+
+Generada por `node scripts/integration-matrix.mjs`. Cada fila de operación proviene del OpenAPI DEV. Una operación nueva o con ruta distinta entra en tareas pendientes hasta reconciliar su actor y contrato.
+
+La columna física separa evidencia del Control Plane de la certificación desde IACoC.
+
+## Tareas pendientes de integración
+
+- `POST /v1/service-instances/{service_id}/credentials` · Respuesta OpenAPI vacía para una operación que devuelve secretos; falta esquema de recibo, recuperación con la misma clave y custodia segura.
+
+## Operaciones publicadas
+
+| Endpoint | Disponible en DEV | Estado IACoC | Superficie | GUI LIVE | Físico |
+| --- | --- | --- | --- | --- | --- |
+| `GET /health/live` | Sí | integrada | Comprobaciones de conexión | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /health/ready` | Sí | integrada | Comprobaciones de conexión | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/environments` | Sí | integrada | Marketplace y wizard | Wizard DEV, lectura de catálogo confirmada | Pendiente en GUI |
+| `GET /v1/images` | Sí | integrada | Marketplace y wizard | Wizard DEV, lectura de catálogo confirmada | Pendiente en GUI |
+| `GET /v1/plans` | Sí | integrada | Marketplace y wizard | Wizard DEV, lectura de catálogo confirmada | Pendiente en GUI |
+| `GET /v1/network-profiles` | Sí | integrada | Marketplace y wizard | Wizard DEV, lectura de catálogo confirmada | Pendiente en GUI |
+| `POST /v1/operations` | Sí | actor específico | Cola de operador. El portal usa acciones específicas. | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/operations` | Sí | integrada | Seguimiento de operaciones | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/provision` | Sí | flujo alternativo | Apply de un plan existente. El wizard usa un alta que crea y encola. Falta validar la continuación segura de planes. | Sin verificación individual en este corte | Pendiente en GUI |
+| `DELETE /v1/instances/{instance_id}` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances/{instance_id}` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Lectura histórica RC23 | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/reconcile` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances/{instance_id}/metrics` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances/{instance_id}/snapshots` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/snapshots` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/snapshots/{name}/restore` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `DELETE /v1/instances/{instance_id}/snapshots/{name}` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances/{instance_id}/snapshot-operations/{operation_id}` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances/{instance_id}/ssh-keys` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/ssh-keys` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances/{instance_id}/capabilities` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/reinstall` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances/{instance_id}/reinstall/{operation_id}` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances/{instance_id}/firewall` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `PUT /v1/instances/{instance_id}/firewall` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/firewall/rules` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `PUT /v1/instances/{instance_id}/firewall/rules/{rule_id}` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `DELETE /v1/instances/{instance_id}/firewall/rules/{rule_id}` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `DELETE /v1/instances/{instance_id}/ssh-keys/{key_id}` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances/{instance_id}/power` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances/{instance_id}/network` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/power/start` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/power/shutdown` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/power/reboot` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/operations/{operation_id}` | Sí | integrada | Seguimiento de operaciones | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/dns/reconcile` | Sí | integrada | VPS, acceso, ciclo de vida y protección | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/events` | Sí | integrada | Administración avanzada y diagnóstico | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/workers` | Sí | integrada | Administración avanzada y diagnóstico | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/observability` | Sí | integrada | Administración avanzada y diagnóstico | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/applications` | Sí | integrada | Marketplace y wizard | Wizard DEV, lectura de catálogo confirmada | Pendiente en GUI |
+| `POST /v1/agent-providers/models` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/provisioning-catalog` | Sí | integrada | Marketplace y wizard | Wizard DEV, lectura de catálogo confirmada | Pendiente en GUI |
+| `GET /v1/domains/availability` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/service-instances/{service_id}/domains` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/domains` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/domains/{domain_id}/verify` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/domains/{domain_id}/verify-redirect` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/domains/{domain_id}/verify-alias` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/domains/{domain_id}/verify-primary` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/domains/{domain_id}/apply` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/domains/{domain_id}/challenge` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
+| `DELETE /v1/service-instances/{service_id}/domains/{domain_id}` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/domains/{domain_id}/delegations` | Sí | integrada | Delegaciones DNS: confirmación, código temporal en memoria y revocación desde la GUI | Prueba de componente aislada para confirmación/código; Chromium LIVE pendiente | La API DEV ofrece la acción; recorrido GUI físico pendiente |
+| `GET /v1/service-instances/{service_id}/delegations` | Sí | integrada | Delegaciones DNS y catálogo de acciones del propietario | Consulta implementada en el workspace; Chromium LIVE pendiente | Contrato DEV publicado; certificación IACoC pendiente |
+| `POST /v1/service-instances/{service_id}/delegations` | Sí | integrada | Configuración de aplicación: acciones filtradas por capabilities, confirmación y código temporal en memoria | Prueba de componente de consentimiento y ocultamiento; Chromium LIVE pendiente | IACP publica el contrato en DEV; recorrido desde la GUI pendiente |
+| `DELETE /v1/service-instances/{service_id}/delegations/{grant_id}` | Sí | integrada | Delegaciones DNS | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/delegations/{grant_id}/reconcile` | Sí | integrada | Delegaciones DNS de un dominio, confirmación y estado reconciliado | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/guest-delegations/{grant_id}` | Sí | actor específico | Protocolo del agente invitado autenticado por concesión. El portal administra la oferta. | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/guest-delegations/{grant_id}/claim` | Sí | actor específico | Protocolo del agente invitado autenticado por concesión. El portal administra la oferta. | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/guest-delegations/{grant_id}/result` | Sí | actor específico | Protocolo del agente invitado autenticado por concesión. El portal administra la oferta. | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/guest-delegations/{grant_id}/start` | Sí | actor específico | Protocolo del agente invitado autenticado por concesión. El portal administra la oferta. | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | IACP n8n en 1e853de; GUI física pendiente |
+| `GET /v1/service-instances` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/service-instances/{service_id}` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
+| `DELETE /v1/service-instances/{service_id}` | Sí | integrada por equivalente | Destruye el VPS. El portal usa la baja contextual de KVM con confirmación. | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/service-jobs/{job_id}/trace` | Sí | integrada | Seguimiento del trabajo y recuperación | Lectura histórica RC23 | Pendiente en GUI |
+| `GET /v1/service-instances/{service_id}/provisioning` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/service-jobs/{job_id}` | Sí | integrada | Seguimiento del trabajo y recuperación | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/service-jobs/{job_id}/device-login` | Sí | integrada | Seguimiento del trabajo y recuperación | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-jobs/{job_id}/retry` | Sí | integrada | Seguimiento del trabajo y recuperación | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-jobs/{job_id}/subscription/restart` | Sí | integrada por equivalente | reauthenticateAgent en modo subscription utiliza esta recuperación en IACP. | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/deliver` | Sí | integrada | Configuración de aplicación: entrega explícita solo cuando el servicio espera al cliente y no hay credenciales pendientes | Control condicionado por estado y credentials_available; prueba de componente, Chromium LIVE pendiente | El flujo del orquestador está disponible; la certificación de IACoC queda pendiente |
+| `POST /v1/service-instances/{service_id}/credentials` | Sí | pendiente de contrato seguro | Respuesta OpenAPI vacía para una operación que devuelve secretos; falta esquema de recibo, recuperación con la misma clave y custodia segura. | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/service-instances/{service_id}/management` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | IACP n8n en 1e853de; GUI física pendiente |
+| `DELETE /v1/service-instances/{service_id}/management` | Sí | integración de compatibilidad | El flujo por defecto conserva permisos y evita el traspaso clásico. | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/service-instances/{service_id}/releases` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/release-operations` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/guest-operations` | Sí | integrada | Seguimiento de operaciones | Sin verificación individual en este corte | IACP n8n en 1e853de; GUI física pendiente |
+| `GET /v1/network/retained-addresses` | Sí | integrada | Administración avanzada y diagnóstico | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/application-schemas` | Sí | integrada | API Explorer, catálogo de esquemas | RC24, Chromium autenticado, HTTP 200 y cuatro esquemas DEV | Pendiente en GUI |
+| `GET /v1/application-schemas/{application_id}` | Sí | integrada | Esquemas de configuración | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/service-instances/{service_id}/environment` | Sí | integrada | Entorno, validación y secretos enmascarados | Sin verificación individual en este corte | IACP n8n en 1e853de; GUI física pendiente |
+| `PATCH /v1/service-instances/{service_id}/environment` | Sí | integrada | Entorno, validación y secretos enmascarados | Sin verificación individual en este corte | IACP n8n en 1e853de; GUI física pendiente |
+| `POST /v1/service-instances/{service_id}/environment/validate` | Sí | integrada | Entorno, validación y secretos enmascarados | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances/{instance_id}/docker/projects` | Sí | integrada | Docker Manager y workspace Compose | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/docker/projects` | Sí | integrada | Docker Manager y workspace Compose | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/docker/projects/validate` | Sí | integrada | Docker Manager y workspace Compose | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/instances/{instance_id}/docker/projects/{name}` | Sí | integrada | Docker Manager y workspace Compose | Sin verificación individual en este corte | Pendiente en GUI |
+| `PUT /v1/instances/{instance_id}/docker/projects/{name}` | Sí | integrada | Docker Manager y workspace Compose | Sin verificación individual en este corte | Pendiente en GUI |
+| `DELETE /v1/instances/{instance_id}/docker/projects/{name}` | Sí | integrada | Docker Manager y workspace Compose | Sin verificación individual en este corte | Pendiente en GUI |
+| `PATCH /v1/instances/{instance_id}/docker/projects/{name}/environment` | Sí | integrada | Entorno, validación y secretos enmascarados | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/instances/{instance_id}/docker/operations` | Sí | integrada | Seguimiento de operaciones | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/service-instances/{service_id}/docker/projects` | Sí | integrada | Docker Manager y workspace Compose | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/docker/projects` | Sí | integrada | Docker Manager y workspace Compose | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/docker/projects/validate` | Sí | integrada | Docker Manager y workspace Compose | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/service-instances/{service_id}/docker/projects/{name}` | Sí | integrada | Docker Manager y workspace Compose | Sin verificación individual en este corte | Pendiente en GUI |
+| `PUT /v1/service-instances/{service_id}/docker/projects/{name}` | Sí | integrada | Docker Manager y workspace Compose | Sin verificación individual en este corte | Pendiente en GUI |
+| `DELETE /v1/service-instances/{service_id}/docker/projects/{name}` | Sí | integrada | Docker Manager y workspace Compose | Sin verificación individual en este corte | Pendiente en GUI |
+| `PATCH /v1/service-instances/{service_id}/docker/projects/{name}/environment` | Sí | integrada | Entorno, validación y secretos enmascarados | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/docker/operations` | Sí | integrada | Seguimiento de operaciones | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/guest-operations/{guest_operation_id}` | Sí | integrada | Seguimiento de operaciones | Sin verificación individual en este corte | IACP n8n en 1e853de; GUI física pendiente |
+| `GET /v1/service-workers` | Sí | integrada | Administración avanzada y diagnóstico | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-jobs/{job_id}/cancel` | Sí | integrada | Seguimiento del trabajo y recuperación | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/connections` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/service-instances/{service_id}/reauthenticate` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/service-instances/{service_id}/tls-ca` | Sí | integrada | Dominios y TLS, CA del piloto para acceso por IP | Formato y autorización probados en BFF; falta un servicio IP autorizado para descarga LIVE | Pendiente en GUI |
+| `POST /v1/test-campaigns` | Sí | integrada | Test Campaigns y admisión | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/test-campaigns/{run_id}` | Sí | integrada | Test Campaigns y admisión | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/test-campaigns/{run_id}/heartbeat` | Sí | integrada | Test Campaigns y admisión | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/test-campaigns/{run_id}/finish` | Sí | integrada | Test Campaigns y admisión | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/router-reconciliation/pending` | Sí | actor específico | Protocolo del AI Router. Pendiente contrato de administración para tenant. | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/router-reconciliation/{service_id}/{router_reference}/confirm` | Sí | actor específico | Protocolo del AI Router. Pendiente contrato de administración para tenant. | Sin verificación individual en este corte | Pendiente en GUI |
+| `POST /v1/router-reconciliation/{service_id}/{router_reference}/verify` | Sí | actor específico | Protocolo del AI Router. Pendiente contrato de administración para tenant. | Sin verificación individual en este corte | Pendiente en GUI |
+
+## Capacidades pendientes de contrato
+
+| Funcionalidad | Disponible en DEV | Estado IACoC |
+| --- | --- | --- |
+| Reinstalación, sustitución y eliminación independiente de aplicación | Pendiente en IACP | Dependencia del ciclo de vida de aplicación |
+| Terminal y consola web | Pendiente en IACP | Superficies de disponibilidad en el workspace |
+| Entorno efectivo, historial de revisiones y rotación especializada | Pendiente en IACP | Edición, generación permitida y revisiones declaradas integradas |
+| Backups independientes, registries e instalación de apps en un VPS existente | Pendiente en IACP | Superficies de disponibilidad |
+| SSE/webhooks y evidencia del emisor efectivo y failover ACME | Pendiente en IACP | Consultas y seguimiento HTTP vigentes |

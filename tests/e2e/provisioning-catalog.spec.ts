@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const connection = {
@@ -603,98 +604,125 @@ async function chooseProduct(page: Page, productId: string) {
 
 test.beforeEach(async ({ page }) => installProvisioningFixtures(page));
 
-test('Managed provisioning sends only scopes published by IACP and requires an explicit scope', async ({
-  page,
-}) => {
-  let servicePayload: Record<string, unknown> | null = null;
-  await page.route('**/api/v2/openapi**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId: connection.id,
-        document: {
-          paths: {
-            '/v1/service-instances': {
-              post: {
-                requestBody: {
-                  content: {
-                    'application/json': {
-                      schema: { $ref: '#/components/schemas/ServiceCreateRequest' },
+for (const ownerDefault of [false, true]) {
+  test(
+    ownerDefault
+      ? 'provisiona con el alcance predeterminado del contrato DEV'
+      : 'Managed provisioning sends only scopes published by IACP and requires an explicit scope',
+    async ({ page }) => {
+      let servicePayload: Record<string, unknown> | null = null;
+      await page.route('**/api/v2/openapi**', (route) =>
+        route.fulfill({
+          json: {
+            connectionId: connection.id,
+            document: ownerDefault
+              ? JSON.parse(
+                  readFileSync(
+                    new URL(
+                      '../../docs/audits/IACP_DEV_OPENAPI_2026-12-18_OWNER_ADMIN.json',
+                      import.meta.url,
+                    ),
+                    'utf8',
+                  ),
+                )
+              : {
+                  paths: {
+                    '/v1/service-instances': {
+                      post: {
+                        requestBody: {
+                          content: {
+                            'application/json': {
+                              schema: { $ref: '#/components/schemas/ServiceCreateRequest' },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                  components: {
+                    schemas: {
+                      ServiceCreateRequest: {
+                        properties: {
+                          management: {
+                            anyOf: [{ $ref: '#/components/schemas/ManagementConfiguration' }],
+                          },
+                        },
+                      },
+                      ManagementConfiguration: {
+                        properties: {
+                          mode: { enum: ['managed', 'self_managed'] },
+                          scope: {
+                            items: {
+                              enum: ['restart', 'docker-management', 'environment-management'],
+                            },
+                          },
+                        },
+                      },
                     },
                   },
                 },
-              },
-            },
           },
-          components: {
-            schemas: {
-              ServiceCreateRequest: {
-                properties: {
-                  management: {
-                    anyOf: [{ $ref: '#/components/schemas/ManagementConfiguration' }],
-                  },
-                },
-              },
-              ManagementConfiguration: {
-                properties: {
-                  mode: { enum: ['managed', 'self_managed'] },
-                  scope: {
-                    items: {
-                      enum: ['restart', 'docker-management', 'environment-management'],
-                    },
-                  },
-                },
-              },
-            },
+        }),
+      );
+      await page.route('**/api/v2/service-instances', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        servicePayload = route.request().postDataJSON() as Record<string, unknown>;
+        return route.fulfill({
+          status: 202,
+          json: {
+            status: 202,
+            idempotencyKey: route.request().headers()['idempotency-key'],
+            result: { service_id: 'service-managed-scope-fixture', status: 'queued' },
+            tracking: { operation_id: 'operation-managed-scope-fixture' },
           },
-        },
-      },
-    }),
-  );
-  await page.route('**/api/v2/service-instances', async (route) => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    servicePayload = route.request().postDataJSON() as Record<string, unknown>;
-    return route.fulfill({
-      status: 202,
-      json: {
-        status: 202,
-        idempotencyKey: route.request().headers()['idempotency-key'],
-        result: { service_id: 'service-managed-scope-fixture', status: 'queued' },
-        tracking: { operation_id: 'operation-managed-scope-fixture' },
-      },
-    });
-  });
+        });
+      });
 
-  await page.goto('/app/marketplace');
-  await chooseProduct(page, 'n8n');
-  await page.getByLabel('Instance name').fill('qa-managed-scope');
-  await page.getByLabel('Network profile').selectOption('lab_dhcp');
-  await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST scope@example.invalid');
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByLabel('Administrator email').fill('qa@example.invalid');
-  await page.getByRole('button', { name: 'Continue' }).click();
-  const review = page.getByTestId('wizard-review-stage');
-  if (!(await review.count()))
-    await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
-  await expect(review).toBeVisible();
-  await expect(page.getByLabel('Modalidad de administración')).toHaveValue('');
-  await expect(page.getByTestId('deploy-button')).toBeDisabled();
-  await page.getByLabel('Modalidad de administración').selectOption('self_managed');
-  await expect(page.getByText(/IACP no podrá administrar Docker/)).toBeVisible();
-  await page.getByLabel('Modalidad de administración').selectOption('managed');
-  const scopePicker = page.getByTestId('management-scope-picker');
-  await expect(scopePicker.getByRole('checkbox')).toHaveCount(3);
-  await expect(scopePicker.getByRole('checkbox', { name: /Docker y Compose/ })).toBeChecked();
-  for (const checkbox of await scopePicker.getByRole('checkbox').all()) await checkbox.uncheck();
-  await expect(page.getByTestId('deploy-button')).toBeDisabled();
-  await scopePicker.getByRole('checkbox', { name: /Docker y Compose/ }).check();
-  await expect(page.getByTestId('deploy-button')).toBeEnabled();
-  await page.getByTestId('deploy-button').click();
-  await expect.poll(() => servicePayload).not.toBeNull();
-  expect(servicePayload?.management).toEqual({
-    mode: 'managed',
-    scope: ['docker-management'],
-  });
-});
+      await page.goto('/app/marketplace');
+      await chooseProduct(page, 'n8n');
+      await page.getByLabel('Instance name').fill('qa-managed-scope');
+      await page.getByLabel('Network profile').selectOption('lab_dhcp');
+      await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST scope@example.invalid');
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await page.getByLabel('Administrator email').fill('qa@example.invalid');
+      await page.getByRole('button', { name: 'Continue' }).click();
+      const review = page.getByTestId('wizard-review-stage');
+      if (!(await review.count()))
+        await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
+      await expect(review).toBeVisible();
+      if (ownerDefault) {
+        await expect(page.getByText('Administración desde el portal')).toBeVisible();
+        await expect(page.getByLabel('Modalidad de administración')).toHaveCount(0);
+        await expect(page.getByTestId('management-scope-picker')).toHaveCount(0);
+        await expect(page.getByTestId('deploy-button')).toBeEnabled();
+        expect(servicePayload).toBeNull();
+        await page.getByTestId('deploy-button').click();
+        await expect.poll(() => servicePayload).not.toBeNull();
+        expect(servicePayload).not.toHaveProperty('management');
+        return;
+      }
+      await expect(page.getByLabel('Modalidad de administración')).toHaveValue('');
+      await expect(page.getByTestId('deploy-button')).toBeDisabled();
+      await page.getByLabel('Modalidad de administración').selectOption('self_managed');
+      await expect(page.getByText(/IACP no podrá administrar Docker/)).toBeVisible();
+      await page.getByLabel('Modalidad de administración').selectOption('managed');
+      const scopePicker = page.getByTestId('management-scope-picker');
+      await expect(scopePicker.getByRole('checkbox')).toHaveCount(3);
+      await expect(scopePicker.getByRole('checkbox', { name: /Docker y Compose/ })).toBeChecked();
+      for (const checkbox of await scopePicker.getByRole('checkbox').all())
+        await checkbox.uncheck();
+      await expect(page.getByTestId('deploy-button')).toBeDisabled();
+      await scopePicker.getByRole('checkbox', { name: /Docker y Compose/ }).check();
+      await expect(page.getByTestId('deploy-button')).toBeEnabled();
+      await page.getByTestId('deploy-button').click();
+      await expect.poll(() => servicePayload).not.toBeNull();
+      expect(servicePayload?.management).toEqual({
+        mode: 'managed',
+        scope: ['docker-management'],
+      });
+    },
+  );
+}
 
 test('Marketplace shows dynamic products, categories and responsive reference captures', async ({
   page,

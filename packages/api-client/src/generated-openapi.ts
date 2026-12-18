@@ -2706,7 +2706,7 @@ export interface components {
     ManagementConfiguration: {
       /**
        * Mode
-       * @default self_managed
+       * @default managed
        * @enum {string}
        */
       mode: 'managed' | 'self_managed';
@@ -3102,7 +3102,7 @@ export interface components {
       application_id: 'nextcloud' | 'n8n' | 'hermes' | 'openclaw';
       configuration?: components['schemas']['ApplicationConfiguration'];
       instance: components['schemas']['InstanceCreateRequest'];
-      management?: components['schemas']['ManagementConfiguration'] | null;
+      management?: components['schemas']['ManagementConfiguration'];
       publication?: components['schemas']['PublicationRequest'] | null;
       /** Router Reference */
       router_reference?: string | null;

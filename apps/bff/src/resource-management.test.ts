@@ -58,6 +58,20 @@ const rc21Published = JSON.parse(
     'utf8',
   ),
 );
+const ownerAdminPublished = JSON.parse(
+  readFileSync(
+    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-18_OWNER_ADMIN.json', import.meta.url),
+    'utf8',
+  ),
+);
+
+it('conserva las huellas de administración con el contrato de administración por defecto', () => {
+  for (const [method, path] of Object.values(managementRoutes)) {
+    expect(operationFingerprint(ownerAdminPublished, method, path)).toBe(
+      operationFingerprint(rc21Published, method, path),
+    );
+  }
+});
 
 const barePublished = JSON.parse(
   readFileSync(
@@ -178,9 +192,18 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   const operationId = randomUUID();
   const intent = randomUUID();
   const domainId = randomUUID();
+  const pilotCa = readFileSync(
+    new URL('../../../tests/fixtures/pilot-ca.crt', import.meta.url),
+    'utf8',
+  );
+  let pilotMedia = 'application/x-pem-file';
+  let pilotBody = pilotCa;
+  const delegationId = randomUUID();
+  let reconciliations = 0;
   let domainWrites = 0;
   let projectRemovals = 0;
   let revoked = false;
+  let effectiveScope: string[] | undefined;
   let revocations = 0;
   let operationService = serviceId;
   let sent = 0;
@@ -510,8 +533,36 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         available: !revoked,
         unavailable_reason: revoked ? 'SERVICE_NOT_MANAGED' : null,
         actions: ['restart'],
+        scope: effectiveScope,
         operations: [],
       });
+    if (path === '/v1/service-instances/' + serviceId + '/tls-ca') {
+      expect(new Headers(init?.headers).get('Accept')).toBe('application/x-pem-file');
+      return new Response(pilotBody, { headers: { 'Content-Type': pilotMedia } });
+    }
+    if (path === '/v1/service-instances/' + serviceId + '/delegations') {
+      return Response.json({
+        delegations: [
+          {
+            grant_id: delegationId,
+            service_id: serviceId,
+            domain_id: domainId,
+            action: 'activate-alias',
+            state: 'applied',
+            expires_at: timestamp,
+          },
+        ],
+      });
+    }
+    if (
+      path ===
+      '/v1/service-instances/' + serviceId + '/delegations/' + delegationId + '/reconcile'
+    ) {
+      expect(init?.method).toBe('POST');
+      expect(init?.body).toBeUndefined();
+      reconciliations++;
+      return Response.json({ state: 'verified' });
+    }
     if (path.endsWith('/domains'))
       return Response.json({
         primary: null,
@@ -691,6 +742,49 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     expect(blocked.statusCode).toBe(403);
     expect(blocked.json().code).toBe('PROD_MUTATIONS_DISABLED');
 
+    const caUrl =
+      '/api/v2/service-instances/' + serviceId + '/tls-ca?connectionId=' + connection.id;
+    expect((await app.inject({ url: caUrl })).statusCode).toBe(401);
+    const certificate = await app.inject({ url: caUrl, headers: admin });
+    expect(certificate.statusCode).toBe(200);
+    expect(certificate.headers['cache-control']).toBe('no-store');
+    expect(certificate.json().item).toMatchObject({
+      pem: pilotCa,
+      fingerprint: expect.stringMatching(/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/),
+    });
+    pilotMedia = 'text/html';
+    expect((await app.inject({ url: caUrl, headers: admin })).statusCode).toBe(502);
+    pilotMedia = 'application/x-pem-file';
+    pilotBody += pilotCa;
+    expect((await app.inject({ url: caUrl, headers: admin })).statusCode).toBe(502);
+    const reconcileGrant = {
+      method: 'POST' as const,
+      url:
+        '/api/v2/service-instances/' +
+        serviceId +
+        '/domains/' +
+        domainId +
+        '/delegations/' +
+        delegationId +
+        '/reconcile?connectionId=' +
+        connection.id,
+      headers: admin,
+      payload: { confirm: true },
+    };
+    expect((await app.inject({ ...reconcileGrant, headers: operator })).statusCode).toBe(403);
+    expect((await app.inject({ ...reconcileGrant, payload: { confirm: false } })).statusCode).toBe(
+      400,
+    );
+    expect(
+      (
+        await app.inject({
+          ...reconcileGrant,
+          url: reconcileGrant.url.replace(domainId, randomUUID()),
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect((await app.inject(reconcileGrant)).json().result).toEqual({ state: 'verified' });
+    expect(reconciliations).toBe(1);
     const root = '/api/v2/service-instances/' + serviceId + '/manage/';
     const query = '?connectionId=' + connection.id;
     const command = {
@@ -708,6 +802,14 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
       (await app.inject({ ...command, headers: admin, payload: { action: 'exec' } })).statusCode,
     ).toBe(400);
     expect(sent).toBe(0);
+    effectiveScope = ['logs'];
+    const scopedPolicy = await app.inject({ url: root + 'management' + query, headers: admin });
+    expect(scopedPolicy.json().item).toMatchObject({ scope: ['logs'], actions: [] });
+    expect((await app.inject({ ...command, headers: admin })).json().code).toBe(
+      'MANAGEMENT_ACTION_UNAVAILABLE',
+    );
+    expect(sent).toBe(0);
+    effectiveScope = ['restart'];
     const accepted = await app.inject({ ...command, headers: admin });
     expect(accepted.statusCode).toBe(202);
     expect(accepted.json().item.guest_operation_id).toBe(operationId);

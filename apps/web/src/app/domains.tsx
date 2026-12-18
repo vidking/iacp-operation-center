@@ -1,10 +1,11 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, Globe } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
 import type {
   DomainAvailability,
   DomainDelegationOffer,
+  DomainGrantOffered,
   DomainVerificationAction,
   ServiceDomains,
 } from '@iacoc/contracts';
@@ -101,6 +102,7 @@ export function ServiceDomainsPanel({
   serviceId,
   canOperate,
   managed = false,
+  canManageDelegations = false,
   onApply,
   operationPending = false,
 }: {
@@ -108,6 +110,7 @@ export function ServiceDomainsPanel({
   serviceId: string;
   canOperate: boolean;
   managed?: boolean;
+  canManageDelegations?: boolean;
   onApply?: (domainId: string, change: DomainDelegationOffer['action']) => void;
   operationPending?: boolean;
 }) {
@@ -242,7 +245,14 @@ export function ServiceDomainsPanel({
               onApply={onApply}
               onVerify={verify}
               onDetach={detach}
-            />
+            >
+              <DomainDelegations
+                connectionId={connectionId}
+                serviceId={serviceId}
+                domain={domain}
+                csrfToken={canManageDelegations ? (csrfToken ?? undefined) : undefined}
+              />
+            </ExternalDomainCard>
           ))}
         </>
       ) : null}
@@ -272,12 +282,240 @@ export function ServiceDomainsPanel({
   );
 }
 
+function DomainDelegations({
+  connectionId,
+  serviceId,
+  domain,
+  csrfToken,
+}: {
+  connectionId: string;
+  serviceId: string;
+  domain: ExternalDomain;
+  csrfToken?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [offer, setOffer] = useState<DomainGrantOffered | null>(null);
+  const [showPairingCode, setShowPairingCode] = useState(false);
+  const queryClient = useQueryClient();
+  const domainId = domain.domain_id;
+  const grants = useQuery({
+    queryKey: ['domain-grants', connectionId, serviceId, domainId],
+    queryFn: () => apiClient.domainGrants(connectionId, serviceId, domainId),
+    enabled: open,
+    retry: false,
+  });
+  const activeGrant = grants.data?.items.find((grant) =>
+    ['offered', 'claimed', 'running', 'applied', 'unknown'].includes(grant.state),
+  );
+
+  async function createOffer(action: DomainDelegationOffer['action'], label: string) {
+    if (!csrfToken || busy || activeGrant) return;
+    if (
+      !window.confirm(
+        `¿Autorizar “${label}” para ${domain.fqdn}? IACP emitirá un código temporal para que el agente propietario solicite la acción. El portal no ejecutará cambios dentro del invitado.`,
+      )
+    )
+      return;
+    setBusy(true);
+    setNotice('');
+    setOffer(null);
+    setShowPairingCode(false);
+    try {
+      const response = await apiClient.offerDomainGrant(
+        connectionId,
+        serviceId,
+        domainId,
+        { action, ttl_seconds: 900 },
+        csrfToken,
+      );
+      setOffer(response.result);
+      setNotice('IACP creó la autorización. El código solo estará disponible en esta vista.');
+      await grants.refetch();
+    } catch (cause) {
+      const uncertain = !(cause instanceof ApiError) || cause.status >= 500;
+      setNotice(
+        uncertain
+          ? 'La respuesta quedó incierta. IACP puede haber creado una concesión; actualiza el inventario antes de solicitar otra.'
+          : describeError(cause),
+      );
+      await grants.refetch();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function update(grantId: string, action: 'reconcile' | 'revoke') {
+    if (!csrfToken || busy) return;
+    const message =
+      action === 'reconcile'
+        ? '¿Pedir a IACP que verifique el resultado de esta delegación?'
+        : '¿Revocar la concesión de este dominio?';
+    if (!window.confirm(message)) return;
+    setNotice('');
+    setBusy(true);
+    try {
+      const response =
+        action === 'reconcile'
+          ? await apiClient.reconcileDomainGrant(
+              connectionId,
+              serviceId,
+              domainId,
+              grantId,
+              csrfToken,
+            )
+          : await apiClient.revokeDomainGrant(
+              connectionId,
+              serviceId,
+              domainId,
+              grantId,
+              true,
+              csrfToken,
+            );
+      setNotice('Estado publicado por IACP: ' + statusLabel(response.result.state));
+    } catch (cause) {
+      setNotice(describeError(cause));
+    } finally {
+      await Promise.all([
+        grants.refetch(),
+        queryClient.invalidateQueries({ queryKey: ['service-domains', connectionId, serviceId] }),
+        queryClient.invalidateQueries({ queryKey: ['service-detail', connectionId, serviceId] }),
+      ]);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Delegaciones DNS</summary>
+      {open &&
+        (grants.isError ? (
+          <p role="alert">{describeError(grants.error)}</p>
+        ) : grants.isPending ? (
+          <p role="status">Consultando concesiones en IACP…</p>
+        ) : grants.data?.items.length ? (
+          <ul>
+            {grants.data.items.map((grant) => (
+              <li key={grant.grant_id}>
+                <strong>{grant.action.replaceAll('-', ' ')}</strong> · {statusLabel(grant.state)} ·
+                vence {formatRemoteDate(grant.expires_at)}
+                {csrfToken && ['applied', 'unknown'].includes(grant.state) && (
+                  <button
+                    type="button"
+                    className="button button-small"
+                    disabled={busy}
+                    onClick={() => void update(grant.grant_id, 'reconcile')}
+                  >
+                    Verificar resultado
+                  </button>
+                )}
+                {csrfToken && ['offered', 'claimed'].includes(grant.state) && (
+                  <button
+                    type="button"
+                    className="button button-small"
+                    disabled={busy}
+                    onClick={() => void update(grant.grant_id, 'revoke')}
+                  >
+                    Revocar concesión
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>IACP no publicó concesiones para este dominio.</p>
+        ))}
+      {csrfToken && domain.guest_action?.operations.length ? (
+        <section className="domain-owner-actions" aria-label="Autorización del propietario">
+          <h4>Solicitar acción al agente propietario</h4>
+          <p className="muted-copy">
+            IACP crea un código de un solo uso. El agente del propietario ejecuta la acción después
+            de reclamarlo; IACoC no accede al invitado.
+          </p>
+          <div className="service-row-actions">
+            {domain.guest_action.operations.map((operation) => (
+              <button
+                key={operation.action}
+                type="button"
+                className="button button-small"
+                disabled={busy || Boolean(offer) || Boolean(activeGrant)}
+                onClick={() => void createOffer(operation.action, operation.label)}
+              >
+                {operation.label}
+              </button>
+            ))}
+          </div>
+          {activeGrant && !offer ? (
+            <p role="status">
+              Ya existe una concesión {statusLabel(activeGrant.state)} hasta{' '}
+              {formatRemoteDate(activeGrant.expires_at)}. No se emite otra oferta hasta que esta
+              termine o se revoque.
+            </p>
+          ) : null}
+          {offer ? (
+            <article className="detail-callout" aria-label="Código temporal de delegación DNS">
+              <strong>{offer.action.replaceAll('-', ' ')}</strong>
+              <p>
+                Expira {formatRemoteDate(offer.expires_at)}. No cierres esta vista hasta entregar el
+                código al propietario del agente.
+              </p>
+              <label>
+                Código de un solo uso
+                <input
+                  readOnly
+                  type={showPairingCode ? 'text' : 'password'}
+                  value={offer.pairing_code}
+                  autoComplete="off"
+                />
+              </label>
+              <div className="service-row-actions">
+                <button
+                  type="button"
+                  className="button button-small"
+                  onClick={() => setShowPairingCode((visible) => !visible)}
+                >
+                  {showPairingCode ? 'Ocultar código' : 'Mostrar código'}
+                </button>
+                <button
+                  type="button"
+                  className="button button-small"
+                  onClick={() =>
+                    void navigator.clipboard
+                      .writeText(offer.pairing_code)
+                      .then(() => setNotice('Código copiado; compártelo solo con el propietario.'))
+                      .catch(() => setNotice('El navegador no permitió copiar el código.'))
+                  }
+                >
+                  Copiar código
+                </button>
+                <button
+                  type="button"
+                  className="button button-small"
+                  onClick={() => {
+                    setOffer(null);
+                    setShowPairingCode(false);
+                  }}
+                >
+                  Cerrar y ocultar
+                </button>
+              </div>
+            </article>
+          ) : null}
+        </section>
+      ) : null}
+      {notice && <p role="status">{notice}</p>}
+    </details>
+  );
+}
+
 function ExternalDomainCard({
   domain,
   allowed,
   busy,
   onVerify,
   onDetach,
+  children,
   managed,
   onApply,
 }: {
@@ -286,6 +524,7 @@ function ExternalDomainCard({
   busy: boolean;
   onVerify: (domain: ExternalDomain, action: DomainVerificationAction) => void;
   onDetach: (domain: ExternalDomain) => void;
+  children?: ReactNode;
   managed: boolean;
   onApply?: (domainId: string, change: DomainDelegationOffer['action']) => void;
 }) {
@@ -392,6 +631,7 @@ function ExternalDomainCard({
           )}
         </div>
       ) : null}
+      {children}
     </article>
   );
 }

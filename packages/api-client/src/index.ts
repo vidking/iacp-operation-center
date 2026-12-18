@@ -17,6 +17,9 @@ import type {
   DomainGrantRevoked,
   DomainStatus,
   DomainVerificationAction,
+  OwnerActionOffer,
+  OwnerDelegationOfferResult,
+  ServiceDelegations,
   InstanceDeleteRequest,
   InstanceProvisionRequest,
   FinishTestCampaignRequest,
@@ -385,6 +388,22 @@ export type BffContract = {
     serviceId: string,
     domainId: string,
   ) => Promise<{ connectionId: string; items: DomainGrant[] }>;
+  serviceDelegations: (
+    connectionId: string,
+    serviceId: string,
+  ) => Promise<BffResourceItem<ServiceDelegations>>;
+  createOwnerDelegation: (
+    connectionId: string,
+    serviceId: string,
+    offer: OwnerActionOffer,
+    csrfToken: string,
+  ) => Promise<{ status: number; result: OwnerDelegationOfferResult }>;
+  revokeOwnerDelegation: (
+    connectionId: string,
+    serviceId: string,
+    grantId: string,
+    csrfToken: string,
+  ) => Promise<{ status: number; result: { state: 'revoked' } }>;
   attachServiceDomain: (
     connectionId: string,
     serviceId: string,
@@ -1147,6 +1166,15 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  servicePilotCa(connectionId: string, serviceId: string) {
+    return this.request<BffResourceItem<{ pem: string; fingerprint: string }>>(
+      this.resourcePath(
+        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/tls-ca',
+        connectionId,
+      ),
+    );
+  }
+
   serviceDomains(connectionId: string, serviceId: string) {
     return this.request<BffResourceItem<ServiceDomains>>(
       this.resourcePath(this.domainPath(serviceId), connectionId),
@@ -1156,6 +1184,56 @@ export class IacocApiClient implements BffContract {
   domainGrants(connectionId: string, serviceId: string, domainId: string) {
     return this.request<{ connectionId: string; items: DomainGrant[] }>(
       this.resourcePath(this.domainPath(serviceId, domainId) + '/delegations', connectionId),
+    );
+  }
+
+  serviceDelegations(connectionId: string, serviceId: string) {
+    return this.request<BffResourceItem<ServiceDelegations>>(
+      this.resourcePath(
+        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/delegations',
+        connectionId,
+      ),
+    );
+  }
+
+  createOwnerDelegation(
+    connectionId: string,
+    serviceId: string,
+    offer: OwnerActionOffer,
+    csrfToken: string,
+  ) {
+    return this.request<{ status: number; result: OwnerDelegationOfferResult }>(
+      this.resourcePath(
+        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/delegations',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ offer, confirm: true }),
+      },
+    );
+  }
+
+  revokeOwnerDelegation(
+    connectionId: string,
+    serviceId: string,
+    grantId: string,
+    csrfToken: string,
+  ) {
+    return this.request<{ status: number; result: { state: 'revoked' } }>(
+      this.resourcePath(
+        '/api/v2/service-instances/' +
+          encodeURIComponent(serviceId) +
+          '/delegations/' +
+          encodeURIComponent(grantId),
+        connectionId,
+      ),
+      {
+        method: 'DELETE',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ confirm: true }),
+      },
     );
   }
 
@@ -1227,6 +1305,25 @@ export class IacocApiClient implements BffContract {
       'POST',
       csrfToken,
       offer,
+    );
+  }
+
+  reconcileDomainGrant(
+    connectionId: string,
+    serviceId: string,
+    domainId: string,
+    grantId: string,
+    csrfToken: string,
+  ) {
+    return this.domainMutation<{ state: string }>(
+      this.domainPath(serviceId, domainId) +
+        '/delegations/' +
+        encodeURIComponent(grantId) +
+        '/reconcile',
+      connectionId,
+      'POST',
+      csrfToken,
+      { confirm: true },
     );
   }
 

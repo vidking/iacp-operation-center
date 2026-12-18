@@ -59,6 +59,123 @@ afterEach(() => {
 });
 
 describe('dominios de servicios', () => {
+  it('entrega el código de emparejamiento DNS una sola vez desde la GUI', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.spyOn(apiClient, 'serviceDomains').mockResolvedValue({
+      connectionId,
+      item: {
+        primary: null,
+        active_primary: null,
+        domains: [
+          {
+            ...domain,
+            guest_action: {
+              application: 'n8n',
+              authorization_after_handoff: 'guest_signature_required' as const,
+              operations: [
+                {
+                  action: 'activate' as const,
+                  label: 'Activar con el propietario',
+                  verification_path: null,
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    vi.spyOn(apiClient, 'domainGrants').mockResolvedValue({ connectionId, items: [] });
+    const create = vi.spyOn(apiClient, 'offerDomainGrant').mockResolvedValue({
+      status: 201,
+      idempotencyKey: 'fixture-key',
+      result: {
+        grant_id: '5863caca-bf40-4a64-bdd0-fb5f98c0b22a',
+        service_id: serviceId,
+        domain_id: domain.domain_id,
+        action: 'activate',
+        expires_at: '2026-12-18T12:15:00Z',
+        state: 'offered',
+        pairing_code: 'x'.repeat(43),
+      },
+    });
+    show(
+      <ServiceDomainsPanel
+        connectionId={connectionId}
+        serviceId={serviceId}
+        canOperate
+        canManageDelegations
+      />,
+    );
+
+    fireEvent.click(await screen.findByText('Delegaciones DNS'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Activar con el propietario' }));
+
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith(
+        connectionId,
+        serviceId,
+        domain.domain_id,
+        { action: 'activate', ttl_seconds: 900 },
+        'fixture-csrf',
+      ),
+    );
+    const code = await screen.findByLabelText('Código de un solo uso');
+    expect(code).toHaveAttribute('type', 'password');
+    expect(code).toHaveValue('x'.repeat(43));
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar código' }));
+    expect(code).toHaveAttribute('type', 'text');
+    expect(screen.getByRole('button', { name: 'Cerrar y ocultar' })).toBeVisible();
+  });
+
+  it('lee las concesiones al abrir la sección y confirma antes de reconciliar', async () => {
+    const list = vi.spyOn(apiClient, 'domainGrants').mockResolvedValue({
+      connectionId,
+      items: [
+        {
+          grant_id: 'grant-fixture',
+          service_id: serviceId,
+          domain_id: domain.domain_id,
+          action: 'activate-alias',
+          state: 'applied',
+          expires_at: domain.expires_at,
+        },
+      ],
+    });
+    const reconcile = vi.spyOn(apiClient, 'reconcileDomainGrant').mockResolvedValue({
+      status: 200,
+      idempotencyKey: 'fixture',
+      result: { state: 'verified' },
+    });
+    const consent = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    show(
+      <ServiceDomainsPanel
+        connectionId={connectionId}
+        serviceId={serviceId}
+        canOperate={false}
+        canManageDelegations
+      />,
+    );
+    const summary = await screen.findByText('Delegaciones DNS');
+    expect(list).not.toHaveBeenCalled();
+    const details = summary.closest('details')!;
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    const button = await screen.findByRole('button', { name: 'Verificar resultado' });
+    fireEvent.click(button);
+    expect(reconcile).not.toHaveBeenCalled();
+    consent.mockReturnValue(true);
+    fireEvent.click(button);
+    expect(await screen.findByRole('status')).toHaveTextContent('Estado publicado por IACP');
+    expect(reconcile).toHaveBeenCalledWith(
+      connectionId,
+      serviceId,
+      domain.domain_id,
+      'grant-fixture',
+      'fixture-csrf',
+    );
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  });
+
   it('muestra los registros DNS y no ofrece acciones sin permiso', async () => {
     panel(false);
     expect(await screen.findByRole('article', { name: domain.fqdn })).toHaveTextContent(

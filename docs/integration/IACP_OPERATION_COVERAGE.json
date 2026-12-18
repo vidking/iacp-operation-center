@@ -1,0 +1,601 @@
+{
+  "live_health_live_get": {
+    "endpoint": "GET /health/live",
+    "state": "integrada",
+    "surface": "Comprobaciones de conexión"
+  },
+  "ready_health_ready_get": {
+    "endpoint": "GET /health/ready",
+    "state": "integrada",
+    "surface": "Comprobaciones de conexión"
+  },
+  "listEnvironments": {
+    "endpoint": "GET /v1/environments",
+    "state": "integrada",
+    "surface": "Marketplace y wizard",
+    "gui": "Wizard DEV, lectura de catálogo confirmada"
+  },
+  "listImages": {
+    "endpoint": "GET /v1/images",
+    "state": "integrada",
+    "surface": "Marketplace y wizard",
+    "gui": "Wizard DEV, lectura de catálogo confirmada"
+  },
+  "listPlans": {
+    "endpoint": "GET /v1/plans",
+    "state": "integrada",
+    "surface": "Marketplace y wizard",
+    "gui": "Wizard DEV, lectura de catálogo confirmada"
+  },
+  "listNetworkProfiles": {
+    "endpoint": "GET /v1/network-profiles",
+    "state": "integrada",
+    "surface": "Marketplace y wizard",
+    "gui": "Wizard DEV, lectura de catálogo confirmada"
+  },
+  "enqueueOperation": {
+    "endpoint": "POST /v1/operations",
+    "state": "actor específico",
+    "surface": "Cola de operador. El portal usa acciones específicas."
+  },
+  "listOperations": {
+    "endpoint": "GET /v1/operations",
+    "state": "integrada",
+    "surface": "Seguimiento de operaciones"
+  },
+  "createInstance": {
+    "endpoint": "POST /v1/instances",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "listInstances": {
+    "endpoint": "GET /v1/instances",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "provisionInstance": {
+    "endpoint": "POST /v1/instances/{instance_id}/provision",
+    "state": "flujo alternativo",
+    "surface": "Apply de un plan existente. El wizard usa un alta que crea y encola. Falta validar la continuación segura de planes."
+  },
+  "deleteInstance": {
+    "endpoint": "DELETE /v1/instances/{instance_id}",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "getInstance": {
+    "endpoint": "GET /v1/instances/{instance_id}",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección",
+    "gui": "Lectura histórica RC23"
+  },
+  "reconcileInstance": {
+    "endpoint": "POST /v1/instances/{instance_id}/reconcile",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "getInstanceMetrics": {
+    "endpoint": "GET /v1/instances/{instance_id}/metrics",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "listInstanceSnapshots": {
+    "endpoint": "GET /v1/instances/{instance_id}/snapshots",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "createInstanceSnapshot": {
+    "endpoint": "POST /v1/instances/{instance_id}/snapshots",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "restoreInstanceSnapshot": {
+    "endpoint": "POST /v1/instances/{instance_id}/snapshots/{name}/restore",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "deleteInstanceSnapshot": {
+    "endpoint": "DELETE /v1/instances/{instance_id}/snapshots/{name}",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "getInstanceSnapshotOperation": {
+    "endpoint": "GET /v1/instances/{instance_id}/snapshot-operations/{operation_id}",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "listInstanceSshKeys": {
+    "endpoint": "GET /v1/instances/{instance_id}/ssh-keys",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "addInstanceSshKey": {
+    "endpoint": "POST /v1/instances/{instance_id}/ssh-keys",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "getInstanceCapabilities": {
+    "endpoint": "GET /v1/instances/{instance_id}/capabilities",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "reinstallInstance": {
+    "endpoint": "POST /v1/instances/{instance_id}/reinstall",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "getReinstall": {
+    "endpoint": "GET /v1/instances/{instance_id}/reinstall/{operation_id}",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "getInstanceFirewall": {
+    "endpoint": "GET /v1/instances/{instance_id}/firewall",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "setInstanceFirewall": {
+    "endpoint": "PUT /v1/instances/{instance_id}/firewall",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "addInstanceFirewallRule": {
+    "endpoint": "POST /v1/instances/{instance_id}/firewall/rules",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "updateInstanceFirewallRule": {
+    "endpoint": "PUT /v1/instances/{instance_id}/firewall/rules/{rule_id}",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "removeInstanceFirewallRule": {
+    "endpoint": "DELETE /v1/instances/{instance_id}/firewall/rules/{rule_id}",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "removeInstanceSshKey": {
+    "endpoint": "DELETE /v1/instances/{instance_id}/ssh-keys/{key_id}",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "getInstancePower": {
+    "endpoint": "GET /v1/instances/{instance_id}/power",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "getInstanceNetwork": {
+    "endpoint": "GET /v1/instances/{instance_id}/network",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "startInstance": {
+    "endpoint": "POST /v1/instances/{instance_id}/power/start",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "shutdownInstance": {
+    "endpoint": "POST /v1/instances/{instance_id}/power/shutdown",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "rebootInstance": {
+    "endpoint": "POST /v1/instances/{instance_id}/power/reboot",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "getOperation": {
+    "endpoint": "GET /v1/operations/{operation_id}",
+    "state": "integrada",
+    "surface": "Seguimiento de operaciones"
+  },
+  "reconcile_instance_dns_v1_instances__instance_id__dns_reconcile_post": {
+    "endpoint": "POST /v1/instances/{instance_id}/dns/reconcile",
+    "state": "integrada",
+    "surface": "VPS, acceso, ciclo de vida y protección"
+  },
+  "listEvents": {
+    "endpoint": "GET /v1/events",
+    "state": "integrada",
+    "surface": "Administración avanzada y diagnóstico"
+  },
+  "listWorkers": {
+    "endpoint": "GET /v1/workers",
+    "state": "integrada",
+    "surface": "Administración avanzada y diagnóstico"
+  },
+  "getObservability": {
+    "endpoint": "GET /v1/observability",
+    "state": "integrada",
+    "surface": "Administración avanzada y diagnóstico"
+  },
+  "applications_catalog_v1_applications_get": {
+    "endpoint": "GET /v1/applications",
+    "state": "integrada",
+    "surface": "Marketplace y wizard",
+    "gui": "Wizard DEV, lectura de catálogo confirmada"
+  },
+  "agent_provider_models_v1_agent_providers_models_post": {
+    "endpoint": "POST /v1/agent-providers/models",
+    "state": "integrada",
+    "surface": "Configuración contextual de aplicaciones"
+  },
+  "provisioning_catalog_v1_provisioning_catalog_get": {
+    "endpoint": "GET /v1/provisioning-catalog",
+    "state": "integrada",
+    "surface": "Marketplace y wizard",
+    "gui": "Wizard DEV, lectura de catálogo confirmada"
+  },
+  "domain_availability_v1_domains_availability_get": {
+    "endpoint": "GET /v1/domains/availability",
+    "state": "integrada",
+    "surface": "Dominios y TLS"
+  },
+  "service_domains_v1_service_instances__service_id__domains_get": {
+    "endpoint": "GET /v1/service-instances/{service_id}/domains",
+    "state": "integrada",
+    "surface": "Dominios y TLS"
+  },
+  "attach_external_domain_v1_service_instances__service_id__domains_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/domains",
+    "state": "integrada",
+    "surface": "Dominios y TLS"
+  },
+  "verify_external_domain_v1_service_instances__service_id__domains__domain_id__verify_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/domains/{domain_id}/verify",
+    "state": "integrada",
+    "surface": "Dominios y TLS"
+  },
+  "verify_external_redirect_v1_service_instances__service_id__domains__domain_id__verify_redirect_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/domains/{domain_id}/verify-redirect",
+    "state": "integrada",
+    "surface": "Dominios y TLS"
+  },
+  "verify_external_alias_v1_service_instances__service_id__domains__domain_id__verify_alias_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/domains/{domain_id}/verify-alias",
+    "state": "integrada",
+    "surface": "Dominios y TLS"
+  },
+  "verify_external_primary_v1_service_instances__service_id__domains__domain_id__verify_primary_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/domains/{domain_id}/verify-primary",
+    "state": "integrada",
+    "surface": "Dominios y TLS"
+  },
+  "apply_external_domain_v1_service_instances__service_id__domains__domain_id__apply_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/domains/{domain_id}/apply",
+    "state": "integrada",
+    "surface": "Dominios y TLS"
+  },
+  "renew_external_challenge_v1_service_instances__service_id__domains__domain_id__challenge_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/domains/{domain_id}/challenge",
+    "state": "integrada",
+    "surface": "Dominios y TLS"
+  },
+  "detach_external_domain_v1_service_instances__service_id__domains__domain_id__delete": {
+    "endpoint": "DELETE /v1/service-instances/{service_id}/domains/{domain_id}",
+    "state": "integrada",
+    "surface": "Dominios y TLS"
+  },
+  "delegate_domain_v1_service_instances__service_id__domains__domain_id__delegations_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/domains/{domain_id}/delegations",
+    "state": "integrada",
+    "surface": "Delegaciones DNS: confirmación, código temporal en memoria y revocación desde la GUI",
+    "gui": "Prueba de componente aislada para confirmación/código; Chromium LIVE pendiente",
+    "physical": "La API DEV ofrece la acción; recorrido GUI físico pendiente"
+  },
+  "service_delegations_v1_service_instances__service_id__delegations_get": {
+    "endpoint": "GET /v1/service-instances/{service_id}/delegations",
+    "state": "integrada",
+    "surface": "Delegaciones DNS y catálogo de acciones del propietario",
+    "gui": "Consulta implementada en el workspace; Chromium LIVE pendiente",
+    "physical": "Contrato DEV publicado; certificación IACoC pendiente"
+  },
+  "delegate_owner_action_v1_service_instances__service_id__delegations_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/delegations",
+    "state": "integrada",
+    "surface": "Configuración de aplicación: acciones filtradas por capabilities, confirmación y código temporal en memoria",
+    "gui": "Prueba de componente de consentimiento y ocultamiento; Chromium LIVE pendiente",
+    "physical": "IACP publica el contrato en DEV; recorrido desde la GUI pendiente"
+  },
+  "revoke_delegation_v1_service_instances__service_id__delegations__grant_id__delete": {
+    "endpoint": "DELETE /v1/service-instances/{service_id}/delegations/{grant_id}",
+    "state": "integrada",
+    "surface": "Delegaciones DNS"
+  },
+  "reconcile_delegation_v1_service_instances__service_id__delegations__grant_id__reconcile_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/delegations/{grant_id}/reconcile",
+    "state": "integrada",
+    "surface": "Delegaciones DNS de un dominio, confirmación y estado reconciliado"
+  },
+  "get_delegation_challenge_v1_guest_delegations__grant_id__get": {
+    "endpoint": "GET /v1/guest-delegations/{grant_id}",
+    "state": "actor específico",
+    "surface": "Protocolo del agente invitado autenticado por concesión. El portal administra la oferta."
+  },
+  "claim_delegation_v1_guest_delegations__grant_id__claim_post": {
+    "endpoint": "POST /v1/guest-delegations/{grant_id}/claim",
+    "state": "actor específico",
+    "surface": "Protocolo del agente invitado autenticado por concesión. El portal administra la oferta."
+  },
+  "submit_delegation_result_v1_guest_delegations__grant_id__result_post": {
+    "endpoint": "POST /v1/guest-delegations/{grant_id}/result",
+    "state": "actor específico",
+    "surface": "Protocolo del agente invitado autenticado por concesión. El portal administra la oferta."
+  },
+  "start_delegation_v1_guest_delegations__grant_id__start_post": {
+    "endpoint": "POST /v1/guest-delegations/{grant_id}/start",
+    "state": "actor específico",
+    "surface": "Protocolo del agente invitado autenticado por concesión. El portal administra la oferta."
+  },
+  "create_service_instance_v1_service_instances_post": {
+    "endpoint": "POST /v1/service-instances",
+    "state": "integrada",
+    "surface": "Configuración contextual de aplicaciones",
+    "physical": "IACP n8n en 1e853de; GUI física pendiente"
+  },
+  "list_service_instances_v1_service_instances_get": {
+    "endpoint": "GET /v1/service-instances",
+    "state": "integrada",
+    "surface": "Configuración contextual de aplicaciones"
+  },
+  "get_service_instance_v1_service_instances__service_id__get": {
+    "endpoint": "GET /v1/service-instances/{service_id}",
+    "state": "integrada",
+    "surface": "Configuración contextual de aplicaciones"
+  },
+  "delete_service_instance_v1_service_instances__service_id__delete": {
+    "endpoint": "DELETE /v1/service-instances/{service_id}",
+    "state": "integrada por equivalente",
+    "surface": "Destruye el VPS. El portal usa la baja contextual de KVM con confirmación."
+  },
+  "getServiceJobTrace": {
+    "endpoint": "GET /v1/service-jobs/{job_id}/trace",
+    "state": "integrada",
+    "surface": "Seguimiento del trabajo y recuperación",
+    "gui": "Lectura histórica RC23"
+  },
+  "getServiceProvisioning": {
+    "endpoint": "GET /v1/service-instances/{service_id}/provisioning",
+    "state": "integrada",
+    "surface": "Configuración contextual de aplicaciones"
+  },
+  "get_service_job_v1_service_jobs__job_id__get": {
+    "endpoint": "GET /v1/service-jobs/{job_id}",
+    "state": "integrada",
+    "surface": "Seguimiento del trabajo y recuperación"
+  },
+  "get_service_device_login_v1_service_jobs__job_id__device_login_get": {
+    "endpoint": "GET /v1/service-jobs/{job_id}/device-login",
+    "state": "integrada",
+    "surface": "Seguimiento del trabajo y recuperación"
+  },
+  "retry_service_job_v1_service_jobs__job_id__retry_post": {
+    "endpoint": "POST /v1/service-jobs/{job_id}/retry",
+    "state": "integrada",
+    "surface": "Seguimiento del trabajo y recuperación"
+  },
+  "restartSubscription": {
+    "endpoint": "POST /v1/service-jobs/{job_id}/subscription/restart",
+    "state": "integrada por equivalente",
+    "surface": "reauthenticateAgent en modo subscription utiliza esta recuperación en IACP."
+  },
+  "deliver_service_v1_service_instances__service_id__deliver_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/deliver",
+    "state": "integrada",
+    "surface": "Configuración de aplicación: entrega explícita solo cuando el servicio espera al cliente y no hay credenciales pendientes",
+    "gui": "Control condicionado por estado y credentials_available; prueba de componente, Chromium LIVE pendiente",
+    "physical": "El flujo del orquestador está disponible; la certificación de IACoC queda pendiente"
+  },
+  "retrieve_service_credentials_v1_service_instances__service_id__credentials_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/credentials",
+    "state": "pendiente de contrato seguro",
+    "surface": "Respuesta OpenAPI vacía para una operación que devuelve secretos; falta esquema de recibo, recuperación con la misma clave y custodia segura."
+  },
+  "service_management_v1_service_instances__service_id__management_get": {
+    "endpoint": "GET /v1/service-instances/{service_id}/management",
+    "state": "integrada",
+    "surface": "Configuración contextual de aplicaciones",
+    "physical": "IACP n8n en 1e853de; GUI física pendiente"
+  },
+  "revoke_service_management_v1_service_instances__service_id__management_delete": {
+    "endpoint": "DELETE /v1/service-instances/{service_id}/management",
+    "state": "integración de compatibilidad",
+    "surface": "El flujo por defecto conserva permisos y evita el traspaso clásico."
+  },
+  "getApplicationReleases": {
+    "endpoint": "GET /v1/service-instances/{service_id}/releases",
+    "state": "integrada",
+    "surface": "Configuración contextual de aplicaciones"
+  },
+  "createApplicationReleaseOperation": {
+    "endpoint": "POST /v1/service-instances/{service_id}/release-operations",
+    "state": "integrada",
+    "surface": "Configuración contextual de aplicaciones"
+  },
+  "create_guest_operation_v1_service_instances__service_id__guest_operations_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/guest-operations",
+    "state": "integrada",
+    "surface": "Seguimiento de operaciones",
+    "physical": "IACP n8n en 1e853de; GUI física pendiente"
+  },
+  "retained_addresses_v1_network_retained_addresses_get": {
+    "endpoint": "GET /v1/network/retained-addresses",
+    "state": "integrada",
+    "surface": "Administración avanzada y diagnóstico"
+  },
+  "application_schemas_v1_application_schemas_get": {
+    "endpoint": "GET /v1/application-schemas",
+    "state": "integrada",
+    "surface": "API Explorer, catálogo de esquemas",
+    "gui": "RC24, Chromium autenticado, HTTP 200 y cuatro esquemas DEV"
+  },
+  "application_schema_v1_application_schemas__application_id__get": {
+    "endpoint": "GET /v1/application-schemas/{application_id}",
+    "state": "integrada",
+    "surface": "Esquemas de configuración"
+  },
+  "service_environment_v1_service_instances__service_id__environment_get": {
+    "endpoint": "GET /v1/service-instances/{service_id}/environment",
+    "state": "integrada",
+    "surface": "Entorno, validación y secretos enmascarados",
+    "physical": "IACP n8n en 1e853de; GUI física pendiente"
+  },
+  "change_service_environment_v1_service_instances__service_id__environment_patch": {
+    "endpoint": "PATCH /v1/service-instances/{service_id}/environment",
+    "state": "integrada",
+    "surface": "Entorno, validación y secretos enmascarados",
+    "physical": "IACP n8n en 1e853de; GUI física pendiente"
+  },
+  "validate_service_environment_v1_service_instances__service_id__environment_validate_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/environment/validate",
+    "state": "integrada",
+    "surface": "Entorno, validación y secretos enmascarados"
+  },
+  "listInstanceDockerProjects": {
+    "endpoint": "GET /v1/instances/{instance_id}/docker/projects",
+    "state": "integrada",
+    "surface": "Docker Manager y workspace Compose"
+  },
+  "createInstanceDockerProject": {
+    "endpoint": "POST /v1/instances/{instance_id}/docker/projects",
+    "state": "integrada",
+    "surface": "Docker Manager y workspace Compose"
+  },
+  "validateInstanceDockerProject": {
+    "endpoint": "POST /v1/instances/{instance_id}/docker/projects/validate",
+    "state": "integrada",
+    "surface": "Docker Manager y workspace Compose"
+  },
+  "getInstanceDockerProject": {
+    "endpoint": "GET /v1/instances/{instance_id}/docker/projects/{name}",
+    "state": "integrada",
+    "surface": "Docker Manager y workspace Compose"
+  },
+  "updateInstanceDockerProject": {
+    "endpoint": "PUT /v1/instances/{instance_id}/docker/projects/{name}",
+    "state": "integrada",
+    "surface": "Docker Manager y workspace Compose"
+  },
+  "deleteInstanceDockerProject": {
+    "endpoint": "DELETE /v1/instances/{instance_id}/docker/projects/{name}",
+    "state": "integrada",
+    "surface": "Docker Manager y workspace Compose"
+  },
+  "updateInstanceDockerEnvironment": {
+    "endpoint": "PATCH /v1/instances/{instance_id}/docker/projects/{name}/environment",
+    "state": "integrada",
+    "surface": "Entorno, validación y secretos enmascarados"
+  },
+  "operateInstanceDocker": {
+    "endpoint": "POST /v1/instances/{instance_id}/docker/operations",
+    "state": "integrada",
+    "surface": "Seguimiento de operaciones"
+  },
+  "docker_project_list_v1_service_instances__service_id__docker_projects_get": {
+    "endpoint": "GET /v1/service-instances/{service_id}/docker/projects",
+    "state": "integrada",
+    "surface": "Docker Manager y workspace Compose"
+  },
+  "docker_project_create_v1_service_instances__service_id__docker_projects_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/docker/projects",
+    "state": "integrada",
+    "surface": "Docker Manager y workspace Compose"
+  },
+  "docker_project_validate_v1_service_instances__service_id__docker_projects_validate_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/docker/projects/validate",
+    "state": "integrada",
+    "surface": "Docker Manager y workspace Compose"
+  },
+  "docker_project_read_v1_service_instances__service_id__docker_projects__name__get": {
+    "endpoint": "GET /v1/service-instances/{service_id}/docker/projects/{name}",
+    "state": "integrada",
+    "surface": "Docker Manager y workspace Compose"
+  },
+  "docker_project_update_v1_service_instances__service_id__docker_projects__name__put": {
+    "endpoint": "PUT /v1/service-instances/{service_id}/docker/projects/{name}",
+    "state": "integrada",
+    "surface": "Docker Manager y workspace Compose"
+  },
+  "docker_project_delete_v1_service_instances__service_id__docker_projects__name__delete": {
+    "endpoint": "DELETE /v1/service-instances/{service_id}/docker/projects/{name}",
+    "state": "integrada",
+    "surface": "Docker Manager y workspace Compose"
+  },
+  "docker_project_environment_v1_service_instances__service_id__docker_projects__name__environment_patch": {
+    "endpoint": "PATCH /v1/service-instances/{service_id}/docker/projects/{name}/environment",
+    "state": "integrada",
+    "surface": "Entorno, validación y secretos enmascarados"
+  },
+  "docker_operation_v1_service_instances__service_id__docker_operations_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/docker/operations",
+    "state": "integrada",
+    "surface": "Seguimiento de operaciones"
+  },
+  "guest_operation_v1_guest_operations__guest_operation_id__get": {
+    "endpoint": "GET /v1/guest-operations/{guest_operation_id}",
+    "state": "integrada",
+    "surface": "Seguimiento de operaciones",
+    "physical": "IACP n8n en 1e853de; GUI física pendiente"
+  },
+  "service_workers_v1_service_workers_get": {
+    "endpoint": "GET /v1/service-workers",
+    "state": "integrada",
+    "surface": "Administración avanzada y diagnóstico"
+  },
+  "cancel_service_job_v1_service_jobs__job_id__cancel_post": {
+    "endpoint": "POST /v1/service-jobs/{job_id}/cancel",
+    "state": "integrada",
+    "surface": "Seguimiento del trabajo y recuperación"
+  },
+  "configure_service_connections_v1_service_instances__service_id__connections_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/connections",
+    "state": "integrada",
+    "surface": "Configuración contextual de aplicaciones"
+  },
+  "reauthenticateAgent": {
+    "endpoint": "POST /v1/service-instances/{service_id}/reauthenticate",
+    "state": "integrada",
+    "surface": "Configuración contextual de aplicaciones"
+  },
+  "service_tls_ca_v1_service_instances__service_id__tls_ca_get": {
+    "endpoint": "GET /v1/service-instances/{service_id}/tls-ca",
+    "state": "integrada",
+    "surface": "Dominios y TLS, CA del piloto para acceso por IP",
+    "gui": "Formato y autorización probados en BFF; falta un servicio IP autorizado para descarga LIVE"
+  },
+  "create_test_campaign_v1_test_campaigns_post": {
+    "endpoint": "POST /v1/test-campaigns",
+    "state": "integrada",
+    "surface": "Test Campaigns y admisión"
+  },
+  "get_test_campaign_v1_test_campaigns__run_id__get": {
+    "endpoint": "GET /v1/test-campaigns/{run_id}",
+    "state": "integrada",
+    "surface": "Test Campaigns y admisión"
+  },
+  "heartbeat_test_campaign_v1_test_campaigns__run_id__heartbeat_post": {
+    "endpoint": "POST /v1/test-campaigns/{run_id}/heartbeat",
+    "state": "integrada",
+    "surface": "Test Campaigns y admisión"
+  },
+  "finish_test_campaign_v1_test_campaigns__run_id__finish_post": {
+    "endpoint": "POST /v1/test-campaigns/{run_id}/finish",
+    "state": "integrada",
+    "surface": "Test Campaigns y admisión"
+  },
+  "pending_router_revocations_v1_router_reconciliation_pending_get": {
+    "endpoint": "GET /v1/router-reconciliation/pending",
+    "state": "actor específico",
+    "surface": "Protocolo del AI Router. Pendiente contrato de administración para tenant."
+  },
+  "confirm_router_revocation_v1_router_reconciliation__service_id___router_reference__confirm_post": {
+    "endpoint": "POST /v1/router-reconciliation/{service_id}/{router_reference}/confirm",
+    "state": "actor específico",
+    "surface": "Protocolo del AI Router. Pendiente contrato de administración para tenant."
+  },
+  "verify_router_binding_v1_router_reconciliation__service_id___router_reference__verify_post": {
+    "endpoint": "POST /v1/router-reconciliation/{service_id}/{router_reference}/verify",
+    "state": "actor específico",
+    "surface": "Protocolo del AI Router. Pendiente contrato de administración para tenant."
+  }
+}

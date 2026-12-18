@@ -54,6 +54,7 @@ async function requestIacp(
     idempotencyKey?: string;
     testCampaignId?: string;
     timeoutMs?: number;
+    responseFormat?: 'pem';
   } = {},
 ): Promise<{ status: number; body: unknown }> {
   const method = options.method ?? 'GET';
@@ -94,7 +95,7 @@ async function requestIacp(
     dispatcher,
     method,
     headers: {
-      Accept: 'application/json',
+      Accept: options.responseFormat === 'pem' ? 'application/x-pem-file' : 'application/json',
       Authorization: 'Bearer ' + bearer,
       ...(requestBody ? { 'Content-Type': 'application/json' } : {}),
       ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
@@ -122,6 +123,11 @@ async function requestIacp(
       }
     }
     const body = Buffer.concat(chunks, size).toString('utf8');
+    if (options.responseFormat === 'pem' && response.ok) {
+      if (response.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/x-pem-file')
+        throw new UpstreamPolicyError('IACP no devolvió un certificado PEM.');
+      return { status: response.status, body };
+    }
     let parsed: unknown = null;
     if (body) {
       try {
@@ -138,6 +144,24 @@ async function requestIacp(
   } finally {
     await dispatcher.destroy();
   }
+}
+
+export async function fetchIacpServiceCa(
+  config: ServerConfig,
+  endpoint: string,
+  serviceId: string,
+  bearer: string,
+): Promise<string> {
+  const { body } = await requestIacp(
+    config,
+    endpoint,
+    '/v1/service-instances/' + encodeURIComponent(serviceId) + '/tls-ca',
+    bearer,
+    { responseFormat: 'pem' },
+  );
+  if (typeof body !== 'string')
+    throw new UpstreamPolicyError('IACP no devolvió un certificado PEM.');
+  return body;
 }
 
 export async function fetchIacp(
@@ -198,6 +222,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
   GET: [
     ...documentedIacpPaths,
     '/v1/workers',
+    '/v1/application-schemas',
     /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/,
     /^\/v1\/instances\/[^/]+\/docker\/projects$/,
     /^\/v1\/application-schemas\/[a-z][a-z0-9_-]{0,62}$/,
@@ -226,6 +251,8 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}\/environment$/,
   ],
   POST: [
+    /^\/v1\/service-instances\/[0-9a-f-]{36}\/delegations$/i,
+    /^\/v1\/service-instances\/[0-9a-f-]{36}\/delegations\/[0-9a-f-]{36}\/reconcile$/i,
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/release-operations$/i,
     '/v1/agent-providers/models',
     /^\/v1\/instances\/[^/]+\/docker\/(operations|projects(?:\/validate)?)$/,
@@ -246,6 +273,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/test-campaigns\/[0-9]{1,14}\/(heartbeat|finish)$/,
   ],
   DELETE: [
+    /^\/v1\/service-instances\/[0-9a-f-]{36}\/delegations\/[0-9a-f-]{36}$/i,
     /^\/v1\/instances\/[^/]+\/ssh-keys\/[0-9a-f]{64}$/,
     /^\/v1\/instances\/[^/]+\/snapshots\/iacp_\d{14}$/,
     /^\/v1\/instances\/[^/]+\/firewall\/rules\/[0-9a-f]{12}$/,

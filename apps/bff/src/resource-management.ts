@@ -171,8 +171,27 @@ export const managementEvidence = z.object({
   available: z.boolean(),
   unavailable_reason: z.string().nullable(),
   actions: z.array(z.string()),
+  scope: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)).optional(),
   operations: z.array(guestOperation.omit({ result: true })),
 });
+
+const applicationActionScopes: Record<string, string> = {
+  status: 'monitoring',
+  logs: 'logs',
+  start: 'restart',
+  stop: 'restart',
+  restart: 'restart',
+  recreate: 'recreate',
+};
+
+export function availableApplicationActions(evidence: z.infer<typeof managementEvidence>) {
+  const scope = evidence.scope;
+  if (!scope) return evidence.actions;
+  return evidence.actions.filter((action) => {
+    const required = applicationActionScopes[action];
+    return typeof required === 'string' && scope.includes(required);
+  });
+}
 
 const variable = z
   .object({

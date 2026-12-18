@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
   connectionKindSchema,
   connectionSchema,
@@ -9,11 +10,95 @@ import {
   isProvisionableApplicationId,
   publishedManagementModes,
   publishedManagementScopes,
+  publishedServiceManagement,
   createTestCampaignRequestSchema,
   finishTestCampaignRequestSchema,
+  ownerActionOfferSchema,
+  ownerDelegationSchema,
+  ownerDelegationOfferResultSchema,
 } from './index';
 
 describe('contratos de datos publicados', () => {
+  it('valida las ofertas de consentimiento del propietario según la acción', () => {
+    expect(
+      ownerActionOfferSchema.safeParse({
+        action: 'set-model',
+        provider: 'openai',
+        model_id: 'gpt-5.6-luna',
+        ttl_seconds: 900,
+      }).success,
+    ).toBe(true);
+    expect(
+      ownerActionOfferSchema.safeParse({ action: 'set-model', provider: 'openai' }).success,
+    ).toBe(false);
+    expect(
+      ownerActionOfferSchema.safeParse({
+        action: 'reauthenticate-openai-codex',
+        provider: 'openai',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('reconoce la respuesta de código temporal y su alcance de propietario', () => {
+    const parsed = ownerDelegationOfferResultSchema.safeParse({
+      grant_id: '5863caca-bf40-4a64-bdd0-fb5f98c0b22a',
+      service_id: '72c300a8-84e4-4e93-b349-c2c63914a8a0',
+      domain_id: null,
+      instance_id: 'ac4ea3cf-58b9-4621-8e18-37207b639a85',
+      application: 'hermes',
+      action: 'set-model',
+      expires_at: '2026-12-18T12:15:00Z',
+      scope: 'owner-action',
+      identity_generation: '1',
+      state: 'offered',
+      pairing_code: 'fixture-one-time-code',
+    });
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data.domain_id).toBeNull();
+  });
+
+  it('descarta cualquier código de emparejamiento que aparezca en una lectura de inventario', () => {
+    const parsed = ownerDelegationSchema.parse({
+      grant_id: '5863caca-bf40-4a64-bdd0-fb5f98c0b22a',
+      service_id: '72c300a8-84e4-4e93-b349-c2c63914a8a0',
+      domain_id: null,
+      instance_id: 'ac4ea3cf-58b9-4621-8e18-37207b639a85',
+      application: 'hermes',
+      action: 'set-model',
+      expires_at: '2026-12-18T12:15:00Z',
+      state: 'offered',
+      execution_deadline: null,
+      reconcile_after: null,
+      next_action: null,
+      reconcile_attempts: 0,
+      reconciliation_error: null,
+      evidence: null,
+      events: [],
+      created_at: '2026-12-18T12:00:00Z',
+      updated_at: '2026-12-18T12:00:00Z',
+      pairing_code: 'must-not-leave-inventory',
+    });
+    expect('pairing_code' in parsed).toBe(false);
+  });
+
+  it('delega la administración por defecto solo cuando el contrato admite omitir management', () => {
+    const document = JSON.parse(
+      readFileSync(
+        new URL(
+          '../../../docs/audits/IACP_DEV_OPENAPI_2026-12-18_OWNER_ADMIN.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    );
+    expect(publishedServiceManagement(document).ownerAdministrationDefault).toBe(true);
+    document.components.schemas.ServiceCreateRequest.required.push('management');
+    expect(publishedServiceManagement(document).ownerAdministrationDefault).toBe(false);
+    document.components.schemas.ServiceCreateRequest.required.pop();
+    document.components.schemas.ManagementConfiguration.properties.mode.default = 'self_managed';
+    expect(publishedServiceManagement(document).ownerAdministrationDefault).toBe(false);
+  });
+
   it('descubre el alcance Managed desde el contrato de creación publicado', () => {
     const document = {
       paths: {

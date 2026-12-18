@@ -18,6 +18,7 @@ import {
 import {
   environmentEvidence,
   applicationSchemaEvidence,
+  availableApplicationActions,
   domainChange,
   guestOperation,
   managementEvidence,
@@ -35,7 +36,7 @@ import {
   managementFingerprints,
   serviceDockerWithInstallFingerprint,
 } from './resource-management-fingerprints';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import {
   domainAttachedSchema,
   domainAvailabilitySchema,
@@ -43,10 +44,13 @@ import {
   domainGrantOfferedSchema,
   domainGrantRevokedSchema,
   domainGrantsSchema,
+  ownerDelegationOfferResultSchema,
+  serviceDelegationsSchema,
   domainStatusSchema,
   publishedApplicationImages,
   publishedManagementModes,
   publishedManagementScopes,
+  publishedServiceManagement,
   serviceDomainsSchema,
   retainedAddressesSchema,
   type ServiceCreateRequest,
@@ -57,11 +61,18 @@ import {
   type DomainVerificationAction,
   type CreateTestCampaignRequest,
   type FinishTestCampaignRequest,
+  type OwnerActionOffer,
 } from '@iacoc/contracts';
 import type { ServerConfig } from '@iacoc/config';
 import type { Database } from './db';
 import { liveConnectionCredential } from './connections';
-import { requestIacpJson, fetchIacp, UpstreamPolicyError, UpstreamResponseError } from './upstream';
+import {
+  requestIacpJson,
+  fetchIacp,
+  fetchIacpServiceCa,
+  UpstreamPolicyError,
+  UpstreamResponseError,
+} from './upstream';
 
 export type RemotePlan = {
   plan_id: string;
@@ -407,7 +418,19 @@ export async function getApiExplorerDocument(
   );
   if (!document || !recordValue(document.paths))
     throw new UpstreamPolicyError('IACP no devolvió un documento OpenAPI válido.');
-  return sanitizeOpenApiDocument(document) as Record<string, unknown>;
+  const safe = sanitizeOpenApiDocument(document) as Record<string, unknown>;
+  for (const [path, item] of Object.entries(recordValue(safe.paths) ?? {})) {
+    const read = recordValue(recordValue(item)?.get);
+    if (read) read['x-iacoc-explorer-read'] = isExplorerReadablePath(path);
+  }
+  if (publishedServiceManagement(document).ownerAdministrationDefault) {
+    const schemas = recordValue(recordValue(safe.components)?.schemas);
+    const properties = recordValue(recordValue(schemas?.ManagementConfiguration)?.properties);
+    const mode = recordValue(properties?.mode);
+    // The wizard needs this verified enum default. Other defaults remain redacted.
+    if (mode) mode.default = 'managed';
+  }
+  return safe;
 }
 
 export async function executeApiExplorerRead(
@@ -489,6 +512,7 @@ function isExplorerReadablePath(path: string): boolean {
       '/health/live',
       '/health/ready',
       '/v1/applications',
+      '/v1/application-schemas',
       '/v1/environments',
       '/v1/events',
       '/v1/images',
@@ -506,7 +530,6 @@ function isExplorerReadablePath(path: string): boolean {
     /^\/v1\/instances\/[^/]+(?:\/(?:power|network))?$/.test(path) ||
     /^\/v1\/operations\/[^/]+$/.test(path) ||
     /^\/v1\/service-instances\/[^/]+(?:\/provisioning|\/(?:domains|delegations))?$/.test(path) ||
-    /^\/v1\/service-instances\/[^/]+\/tls-ca$/.test(path) ||
     /^\/v1\/service-jobs\/[^/]+(?:\/(?:device-login|trace))?$/.test(path)
   );
 }
@@ -602,6 +625,35 @@ export async function getServiceResource(
       bearer,
     ),
   ) as Record<string, unknown>;
+}
+
+export function readPilotCaCertificate(pem: string) {
+  if (
+    pem.length > 65536 ||
+    !/^-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\s*$/u.test(pem)
+  )
+    throw new UpstreamPolicyError('IACP no devolvió un certificado CA público válido.');
+  let certificate: X509Certificate;
+  try {
+    certificate = new X509Certificate(pem);
+  } catch {
+    throw new UpstreamPolicyError('IACP no devolvió un certificado CA público válido.');
+  }
+  if (!certificate.ca)
+    throw new UpstreamPolicyError('El certificado publicado por IACP no es una CA.');
+  return { pem: certificate.toString(), fingerprint: certificate.fingerprint256 };
+}
+
+export async function getServicePilotCa(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  return readPilotCaCertificate(
+    await fetchIacpServiceCa(config, connection.endpoint, serviceId, bearer),
+  );
 }
 
 export async function listServiceWorkers(
@@ -902,7 +954,7 @@ type DomainMutation =
   | { action: 'detach'; domainId: string }
   | { action: 'verify'; domainId: string; operation: DomainVerificationAction }
   | { action: 'offer'; domainId: string; offer: DomainDelegationOffer }
-  | { action: 'revoke'; domainId: string; grantId: string };
+  | { action: 'revoke' | 'reconcileGrant'; domainId: string; grantId: string };
 
 async function domainRequest(
   database: Database,
@@ -989,6 +1041,77 @@ export async function domainGrants(
   ).filter((grant) => grant.service_id === serviceId);
 }
 
+export async function serviceDelegations(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+) {
+  const { result } = await domainRequest(
+    database,
+    config,
+    connectionId,
+    '/v1/service-instances/' + encodeURIComponent(serviceId) + '/delegations',
+  );
+  return domainResponse(serviceDelegationsSchema.safeParse(result));
+}
+
+export async function createOwnerDelegation(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  input: OwnerActionOffer,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/service-instances/' + encodeURIComponent(serviceId) + '/delegations',
+    bearer,
+    { method: 'POST', body: input },
+  );
+  const offered = domainResponse(ownerDelegationOfferResultSchema.safeParse(response.body));
+  if (
+    offered.service_id !== serviceId ||
+    offered.domain_id !== null ||
+    offered.action !== input.action
+  )
+    throw new UpstreamPolicyError(
+      'IACP devolvió una autorización que no coincide con la intención.',
+    );
+  return { status: response.status, result: offered };
+}
+
+export async function revokeOwnerDelegation(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  grantId: string,
+) {
+  const current = await serviceDelegations(database, config, connectionId, serviceId);
+  const grant = current.delegations.find(
+    (item) => item.grant_id === grantId && item.service_id === serviceId && item.domain_id === null,
+  );
+  if (!grant) throw new UpstreamResponseError(404, { detail: 'DELEGATION_NOT_FOUND' });
+  if (!['offered', 'claimed'].includes(grant.state))
+    throw new UpstreamResponseError(409, { detail: 'DELEGATION_OFFER_ALREADY_CLAIMED' });
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/service-instances/' +
+      encodeURIComponent(serviceId) +
+      '/delegations/' +
+      encodeURIComponent(grantId),
+    bearer,
+    { method: 'DELETE' },
+  );
+  const result = domainResponse(z.object({ state: z.literal('revoked') }).safeParse(response.body));
+  return { status: response.status, result };
+}
+
 export async function mutateDomain(
   database: Database,
   config: ServerConfig,
@@ -1016,17 +1139,34 @@ export async function mutateDomain(
       );
     return { ...response, result: offered };
   }
-  if (input.action === 'revoke') {
+  if (input.action === 'revoke' || input.action === 'reconcileGrant') {
     const grants = await domainGrants(database, config, connectionId, serviceId, input.domainId);
-    if (!grants.some((grant) => grant.grant_id === input.grantId))
-      throw new UpstreamResponseError(404, { detail: 'DELEGATION_NOT_FOUND' });
+    const grant = grants.find((grant) => grant.grant_id === input.grantId);
+    if (!grant) throw new UpstreamResponseError(404, { detail: 'DELEGATION_NOT_FOUND' });
     const response = await send(
       '/v1/service-instances/' +
         encodeURIComponent(serviceId) +
         '/delegations/' +
-        encodeURIComponent(input.grantId),
-      'DELETE',
+        encodeURIComponent(input.grantId) +
+        (input.action === 'reconcileGrant' ? '/reconcile' : ''),
+      input.action === 'reconcileGrant' ? 'POST' : 'DELETE',
     );
+    if (input.action === 'reconcileGrant') {
+      const state = z.object({
+        state: z.enum([
+          'verified',
+          'applied',
+          'unknown',
+          'failed',
+          'running',
+          'claimed',
+          'offered',
+          'revoked',
+          'expired',
+        ]),
+      });
+      return { ...response, result: domainResponse(state.safeParse(response.result)) };
+    }
     return {
       ...response,
       result: domainResponse(domainGrantRevokedSchema.safeParse(response.result)),
@@ -1787,6 +1927,13 @@ export async function serviceManagementRequest(
   if (route === 'management') {
     return {
       ...(listing ?? management),
+      ...(management
+        ? {
+            actions: availableApplicationActions(management),
+            ownerAdministrationDefault:
+              publishedServiceManagement(document).ownerAdministrationDefault,
+          }
+        : {}),
       capabilities: Object.fromEntries(
         Object.keys(managementRoutes).map((key) => [key, supported(key as ManagementRoute)]),
       ),
@@ -1829,7 +1976,8 @@ export async function serviceManagementRequest(
   }
   if (
     route === 'application' &&
-    !management?.actions.includes(String(recordValue(input?.body)?.action))
+    (!management ||
+      !availableApplicationActions(management).includes(String(recordValue(input?.body)?.action)))
   )
     throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_ACTION_UNAVAILABLE' });
   if (route === 'applyDomain') {

@@ -5125,6 +5125,47 @@ time,
   gap: 14px;
 }
 
+.service-owner-operations {
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.service-owner-operations > p {
+  margin: 0;
+}
+
+.service-owner-operations .form-grid {
+  align-items: end;
+}
+
+.service-owner-operations .button-small,
+.domain-owner-actions .button-small {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.domain-owner-actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.domain-owner-actions h4,
+.domain-owner-actions p {
+  margin: 0;
+}
+
+.domain-owner-actions .service-row-actions {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
 .published-link-list {
   display: grid;
   gap: 8px;
