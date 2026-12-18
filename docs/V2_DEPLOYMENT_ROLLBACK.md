@@ -1,6 +1,18 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA vigente es **2.0.0-rc.21**.
+La candidata QA vigente es **2.0.0-rc.22**. El usuario realizará el redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+
+## RC22-QA · dominios/TLS y reinstalación tipados
+
+- Commit funcional `4bb2d8953d320c08755e741bb87f5df6d180b760`; tag Git `2.0.0-rc.22-qa-4bb2d89`; rama `feat/iacoc-hpanel-visual-rebuild`.
+- Tag OCI: `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.22-qa-4bb2d89`.
+- Índice OCI `sha256:199f40498e2c924d6c81b6f805618b01eb980162a56cc651e21c289bdc0575ac`; manifiesto linux/amd64 `sha256:1cdb93afafba4b67bb1f09a0c3b667258f1e4b0e01e2bffe479489b5f4a92ecf`.
+- Valor por digest: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:199f40498e2c924d6c81b6f805618b01eb980162a56cc651e21c289bdc0575ac`.
+- Pull e inspección del Registry confirmaron `linux/amd64`, versión `2.0.0-rc.22-qa` y la revisión completa. Smoke efímero por digest con `LIVE_ENABLED=false`, red `none`, rootfs read-only y almacenamiento temporal: `/`, `/health/live`, `/health/ready` HTTP 200; `/api/v2/connections` sin sesión HTTP 401. Contenedor retirado al terminar.
+- Validaciones: `./scripts/validate.sh` PASS (123/123 Playwright); `./scripts/validate-persistence.sh` PASS (47/47); `npm run contract:drift` `OPENAPI_DRIFT_CLEAR`; Compose empresarial `config --quiet`, `git diff --check` y escaneo del diff PASS. Las capturas de [evidencia RC22](evidence/rc22/README.md) son fixtures QA, no certificación DEV ni aprobación visual.
+- La lectura DEV de rutas se realizó con el laboratorio RC21 antes de construir RC22. No se ejecutó una operación LIVE ni se actualizó el laboratorio durante este corte. El procedimiento de campaña exige ventana mutativa libre confirmada y no llegó esa confirmación. No se accedió ni modificó Portainer, PROD, Tailscale o el repositorio IACP. El usuario mantiene la actualización empresarial manual.
+- Rollback inmediato RC21: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:0301e037550ce14bd698abec74b208d3136919f3dece39c50be456f26c7941c6`. Conservar los volúmenes SQLite y keyring existentes; no eliminar datos para revertir.
+- Handoff, límites de certificación, drift y dependencias de Claude: [SESSION_HANDOFF.md](engineering/SESSION_HANDOFF.md), [matriz de brechas](integration/HPANEL_API_GAP_ANALYSIS.md) y [auditoría de rutas](audits/PORTAL_ROUTE_AUDIT_RC22.md).
 
 ## RC21-QA · centros especializados de aplicaciones y actualización del laboratorio
 

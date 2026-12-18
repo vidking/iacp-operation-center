@@ -1,5 +1,29 @@
 # Changelog V2
 
+## 2026-12-17 · RC22 QA: domain evidence and guarded reinstall
+
+- Adds a contextual Domains/TLS evidence panel that separates DNS publication,
+  observed TLS, HTTPS readiness, certificate expiry/fingerprint/probes, and
+  the scheduled ACME issuer. IACP remains authoritative for the effective CA
+  and failover policy, which DEV does not currently publish.
+- Integrates the published instance reinstall contract through the BFF and API
+  client with exact-name confirmation, administrator authorization, CSRF,
+  idempotency, public-key-only access credentials, and typed async operation
+  status. Operation completion is not presented as proof of observed host
+  state.
+- Adds light/dark Chromium fixture captures for the active overview, Docker,
+  Compose visual/YAML, environment, logs, Domains/TLS, and reinstall routes.
+  These are QA fixtures and do not claim visual approval or LIVE certification.
+- Reconciles source branches, schemas, permissions, behavior, DEV OpenAPI,
+  `/docs`, and catalog. DEV remains at runtime `ff05206` with 96 routes and 115
+  operations; `npm run contract:drift` reports `OPENAPI_DRIFT_CLEAR`.
+- `./scripts/validate.sh`: PASS, including 123/123 Playwright scenarios.
+  `./scripts/validate-persistence.sh`: PASS, 47/47. Published OCI
+  `linux/amd64` by digest; pull, labels, and an isolated digest smoke passed.
+- No LIVE mutations were sent because the required idle-window confirmation
+  was not received. The local lab remains on RC21 for the user's manual update.
+  Portainer, PROD, Tailscale, and the Control Plane repository were not changed.
+
 ## 2026-12-11 · unblock provisioning for confirmed partial LIVE scopes
 
 - Fixes the Provisioning Studio readiness gate for a validated DEV connection
