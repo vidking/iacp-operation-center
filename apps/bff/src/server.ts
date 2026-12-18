@@ -1,6 +1,7 @@
 import {
   firewallChange,
   metricInterval,
+  reinstallChange,
   snapshotChange,
   sshKeyChange,
 } from './instance-maintenance';
@@ -1413,17 +1414,21 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     'metrics',
     'snapshots',
     'snapshotOperation',
+    'reinstallOperation',
     'sshKeys',
     'firewall',
   ] as const) {
     app.get(
-      maintenancePath + '/' + view + (view === 'snapshotOperation' ? '/:operationId' : ''),
+      maintenancePath +
+        '/' +
+        view +
+        (view === 'snapshotOperation' || view === 'reinstallOperation' ? '/:operationId' : ''),
       async (request, reply) => {
         const appRequest = request as AppRequest;
         await requireSession(appRequest, reply, database);
         if (reply.sent) return;
         const params = z
-          .object({ instanceId: z.uuid(), operationId: z.uuid().optional() })
+          .object({ instanceId: z.uuid(), operationId: z.string().min(1).max(100).optional() })
           .safeParse(request.params);
         const query = connectionResourceQuerySchema
           .extend({ timeframe: metricInterval.default('hour') })
@@ -1536,6 +1541,69 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       }
     });
   }
+
+  app.post(maintenancePath + '/reinstall', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const params = z.object({ instanceId: z.uuid() }).safeParse(request.params);
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    const command = reinstallChange.safeParse(request.body);
+    const key = z.uuid().safeParse(request.headers['idempotency-key']);
+    if (!params.success || !query.success || !command.success || !key.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'La solicitud de reinstalación no cumple el contrato.',
+        request,
+      );
+    const { instanceId } = params.data;
+    const { connectionId } = query.data;
+    if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId, true)))
+      return;
+    const input = command.data;
+    try {
+      const item = await requestInstanceMaintenance(
+        database,
+        config,
+        connectionId,
+        instanceId,
+        'reinstall',
+        {
+          key: key.data,
+          confirmName: input.confirmName,
+          imageId: input.imageId,
+          reinstallPublicKey: input.sshPublicKey,
+        },
+      );
+      database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'instance-reinstall',
+          'instance:' + instanceId,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      return reply.header('cache-control', 'no-store').code(202).send({ connectionId, item });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
 
   app.post(maintenancePath + '/firewall', async (request, reply) => {
     const appRequest = request as AppRequest;

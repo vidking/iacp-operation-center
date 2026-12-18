@@ -7,6 +7,7 @@ import { ApiError, apiClient } from '@iacoc/api-client';
 import { EvidenceState } from '../components';
 import { AgentOAuthContinuation } from '../agent-oauth-continuation';
 import { ServiceDomainsPanel } from '../domains';
+import { DomainPublicationOverview } from './domain-publication';
 import { formatRemoteDate, statusLabel } from '../format';
 import { remoteText } from '../provisioning/model';
 import { RuntimeUsage } from './runtime-usage';
@@ -16,6 +17,7 @@ import { InstancePolicyPanel } from './instance-policy';
 import { ApplicationWorkspace, ApplicationReleases } from './application-workspace';
 import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
+import { InstanceReinstall } from './instance-reinstall';
 import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
 import { LogViewer } from './log-viewer';
@@ -54,7 +56,13 @@ const resourceGroups = [
   {
     title: 'Sistema operativo y software',
     icon: Boxes,
-    sections: ['OS & Software', 'Application Settings', 'Environment Variables', 'Logs'],
+    sections: [
+      'OS & Software',
+      'Application Settings',
+      'Environment Variables',
+      'Terminal',
+      'Logs',
+    ],
   },
   {
     title: 'Protección y monitorización',
@@ -255,8 +263,6 @@ function ResourceWorkspace({
     (value): value is string => typeof value === 'string' && /^[A-Z][A-Z0-9_]{2,100}$/u.test(value),
   );
   const publication = serviceItem?.publication as Record<string, unknown> | undefined;
-  const tlsObservation = publication?.tls_observation as Record<string, unknown> | undefined;
-  const acmeSchedule = publication?.acme_schedule as Record<string, unknown> | undefined;
   const embeddedJobs = records(serviceItem?.jobs);
   const latestEmbeddedJob =
     embeddedJobs.at(-1) ??
@@ -295,7 +301,7 @@ function ResourceWorkspace({
     connectionId,
     instanceId,
     'capabilities',
-    Boolean(maintenanceConnectionAvailable),
+    Boolean(maintenanceConnectionAvailable && instanceId),
   );
   const maintenanceCapabilities = maintenance.isError ? undefined : maintenance.data?.item;
   const showPolicy =
@@ -1182,14 +1188,49 @@ function ResourceWorkspace({
                     </details>
                   )}
                 </section>
-                <InstancePolicyPanel
-                  purpose="reinstall"
-                  evidence={
-                    showPolicy && !instancePolicy.isError ? instancePolicy.data?.item : undefined
-                  }
-                  pending={showPolicy && instancePolicy.isPending}
-                  failed={instancePolicy.isError}
-                />
+                {maintenanceConnectionAvailable && maintenance.isPending && (
+                  <p role="status">Verificando la reinstalación administrada con IACP…</p>
+                )}
+                {maintenanceCapabilities?.reinstall !== true && (
+                  <InstancePolicyPanel
+                    purpose="reinstall"
+                    evidence={!instancePolicy.isError ? instancePolicy.data?.item : undefined}
+                    pending={showPolicy && instancePolicy.isPending}
+                    failed={instancePolicy.isError}
+                  />
+                )}
+                {maintenanceConnectionAvailable && maintenance.isError && (
+                  <Availability reason="No se pudieron verificar las capacidades de reinstalación de IACP." />
+                )}
+                {maintenanceConnectionAvailable &&
+                  !maintenance.isPending &&
+                  !maintenance.isError &&
+                  maintenanceCapabilities?.reinstall === true && (
+                    <InstanceReinstall
+                      connectionId={connectionId}
+                      instanceId={instanceId}
+                      instanceName={remoteText(instanceItem, ['name', 'display_name'], '')}
+                      currentImageId={String(instanceItem?.image_id ?? '')}
+                      planId={String(instanceItem?.plan_id ?? '')}
+                      images={images.data?.items}
+                      policy={instancePolicy.isError ? undefined : instancePolicy.data?.item}
+                      policyLoading={showPolicy && instancePolicy.isPending}
+                      policyFailed={!showPolicy || instancePolicy.isError}
+                      capabilityAvailable={maintenanceCapabilities.reinstall === true}
+                      accessGranted={admin}
+                      targetReady={Boolean(
+                        maintenanceAvailable && instanceItem?.status === 'ready',
+                      )}
+                      isService={isService}
+                      csrf={admin ? (csrf ?? undefined) : undefined}
+                    />
+                  )}
+                {maintenanceConnectionAvailable &&
+                  !maintenance.isPending &&
+                  !maintenance.isError &&
+                  maintenanceCapabilities?.reinstall !== true && (
+                    <Availability reason="IACP no publica una pareja compatible de solicitud y seguimiento de reinstalación." />
+                  )}
               </>
             )}
             {section === 'Docker Credentials' && <DockerRegistryPanel />}
@@ -1305,23 +1346,7 @@ function ResourceWorkspace({
             {section === 'Domains & TLS' &&
               (serviceId && serviceItem ? (
                 <>
-                  <h3>Publicación de la aplicación</h3>
-                  <Facts
-                    values={[
-                      ['Publicación', publication?.fqdn],
-                      ['Estado DNS', statusLabel(publication?.dns_status)],
-                      ['Estado TLS', statusLabel(publication?.tls_status)],
-                      ['URL HTTPS disponible', appUrl],
-                      ['Estado de acceso web', publication?.web_access_status],
-                      ['Estado de autenticación', publication?.authentication_status],
-                      ['Vencimiento observado', formatRemoteDate(tlsObservation?.valid_until)],
-                      ['Renovación observada', formatRemoteDate(tlsObservation?.renewed_at)],
-                      ['Última observación TLS', formatRemoteDate(tlsObservation?.observed_at)],
-                      ['Staging verificado', formatRemoteDate(publication?.staging_verified_at)],
-                      ['Emisor programado', acmeSchedule?.issuer],
-                      ['Próximo intento ACME', formatRemoteDate(acmeSchedule?.next_attempt_at)],
-                    ]}
-                  />
+                  <DomainPublicationOverview publication={publication} appUrl={appUrl} />
                   <ServiceDomainsPanel
                     connectionId={connectionId}
                     serviceId={serviceId}

@@ -9,7 +9,7 @@ import type {
   ServiceDomains,
 } from '@iacoc/contracts';
 import { DetailFact, EvidenceState } from './components';
-import { formatRemoteDate } from './format';
+import { formatRemoteDate, statusLabel } from './format';
 import { useServiceDomains, useSession } from './query';
 
 type ExternalDomain = ServiceDomains['domains'][number];
@@ -215,8 +215,9 @@ export function ServiceDomainsPanel({
               <span className="eyebrow">DOMINIO ADMINISTRADO</span>
               <strong>{data.primary.fqdn}</strong>
               <p>
-                Estado {data.primary.status} · Dirección {data.primary.address ?? 'No publicada'} ·
-                TLS verificado {formatRemoteDate(data.primary.tls_verified_at)}
+                Estado {statusLabel(data.primary.status)} · Dirección{' '}
+                {data.primary.address ?? 'No publicada'} · TLS verificado{' '}
+                {formatRemoteDate(data.primary.tls_verified_at)}
               </p>
             </div>
           ) : (
@@ -299,8 +300,8 @@ function ExternalDomainCard({
     <article className="detail-callout" aria-label={domain.fqdn}>
       <strong>{domain.fqdn}</strong>
       <div className="detail-fact-grid">
-        <DetailFact label="Estado" value={domain.status} />
-        <DetailFact label="TLS" value={domain.tls_status} />
+        <DetailFact label="Estado" value={statusLabel(domain.status)} />
+        <DetailFact label="TLS" value={statusLabel(domain.tls_status)} />
         <DetailFact label="Principal" value={domain.primary ? 'Sí' : 'No'} />
         <DetailFact label="Vence el reto" value={formatRemoteDate(domain.expires_at)} />
         <DetailFact label="DNS verificado" value={formatRemoteDate(domain.verified_at)} />

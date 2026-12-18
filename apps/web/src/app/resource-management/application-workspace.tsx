@@ -104,7 +104,10 @@ export function ApplicationWorkspace({
           ['Autenticación', statusLabel(publication?.authentication_status)],
           ['Inferencia', statusLabel(publication?.inference_status)],
           ['Salud funcional', trace?.functional_status ?? trace?.agent_health],
-          ['Canales disponibles', activeChannels.length || undefined],
+          [
+            'Canales activos publicados',
+            Array.isArray(catalog?.channels) ? activeChannels.length : undefined,
+          ],
         ]
       : productId === 'openclaw'
         ? [
@@ -112,7 +115,10 @@ export function ApplicationWorkspace({
             ['Autenticación', statusLabel(publication?.authentication_status)],
             ['Emparejamiento', statusLabel(publication?.pairing_status)],
             ['Inicio de sesión único', statusLabel(publication?.sso_status)],
-            ['Canales disponibles', activeChannels.length || undefined],
+            [
+              'Canales activos publicados',
+              Array.isArray(catalog?.channels) ? activeChannels.length : undefined,
+            ],
             ['Salud funcional', trace?.functional_status ?? trace?.agent_health],
           ]
         : productId === 'n8n'

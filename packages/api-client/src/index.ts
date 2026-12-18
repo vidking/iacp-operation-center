@@ -32,7 +32,10 @@ import type {
   UserUpdateRequest,
 } from '@iacoc/contracts';
 
-export type { paths as IacpOpenApiPaths } from './generated-openapi';
+export type {
+  components as IacpOpenApiComponents,
+  paths as IacpOpenApiPaths,
+} from './generated-openapi';
 
 export type IacpEvent = {
   event_id: string;
@@ -171,6 +174,13 @@ export type InstanceFirewallChange =
   | { action: 'addRule'; rule: FirewallRuleDraft; confirm: true }
   | { action: 'updateRule'; ruleId: string; rule: FirewallRuleDraft; confirm: true }
   | { action: 'removeRule'; ruleId: string; confirm: true };
+
+export type InstanceReinstallRequest = {
+  confirmName: string;
+  imageId?: string;
+  sshPublicKey: string;
+  confirm: true;
+};
 
 export type BffWorkersEnvelope = {
   connectionId: string;
@@ -614,6 +624,7 @@ export class IacocApiClient implements BffContract {
       | 'metrics'
       | 'snapshots'
       | 'snapshotOperation'
+      | 'reinstallOperation'
       | 'sshKeys'
       | 'firewall',
     signal: AbortSignal,
@@ -621,7 +632,9 @@ export class IacocApiClient implements BffContract {
   ) {
     const route = '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/' + view;
     const path = this.resourcePath(
-      view === 'snapshotOperation' ? route + '/' + encodeURIComponent(value ?? '') : route,
+      view === 'snapshotOperation' || view === 'reinstallOperation'
+        ? route + '/' + encodeURIComponent(value ?? '')
+        : route,
       connectionId,
     );
     const suffix = view === 'metrics' && value ? '&timeframe=' + encodeURIComponent(value) : '';
@@ -638,6 +651,26 @@ export class IacocApiClient implements BffContract {
     return this.request<BffResourceItem<Record<string, unknown>>>(
       this.resourcePath(
         '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/snapshots',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken, 'idempotency-key': key },
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  reinstallInstance(
+    connectionId: string,
+    instanceId: string,
+    input: InstanceReinstallRequest,
+    csrfToken: string,
+    key: string,
+  ) {
+    return this.request<BffResourceItem<Record<string, unknown>>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/reinstall',
         connectionId,
       ),
       {

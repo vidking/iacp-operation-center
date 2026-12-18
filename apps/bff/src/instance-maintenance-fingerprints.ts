@@ -14,6 +14,8 @@ export const instanceMaintenanceFingerprints = {
   addFirewallRule: '4edab14cc0fe8dddb04b67de40c59a8c28da666f032bddeec8f421f50883a707',
   updateFirewallRule: 'bf023473cc8d002938aa0e30dac54e583be39e0782a21866b86fdfe21219b7f6',
   removeFirewallRule: 'c3fbe3c56d186b24116b58e6ba9b744a2ea1ed524b52365e87cc28f97cb26f7e',
+  reinstall: 'adc43b826840ed42e4d5d45b695910b73f7396d41c5eeffc03c6ea49a194e808',
+  reinstallOperation: '0cdfba4f43f4e73a2f4ba6130dd38a4cf31cb98e410989d94bb1c51fd48a22f5',
 } as const;
 
 export const typedFirewallFingerprints: Partial<

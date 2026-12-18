@@ -9,7 +9,11 @@ import { activateConnection, createConnection, validateConnection } from './conn
 import { openDatabase } from './db';
 import { createApp } from './server';
 import { managementRoutes, operationFingerprint } from './resource-management';
-import { instanceMaintenanceRoutes } from './instance-maintenance';
+import {
+  instanceMaintenanceRoutes,
+  reinstallChange,
+  reinstallOperation,
+} from './instance-maintenance';
 import {
   instanceMaintenanceFingerprints,
   typedFirewallFingerprints,
@@ -45,6 +49,12 @@ const rc18Published = JSON.parse(
 const rc19Published = JSON.parse(
   readFileSync(
     new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-17_RC19.json', import.meta.url),
+    'utf8',
+  ),
+);
+const rc21Published = JSON.parse(
+  readFileSync(
+    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-17_RC21.json', import.meta.url),
     'utf8',
   ),
 );
@@ -95,11 +105,13 @@ it('comprueba las operaciones de métricas, snapshots y claves SSH publicadas en
   ) as (keyof typeof instanceMaintenanceRoutes)[]) {
     const [method, path] = instanceMaintenanceRoutes[name];
     const document =
-      name === 'policy'
-        ? rc18Published
-        : name === 'firewall' || name.includes('Firewall')
-          ? maintenancePublished
-          : published;
+      name === 'reinstall' || name === 'reinstallOperation'
+        ? rc21Published
+        : name === 'policy'
+          ? rc18Published
+          : name === 'firewall' || name.includes('Firewall')
+            ? maintenancePublished
+            : published;
     expect(operationFingerprint(document, method, path)).toBe(
       instanceMaintenanceFingerprints[name],
     );
@@ -108,6 +120,36 @@ it('comprueba las operaciones de métricas, snapshots y claves SSH publicadas en
         typedFirewallFingerprints[name],
       );
   }
+});
+
+it('acepta solo credenciales públicas y redacta resultados de reinstalación', () => {
+  const key = 'ssh-ed25519 ' + 'A'.repeat(48) + ' qa';
+  expect(
+    reinstallChange.safeParse({
+      confirmName: 'qa-vps',
+      sshPublicKey: key,
+      confirm: true,
+    }).success,
+  ).toBe(true);
+  expect(
+    reinstallChange.safeParse({
+      confirmName: 'qa-vps',
+      sshPublicKey: key,
+      rootPassword: 'invalid',
+      confirm: true,
+    }).success,
+  ).toBe(false);
+  expect(
+    reinstallOperation.parse({
+      snapshot_operation_id: randomUUID(),
+      action: 'reinstall',
+      snapshot_name: 'iacp_20261214195000',
+      status: 'failed',
+      error: 'unexpected secret detail',
+      created_at: '2026-12-14T19:50:00Z',
+      finished_at: null,
+    }).error,
+  ).toBe('REINSTALL_OPERATION_FAILED');
 });
 
 it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revocación', async () => {
@@ -144,6 +186,7 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let sent = 0;
   let bareDocker = false;
   let latestMaintenanceContract = false;
+  let reinstallContract = false;
   let releasePermitted = false;
   let releaseRequests = 0;
   const bareInstance = randomUUID();
@@ -152,6 +195,11 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let bareInstallRequests = 0;
   const bearer = 'fixture-management-bearer';
   const snapshotName = 'iacp_20261214195000';
+  const reinstallOperationId = randomUUID();
+  const reinstallSnapshotName = 'iacp_20261214195100';
+  const reinstallPublicKey = 'ssh-ed25519 ' + 'B'.repeat(48) + ' qa';
+  let reinstallRequests = 0;
+  let reinstallStatus: 'queued' | 'succeeded' = 'queued';
   const timestamp = '2026-12-14T19:50:00+00:00';
   let snapshotStatus: 'queued' | 'succeeded' = 'queued';
   let maintenanceRejected = false;
@@ -191,7 +239,13 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     if (path === '/openapi.json') {
       if (!maintenanceDrift)
         return Response.json(
-          bareDocker ? barePublished : latestMaintenanceContract ? rc19Published : published,
+          bareDocker
+            ? barePublished
+            : reinstallContract
+              ? rc21Published
+              : latestMaintenanceContract
+                ? rc19Published
+                : published,
         );
       const modified = structuredClone(maintenancePublished);
       delete modified.paths[instanceMaintenanceRoutes.metrics[1]];
@@ -217,6 +271,37 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         result: { status: 'done', token: bearer },
       });
     const resource = '/v1/instances/' + serviceId;
+    if (path === resource + '/reinstall' && init?.method === 'POST') {
+      expect(JSON.parse(String(init.body))).toEqual({
+        confirm_name: 'qa-vps',
+        image_id: 'ubuntu-24',
+        access: { ssh_public_keys: [reinstallPublicKey] },
+      });
+      expect(new Headers(init.headers).get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/i);
+      reinstallRequests++;
+      return Response.json(
+        {
+          snapshot_operation_id: reinstallOperationId,
+          action: 'reinstall',
+          snapshot_name: reinstallSnapshotName,
+          status: reinstallStatus,
+          error: '',
+          created_at: timestamp,
+          finished_at: null,
+        },
+        { status: 202 },
+      );
+    }
+    if (path === resource + '/reinstall/' + reinstallOperationId)
+      return Response.json({
+        snapshot_operation_id: reinstallOperationId,
+        action: 'reinstall',
+        snapshot_name: reinstallSnapshotName,
+        status: reinstallStatus,
+        error: reinstallStatus === 'succeeded' ? '' : 'unexpected detail',
+        created_at: timestamp,
+        finished_at: reinstallStatus === 'succeeded' ? timestamp : null,
+      });
     if (path === '/v1/service-instances/' + serviceId + '/releases')
       return Response.json({
         service_id: serviceId,
@@ -1039,6 +1124,65 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     const snapshots = await app.inject({ url: snapshotCommand.url, headers: admin });
     expect(snapshots.json().item.snapshots[0].description).toBe('[oculto]');
     expect(snapshots.body).not.toContain(bearer);
+
+    reinstallContract = true;
+    const reinstallUrl = maintenance + 'reinstall' + query;
+    const reinstallPayload = {
+      confirmName: 'qa-vps',
+      imageId: 'ubuntu-24',
+      sshPublicKey: reinstallPublicKey,
+      confirm: true,
+    };
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: reinstallUrl,
+          headers: { ...operator, 'idempotency-key': randomUUID() },
+          payload: reinstallPayload,
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: reinstallUrl,
+          headers: { ...admin, 'idempotency-key': randomUUID() },
+          payload: { ...reinstallPayload, confirm: false },
+        })
+      ).statusCode,
+    ).toBe(400);
+    const reinstallKey = randomUUID();
+    const acceptedReinstall = await app.inject({
+      method: 'POST',
+      url: reinstallUrl,
+      headers: { ...admin, 'idempotency-key': reinstallKey },
+      payload: reinstallPayload,
+    });
+    expect(acceptedReinstall.statusCode, acceptedReinstall.body).toBe(202);
+    expect(acceptedReinstall.json().item).toMatchObject({
+      action: 'reinstall',
+      status: 'queued',
+      snapshot_operation_id: reinstallOperationId,
+      error: null,
+    });
+    expect(acceptedReinstall.body).not.toContain(bearer);
+    expect(acceptedReinstall.body).not.toContain('root_password');
+    reinstallStatus = 'succeeded';
+    const reinstallEvidence = await app.inject({
+      url: maintenance + 'reinstallOperation/' + reinstallOperationId + query,
+      headers: admin,
+    });
+    expect(reinstallEvidence.statusCode).toBe(200);
+    expect(reinstallEvidence.json().item).toMatchObject({
+      action: 'reinstall',
+      status: 'succeeded',
+      error: null,
+      finished_at: timestamp,
+    });
+    expect(reinstallEvidence.body).not.toContain('unexpected detail');
+    expect(reinstallRequests).toBe(1);
     expect({ sent, domainWrites, projectRemovals }).toEqual({
       sent: 1,
       domainWrites: 1,

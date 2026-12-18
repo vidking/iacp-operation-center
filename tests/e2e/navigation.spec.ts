@@ -1408,6 +1408,11 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   let commands = 0;
   let projectRevision = 2;
   let publishedRevision = 2;
+  let emptyInstanceMaintenanceRequests = 0;
+  await page.route('**/api/v2/instances//maintenance/capabilities?**', (route) => {
+    emptyInstanceMaintenanceRequests += 1;
+    return route.fulfill({ status: 400, json: { code: 'INSTANCE_ID_REQUIRED' } });
+  });
   await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
   await page.route('**/api/v2/service-instances/qa-resource?**', (route) =>
     route.fulfill({ json: { connectionId: connection.id, item: service } }),
@@ -1611,9 +1616,9 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.goto('/app/resources/service/qa-resource?connection=' + connection.id);
   await expect(page.getByRole('heading', { name: 'Automation Lab', level: 1 })).toBeVisible();
   await expect(page.getByText('IACP administra las operaciones publicadas')).toBeVisible();
+  expect(emptyInstanceMaintenanceRequests).toBe(0);
   await page.screenshot({
     path: testInfo.outputPath('resource-overview-fixture.png'),
-    fullPage: true,
   });
   const nav = page.getByRole('navigation', { name: 'Navegación del VPS' });
   const expandGroup = async (title: string) => {
@@ -1629,14 +1634,12 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await expect(projectsTable.getByText('1 contenedor', { exact: false })).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('docker-manager-fixture.png'),
-    fullPage: true,
   });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
   await page.screenshot({
     path: testInfo.outputPath('docker-manager-light-fixture.png'),
-    fullPage: true,
   });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'graphite';
@@ -1652,7 +1655,6 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({
     path: testInfo.outputPath('docker-project-expanded-fixture.png'),
-    fullPage: true,
   });
   await projectsTable.getByRole('button', { name: 'Administrar', exact: true }).click();
   await expect(page.getByText('n8nio/n8n').last()).toBeVisible();
@@ -1664,7 +1666,6 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await expect(page.locator('.resource-logs').filter({ hasText: 'n8nio/n8n' })).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('compose-observed-rebuild.png'),
-    fullPage: true,
   });
   await page.getByText(/Compose observado en el invitado/).click();
   await page.getByRole('tab', { name: 'Editor .yaml' }).click();
@@ -1687,14 +1688,15 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await worker.getByLabel('Límite de memoria').fill('512m');
   await page.screenshot({
     path: testInfo.outputPath('compose-service-fixture.png'),
-    fullPage: true,
   });
   await worker.getByRole('button', { name: 'Guardar en borrador' }).click();
   await expect(page.getByText('redis:7.4', { exact: true })).toBeVisible();
   await page.screenshot({
-    path: testInfo.outputPath('compose-visual-fixture.png'),
-    fullPage: true,
+    path: testInfo.outputPath('rc22-compose-visual-dark-fixture.png'),
   });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
+  await page.screenshot({ path: testInfo.outputPath('rc22-compose-visual-light-fixture.png') });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
   await page.getByRole('tab', { name: 'Editor .yaml' }).click();
   await expect(page.getByLabel('Compose YAML')).toContainText('x-fixture: kept');
   await expect(page.getByLabel('Compose YAML')).toContainText('redis:7.4');
@@ -1707,9 +1709,11 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await expect(page.getByText('COMPOSE_SERVICE_REQUIRED · services')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Implementar', exact: true })).toBeDisabled();
   await page.screenshot({
-    path: testInfo.outputPath('compose-editor-fixture.png'),
-    fullPage: true,
+    path: testInfo.outputPath('rc22-compose-yaml-dark-fixture.png'),
   });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
+  await page.screenshot({ path: testInfo.outputPath('rc22-compose-yaml-light-fixture.png') });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
   await page.getByRole('tab', { name: 'Registros' }).click();
   await page.getByRole('button', { name: 'Actualizar', exact: true }).last().click();
   await expect(page.getByText('Started fixture', { exact: true })).toBeVisible();
@@ -1722,15 +1726,17 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.getByRole('button', { name: 'Vista original' }).click();
   await expect(page.getByLabel('Contenido de los registros')).toContainText('automation-1 |');
   await page.screenshot({
-    path: testInfo.outputPath('compose-logs-original-fixture.png'),
-    fullPage: true,
+    path: testInfo.outputPath('rc22-compose-logs-dark-fixture.png'),
   });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
+  await page.screenshot({ path: testInfo.outputPath('rc22-compose-logs-light-fixture.png') });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
   await page.getByRole('button', { name: 'Vista estructurada' }).click();
   await page.getByText('Ver JSON', { exact: true }).click();
   await page.getByLabel('Buscar en registros').fill('no existe');
   await expect(page.getByText('No hay líneas que coincidan con la búsqueda.')).toBeVisible();
   await page.getByLabel('Buscar en registros').clear();
-  await page.screenshot({ path: testInfo.outputPath('compose-logs-fixture.png'), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('compose-logs-fixture.png') });
   await page.getByRole('tab', { name: 'Editor visual' }).click();
   await page.getByText('Variables y secretos del proyecto', { exact: true }).click();
   await expect(page.getByRole('table', { name: 'Variables administradas por IACP' })).toContainText(
@@ -1750,9 +1756,13 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   );
   await environment.getByRole('button', { name: 'Retirar QA_TEMP_TOKEN' }).click();
   await page.screenshot({
-    path: testInfo.outputPath('project-environment-rebuild.png'),
-    fullPage: true,
+    path: testInfo.outputPath('rc22-project-environment-dark-fixture.png'),
   });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
+  await page.screenshot({
+    path: testInfo.outputPath('rc22-project-environment-light-fixture.png'),
+  });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
   await page.getByRole('button', { name: 'Rotar PROJECT_TOKEN' }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Aplicar y recrear' }).click();
@@ -1827,7 +1837,16 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
       await expect(page.getByRole('heading', { name: 'Centro de n8n' })).toBeVisible();
     }
     if (section === 'Domains & TLS') {
-      await expect(page.getByText('Estado TLS', { exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Certificado TLS observado' })).toBeVisible();
+      await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
+      await page.screenshot({
+        path: testInfo.outputPath('rc22-domains-tls-dark-fixture.png'),
+      });
+      await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
+      await page.screenshot({
+        path: testInfo.outputPath('rc22-domains-tls-light-fixture.png'),
+      });
+      await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
       page.once('dialog', (dialog) => dialog.accept());
       await page.getByRole('button', { name: 'Activar alias', exact: true }).click();
       const operationId = page.getByText('fixture-domain-operation', { exact: false });
@@ -2050,9 +2069,10 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(facts).toContainText('100');
 
   await page.getByRole('link', { name: 'Dominios y TLS', exact: true }).click();
-  await expect(page.locator('.resource-facts').first()).toContainText(
+  await expect(page.getByLabel('Estado de la publicación')).toContainText(
     'hermes-context.example.test',
   );
+  await expect(page.getByLabel('Estado de la publicación')).toContainText('TLS');
   await expect(page.getByText(/no acredita acceso seguro listo/i)).toBeVisible();
 
   await page.getByRole('link', { name: 'Configuración de la aplicación', exact: true }).click();
@@ -2359,7 +2379,11 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
       .evaluate((node) => getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/));
     expect(columns).toHaveLength(4);
   }
-  await page.screenshot({ path: testInfo.outputPath('vps-overview-fixture.png'), fullPage: true });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
+  await page.screenshot({ path: testInfo.outputPath('rc22-vps-overview-dark-fixture.png') });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
+  await page.screenshot({ path: testInfo.outputPath('rc22-vps-overview-light-fixture.png') });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
   await resourceNav.getByRole('link', { name: 'Monitorización' }).click();
   await expect(resourceNav.locator('details[open] summary')).toContainText(
     'Protección y monitorización',
@@ -2426,9 +2450,14 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect(page.getByRole('region', { name: 'Reinstalación' })).toContainText(
     'IACP protege esta instancia contra reinstalación.',
   );
-  await page.screenshot({ path: testInfo.outputPath('rc18-os-dark.png'), fullPage: true });
+  await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
+  await page.screenshot({
+    path: testInfo.outputPath('rc22-os-reinstall-dark.png'),
+  });
   await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
-  await page.screenshot({ path: testInfo.outputPath('rc18-os-light.png'), fullPage: true });
+  await page.screenshot({
+    path: testInfo.outputPath('rc22-os-reinstall-light.png'),
+  });
   expect(requests).toEqual(['create', 'restore', 'delete']);
 });
 

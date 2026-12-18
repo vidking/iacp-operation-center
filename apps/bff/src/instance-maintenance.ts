@@ -19,6 +19,8 @@ export const instanceMaintenanceRoutes = {
   addFirewallRule: ['POST', base + '/firewall/rules'],
   updateFirewallRule: ['PUT', base + '/firewall/rules/{rule_id}'],
   removeFirewallRule: ['DELETE', base + '/firewall/rules/{rule_id}'],
+  reinstall: ['POST', base + '/reinstall'],
+  reinstallOperation: ['GET', base + '/reinstall/{operation_id}'],
 } as const;
 
 export type InstanceMaintenanceRoute = keyof typeof instanceMaintenanceRoutes;
@@ -39,6 +41,38 @@ export const instancePolicy = z.object({
   ),
   guest_restrictions: z.array(z.string()),
   reinstall_restrictions: z.array(z.string()),
+});
+const reinstallSshPublicKey = z
+  .string()
+  .trim()
+  .min(40)
+  .max(2000)
+  .regex(
+    // eslint-disable-next-line no-control-regex -- IACP's published SSH-key schema rejects ASCII controls.
+    /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-[A-Za-z0-9-]+)\s+[A-Za-z0-9+/]+={0,2}(?:\s+[^\x00-\x1f]{1,160})?$/,
+  );
+export const reinstallChange = z
+  .object({
+    confirmName: z.string().trim().min(1).max(63),
+    imageId: z.string().max(63).nullable().optional(),
+    sshPublicKey: reinstallSshPublicKey,
+    confirm: z.literal(true),
+  })
+  .strict();
+export const reinstallOperation = z.object({
+  snapshot_operation_id: z.string().min(1).max(100),
+  action: z.literal('reinstall'),
+  snapshot_name: z.string().max(100),
+  status: z.enum(['queued', 'running', 'succeeded', 'failed']),
+  error: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((value) =>
+      value ? (/^[A-Z][A-Z0-9_]{1,95}$/.test(value) ? value : 'REINSTALL_OPERATION_FAILED') : null,
+    ),
+  created_at: z.string(),
+  finished_at: z.string().nullable(),
 });
 export const metricInterval = z.enum(['hour', 'day', 'week', 'month', 'year']);
 const snapshotName = z.string().regex(/^iacp_\d{14}$/);

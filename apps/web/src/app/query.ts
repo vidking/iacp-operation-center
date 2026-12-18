@@ -741,6 +741,7 @@ export function useInstanceMaintenance(
     | 'metrics'
     | 'snapshots'
     | 'snapshotOperation'
+    | 'reinstallOperation'
     | 'sshKeys'
     | 'firewall',
   enabled: boolean,
@@ -757,7 +758,8 @@ export function useInstanceMaintenance(
       if (query.state.error) return false;
       if (view === 'metrics') return 60_000;
       const state = query.state.data?.item.status;
-      return view === 'snapshotOperation' && ['queued', 'running'].includes(String(state))
+      return (view === 'snapshotOperation' || view === 'reinstallOperation') &&
+        ['queued', 'running'].includes(String(state))
         ? 2500
         : false;
     },

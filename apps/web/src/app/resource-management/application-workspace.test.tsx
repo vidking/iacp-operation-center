@@ -43,6 +43,22 @@ it.each([
   },
 );
 
+it('distingue un catálogo publicado vacío de un catálogo todavía no consultado', () => {
+  render(
+    <ApplicationWorkspace
+      service={{ application_id: 'hermes', status: 'running', infrastructure_status: 'ready' }}
+      catalog={{ channels: [{ enabled: false }] }}
+      links={{ environment: false, docker: false, logs: false, domains: false, releases: false }}
+      kind="service"
+      resourceId="resource-qa"
+      connection="connection-qa"
+      serviceId="service-qa"
+    />,
+  );
+  expect(screen.getByText('Canales activos publicados')).toBeVisible();
+  expect(screen.getByText('0')).toBeVisible();
+});
+
 it('solicita la receta autorizada y confirma el resultado mediante la receta publicada', () => {
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
   const run = vi.fn(async (_command, _body, queued) => {

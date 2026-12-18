@@ -5,6 +5,7 @@ import {
   firewallEvidence,
   instanceMetrics,
   instancePolicy,
+  reinstallOperation,
   snapshotInventory,
   snapshotOperation,
   sshKeyInventory,
@@ -1945,6 +1946,9 @@ export async function requestInstanceMaintenance(
     key?: string;
     keyId?: string;
     publicKey?: string;
+    confirmName?: string;
+    imageId?: string | null;
+    reinstallPublicKey?: string;
     ruleId?: string;
     firewallChange?: unknown;
   },
@@ -1977,12 +1981,15 @@ export async function requestInstanceMaintenance(
       snapshots: supported('snapshots'),
       sshKeys: supported('sshKeys'),
       policy: supported('policy'),
+      reinstall: supported('reinstall') && supported('reinstallOperation'),
       ...firewallCapabilities(),
     };
   }
   if (
     !supported(route) ||
-    (options.key && (!supported('snapshots') || !supported('snapshotOperation')))
+    (['create', 'restore', 'delete'].includes(route) &&
+      (!options.key || !supported('snapshots') || !supported('snapshotOperation'))) ||
+    (route === 'reinstall' && (!options.key || !supported('reinstallOperation')))
   )
     throw new UpstreamResponseError(409, { detail: 'INSTANCE_MAINTENANCE_CONTRACT_UNAVAILABLE' });
   const [method, template] = instanceMaintenanceRoutes[route];
@@ -2029,6 +2036,17 @@ export async function requestInstanceMaintenance(
         ...(options.key ? { idempotencyKey: options.key } : {}),
         ...(route === 'addSshKey' ? { body: { public_key: options.publicKey } } : {}),
         ...(route === 'create' ? { body: { description: options.description ?? '' } } : {}),
+        ...(route === 'reinstall'
+          ? {
+              body: {
+                confirm_name: options.confirmName,
+                ...(options.imageId ? { image_id: options.imageId } : {}),
+                access: {
+                  ssh_public_keys: options.reinstallPublicKey ? [options.reinstallPublicKey] : [],
+                },
+              },
+            }
+          : {}),
         ...(firewallBody !== undefined ? { body: firewallBody } : {}),
         ...(route === 'setFirewall' ||
         route === 'addFirewallRule' ||
@@ -2057,6 +2075,16 @@ export async function requestInstanceMaintenance(
     const parsed = instancePolicy.safeParse(sanitized);
     if (!parsed.success || parsed.data.instance_id !== instanceId)
       throw new UpstreamResponseError(502, { detail: 'INSTANCE_EVIDENCE_MISMATCH' });
+    return parsed.data;
+  }
+  if (route === 'reinstall' || route === 'reinstallOperation') {
+    const parsed = reinstallOperation.safeParse(sanitized);
+    if (
+      !parsed.success ||
+      parsed.data.action !== 'reinstall' ||
+      (route === 'reinstallOperation' && parsed.data.snapshot_operation_id !== options.operationId)
+    )
+      throw new UpstreamResponseError(502, { detail: 'INSTANCE_REINSTALL_INVALID_EVIDENCE' });
     return parsed.data;
   }
   if (
