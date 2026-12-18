@@ -1,6 +1,47 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { ApplicationReleases } from './application-workspace';
+import type { ReactNode } from 'react';
+import { ApplicationReleases, ApplicationWorkspace } from './application-workspace';
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, className }: { children: ReactNode; className?: string }) => (
+    <a className={className}>{children}</a>
+  ),
+}));
+
+it.each([
+  ['hermes', 'Centro de Hermes Agent', 'Proveedor'],
+  ['openclaw', 'Centro de OpenClaw', 'Gateway'],
+  ['n8n', 'Centro de n8n', 'Editor web'],
+  ['nextcloud', 'Centro de Nextcloud', 'Almacenamiento'],
+])(
+  'monta el centro especializado de %s con evidencia de producto',
+  (application, heading, fact) => {
+    render(
+      <ApplicationWorkspace
+        service={{ application_id: application, status: 'running', infrastructure_status: 'ready' }}
+        publication={{
+          application_status: 'ready',
+          web_access_status: 'ready',
+          tls_status: 'verified',
+        }}
+        trace={{ functional_status: 'healthy' }}
+        catalog={{ channels: [] }}
+        links={{ environment: false, docker: false, logs: false, domains: false, releases: false }}
+        kind="service"
+        resourceId="resource-qa"
+        connection="connection-qa"
+        serviceId="service-qa"
+      />,
+    );
+    expect(screen.getByRole('heading', { name: heading })).toBeVisible();
+    expect(screen.getByText(fact)).toBeVisible();
+    expect(
+      screen.getByText(/contrato de releases para este producto aún no está integrado/i),
+    ).toBeVisible();
+    cleanup();
+  },
+);
 
 it('solicita la receta autorizada y confirma el resultado mediante la receta publicada', () => {
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);

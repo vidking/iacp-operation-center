@@ -700,9 +700,18 @@ test('abre el workspace contextual desde el inventario de aplicaciones', async (
   await page.goto('/app/applications');
   await page.locator('.service-instance-main').click();
   await expect(page).toHaveURL(/\/app\/resources\/service\/fixture-service/);
-  await expect(page.getByRole('region', { name: 'Estado de la aplicación' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'n8n' })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('application-workspace-fixture.png') });
+  await expect(
+    page.getByRole('heading', { name: 'Administración de n8n', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Centro de n8n' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'n8n', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('application-workspace-dark-fixture.png') });
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = 'light';
+    window.localStorage.setItem('iacoc-v2-theme', 'light');
+  });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.screenshot({ path: testInfo.outputPath('application-workspace-light-fixture.png') });
 });
 
 test('correlaciona el VMID del inventario en eventos sin VMID duplicado', async ({ page }) => {

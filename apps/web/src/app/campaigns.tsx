@@ -12,6 +12,7 @@ type CampaignDraftCase = {
   application: CampaignApplication;
   externalDomain: string;
   isolatedBootstrap: boolean;
+  agentRecipe: string;
 };
 
 const applications: CampaignApplication[] = ['kvm', 'n8n', 'nextcloud', 'hermes', 'openclaw'];
@@ -35,16 +36,19 @@ function rememberRunId(connectionId: string, runId: string) {
 function campaignRequest(
   runId: string,
   durationSeconds: string,
+  tlsMode: 'staging' | 'public',
   cases: CampaignDraftCase[],
 ): CreateTestCampaignRequest {
   return {
     run_id: runId.trim(),
     duration_seconds: Number(durationSeconds),
+    tls_mode: tlsMode,
     cases: cases.map((item) => ({
       name: item.name.trim(),
       application: item.application,
       ...(item.externalDomain.trim() ? { external_domain: item.externalDomain.trim() } : {}),
       isolated_bootstrap: item.isolatedBootstrap,
+      ...(item.agentRecipe.trim() ? { agent_recipe: item.agentRecipe.trim() } : {}),
     })),
   };
 }
@@ -68,8 +72,9 @@ export function TestCampaignsPage() {
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [runId, setRunId] = useState('');
   const [durationSeconds, setDurationSeconds] = useState('14400');
+  const [tlsMode, setTlsMode] = useState<'staging' | 'public'>('staging');
   const [cases, setCases] = useState<CampaignDraftCase[]>([
-    { name: '', application: 'kvm', externalDomain: '', isolatedBootstrap: false },
+    { name: '', application: 'kvm', externalDomain: '', isolatedBootstrap: false, agentRecipe: '' },
   ]);
   const [finishResult, setFinishResult] = useState<'PASS' | 'FAIL' | 'BLOCKED' | 'CANCELLED'>(
     'PASS',
@@ -114,8 +119,8 @@ export function TestCampaignsPage() {
   const canMutate = Boolean(isAdmin && csrfToken && selectedConnection?.kind === 'controlplane-v2');
   const requestPreview = useMemo(() => {
     if (!runId.trim() || !cases[0]?.name.trim()) return null;
-    return campaignRequest(runId, durationSeconds, cases);
-  }, [cases, durationSeconds, runId]);
+    return campaignRequest(runId, durationSeconds, tlsMode, cases);
+  }, [cases, durationSeconds, runId, tlsMode]);
 
   function selectRunId(value: string) {
     setSelectedRunId(value || null);
@@ -305,6 +310,20 @@ export function TestCampaignsPage() {
                   required
                 />
               </label>
+              <label>
+                Autoridad TLS de campaña
+                <select
+                  value={tlsMode}
+                  onChange={(event) => setTlsMode(event.target.value as 'staging' | 'public')}
+                >
+                  <option value="staging">Staging · sin certificado público confiable</option>
+                  <option value="public">Pública · solicitar emisión pública</option>
+                </select>
+                <small>
+                  IACP valida la autoridad para cada caso. Staging es el valor predeterminado y el
+                  modo no cambia la configuración global de DEV.
+                </small>
+              </label>
             </div>
             {cases.map((item, index) => (
               <fieldset className="access-fieldset" key={index}>
@@ -361,6 +380,31 @@ export function TestCampaignsPage() {
                     </select>
                   </label>
                 </div>
+                {(item.application === 'hermes' || item.application === 'openclaw') && (
+                  <label>
+                    Receta del agente (opcional)
+                    <input
+                      inputMode="numeric"
+                      pattern="[1-9][0-9]{0,2}"
+                      maxLength={3}
+                      value={item.agentRecipe}
+                      onChange={(event) =>
+                        setCases((current) =>
+                          current.map((entry, at) =>
+                            at === index
+                              ? { ...entry, agentRecipe: event.target.value.replace(/\D/gu, '') }
+                              : entry,
+                          ),
+                        )
+                      }
+                      placeholder="10"
+                    />
+                    <small>
+                      Fija una receta para este caso. IACP confirma si la receta está publicada y
+                      autorizada.
+                    </small>
+                  </label>
+                )}
                 <label>
                   Dominio externo (opcional)
                   <input
@@ -403,7 +447,13 @@ export function TestCampaignsPage() {
               onClick={() =>
                 setCases((current) => [
                   ...current,
-                  { name: '', application: 'kvm', externalDomain: '', isolatedBootstrap: false },
+                  {
+                    name: '',
+                    application: 'kvm',
+                    externalDomain: '',
+                    isolatedBootstrap: false,
+                    agentRecipe: '',
+                  },
                 ])
               }
             >

@@ -1896,6 +1896,8 @@ export interface components {
     };
     /** CampaignCase */
     CampaignCase: {
+      /** Agent Recipe */
+      agent_recipe?: string | null;
       /**
        * Application
        * @enum {string}
@@ -1932,6 +1934,12 @@ export interface components {
       duration_seconds: number;
       /** Run Id */
       run_id: string;
+      /**
+       * Tls Mode
+       * @default staging
+       * @enum {string}
+       */
+      tls_mode: 'staging' | 'public';
     };
     /** ChannelCapability */
     ChannelCapability: {

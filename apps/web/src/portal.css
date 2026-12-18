@@ -2546,6 +2546,93 @@ body {
   color: var(--muted-strong);
 }
 
+.application-admin-center {
+  display: grid;
+  gap: 1rem;
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface-raised, var(--surface));
+}
+
+.application-admin-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.application-admin-heading h4,
+.application-admin-heading p {
+  margin: 0;
+}
+
+.application-admin-heading .eyebrow {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--muted-strong);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.application-admin-heading p {
+  margin-top: 0.25rem;
+  color: var(--muted-strong);
+}
+
+.application-admin-capabilities {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.65rem;
+}
+
+.application-capability {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.application-capability > span {
+  display: grid;
+  flex: 0 0 1.4rem;
+  width: 1.4rem;
+  height: 1.4rem;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted-strong);
+  background: var(--surface-muted, var(--surface));
+  font-weight: 700;
+}
+
+.application-capability.is-ready > span {
+  color: var(--success-strong, #168052);
+}
+
+.application-capability strong,
+.application-capability small {
+  display: block;
+}
+
+.application-capability small {
+  margin-top: 0.2rem;
+  color: var(--muted-strong);
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .application-admin-heading {
+    flex-direction: column;
+  }
+}
+
 .application-release-list {
   display: grid;
   gap: 0.75rem;

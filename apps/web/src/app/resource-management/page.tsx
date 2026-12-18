@@ -675,6 +675,13 @@ function ResourceWorkspace({
       : undefined;
   const resourceError = isService ? service.error : instance.error;
   const publishedDomain = publication?.fqdn;
+  const productNameById: Record<string, string> = {
+    hermes: 'Hermes Agent',
+    openclaw: 'OpenClaw',
+    n8n: 'n8n',
+    nextcloud: 'Nextcloud',
+  };
+  const productName = productNameById[String(serviceItem?.application_id ?? '')];
 
   return (
     <div className="portal-resource-page">
@@ -793,7 +800,9 @@ function ResourceWorkspace({
             <h2>
               {section === 'Docker Manager'
                 ? 'Administrador de Docker'
-                : (resourceLabels[section] ?? section)}
+                : section === 'Application Settings' && productName
+                  ? `Administración de ${productName}`
+                  : (resourceLabels[section] ?? section)}
             </h2>
             {!isService && relatedServices.isPending && (
               <p role="status">Resolviendo las aplicaciones asociadas publicadas por IACP…</p>
@@ -1524,6 +1533,8 @@ function ResourceWorkspace({
                         environment: Boolean(managed && capabilities.environment),
                         docker: dockerAvailable,
                         logs: managed && actions.includes('logs'),
+                        domains: Boolean(publication),
+                        releases: showReleases,
                       }}
                       kind={kind}
                       resourceId={id}

@@ -258,6 +258,11 @@ export const testCampaignCaseSchema = z
     application: z.enum(['kvm', 'n8n', 'nextcloud', 'hermes', 'openclaw']),
     external_domain: z.string().max(253).nullable().optional(),
     isolated_bootstrap: z.boolean().default(false),
+    agent_recipe: z
+      .string()
+      .regex(/^[1-9][0-9]{0,2}$/)
+      .nullable()
+      .optional(),
   })
   .strict();
 export type TestCampaignCase = z.input<typeof testCampaignCaseSchema>;
@@ -267,6 +272,7 @@ export const createTestCampaignRequestSchema = z
     run_id: testCampaignRunIdSchema,
     cases: z.array(testCampaignCaseSchema).min(1).max(48),
     duration_seconds: z.number().int().min(300).max(21_600).default(14_400),
+    tls_mode: z.enum(['staging', 'public']).default('staging'),
   })
   .strict();
 export type CreateTestCampaignRequest = z.input<typeof createTestCampaignRequestSchema>;

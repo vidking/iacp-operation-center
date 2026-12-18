@@ -7,7 +7,15 @@ import type { ResourceSection } from './sections';
 
 const products: Record<
   string,
-  { name: string; area: string; access: string; settings: string; domain: string }
+  {
+    name: string;
+    area: string;
+    access: string;
+    settings: string;
+    domain: string;
+    center: string;
+    summary: string;
+  }
 > = {
   hermes: {
     name: 'Hermes Agent',
@@ -15,6 +23,8 @@ const products: Record<
     access: 'Abrir Hermes',
     settings: 'Entorno del agente',
     domain: 'Publicación de Hermes',
+    center: 'Centro de Hermes Agent',
+    summary: 'Proveedor, modelo, autenticación e inferencia publicados para este agente.',
   },
   openclaw: {
     name: 'OpenClaw',
@@ -22,6 +32,8 @@ const products: Record<
     access: 'Abrir gateway',
     settings: 'Entorno del gateway',
     domain: 'Publicación del gateway',
+    center: 'Centro de OpenClaw',
+    summary: 'Estado del gateway y configuración publicada por IACP para este servicio.',
   },
   n8n: {
     name: 'n8n',
@@ -29,6 +41,8 @@ const products: Record<
     access: 'Abrir n8n',
     settings: 'Entorno de automatización',
     domain: 'Dominios y TLS de n8n',
+    center: 'Centro de n8n',
+    summary: 'Disponibilidad del servicio, acceso web y publicación TLS observados por IACP.',
   },
   nextcloud: {
     name: 'Nextcloud',
@@ -36,6 +50,8 @@ const products: Record<
     access: 'Abrir Nextcloud',
     settings: 'Entorno de Nextcloud',
     domain: 'Dominios y TLS de Nextcloud',
+    center: 'Centro de Nextcloud',
+    summary: 'Disponibilidad del servicio, acceso web, versión y publicación observados por IACP.',
   },
 };
 
@@ -56,7 +72,13 @@ export function ApplicationWorkspace({
   trace?: Record<string, unknown>;
   catalog?: Record<string, unknown>;
   url?: string;
-  links: { environment: boolean; docker: boolean; logs: boolean };
+  links: {
+    environment: boolean;
+    docker: boolean;
+    logs: boolean;
+    domains: boolean;
+    releases: boolean;
+  };
   kind: string;
   resourceId: string;
   connection: string;
@@ -69,39 +91,64 @@ export function ApplicationWorkspace({
     access: 'Abrir aplicación',
     settings: 'Configuración y secretos',
     domain: 'Dominios y TLS',
+    center: 'Centro de administración',
+    summary: 'Estado de la aplicación y capacidades publicadas por IACP.',
   };
   const agent = productId === 'hermes' || productId === 'openclaw';
+  const activeChannels = records(catalog?.channels).filter((item) => item.enabled === true);
+  const productFacts: [string, unknown][] =
+    productId === 'hermes'
+      ? [
+          ['Proveedor', publication?.provider_summary],
+          ['Modelo', publication?.model_summary],
+          ['Autenticación', statusLabel(publication?.authentication_status)],
+          ['Inferencia', statusLabel(publication?.inference_status)],
+          ['Salud funcional', trace?.functional_status ?? trace?.agent_health],
+          ['Canales disponibles', activeChannels.length || undefined],
+        ]
+      : productId === 'openclaw'
+        ? [
+            ['Gateway', statusLabel(publication?.application_status ?? service.status)],
+            ['Autenticación', statusLabel(publication?.authentication_status)],
+            ['Emparejamiento', statusLabel(publication?.pairing_status)],
+            ['Inicio de sesión único', statusLabel(publication?.sso_status)],
+            ['Canales disponibles', activeChannels.length || undefined],
+            ['Salud funcional', trace?.functional_status ?? trace?.agent_health],
+          ]
+        : productId === 'n8n'
+          ? [
+              ['Servicio', statusLabel(service.normalized_status ?? service.status)],
+              ['Aplicación', statusLabel(publication?.application_status)],
+              ['Editor web', statusLabel(publication?.web_access_status)],
+              ['Dominio publicado', publication?.fqdn],
+              ['TLS', statusLabel(publication?.tls_status)],
+              ['Versión o receta', service.recipe_version],
+            ]
+          : productId === 'nextcloud'
+            ? [
+                ['Servicio', statusLabel(service.normalized_status ?? service.status)],
+                ['Aplicación', statusLabel(publication?.application_status)],
+                ['Acceso web', statusLabel(publication?.web_access_status)],
+                ['Dominio publicado', publication?.fqdn],
+                ['TLS', statusLabel(publication?.tls_status)],
+                ['Versión o receta', service.recipe_version],
+                ['Almacenamiento', publication?.storage_summary],
+              ]
+            : [
+                ['Servicio', statusLabel(service.normalized_status ?? service.status)],
+                ['Aplicación', statusLabel(publication?.application_status)],
+                ['Acceso web', statusLabel(publication?.web_access_status)],
+                ['TLS', statusLabel(publication?.tls_status)],
+                ['Versión o receta', service.recipe_version],
+              ];
   const quickLinks: [ResourceSection, string, boolean][] = [
     ['Environment Variables', product.settings, links.environment],
-    ['Domains & TLS', product.domain, Boolean(publication)],
+    ['Domains & TLS', product.domain, links.domains],
     ['Docker Manager', 'Contenedores', links.docker],
     ['Logs', 'Registros de la aplicación', links.logs],
   ];
-  const productFacts: [string, unknown][] = agent
-    ? [
-        ['Autenticación', statusLabel(publication?.authentication_status)],
-        ['Proveedor', publication?.provider_summary],
-        ['Modelo', publication?.model_summary],
-        ['Inferencia', statusLabel(publication?.inference_status)],
-        ['Salud funcional', trace?.functional_status ?? trace?.agent_health],
-      ]
-    : [
-        ['Receta de instalación', service.recipe_version],
-        ...(productId === 'nextcloud'
-          ? [
-              ['Almacenamiento de la aplicación', 'Sin métrica publicada por IACP'] as [
-                string,
-                unknown,
-              ],
-            ]
-          : []),
-      ];
-
   return (
-    <section
-      className="portal-server-card application-workspace"
-      aria-label="Estado de la aplicación"
-    >
+    <section className="portal-server-card application-workspace" aria-label={product.center}>
       <header>
         <div>
           <ProductLogo productId={productId} label={product.name} />
@@ -116,19 +163,74 @@ export function ApplicationWorkspace({
           </a>
         )}
       </header>
-      <Facts
-        values={[
-          ['Infraestructura', statusLabel(service.infrastructure_status)],
-          ['Servicio', statusLabel(service.normalized_status ?? service.status)],
-          [
-            productId === 'openclaw' ? 'Estado del gateway' : 'Estado de aplicación',
-            statusLabel(publication?.application_status),
-          ],
-          ['Acceso web', statusLabel(publication?.web_access_status)],
-          ['TLS', statusLabel(publication?.tls_status)],
-          ...productFacts,
-        ]}
-      />
+      <div className="application-admin-center">
+        <div className="application-admin-heading">
+          <div>
+            <span className="eyebrow">Administración del producto</span>
+            <h4>{product.center}</h4>
+            <p>{product.summary}</p>
+          </div>
+          <span className="state-chip state-neutral">Evidencia IACP</span>
+        </div>
+        <Facts
+          values={[
+            ['Infraestructura', statusLabel(service.infrastructure_status)],
+            ...productFacts,
+          ]}
+        />
+        <div className="application-admin-capabilities" aria-label="Capacidades del producto">
+          {[
+            {
+              name: product.settings,
+              available: links.environment,
+              detail: links.environment
+                ? 'El contrato permite consultar esta configuración.'
+                : 'La capacidad de entorno no está publicada para este recurso.',
+            },
+            {
+              name: 'Compose y contenedores',
+              available: links.docker,
+              detail: links.docker
+                ? 'El workspace Docker está disponible con autorización IACP.'
+                : 'IACP no habilita administración Docker para este recurso.',
+            },
+            {
+              name: 'Registros',
+              available: links.logs,
+              detail: links.logs
+                ? 'Consulta de registros disponible mediante IACP.'
+                : 'IACP no publica lectura de registros para este recurso.',
+            },
+            {
+              name: product.domain,
+              available: links.domains,
+              detail: links.domains
+                ? 'El estado de dominio y TLS proviene de IACP.'
+                : 'La publicación de dominio no está disponible para este servicio.',
+            },
+            {
+              name: 'Versiones y releases',
+              available: links.releases,
+              detail: links.releases
+                ? 'IACP publica transiciones autorizadas de versión.'
+                : 'El contrato de releases para este producto aún no está integrado en DEV.',
+            },
+          ].map((capability) => (
+            <div
+              key={capability.name}
+              className={
+                capability.available ? 'application-capability is-ready' : 'application-capability'
+              }
+            >
+              <span aria-hidden="true">{capability.available ? '✓' : '—'}</span>
+              <div>
+                <strong>{capability.name}</strong>
+                <small>{capability.detail}</small>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
       <div className="portal-server-actions">
         {quickLinks
           .filter(([, , available]) => available)
@@ -144,12 +246,12 @@ export function ApplicationWorkspace({
             </Link>
           ))}
       </div>
-      {agent && catalog && records(catalog.channels).some((item) => item.enabled === true) && (
+      {agent && catalog && activeChannels.length > 0 && (
         <details>
           <summary>Canales publicados en el catálogo</summary>
           <ul>
-            {records(catalog.channels)
-              .filter((item) => item.enabled === true && typeof item.label === 'string')
+            {activeChannels
+              .filter((item) => typeof item.label === 'string')
               .map((item) => (
                 <li key={String(item.id)}>{String(item.label)}</li>
               ))}
@@ -163,6 +265,7 @@ export function ApplicationWorkspace({
 
 export function ApplicationReleases({
   evidence,
+  productName = 'la aplicación',
   checking,
   failed,
   enabled,
@@ -170,6 +273,7 @@ export function ApplicationReleases({
   run,
 }: {
   evidence?: Record<string, unknown>;
+  productName?: string;
   checking: boolean;
   failed: boolean;
   enabled: boolean;
@@ -233,7 +337,7 @@ export function ApplicationReleases({
                       onClick={() => {
                         if (
                           window.confirm(
-                            `¿${label.toLowerCase()} Hermes a ${version}? IACP reemplazará la versión del servicio y verificará su arranque.`,
+                            `¿${label.toLowerCase()} ${productName} a ${version}? IACP reemplazará la versión del servicio y verificará su arranque.`,
                           )
                         )
                           void run('releaseChange', { action, target_recipe: recipe }, (id) =>

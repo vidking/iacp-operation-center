@@ -141,7 +141,26 @@ describe('contratos de datos publicados', () => {
         { name: 'kvm-agent-hermes-123', application: 'hermes' },
       ],
     };
-    expect(createTestCampaignRequestSchema.parse(request).duration_seconds).toBe(14_400);
+    const parsed = createTestCampaignRequestSchema.parse({
+      ...request,
+      cases: [
+        ...request.cases,
+        { name: 'kvm-agent-openclaw-124', application: 'openclaw', agent_recipe: '10' },
+      ],
+      tls_mode: 'public',
+    });
+    expect(parsed.duration_seconds).toBe(14_400);
+    expect(parsed.tls_mode).toBe('public');
+    expect(parsed.cases[2]?.agent_recipe).toBe('10');
+    expect(
+      createTestCampaignRequestSchema.safeParse({
+        ...request,
+        cases: [{ name: 'kvm-agent-hermes-123', application: 'hermes', agent_recipe: '0' }],
+      }).success,
+    ).toBe(false);
+    expect(
+      createTestCampaignRequestSchema.safeParse({ ...request, tls_mode: 'production' }).success,
+    ).toBe(false);
     expect(
       createTestCampaignRequestSchema.safeParse({ ...request, run_id: 'not-numeric' }).success,
     ).toBe(false);

@@ -1,5 +1,27 @@
 # Matriz de paridad de administración de VPS
 
+## Corte RC21 · integración DEV y centros de producto (17 de diciembre de 2026)
+
+El documento efectivo de `https://dev-iac.cyberfuel.com/openapi.json` se archivó como [snapshot RC21](../audits/IACP_DEV_OPENAPI_2026-12-17_RC21.json), SHA-256 `bccc9d7990be4597bac38ccc414794ec5bed3d593dafc4918f1cc0f80b64bba5`. Conserva 96 rutas y 115 operaciones; no añade operaciones. Los cambios efectivos son `CampaignCase.agent_recipe` (receta numérica opcional) y `CampaignRequest.tls_mode` (`staging`/`public`, default `staging`). El contrato Zod, tipos OpenAPI generados y formulario de campaña ya reflejan esos campos; la emisión pública continúa siendo una selección explícita del operador.
+
+La consulta de Forgejo fue de solo lectura. `feat/plataforma-integral-dev` avanzó hasta `9edd9d1`; la rama `feat/lifecycle-apps` publica en código una transición con respaldo para Nextcloud/n8n (`3339943`), pero no está desplegada en DEV y no modifica el contrato efectivo. El checkout de `iacp-controlplane` ya tenía cambios preexistentes; no se editó. Las ramas de consola/dominios y AI Router también siguen sin incorporarse al runtime DEV.
+
+| Capacidad | RC21 UI | Adaptador / contrato | LIVE y dependencia |
+| --- | --- | --- | --- |
+| Hermes Agent | UI_READY · centro de producto con proveedor, modelo, auth, inferencia, canales y enlaces contextuales | CONTRACT_INTEGRATED para operaciones de agente y releases Hermes publicadas | LIVE_VERIFIED pendiente de recurso Managed disponible; el estado del agente depende de evidencia de IACP |
+| OpenClaw | UI_READY · centro de gateway y estados publicados | CONTRACT_INTEGRATED parcialmente para catálogo/proveedor/modelo; pairing, SSO y releases no publicados | Los estados ausentes se muestran como sin evidencia; no se genera flujo de pairing ficticio |
+| n8n | UI_READY · centro de servicio, acceso web, dominio y TLS | ADAPTER_READY para capacidades compartidas publicadas; releases en BACKEND_PENDING | El código `feat/lifecycle-apps` no habilita mutaciones LIVE sin contrato DEV |
+| Nextcloud | UI_READY · centro de servicio, acceso web, dominio, TLS y versión publicada | ADAPTER_READY para capacidades compartidas; releases y uso de almacenamiento siguen pendientes si no aparecen en el schema | Se preservan ausencias; no se presenta una métrica de almacenamiento no publicada |
+| Campañas DEV | CONTRACT_INTEGRATED | `agent_recipe` y `tls_mode` incorporados al contrato generado | No se envió una campaña en este corte |
+| Entorno efectivo del contenedor | UI_READY en workspace Docker | BACKEND_PENDING; DEV solo publica entorno declarado/administrado | No equivale a todas las variables del proceso observado |
+| Compose observado / historial | CONTRACT_INTEGRATED para Compose observado y revisión vigente | No existe inventario de revisiones históricas en el OpenAPI efectivo | Borrador, aplicado y observado continúan separados |
+| Registry, catálogo e instalación en VPS existente | UI_READY con acciones bloqueadas | BACKEND_PENDING | Sin endpoints de custodia/instalación en DEV |
+| Terminal / consola, root password, backups independientes | UI_READY con explicación de disponibilidad | BACKEND_PENDING | Sin sesiones ni operaciones publicadas en DEV |
+
+El laboratorio `localhost:5183` ejecuta RC20 por digest, con los volúmenes SQLite y keyring existentes. El inicio local fue recuperado mediante `updateUser`/Argon2id y Secret Service; el respaldo previo a la operación permanece en `iacoc-acceptance-rc21-backup-data` y `iacoc-acceptance-rc21-backup-keyring`. Chromium confirmó la ruta autenticada. La lectura de inventario no devolvió servicios ni instancias para el filtro consultado, por lo que no se ejecutaron mutaciones Managed.
+
+La revisión `feature/lifecycle-apps` queda en seguimiento para integrarse cuando su OpenAPI y runtime estén publicados en DEV. Las dependencias pendientes de Claude siguen siendo: consulta de entorno efectivo con protección de secretos, historial auditable de revisiones, operaciones auditables de terminal/consola, custodia de registry, instalación sobre VPS existente, backups independientes y releases de Nextcloud/n8n.
+
 ## Corte post-RC19 · integración y rutas activas (17 de diciembre de 2026)
 
 La revisión de RC19 (`6b691c2`) se conserva como base visual. DEV responde `200` en `/openapi.json`; el SHA-256 efectivo es `0ce0db51d804355bf241948071aba28fb4a7977e82a5adf505f63134179515c9` y publica 96 rutas. El checkout de IACoC y el contenedor del laboratorio se contrastaron con ese documento.
