@@ -1,6 +1,17 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA vigente es **2.0.0-rc.22**. El usuario realizará el redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+La candidata QA vigente es **2.0.0-rc.23**. El usuario realizará el redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+
+## RC23-QA · auditoría LIVE y ciclo de vida
+
+- Commit funcional `8a88981875052837c95395fc1b8ce103d9f65365`, tag Git/OCI `2.0.0-rc.23-qa-8a88981`.
+- Índice OCI `sha256:1df52b78b180cafb43ebf10524cb57b855e20160c3ac7bb3b3b8827e47db57dc`; manifiesto `linux/amd64` `sha256:e081cf427b03d991bfb207e73d29a8139c840f595a8357ae3e9e57d1ed817e04`.
+- `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:1df52b78b180cafb43ebf10524cb57b855e20160c3ac7bb3b3b8827e47db57dc`.
+- Pull autenticado por digest, revisión/arquitectura, ausencia de archivos de secretos, Compose empresarial y readiness comprobados. El laboratorio ejecuta el digest publicado y conserva SQLite y keyring. Chromium autenticado sobre esa imagen repitió la lectura del Hermes real DEV, la comprobación de habilitación de energía y confirmación de borrado sin enviar la mutación, y Review del wizard n8n Managed.
+- `validate.sh` PASS, 102 pruebas workspace, 123 Playwright. `validate-persistence.sh` PASS, 47 pruebas. OpenAPI drift PASS. Una ejecución anterior perdió un trace porque runners simultáneos compartían el directorio de salida; la prueba pasó tres repeticiones aisladas y la suite completa aprobó con un solo runner.
+- Actualización empresarial manual: registrar el valor anterior de `IACOC_IMAGE` en Portainer, cambiar solo esa variable al digest RC23, conservar configuración, volumen y keyring y verificar readiness. El frontend empresarial observado antes de la actualización coincide con RC21. Rollback al valor previo de la Stack (RC21 publicado `scm.cyberfuel.com/cyberfuel/iacoc@sha256:0301e037550ce14bd698abec74b208d3136919f3dece39c50be456f26c7941c6`). La candidata RC22 también permanece disponible como `scm.cyberfuel.com/cyberfuel/iacoc@sha256:199f40498e2c924d6c81b6f805618b01eb980162a56cc651e21c289bdc0575ac`.
+- Rollback del laboratorio: `docker compose -p iacoc-acceptance -f /tmp/iacoc-acceptance-before-rc23-audit.compose.json up -d --no-deps --wait portal`. Se preservan los montajes.
+- Certificación QA con lectura real y verificación negativa de ownership. La campaña Managed y reinstalación/eliminación físicas están pendientes de admisión. [Auditoría](audits/PORTAL_LIVE_ACCEPTANCE_RC23.md).
 
 ## RC22-QA · dominios/TLS y reinstalación tipados
 
