@@ -1,6 +1,18 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA vigente es **2.0.0-rc.20**.
+La candidata QA vigente es **2.0.0-rc.21**.
+
+## RC21-QA · centros especializados de aplicaciones y actualización del laboratorio
+
+- Commit funcional `902e84c1f8071459738817d9d599fdce92dd40aa`, tag Git `2.0.0-rc.21-qa-902e84c` y tag OCI `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc.21-qa-902e84c`.
+- Índice OCI `sha256:0301e037550ce14bd698abec74b208d3136919f3dece39c50be456f26c7941c6`; manifiesto `linux/amd64` `sha256:15022f091e720947050c1174cdc782ab778ef29c4c3f867416f2b2982620df4a`. `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:0301e037550ce14bd698abec74b208d3136919f3dece39c50be456f26c7941c6`.
+- Inspección Registry por tag/digest y pull por digest PASS; labels OCI (`version=2.0.0-rc.21-qa`, `revision=902e84c`) y arquitectura `linux/amd64` coinciden con el commit.
+- Smoke del digest exacto con red `none`, rootfs de solo lectura, almacenamiento SQLite temporal, sin keyring empresarial y `LIVE_ENABLED=false`: `/`, `/health/live`, `/health/ready` HTTP 200; `/api/v2/connections` anónimo HTTP 401. El contenedor efímero se eliminó.
+- Laboratorio `http://localhost:5183` actualizado al digest final; contenedor healthy, `/` y readiness HTTP 200, API anónima HTTP 401. Se preservaron los volúmenes `iacoc-acceptance-data` y `iacoc-acceptance-keyring`, además de las copias separadas `iacoc-acceptance-rc21-backup-data` y `iacoc-acceptance-rc21-backup-keyring`.
+- Rollback del laboratorio RC20: `docker compose -p iacoc-acceptance -f /tmp/iacoc-acceptance-rc20.compose.json up -d --no-deps --wait portal`. Mantiene los volúmenes existentes; no eliminar volúmenes para revertir. El Compose local RC21 final está en `/tmp/iacoc-acceptance-rc21-r2.compose.json`.
+- Calidad: `./scripts/validate.sh` PASS (93 pruebas de workspace y 123/123 E2E); `./scripts/validate-persistence.sh` PASS (46/46); Compose de `deploy/portainer/docker-compose.yml` pasó `config --quiet` con interpolaciones de prueba. `git diff --check`, escaneo preventivo de credenciales y `npm run contract:drift` PASS, OpenAPI DEV SHA-256 `760da19e011bac152dfb9bb4f1b5a1a31d57fb7c9d0cc493e704a65385b73ff2`.
+- Evidencia fixture Chromium clara/graphite a 1440 × 900 en [evidencia RC21](evidence/rc21/README.md). No representa datos LIVE ni aprobación visual. Login local recuperado y autenticado; el inventario DEV no publicó Hermes para el filtro, por lo que no se hizo campaña mutativa ni certificación física. Dependencias en [SESSION_HANDOFF.md](engineering/SESSION_HANDOFF.md) y [matriz de brechas](integration/HPANEL_API_GAP_ANALYSIS.md).
+- Portainer no se accedió ni modificó. El usuario aplicará manualmente el nuevo `IACOC_IMAGE`. No se modificaron PROD, Tailscale, recursos empresariales ni el repositorio del Control Plane.
 
 ## RC20-QA · integración de releases y workspaces contextuales
 
