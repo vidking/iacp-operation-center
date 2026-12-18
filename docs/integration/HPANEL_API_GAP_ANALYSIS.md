@@ -1,5 +1,24 @@
 # Matriz de paridad de administración de VPS
 
+## Auditoría LIVE RC23
+
+La GUI empresarial sirve el bundle RC21 y el caso real agente-hermes en DEV es Self-managed (SERVICE_NOT_MANAGED). Docker, entorno y registros sí tienen contrato compatible; el usuario no concedió administración efectiva en el estado observado. El wizard exige elección explícita de modalidad y la nueva sección Administración del recurso concentra las operaciones de ciclo de vida. El DELETE de servicio destruye el VPS; la eliminación exclusiva de aplicación y sustitución/reinstalación sobre una KVM con aplicación requieren contratos propios. IACP todavía no publica scopes concedidos y permisos por acción en GET management. Véanse [trazabilidad, diagnóstico y requerimientos de contrato](../audits/PORTAL_LIVE_ACCEPTANCE_RC23.md).
+
+## Seguimiento después de RC22 · 18 de diciembre de 2026
+
+DEV anunció `a1dd807` en `X-IACP-Build-Revision`. El OpenAPI descargado de DEV sigue siendo equivalente al snapshot auditado, con 96 rutas, 115 operaciones y SHA-256 `760da19e011bac152dfb9bb4f1b5a1a31d57fb7c9d0cc493e704a65385b73ff2`. Forgejo mantiene `main` en `6cf0abd` y muestra `feat/plataforma-integral-dev` en `df9b203`. Ese tramo contiene una corrección de la selección de emisores ACME cuando la campaña carece de un emisor explícito, tolerancia de una muestra fallida durante el bootstrap y cambios de las recetas de agentes. La selección y las reservas de emisión siguen dentro del orquestador. Estos cambios no requieren métodos nuevos en IACoC.
+
+| Capacidad | Estado actual de IACoC | Evidencia pendiente |
+| --- | --- | --- |
+| Inventario Docker, Compose observado y registros | `UI_READY` y `CONTRACT_INTEGRATED` mediante los comandos de inspección existentes. Consulta inicial sujeta a permisos y distinción entre carga, error y respuesta vacía. | Recorrido Managed en DEV con inventario y registros accesibles. |
+| Compose aplicado, variables y secretos | Se conserva la revisión publicada, el borrador local, la confirmación de aplicación y la protección de valores. | `BACKEND_PENDING` para historial completo de revisiones y entorno efectivo del contenedor. |
+| SSH, sistema operativo, firewall invitado, monitorización y snapshots | Las rutas contextuales consumen sus capacidades existentes. Reinstalación y lifecycle conservan sus restricciones por recurso. | Certificación física con un recurso admitido. Backups independientes y firewall del hipervisor permanecen pendientes. |
+| Proveedores y modelos IA | El descubrimiento usa IACP desde el centro de agentes y el wizard. | El contrato del gateway independiente de la rama comercial `93be948` requiere publicación y permisos DEV antes de integrarse. |
+| Dominios, TLS y Multi-CA | Se conserva la lectura de DNS, observación TLS y programación ACME. | DEV todavía debe publicar la CA efectiva y evidencia de failover para mostrarlas en el portal. |
+| Terminal, consola, credenciales Docker e instalación en VPS existente | Capacidades pendientes se muestran con su disponibilidad. | `BACKEND_PENDING` hasta publicar sesiones, custodia e instalación por recurso. |
+
+El cierre de certificación de IACP en `df9b203` describe pruebas físicas de su propio entorno. La certificación IACoC depende de una campaña admitida desde el portal y de verificar el recurso desechable por GUI.
+
 ## Corte RC22 · dominios Multi-CA, reinstalación tipada y rutas reales (17 de diciembre de 2026)
 
 El contrato efectivo de DEV sigue en SHA-256 `760da19e011bac152dfb9bb4f1b5a1a31d57fb7c9d0cc493e704a65385b73ff2` (96 rutas, 115 operaciones; runtime `ff05206eb93f983c902d1024d22d8cc69331545f`). Forgejo muestra `main` en `6cf0abd`, que integra `feat/consola-dominios-dev` (#175), y `feat/plataforma-integral-dev` en `20c1fca`; el runtime reportado por DEV es `ff05206`. El cambio de `ff05206` a `20c1fca` solo agrega el informe de certificación Multi-CA/Golden Image. Se inspeccionaron cambios de schemas, permisos y comportamiento además del OpenAPI. La rama de código no se trata como contrato de DEV hasta que esté publicada allí.

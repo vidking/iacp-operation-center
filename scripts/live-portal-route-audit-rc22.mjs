@@ -2,7 +2,7 @@
 /* global console, process, URL, document, fetch, TextDecoder, crypto */
 
 // Read-only GUI audit against the selected IACP connector. Credentials arrive on stdin.
-// Screenshots are optional and redact form contents, code editors and DNS challenge values.
+// Screenshots are optional and hide form contents, code editors and DNS challenge values.
 import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
@@ -35,12 +35,9 @@ const routes = [
 ];
 
 const redactCss = `
-  input, textarea, pre, code, .result-block, [data-sensitive], [aria-label*="secret" i],
+  input, textarea, pre, code, .cm-editor, .result-block, [data-sensitive], [aria-label*="secret" i],
   [aria-label*="token" i], [class*="secret" i], [class*="token" i] {
-    color: transparent !important;
-    text-shadow: 0 0 9px currentColor !important;
-    filter: blur(6px) !important;
-    caret-color: transparent !important;
+    visibility: hidden !important;
   }
 `;
 
@@ -93,7 +90,7 @@ async function visit(page, route, label) {
   });
   await page.locator('.portal-shell').waitFor({ state: 'visible', timeout: 45_000 });
   await chooseDevConnection(page);
-  await page.waitForTimeout(850);
+  await page.waitForLoadState('networkidle', { timeout: 4500 }).catch(() => undefined);
   const heading = await routeHeading(page);
   console.log(`LIVE_GUI_ROUTE_PASS ${label} heading=${heading || 'no-heading'}`);
   await capture(page, label);
@@ -160,11 +157,28 @@ try {
 
   for (const [route, label] of routes) await visit(page, route, label);
 
-  await visit(page, '/app/instances', 'instances-resource-source');
-  const serviceLink = page.locator('a[href*="/app/resources/service/"]').first();
-  let serviceHref = await serviceLink.getAttribute('href').catch(() => null);
+  await visit(page, '/app/applications', 'application-resource-source');
+  const serviceLinks = page.locator('a[href*="/app/resources/service/"]');
+  const serviceHrefs = await serviceLinks.evaluateAll((links) => [
+    ...new Set(links.map((link) => link.getAttribute('href')).filter(Boolean)),
+  ]);
+  let serviceHref;
+  for (const [index, href] of serviceHrefs.entries()) {
+    await visit(page, href, `application-${index + 1}-entry`);
+    const nav = page.getByRole('navigation', { name: 'Navegación del VPS' });
+    if (!serviceHref || (await nav.locator('a[href*="section=Docker"]').count()))
+      serviceHref = href;
+  }
+  if (!serviceHref) {
+    await visit(page, '/app/instances', 'instances-service-source');
+    serviceHref = await page
+      .locator('a[href*="/app/resources/service/"]')
+      .first()
+      .getAttribute('href', { timeout: 2000 })
+      .catch(() => null);
+  }
   if (serviceHref) {
-    await visit(page, serviceHref, 'service-overview');
+    await visit(page, serviceHref, 'service-entry');
     const resourceNav = page.locator('nav[aria-label="Navegación del VPS"] a[href*="section="]');
     const serviceSections = [];
     for (let index = 0; index < (await resourceNav.count()); index += 1) {
@@ -184,7 +198,9 @@ try {
       );
     }
 
-    const dockerSection = serviceSections.find((item) => /docker manager/i.test(item.label));
+    const dockerSection = serviceSections.find(
+      (item) => new URL(item.href, baseUrl).searchParams.get('section') === 'Docker Manager',
+    );
     if (dockerSection) {
       const route = new URL(dockerSection.href, baseUrl);
       await visit(page, route.pathname + route.search, 'service-docker-inventory-before-read');
@@ -192,19 +208,21 @@ try {
         name: 'Actualizar inventario',
         exact: true,
       });
-      if (await inventoryButton.isEnabled().catch(() => false)) {
-        await inventoryButton.click();
-        const operation = page
-          .locator('.resource-operation strong')
-          .filter({ hasText: 'Consulta de inventario Docker' })
-          .first();
+      const operation = page
+        .locator('.resource-operation strong')
+        .filter({ hasText: 'Consulta de inventario Docker' })
+        .first();
+      const started = await operation.isVisible();
+      const canRead = await inventoryButton.isEnabled().catch(() => false);
+      if (started || canRead) {
+        if (!started && canRead) await inventoryButton.click();
         await operation.waitFor({ state: 'visible', timeout: 45_000 }).catch(() => undefined);
         await page
           .waitForFunction(
             () => {
               const status =
                 document.querySelector('.resource-operation strong')?.textContent ?? '';
-              return /Completada|Fallida|En cola|En ejecución|Desconocida/i.test(status);
+              return /Completada|Fallida|Desconocida/i.test(status);
             },
             undefined,
             { timeout: 45_000 },
@@ -235,7 +253,7 @@ try {
   const instanceLink = page.locator('a[href*="/app/resources/instance/"]').first();
   const instanceHref = await instanceLink.getAttribute('href').catch(() => null);
   if (instanceHref) {
-    await visit(page, instanceHref, 'instance-overview');
+    await visit(page, instanceHref, 'instance-entry');
     const resourceNav = page.locator('nav[aria-label="Navegación del VPS"] a[href*="section="]');
     const instanceSections = [];
     for (let index = 0; index < (await resourceNav.count()); index += 1) {

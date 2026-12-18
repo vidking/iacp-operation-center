@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
 import { statusLabel } from '../format';
 import { useManagementRead } from '../query';
@@ -10,10 +10,15 @@ import { records, type ManagementRun } from './evidence';
 import { RuntimeUsage } from './runtime-usage';
 
 const ComposeYamlEditor = lazy(() => import('./compose-yaml-editor'));
+const ObservedComposeViewer = lazy(() =>
+  import('./compose-yaml-editor').then((module) => ({ default: module.ObservedComposeViewer })),
+);
 
 export function DockerPanel({
   projectScope,
   inventory,
+  inventoryPending,
+  inventoryFailed,
   observedAt,
   result,
   logsContainer,
@@ -22,6 +27,7 @@ export function DockerPanel({
   composeValidation,
   composeProject,
   composePending,
+  composeFailed,
   composeEvidence,
   projects,
   run,
@@ -39,6 +45,8 @@ export function DockerPanel({
     canApply: boolean;
   };
   inventory?: Record<string, unknown>;
+  inventoryPending: boolean;
+  inventoryFailed: boolean;
   observedAt?: unknown;
   result?: Record<string, unknown>;
   logsContainer?: string;
@@ -47,6 +55,7 @@ export function DockerPanel({
   composeValidation?: Record<string, unknown>;
   composeProject?: string;
   composePending: boolean;
+  composeFailed: boolean;
   composeEvidence?: Record<string, unknown>;
   projects: unknown;
   run: ManagementRun;
@@ -64,7 +73,9 @@ export function DockerPanel({
   }));
   const activeCompose = composeEvidence?.result as Record<string, unknown> | undefined;
   const files =
-    composeProject === selectedProject && composeEvidence?.action === 'docker_compose'
+    composeProject === selectedProject &&
+    composeEvidence?.action === 'docker_compose' &&
+    composeEvidence.status === 'succeeded'
       ? records(activeCompose?.files)
       : [];
   const runtimeProjects = records(inventory?.projects);
@@ -101,6 +112,30 @@ export function DockerPanel({
   const inspection = result?.action === 'docker_inspect' ? resultRecord(result) : undefined;
   const logsResult = result?.action === 'docker_logs' ? resultRecord(result) : undefined;
   const logs = typeof logsResult?.logs === 'string' ? logsResult.logs : undefined;
+  const initialContainerForProject =
+    logSelection?.project === selectedProject ? logSelection?.container : undefined;
+  const requestedInventory = useRef(false);
+  const requestedCompose = useRef<string>(undefined);
+  useEffect(() => {
+    if (!enabled) return;
+    if (!requestedInventory.current) {
+      requestedInventory.current = true;
+      if (!inventory) {
+        void run('docker', { action: 'inventory' });
+        return;
+      }
+    }
+    if (
+      selectedProject &&
+      (selected || selectedRuntime) &&
+      !initialContainerForProject &&
+      composeProject !== selectedProject &&
+      requestedCompose.current !== selectedProject
+    ) {
+      requestedCompose.current = selectedProject;
+      void run('docker', { action: 'compose', project: selectedProject });
+    }
+  });
 
   if (selectedProject) {
     return (
@@ -117,13 +152,12 @@ export function DockerPanel({
         composeFile={composeFile}
         observedFiles={files}
         composePending={composeProject === selectedProject && composePending}
+        composeFailed={composeProject === selectedProject && composeFailed}
         composeValidation={composeValidation}
         result={result}
         logs={logs}
         logsContainer={logsContainer}
-        initialContainer={
-          logSelection?.project === selectedProject ? logSelection?.container : undefined
-        }
+        initialContainer={initialContainerForProject}
         run={run}
         enabled={enabled}
         canUpdate={canUpdate && Boolean(selected)}
@@ -187,7 +221,15 @@ export function DockerPanel({
           />
         )}
         {visibleProjects.length === 0 && (
-          <p className="docker-empty-state">IACP no registra proyectos personalizados.</p>
+          <p className="docker-empty-state" role={inventoryFailed ? 'alert' : 'status'}>
+            {inventoryFailed
+              ? 'No se pudo consultar el inventario Docker. Puedes actualizar para volver a intentarlo.'
+              : inventoryPending
+                ? 'Consultando proyectos y contenedores en IACP…'
+                : inventory
+                  ? 'IACP no devolvió proyectos para este servidor.'
+                  : 'Aún no hay un inventario Docker disponible para este servidor.'}
+          </p>
         )}
         {visibleProjects.length > 0 && (
           <div
@@ -247,8 +289,6 @@ export function DockerPanel({
                       onManage={() => {
                         setLogSelection(undefined);
                         onManageProject(project.name as string);
-                        if (enabled && composeProject !== project.name)
-                          void run('docker', { action: 'compose', project: project.name });
                       }}
                       onAction={(action) => void run('docker', { action, project: project.name })}
                       onRemove={async () => {
@@ -263,7 +303,6 @@ export function DockerPanel({
                         if (typeof project.name !== 'string') return;
                         setLogSelection({ project: project.name, container });
                         onManageProject(project.name);
-                        void run('docker', { action: 'logs', container, tail: 200 });
                       }}
                     />
                   );
@@ -590,6 +629,7 @@ function ProjectWorkspace({
   composeFile,
   observedFiles,
   composePending,
+  composeFailed,
   composeValidation,
   result,
   logs,
@@ -612,6 +652,7 @@ function ProjectWorkspace({
   composeFile?: Record<string, unknown>;
   observedFiles: Record<string, unknown>[];
   composePending: boolean;
+  composeFailed: boolean;
   composeValidation?: Record<string, unknown>;
   result?: Record<string, unknown>;
   logs?: string;
@@ -843,13 +884,14 @@ function ProjectWorkspace({
       </div>
       {composePending && (
         <p className="docker-workspace-message" role="status">
-          Consultando la configuración Compose activa en IACP…
+          Consultando la copia observada de Compose en IACP…
         </p>
       )}
       {!composePending && observedFiles.length === 0 && (
-        <p className="docker-workspace-message" role="status">
-          IACP todavía no publicó el archivo Compose para este proyecto. La configuración no se
-          sustituirá por una plantilla.
+        <p className="docker-workspace-message" role={composeFailed ? 'alert' : 'status'}>
+          {composeFailed
+            ? 'No se pudo consultar la copia observada de Compose.'
+            : 'IACP todavía no publicó el archivo Compose para este proyecto.'}
           <button
             type="button"
             className="button button-small"
@@ -871,12 +913,7 @@ function ProjectWorkspace({
             por separado.
           </p>
           {observedFiles.map((file, index) => (
-            <details key={index}>
-              <summary>{typeof file.name === 'string' ? file.name : 'Archivo publicado'}</summary>
-              <pre className="resource-logs">
-                {typeof file.content === 'string' ? file.content : 'Contenido sin publicar'}
-              </pre>
-            </details>
+            <ObservedFile key={index} file={file} />
           ))}
         </details>
       )}
@@ -1000,6 +1037,8 @@ function ProjectWorkspace({
       </section>
       {tab === 'logs' && (
         <LogViewer
+          key={logContainer}
+          loadOnOpen
           source={logsContainer === logContainer ? logs : undefined}
           target={logContainer || projectName}
           busy={Boolean(result?.status === 'queued' || result?.status === 'running')}
@@ -1025,6 +1064,25 @@ function ProjectWorkspace({
         />
       )}
     </section>
+  );
+}
+
+function ObservedFile({ file }: { file: Record<string, unknown> }) {
+  const [open, setOpen] = useState(false);
+  const name = typeof file.name === 'string' ? file.name : 'Archivo publicado';
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>{name}</summary>
+      {open && (
+        <Suspense fallback={<p role="status">Cargando archivo…</p>}>
+          {typeof file.content === 'string' ? (
+            <ObservedComposeViewer content={file.content} name={name} />
+          ) : (
+            <p>IACP no publicó el contenido del archivo.</p>
+          )}
+        </Suspense>
+      )}
+    </details>
   );
 }
 
@@ -1515,10 +1573,16 @@ function ComposeDifference({ reference, proposed }: { reference: string; propose
   return removed.length || added.length ? (
     <pre className="resource-logs compose-diff" aria-label="Diferencias Compose">
       {removed.map((line, index) => (
-        <del key={'old-' + index}>{'- ' + line + '\n'}</del>
+        <del key={'old-' + index}>
+          <span className="compose-diff-line">{firstChanged + index + 1}</span>
+          {'- ' + line + '\n'}
+        </del>
       ))}
       {added.map((line, index) => (
-        <ins key={'new-' + index}>{'+ ' + line + '\n'}</ins>
+        <ins key={'new-' + index}>
+          <span className="compose-diff-line">{firstChanged + index + 1}</span>
+          {'+ ' + line + '\n'}
+        </ins>
       ))}
     </pre>
   ) : (

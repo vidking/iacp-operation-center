@@ -1643,10 +1643,11 @@ export async function deleteInstance(
   input: {
     connectionId: string;
     instanceId: string;
+    idempotencyKey?: string;
   },
 ) {
   const { connection, bearer } = connectionTarget(database, config, input.connectionId);
-  const idempotencyKey = randomUUID();
+  const idempotencyKey = input.idempotencyKey ?? randomUUID();
   const response = await requestIacpJson(
     config,
     connection.endpoint,

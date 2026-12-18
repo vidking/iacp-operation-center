@@ -339,6 +339,7 @@ export type BffContract = {
     instanceId: string,
     input: InstanceDeleteRequest,
     csrfToken: string,
+    idempotencyKey?: string,
   ) => Promise<{ status: number; result: unknown }>;
   applications: (connectionId: string) => Promise<BffApplicationsEnvelope>;
   serviceInstances: (
@@ -1036,12 +1037,16 @@ export class IacocApiClient implements BffContract {
     instanceId: string,
     input: InstanceDeleteRequest,
     csrfToken: string,
+    idempotencyKey?: string,
   ) {
     return this.request<{ status: number; result: unknown }>(
       this.resourcePath('/api/v2/instances/' + encodeURIComponent(instanceId), connectionId),
       {
         method: 'DELETE',
-        headers: { 'x-csrf-token': csrfToken },
+        headers: {
+          'x-csrf-token': csrfToken,
+          ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
+        },
         body: JSON.stringify(input),
       },
     );

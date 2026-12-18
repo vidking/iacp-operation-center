@@ -975,7 +975,7 @@ function DeploymentSummary({
   const productName = remoteText(
     product,
     ['display_name', 'label', 'application_id'],
-    'Select a product',
+    'Selecciona un producto',
   );
   return (
     <aside className="deployment-summary" aria-label="Resumen del despliegue">
@@ -990,11 +990,7 @@ function DeploymentSummary({
         <ProductLogo productId={productId} label={productName} />
         <span>
           <strong>{productName}</strong>
-          <small>
-            {product
-              ? productCategoryLabel(productCategory(product))
-              : 'Elige un producto del catálogo'}
-          </small>
+          {product && <small>{productCategoryLabel(productCategory(product))}</small>}
         </span>
       </div>
       <div className="deployment-summary-facts">
@@ -1023,13 +1019,9 @@ function DeploymentSummary({
       <div className={['deployment-summary-validity', valid ? 'summary-ready' : ''].join(' ')}>
         {valid ? <CheckCircle2 size={15} /> : <CircleAlert size={15} />}
         <span>
-          {valid ? 'Configuration ready for review' : 'Complete required choices to continue'}
+          {valid ? 'Configuración lista para revisar' : 'Completa las opciones obligatorias'}
         </span>
       </div>
-      <p className="deployment-summary-note">
-        No prices or capabilities are estimated. Resource details come from the selected IACP
-        catalog.
-      </p>
     </aside>
   );
 }
@@ -1709,6 +1701,8 @@ export function UnifiedProvisioningWizard({
     setTrackingHistory(loadTrackingHistory(connectionId));
     setStep('product');
     setProductId(initialProduct);
+    setManagementMode('');
+    setSelectedManagementScopes([]);
     setPlanId('');
     setImageId('');
     setCatalogValues({});
@@ -1899,6 +1893,9 @@ export function UnifiedProvisioningWizard({
     infrastructureValid &&
     productFieldsValid &&
     domainFieldsValid &&
+    (isKvm ||
+      managementModes.length === 0 ||
+      managementModes.some((mode) => mode === managementMode)) &&
     (managementMode !== 'managed' ||
       (managementScopes.length > 0 &&
         selectedManagementScopes.some((scope) => managementScopes.includes(scope)))) &&
@@ -1923,6 +1920,8 @@ export function UnifiedProvisioningWizard({
 
   function chooseProduct(id: string, selectedImageId = '', firstStep: StepId = 'plan') {
     setProductId(id);
+    setManagementMode('');
+    setSelectedManagementScopes([]);
     setPlanId('');
     setImageId('');
     setImageOverride(selectedImageId);
@@ -3126,6 +3125,13 @@ export function UnifiedProvisioningWizard({
                   create CRM orders or billing data.
                 </div>
               ) : null}
+              {!isKvm && managementModes.length === 0 && (
+                <EvidenceState
+                  title="Modalidad de administración sin confirmar"
+                  reason="El contrato consultado no permite seleccionar una modalidad. IACP aplicará su política de entrega. La administración posterior de Docker, entorno y registros no está garantizada."
+                  tone="warning"
+                />
+              )}
               {!isKvm && managementModes.length > 0 && (
                 <label className="resource-selector">
                   Modalidad de administración
@@ -3138,7 +3144,7 @@ export function UnifiedProvisioningWizard({
                       setIdempotencyKey('');
                     }}
                   >
-                    <option value="">Predeterminada de IACP</option>
+                    <option value="">Selecciona la modalidad de administración</option>
                     {managementModes.map((mode) => (
                       <option key={mode} value={mode}>
                         {mode === 'managed'
@@ -3151,8 +3157,8 @@ export function UnifiedProvisioningWizard({
                     {managementMode === 'managed'
                       ? 'IACP podrá ejecutar únicamente los permisos que confirmes aquí. El producto y cada acción siguen sujetos a las reglas de IACP.'
                       : managementMode === 'self_managed'
-                        ? 'El propietario administra la aplicación y sus contenedores. IACP no recibe permisos Managed para configurarlos.'
-                        : 'Sin una selección explícita, IACP aplicará el modo predeterminado publicado por el catálogo.'}
+                        ? 'El propietario administra la aplicación. IACP no podrá administrar Docker, variables, secretos ni registros del invitado. El traspaso desde Managed es irreversible mediante el contrato actual.'
+                        : 'Selecciona quién administrará la aplicación antes de desplegarla. El modo Managed requiere autorización explícita. El modo autoadministrado restringe Docker, variables, secretos y registros del invitado.'}
                   </small>
                 </label>
               )}

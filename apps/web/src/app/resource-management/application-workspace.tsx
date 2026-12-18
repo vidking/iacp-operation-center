@@ -62,6 +62,8 @@ export function ApplicationWorkspace({
   catalog,
   url,
   links,
+  policy,
+  policyState,
   kind,
   resourceId,
   connection,
@@ -79,6 +81,8 @@ export function ApplicationWorkspace({
     domains: boolean;
     releases: boolean;
   };
+  policy?: Record<string, unknown>;
+  policyState?: 'loading' | 'error' | 'ready';
   kind: string;
   resourceId: string;
   connection: string;
@@ -95,7 +99,26 @@ export function ApplicationWorkspace({
     summary: 'Estado de la aplicación y capacidades publicadas por IACP.',
   };
   const agent = productId === 'hermes' || productId === 'openclaw';
-  const activeChannels = records(catalog?.channels).filter((item) => item.enabled === true);
+  const ownershipRestricted = policy?.mode === 'self_managed';
+  const managementMessage = ownershipRestricted
+    ? 'Este recurso es autoadministrado. El propietario administra Docker, entorno y registros dentro del servidor. IACP no tiene autorización para hacerlo.'
+    : policyState === 'loading'
+      ? 'Consultando la modalidad de administración y el contrato de IACP…'
+      : policyState === 'error'
+        ? 'No se pudo consultar la autorización de IACP. Las capacidades de administración quedan deshabilitadas hasta verificarla.'
+        : policy?.available === false
+          ? 'IACP informa que la administración no está disponible en el estado actual del recurso.'
+          : undefined;
+  const contractCapabilities = policy?.capabilities as Record<string, unknown> | undefined;
+  function unavailableDetail(capability: string) {
+    if (ownershipRestricted) return 'Restringido por la modalidad autoadministrada del recurso.';
+    if (managementMessage) return managementMessage;
+    if (contractCapabilities?.[capability] === false)
+      return 'El contrato de la conexión no es compatible con esta capacidad.';
+    return 'IACP no confirmó disponibilidad para esta acción en el recurso.';
+  }
+
+  const availableChannels = records(catalog?.channels).filter((item) => item.enabled === true);
   const productFacts: [string, unknown][] =
     productId === 'hermes'
       ? [
@@ -105,8 +128,8 @@ export function ApplicationWorkspace({
           ['Inferencia', statusLabel(publication?.inference_status)],
           ['Salud funcional', trace?.functional_status ?? trace?.agent_health],
           [
-            'Canales activos publicados',
-            Array.isArray(catalog?.channels) ? activeChannels.length : undefined,
+            'Canales habilitados en el catálogo',
+            Array.isArray(catalog?.channels) ? availableChannels.length : undefined,
           ],
         ]
       : productId === 'openclaw'
@@ -116,8 +139,8 @@ export function ApplicationWorkspace({
             ['Emparejamiento', statusLabel(publication?.pairing_status)],
             ['Inicio de sesión único', statusLabel(publication?.sso_status)],
             [
-              'Canales activos publicados',
-              Array.isArray(catalog?.channels) ? activeChannels.length : undefined,
+              'Canales habilitados en el catálogo',
+              Array.isArray(catalog?.channels) ? availableChannels.length : undefined,
             ],
             ['Salud funcional', trace?.functional_status ?? trace?.agent_health],
           ]
@@ -152,6 +175,7 @@ export function ApplicationWorkspace({
     ['Domains & TLS', product.domain, links.domains],
     ['Docker Manager', 'Contenedores', links.docker],
     ['Logs', 'Registros de la aplicación', links.logs],
+    ['Resource Administration', 'Administración del recurso', true],
   ];
   return (
     <section className="portal-server-card application-workspace" aria-label={product.center}>
@@ -176,8 +200,15 @@ export function ApplicationWorkspace({
             <h4>{product.center}</h4>
             <p>{product.summary}</p>
           </div>
-          <span className="state-chip state-neutral">Evidencia IACP</span>
+          <span className="state-chip state-neutral">
+            {ownershipRestricted
+              ? 'Autoadministrada'
+              : policy?.mode === 'managed'
+                ? 'Administrada'
+                : 'Modalidad por confirmar'}
+          </span>
         </div>
+        {managementMessage && <p role="status">{managementMessage}</p>}
         <Facts
           values={[
             ['Infraestructura', statusLabel(service.infrastructure_status)],
@@ -191,21 +222,21 @@ export function ApplicationWorkspace({
               available: links.environment,
               detail: links.environment
                 ? 'El contrato permite consultar esta configuración.'
-                : 'La capacidad de entorno no está publicada para este recurso.',
+                : unavailableDetail('environment'),
             },
             {
               name: 'Compose y contenedores',
               available: links.docker,
               detail: links.docker
                 ? 'El workspace Docker está disponible con autorización IACP.'
-                : 'IACP no habilita administración Docker para este recurso.',
+                : unavailableDetail('docker'),
             },
             {
               name: 'Registros',
               available: links.logs,
               detail: links.logs
                 ? 'Consulta de registros disponible mediante IACP.'
-                : 'IACP no publica lectura de registros para este recurso.',
+                : unavailableDetail('application'),
             },
             {
               name: product.domain,
@@ -219,7 +250,9 @@ export function ApplicationWorkspace({
               available: links.releases,
               detail: links.releases
                 ? 'IACP publica transiciones autorizadas de versión.'
-                : 'El contrato de releases para este producto aún no está integrado en DEV.',
+                : ownershipRestricted
+                  ? unavailableDetail('releases')
+                  : 'No hay transiciones de versión disponibles para este recurso.',
             },
           ].map((capability) => (
             <div
@@ -252,11 +285,11 @@ export function ApplicationWorkspace({
             </Link>
           ))}
       </div>
-      {agent && catalog && activeChannels.length > 0 && (
+      {agent && catalog && availableChannels.length > 0 && (
         <details>
           <summary>Canales publicados en el catálogo</summary>
           <ul>
-            {activeChannels
+            {availableChannels
               .filter((item) => typeof item.label === 'string')
               .map((item) => (
                 <li key={String(item.id)}>{String(item.label)}</li>

@@ -4,6 +4,7 @@ import { parseLogEvents } from './log-events';
 export function LogViewer({
   source,
   target,
+  loadOnOpen = false,
   busy,
   failed,
   enabled,
@@ -12,6 +13,7 @@ export function LogViewer({
 }: {
   source?: string;
   target?: string;
+  loadOnOpen?: boolean;
   busy: boolean;
   failed?: boolean;
   enabled: boolean;
@@ -27,10 +29,16 @@ export function LogViewer({
   const [notice, setNotice] = useState('');
   const viewport = useRef<HTMLDivElement>(null);
   const readRef = useRef(read);
+  const initialRead = useRef(false);
   const ready = enabled && !busy && Number.isInteger(tail) && tail >= 1 && tail <= 500;
   useEffect(() => {
     readRef.current = read;
   }, [read]);
+  useEffect(() => {
+    if (!loadOnOpen || !ready || initialRead.current) return;
+    initialRead.current = true;
+    if (source === undefined && !failed) readRef.current(tail);
+  }, [loadOnOpen, ready, source, failed, tail]);
   useEffect(() => {
     if (!refresh || !ready || failed) return;
     const timer = window.setTimeout(() => {
@@ -81,6 +89,7 @@ export function LogViewer({
             type="button"
             className="button button-small"
             aria-pressed={refresh}
+            disabled={!enabled && !refresh}
             onClick={() => setRefresh((value) => !value)}
           >
             {refresh ? 'Pausar' : 'Autoactualizar cada 30 s'}
@@ -172,7 +181,13 @@ export function LogViewer({
         {!visible.length ? (
           <p>
             {source === undefined
-              ? 'Actualiza para consultar los registros publicados por IACP.'
+              ? busy
+                ? 'La consulta está en curso.'
+                : failed
+                  ? 'Puedes volver a consultar el origen seleccionado.'
+                  : enabled
+                    ? 'Actualiza para consultar los registros publicados por IACP.'
+                    : 'Selecciona un origen disponible y autorizado para consultar registros.'
               : source === ''
                 ? 'IACP devolvió una consulta sin líneas.'
                 : 'No hay líneas que coincidan con la búsqueda.'}

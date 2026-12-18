@@ -1140,6 +1140,15 @@ body {
   overflow: auto;
 }
 
+.compose-diff-line {
+  display: inline-block;
+  min-inline-size: 4ch;
+  margin-inline-end: 1ch;
+  color: var(--muted);
+  text-align: end;
+  user-select: none;
+}
+
 .portal-ssh-access {
   margin-bottom: 1.5rem;
 }
@@ -2792,12 +2801,45 @@ body {
   background: var(--surface-raised, var(--surface));
 }
 
-.instance-reinstall-panel > header,
-.instance-reinstall-panel > header > div {
+.resource-service-context {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.resource-service-context > span:last-child {
+  display: grid;
+  min-inline-size: 0;
+  gap: 0.15rem;
+  overflow-wrap: anywhere;
+}
+
+.resource-service-context small {
+  color: var(--muted-strong);
+}
+
+.portal-server-actions > section > h3 {
+  font-size: 0.875rem;
+}
+
+.portal-server-actions > section > p:empty {
+  display: none;
+}
+
+.instance-reinstall-panel > header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
+}
+
+.instance-reinstall-panel > header > div {
+  min-inline-size: 0;
 }
 
 .instance-reinstall-panel > header h3,
@@ -3058,4 +3100,55 @@ body {
   .docker-capability-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.resource-lifecycle-panel {
+  display: grid;
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.resource-lifecycle-panel h3,
+.resource-lifecycle-panel h4,
+.resource-lifecycle-panel p {
+  margin: 0;
+}
+
+.resource-lifecycle-panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.resource-lifecycle-panel h4 {
+  font-weight: 650;
+}
+
+.resource-lifecycle-panel hr {
+  width: 100%;
+  margin: 0.35rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.resource-lifecycle-panel > .button {
+  justify-self: start;
+}
+
+.resource-lifecycle-panel .resource-selector input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+.resource-lifecycle-danger {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
+}
+
+.resource-lifecycle-danger > h3 {
+  color: var(--danger);
 }

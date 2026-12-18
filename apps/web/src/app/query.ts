@@ -751,7 +751,7 @@ export function useInstanceMaintenance(
     queryKey: ['instance-maintenance', connectionId, instanceId, view, value],
     queryFn: ({ signal }) =>
       apiClient.instanceMaintenance(connectionId, instanceId, view, signal, value),
-    enabled,
+    enabled: Boolean(connectionId && instanceId && enabled),
     retry: false,
     staleTime: view === 'capabilities' ? 60_000 : 15_000,
     refetchInterval: (query) => {

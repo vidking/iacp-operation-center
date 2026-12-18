@@ -1,0 +1,210 @@
+[
+  {
+    "kind": "service",
+    "section": "Overview",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "service",
+    "section": "Infrastructure",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "service",
+    "section": "SSH Access",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "service",
+    "section": "OS & Software",
+    "rendered": true,
+    "restricted": false,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "service",
+    "section": "Application Settings",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "service",
+    "section": "Environment Variables",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "service",
+    "section": "Docker Manager",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "service",
+    "section": "Logs",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "service",
+    "section": "Monitoring",
+    "rendered": true,
+    "restricted": false,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "service",
+    "section": "Backups & Snapshots",
+    "rendered": true,
+    "restricted": false,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "service",
+    "section": "Security",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "service",
+    "section": "Domains & TLS",
+    "rendered": true,
+    "restricted": false,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "service",
+    "section": "Activity",
+    "rendered": true,
+    "restricted": false,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "Overview",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "Infrastructure",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "SSH Access",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "OS & Software",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "Application Settings",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "Environment Variables",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "Docker Manager",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "Logs",
+    "rendered": true,
+    "restricted": false,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "Monitoring",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "Backups & Snapshots",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "Security",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "Domains & TLS",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  },
+  {
+    "kind": "instance",
+    "section": "Activity",
+    "rendered": true,
+    "restricted": true,
+    "error": false,
+    "visible": false
+  }
+]

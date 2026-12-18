@@ -676,6 +676,10 @@ test('Managed provisioning sends only scopes published by IACP and requires an e
   if (!(await review.count()))
     await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
   await expect(review).toBeVisible();
+  await expect(page.getByLabel('Modalidad de administración')).toHaveValue('');
+  await expect(page.getByTestId('deploy-button')).toBeDisabled();
+  await page.getByLabel('Modalidad de administración').selectOption('self_managed');
+  await expect(page.getByText(/IACP no podrá administrar Docker/)).toBeVisible();
   await page.getByLabel('Modalidad de administración').selectOption('managed');
   const scopePicker = page.getByTestId('management-scope-picker');
   await expect(scopePicker.getByRole('checkbox')).toHaveCount(3);

@@ -1629,7 +1629,6 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   };
   await expandGroup('Administrador de Docker');
   await nav.getByRole('link', { name: 'Proyectos Docker' }).click();
-  await page.getByRole('button', { name: 'Actualizar inventario' }).click();
   const projectsTable = page.getByRole('table', { name: 'Proyectos de Docker' });
   await expect(projectsTable.getByText('1 contenedor', { exact: false })).toBeVisible();
   await page.screenshot({
@@ -1663,7 +1662,8 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     .locator('summary')
     .filter({ hasText: /^compose\.json$/ })
     .click();
-  await expect(page.locator('.resource-logs').filter({ hasText: 'n8nio/n8n' })).toBeVisible();
+  await expect(page.getByLabel('compose.json')).toContainText('n8nio/n8n');
+  await expect(page.getByLabel('compose.json')).not.toBeEditable();
   await page.screenshot({
     path: testInfo.outputPath('compose-observed-rebuild.png'),
   });
@@ -1715,7 +1715,6 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.screenshot({ path: testInfo.outputPath('rc22-compose-yaml-light-fixture.png') });
   await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
   await page.getByRole('tab', { name: 'Registros' }).click();
-  await page.getByRole('button', { name: 'Actualizar', exact: true }).last().click();
   await expect(page.getByText('Started fixture', { exact: true })).toBeVisible();
   await page.getByText('Ver JSON', { exact: true }).click();
   await expect(page.getByLabel('Contenido de los registros')).toContainText('[redactado]');
@@ -1856,7 +1855,6 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     }
     if (section === 'Logs') {
       const viewer = page.getByRole('region', { name: 'Visor de registros' });
-      await viewer.getByRole('button', { name: 'Actualizar', exact: true }).click();
       await expect(viewer.getByText('Registro de aplicación', { exact: true })).toBeVisible();
       await viewer.getByLabel('Severidad').selectOption('warn');
       await viewer.getByText('Ver JSON', { exact: true }).click();
@@ -2091,6 +2089,56 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(page.getByText(/La gestión de claves SSH no está autorizada/i)).toBeVisible();
   await page.getByText('Detalles técnicos').click();
   await expect(page.getByText('SERVICE_MANAGEMENT_NOT_GRANTED')).toBeVisible();
+
+  await page.route('**/api/v2/openapi?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        document: {
+          paths: {
+            '/v1/instances/{instance_id}': { delete: {} },
+            '/v1/instances/{instance_id}/power/start': { post: {} },
+            '/v1/instances/{instance_id}/power/shutdown': { post: {} },
+            '/v1/instances/{instance_id}/power/reboot': { post: {} },
+          },
+        },
+      },
+    }),
+  );
+  await page.getByRole('link', { name: 'Administración del recurso' }).click();
+  const danger = page.getByRole('region', { name: 'Acciones destructivas' });
+  await expect(danger).toContainText('Hermes Context Lab');
+  await expect(danger).not.toContainText('Verificando las aplicaciones asociadas');
+  await expect(danger).toContainText('Apaga el VPS');
+  await expect(danger.getByRole('button', { name: 'Eliminar aplicación y VPS' })).toBeDisabled();
+
+  await page.route('**/api/v2/instances/' + instanceId + '/power?**', (route) =>
+    route.fulfill({ json: { connectionId, item: { power_state: 'stopped' } } }),
+  );
+  let deletionKey: string | undefined;
+  await page.route('**/api/v2/instances/' + instanceId + '?**', (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    deletionKey = route.request().headers()['idempotency-key'];
+    return route.fulfill({
+      status: 202,
+      json: { status: 202, result: { operation_id: 'fixture-destroy' } },
+    });
+  });
+  await page.route('**/api/v2/operations/fixture-destroy?**', (route) =>
+    route.fulfill({ json: { connectionId, item: { status: 'succeeded' } } }),
+  );
+  await page.goto(
+    `/app/resources/service/${serviceId}?connection=${connectionId}&section=Resource%20Administration`,
+  );
+  await expect(danger).toContainText('Hermes Context Lab');
+  await expect(page.getByRole('button', { name: 'Encender', exact: true })).toBeEnabled();
+  await danger.getByLabel('Escribe el nombre del VPS para confirmar').fill('KVM Context Lab');
+  const remove = danger.getByRole('button', { name: 'Eliminar aplicación y VPS' });
+  await expect(remove).toBeEnabled();
+  page.once('dialog', (dialog) => dialog.accept());
+  await remove.click();
+  await expect(danger).toContainText('IACP completó la operación');
+  expect(deletionKey).toMatch(/^[0-9a-f-]{36}$/i);
 });
 
 test('controla energía desde el workspace de KVM y sigue la operación de IACP', async ({
@@ -2465,7 +2513,7 @@ test('administra Docker de una KVM mediante su propio contrato DEV', async ({ pa
   const connectionId = 'dev-bare-docker-fixture';
   const instanceId = 'bare-kvm-fixture';
   const root = '/api/v2/instances/' + instanceId;
-  let requests = 0;
+  const dockerActions: string[] = [];
   await page.route('**/api/v2/connections', (route) =>
     route.fulfill({
       json: [
@@ -2516,10 +2564,21 @@ test('administra Docker de una KVM mediante su propio contrato DEV', async ({ pa
     };
     if (path.endsWith('/projects')) item = { projects: [] };
     if (path.endsWith('/docker')) {
-      requests++;
-      expect(route.request().postDataJSON()).toEqual({ action: 'install' });
+      const body = route.request().postDataJSON();
+      expect(['inventory', 'install']).toContain(body.action);
+      expect(body).toEqual({ action: body.action });
+      dockerActions.push(body.action);
       expect(route.request().headers()['idempotency-key']).toBeTruthy();
-      item = { guest_operation_id: 'install-docker-fixture', status: 'queued' };
+      item = { guest_operation_id: body.action + '-docker-fixture', status: 'queued' };
+    }
+    if (path.endsWith('/inventory-docker-fixture')) {
+      item = {
+        instance_id: instanceId,
+        guest_operation_id: 'inventory-docker-fixture',
+        action: 'docker_inventory',
+        status: 'succeeded',
+        result: { projects: [], containers: [] },
+      };
     }
     if (path.endsWith('/install-docker-fixture')) {
       item = {
@@ -2539,11 +2598,12 @@ test('administra Docker de una KVM mediante su propio contrato DEV', async ({ pa
       '&section=Docker%20Manager',
   );
   await expect(page.getByRole('heading', { name: 'Proyectos de Docker' })).toBeVisible();
+  await expect(page.getByText('IACP no devolvió proyectos para este servidor.')).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Instalar Docker' }).click();
   await page.getByText('Diagnóstico de IACP', { exact: true }).click();
   await expect(page.getByText('Completada', { exact: false }).first()).toBeVisible();
-  expect(requests).toBe(1);
+  expect(dockerActions).toEqual(['inventory', 'install']);
   await page.screenshot({
     path: testInfo.outputPath('bare-kvm-docker-fixture.png'),
     fullPage: true,

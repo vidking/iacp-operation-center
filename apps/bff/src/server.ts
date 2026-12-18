@@ -2956,7 +2956,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId, true)))
       return;
     const parsed = instanceDeleteRequestSchema.safeParse(request.body);
-    if (!parsed.success)
+    const key = z.uuid().optional().safeParse(request.headers['idempotency-key']);
+    if (!parsed.success || !key.success)
       return error(reply, 400, 'INVALID_REQUEST', 'La eliminación no cumple el contrato.', request);
     try {
       const power = await getInstancePower(database, config, connectionId, instanceId);
@@ -2972,7 +2973,20 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       const result = await deleteInstance(database, config, {
         connectionId,
         instanceId,
+        idempotencyKey: key.data,
       });
+      database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'delete-instance',
+          'instance:' + instanceId,
+          correlationId(request),
+          new Date().toISOString(),
+        );
       invalidateConnectionHistory(connectionId);
       return reply.code(result.status === 202 ? 202 : 200).send(result);
     } catch (cause) {

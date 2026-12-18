@@ -48,6 +48,7 @@ export function InstancePowerActions({
   async function request(action: (typeof actions)[number]) {
     if (
       !csrf ||
+      !ready ||
       blocked ||
       busy ||
       state !== action.required ||
@@ -81,7 +82,12 @@ export function InstancePowerActions({
     <section aria-label="Energía de la instancia">
       <h3>Energía de la instancia</h3>
       <p>{typeof state === 'string' ? statusLabel(state) : 'Evidencia de energía pendiente'}</p>
-      {csrf && ready && (
+      {!csrf && <p>La identidad local no tiene permiso para solicitar cambios de energía.</p>}
+      {!ready && (
+        <p>El estado de aprovisionamiento del VPS todavía no permite operaciones de energía.</p>
+      )}
+      {blocked && <p>IACP ha restringido temporalmente los cambios de energía de este VPS.</p>}
+      {csrf && (
         <div className="resource-actions">
           {actions.map((action) => (
             <button
@@ -89,7 +95,11 @@ export function InstancePowerActions({
               className="button button-small"
               type="button"
               disabled={
-                busy || blocked || Boolean(operationId && !settled) || state !== action.required
+                !ready ||
+                busy ||
+                blocked ||
+                Boolean(operationId && !settled) ||
+                state !== action.required
               }
               onClick={() => void request(action)}
             >

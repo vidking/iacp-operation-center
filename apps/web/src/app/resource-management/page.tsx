@@ -17,6 +17,7 @@ import { InstancePolicyPanel } from './instance-policy';
 import { ApplicationWorkspace, ApplicationReleases } from './application-workspace';
 import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
+import { ResourceLifecycle } from './resource-lifecycle';
 import { InstanceReinstall } from './instance-reinstall';
 import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
@@ -52,7 +53,11 @@ const resourceGroups = [
     icon: Boxes,
     sections: ['Docker Manager', 'Docker Credentials', 'Docker Catalog'],
   },
-  { title: 'Ajustes', icon: Server, sections: ['Infrastructure', 'SSH Access'] },
+  {
+    title: 'Ajustes',
+    icon: Server,
+    sections: ['Infrastructure', 'SSH Access', 'Resource Administration'],
+  },
   {
     title: 'Sistema operativo y software',
     icon: Boxes,
@@ -79,6 +84,7 @@ const resourceGroups = [
 const resourceLabels: Partial<Record<ResourceSection, string>> = {
   Overview: 'Resumen',
   Infrastructure: 'Infraestructura',
+  'Resource Administration': 'Administración del recurso',
   'OS & Software': 'Sistema operativo y software',
   'SSH Access': 'Acceso SSH',
   'Docker Manager': 'Proyectos Docker',
@@ -296,6 +302,7 @@ function ResourceWorkspace({
     connection.scopeConfirmed &&
     connection.endpoint &&
     new URL(connection.endpoint).hostname.replace(/\.$/, '') !== 'iac.cyberfuel.com';
+  const instanceProvisioned = ['ready', 'stopped'].includes(String(instanceItem?.status));
   const maintenanceAvailable = maintenanceConnectionAvailable && instanceItem?.status === 'ready';
   const maintenance = useInstanceMaintenance(
     connectionId,
@@ -308,7 +315,10 @@ function ResourceWorkspace({
     maintenanceCapabilities?.policy === true &&
     ['Overview', 'OS & Software', 'SSH Access', 'Security'].includes(section);
   const instancePolicy = useInstanceMaintenance(connectionId, instanceId, 'policy', showPolicy);
-  const showSnapshots = maintenanceAvailable && maintenanceCapabilities?.snapshots === true;
+  const showSnapshots =
+    maintenanceConnectionAvailable &&
+    instanceProvisioned &&
+    maintenanceCapabilities?.snapshots === true;
   const overviewMetrics = useInstanceMaintenance(
     connectionId,
     instanceId,
@@ -379,7 +389,7 @@ function ResourceWorkspace({
   const showReleases =
     section === 'Application Settings' &&
     agentApplication === 'hermes' &&
-    policy?.mode === 'managed' &&
+    managed &&
     capabilities.releases === true;
   const releases = useManagementRead(connectionId, serviceId, 'releases', showReleases);
   const projects = useManagementRead(
@@ -725,20 +735,19 @@ function ResourceWorkspace({
                   case 'Docker Credentials':
                   case 'Docker Catalog':
                   case 'Docker Manager':
-                    return (
-                      dockerAvailable ||
-                      (policy?.mode === 'managed' && capabilities.docker === true)
-                    );
+                    return dockerAvailable;
                   case 'Application Settings':
                     return Boolean(serviceId && serviceItem);
                   case 'Logs':
                     return Boolean(
-                      dockerAvailable || (serviceId && managed && capabilities.application),
+                      dockerAvailable ||
+                      (serviceId &&
+                        managed &&
+                        capabilities.application &&
+                        actions.includes('logs')),
                     );
                   case 'Environment Variables':
-                    return Boolean(
-                      serviceId && policy?.mode === 'managed' && capabilities.environment,
-                    );
+                    return Boolean(serviceId && managed && capabilities.environment);
                   case 'Domains & TLS':
                     return Boolean(serviceId && serviceItem);
                   default:
@@ -971,7 +980,7 @@ function ResourceWorkspace({
                           connectionId={connectionId}
                           instanceId={instanceId}
                           csrf={admin ? (csrf ?? undefined) : undefined}
-                          ready={instanceItem.status === 'ready'}
+                          ready={instanceProvisioned}
                         />
                       )}
                       <span className="portal-console-status">
@@ -1123,9 +1132,10 @@ function ResourceWorkspace({
                         ...(managed && capabilities.docker ? ['Docker Manager'] : []),
                         'Domains & TLS',
                         ...(managed && capabilities.application ? ['Logs'] : []),
+                        'Resource Administration',
                         'Activity',
                       ]
-                    : ['Infrastructure', 'Monitoring', 'Activity']
+                    : ['Infrastructure', 'Monitoring', 'Resource Administration', 'Activity']
                   ).map((view) => (
                     <Link
                       key={view}
@@ -1218,9 +1228,7 @@ function ResourceWorkspace({
                       policyFailed={!showPolicy || instancePolicy.isError}
                       capabilityAvailable={maintenanceCapabilities.reinstall === true}
                       accessGranted={admin}
-                      targetReady={Boolean(
-                        maintenanceAvailable && instanceItem?.status === 'ready',
-                      )}
+                      targetReady={Boolean(maintenanceConnectionAvailable && instanceProvisioned)}
                       isService={isService}
                       csrf={admin ? (csrf ?? undefined) : undefined}
                     />
@@ -1232,6 +1240,22 @@ function ResourceWorkspace({
                     <Availability reason="IACP no publica una pareja compatible de solicitud y seguimiento de reinstalación." />
                   )}
               </>
+            )}
+            {section === 'Resource Administration' && (
+              <ResourceLifecycle
+                key={connectionId + ':' + instanceId}
+                kind={kind}
+                resourceId={id}
+                connectionId={connectionId}
+                instanceId={instanceId}
+                instance={instanceItem}
+                serviceId={serviceId || undefined}
+                service={serviceItem}
+                policy={policy}
+                reinstallAvailable={maintenanceCapabilities?.reinstall === true}
+                connectionAllowed={Boolean(maintenanceConnectionAvailable)}
+                csrf={admin ? (csrf ?? undefined) : undefined}
+              />
             )}
             {section === 'Docker Credentials' && <DockerRegistryPanel />}
             {section === 'Docker Catalog' && <DockerCatalogPanel />}
@@ -1405,6 +1429,16 @@ function ResourceWorkspace({
                       .includes('ubuntu')
                   }
                   inventory={inventory}
+                  inventoryPending={Boolean(
+                    inventoryId &&
+                    !inventoryEvidence.isError &&
+                    (inventoryEvidence.isPending ||
+                      ['queued', 'running'].includes(String(inventoryEvidence.data?.item.status))),
+                  )}
+                  inventoryFailed={Boolean(
+                    inventoryId &&
+                    (inventoryEvidence.isError || inventoryEvidence.data?.item.status === 'failed'),
+                  )}
                   observedAt={inventoryEvidence.data?.item.finished_at}
                   result={operationItem}
                   logsContainer={
@@ -1422,6 +1456,9 @@ function ResourceWorkspace({
                   )}
                   composeEvidence={
                     composeOperation.isError ? undefined : composeOperation.data?.item
+                  }
+                  composeFailed={
+                    composeOperation.isError || composeOperation.data?.item.status === 'failed'
                   }
                   projects={projects.isError ? undefined : projects.data?.item.projects}
                   run={run}
@@ -1551,13 +1588,19 @@ function ResourceWorkspace({
                     <ApplicationWorkspace
                       service={serviceItem}
                       publication={publication}
+                      policy={policy}
+                      policyState={
+                        management.isError ? 'error' : management.isPending ? 'loading' : 'ready'
+                      }
                       trace={!serviceProvisioning.isError ? provisioningTrace : undefined}
                       catalog={agentCatalog}
                       url={appUrl}
                       links={{
                         environment: Boolean(managed && capabilities.environment),
                         docker: dockerAvailable,
-                        logs: managed && actions.includes('logs'),
+                        logs: Boolean(
+                          managed && capabilities.application && actions.includes('logs'),
+                        ),
                         domains: Boolean(publication),
                         releases: showReleases,
                       }}
@@ -1700,7 +1743,13 @@ function ResourceWorkspace({
                 </>
               ) : dockerAvailable || (managed && capabilities.application) ? (
                 <LogViewer
-                  key={managementResourceId}
+                  key={JSON.stringify([
+                    connectionId,
+                    managementResourceId,
+                    wantsContainerLogs,
+                    selectedLogName,
+                  ])}
+                  loadOnOpen
                   source={
                     typeof logs === 'string' &&
                     (wantsContainerLogs

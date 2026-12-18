@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { ApplicationReleases, ApplicationWorkspace } from './application-workspace';
 
@@ -8,6 +8,8 @@ vi.mock('@tanstack/react-router', () => ({
     <a className={className}>{children}</a>
   ),
 }));
+
+afterEach(cleanup);
 
 it.each([
   ['hermes', 'Centro de Hermes Agent', 'Proveedor'],
@@ -37,9 +39,8 @@ it.each([
     expect(screen.getByRole('heading', { name: heading })).toBeVisible();
     expect(screen.getByText(fact)).toBeVisible();
     expect(
-      screen.getByText(/contrato de releases para este producto aún no está integrado/i),
+      screen.getByText('No hay transiciones de versión disponibles para este recurso.'),
     ).toBeVisible();
-    cleanup();
   },
 );
 
@@ -55,7 +56,7 @@ it('distingue un catálogo publicado vacío de un catálogo todavía no consulta
       serviceId="service-qa"
     />,
   );
-  expect(screen.getByText('Canales activos publicados')).toBeVisible();
+  expect(screen.getByText('Canales habilitados en el catálogo')).toBeVisible();
   expect(screen.getByText('0')).toBeVisible();
 });
 
@@ -108,4 +109,33 @@ it('solicita la receta autorizada y confirma el resultado mediante la receta pub
   } finally {
     confirm.mockRestore();
   }
+});
+
+it('explica una restricción de ownership aunque el contrato Docker y entorno esté publicado', () => {
+  render(
+    <ApplicationWorkspace
+      service={{ application_id: 'hermes', status: 'awaiting_customer' }}
+      policy={{
+        mode: 'self_managed',
+        available: false,
+        unavailable_reason: 'SERVICE_NOT_MANAGED',
+        capabilities: { docker: true, environment: true, application: true },
+      }}
+      policyState="ready"
+      links={{ environment: false, docker: false, logs: false, domains: true, releases: false }}
+      kind="service"
+      resourceId="resource-qa"
+      connection="connection-qa"
+      serviceId="service-qa"
+    />,
+  );
+  expect(screen.getByText('Autoadministrada')).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent('IACP no tiene autorización');
+  expect(
+    screen.getAllByText('Restringido por la modalidad autoadministrada del recurso.'),
+  ).toHaveLength(4);
+  expect(
+    screen.queryByText('La capacidad de entorno no está publicada para este recurso.'),
+  ).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Contenedores' })).toBeNull();
 });

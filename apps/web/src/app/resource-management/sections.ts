@@ -1,6 +1,7 @@
 export const resourceSections = [
   'Overview',
   'Infrastructure',
+  'Resource Administration',
   'OS & Software',
   'Docker Manager',
   'Docker Credentials',
