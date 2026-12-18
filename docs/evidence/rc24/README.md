@@ -1,5 +1,11 @@
 # Evidencia de laboratorio RC24
 
+## Relectura QA RC25 · 18 de diciembre de 2026
+
+El digest RC25 autenticó el usuario local `laboratorio.admin` mediante Chromium y Secret Service, seleccionó el conector DEV y consultó el inventario de Aplicaciones. El BFF respondió HTTP 200 con cero elementos, `total=0`, sin página siguiente ni filtros aplicados y con la conexión solicitada coincidente. No se generó screenshot, HAR ni trace con datos de autenticación. La raíz y readiness del laboratorio RC25 respondieron HTTP 200.
+
+La lectura anterior de esta sesión había encontrado Hermes, OpenClaw, n8n y Nextcloud como servicios Managed, con capabilities y endpoints de entorno/proyectos/logs disponibles. Tras la limpieza del backend, esos cuatro recursos ya no aparecen; no se atribuye el cero actual a permisos ni se reclaman nuevas pruebas por producto. No hubo mutaciones desde la GUI.
+
 `lab-anonymous.png` fue capturada con Chromium Playwright a 1440 × 900 y 100 % de zoom desde el digest OCI publicado, servido por `http://localhost:5183`.
 
 - Clase: `LOCAL_OCI · ANÓNIMO`.

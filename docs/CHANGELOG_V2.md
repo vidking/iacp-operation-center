@@ -1,5 +1,15 @@
 # Changelog V2
 
+## 2026-12-18 · RC25 QA · secretos con scope y lecturas de administración
+
+- Integra el contrato publicado de revelación individual de secretos con control de scope, sesión, rol Administrator, CSRF y fingerprint; el valor no se persiste ni se registra y vuelve a enmascararse al vencer su ventana temporal.
+- Mantiene visibles las secciones concedidas por capabilities cuando la policy está temporalmente no disponible, deshabilitando acciones con la causa de estado en lugar de ocultar navegación autorizada.
+- Diferencia variables declaradas, pendientes, observadas y aplicadas; una respuesta aceptada o revisión inicial cero no se presenta como reconciliación física.
+- Distingue inventario Docker vacío de indisponibilidad y anota resultados de consultas de forma que no se confundan con cambios aplicados.
+- DEV sigue en `ac55c300dfba9cce484099a6604a1c31d2ea74c8`, 97 rutas/116 operaciones. La integración del recibo seguro de credenciales, terminal y eventos de progreso sigue pendiente de contratos efectivos.
+- Validación: `./scripts/validate.sh` PASS (134 pruebas workspace, 124/124 Playwright); `./scripts/validate-persistence.sh` PASS (53/53); OpenAPI drift PASS. Chromium autenticado al laboratorio confirmó conector DEV y total real de inventario cero después de la limpieza. Mutaciones GUI LIVE no ejecutadas por falta de la confirmación de admisión para ventana mutativa; los recursos de campaña ya no están disponibles para repetir Docker/variables/logs.
+- OCI linux/amd64 publicada y verificada por digest. `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:72f2ad4ab009b35ffacae83c014c195a4f0a8144d2b68a9f131bbcd5094784ef`. Rollback a RC24: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:7d9483e8e58663203d9b5b407b380673105321f83b53a41e8a8707cbd933eee5`.
+
 ## 2026-12-18 · RC24 QA · administración del propietario y cobertura DEV
 
 - Adopta el valor predeterminado de administración del propietario publicado por IACP. Llegar a la revisión del wizard exige una acción independiente para enviar el alta.

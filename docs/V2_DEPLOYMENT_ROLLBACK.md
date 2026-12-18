@@ -1,6 +1,23 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA más reciente es **2.0.0-rc24-owner-admin-qa-941ea32**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+La candidata QA más reciente es **2.0.0-rc25-qa-29a7fb2**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+
+## RC25 QA · revelación segura de secretos y capacidades administradas
+
+- Commit funcional `29a7fb2` (`feat(rc25): integrate scoped secret reveal and managed capabilities`), rama `feat/iacoc-hpanel-visual-rebuild`; tag Git/OCI `2.0.0-rc25-qa-29a7fb2`.
+- Imagen etiquetada: `scm.cyberfuel.com/cyberfuel/iacoc:2.0.0-rc25-qa-29a7fb2`.
+- Índice OCI: `sha256:72f2ad4ab009b35ffacae83c014c195a4f0a8144d2b68a9f131bbcd5094784ef`; manifiesto `linux/amd64`: `sha256:8288209ed5c2601019f95409ee7fb3f95852ee85f282b6cc4bd62700ca8b9853`.
+- Valor exacto de imagen por digest: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:72f2ad4ab009b35ffacae83c014c195a4f0a8144d2b68a9f131bbcd5094784ef`.
+- Verificación: Registry confirmó manifiesto `linux/amd64`; pull autenticado por digest e inspección confirmaron `org.opencontainers.image.version=2.0.0-rc25-qa` y revisión `29a7fb2`. Smoke aislado con red `none`, rootfs de solo lectura, almacenamiento temporal y `LIVE_ENABLED=false`: `/`, `/health/live`, `/health/ready` HTTP 200; `/api/v2/connections` anónimo HTTP 401.
+- Calidad: `./scripts/validate.sh` PASS (134 pruebas de workspace; 124/124 Playwright; build y matriz 116 operaciones/1 pendiente); `./scripts/validate-persistence.sh` PASS 53/53; `npm run contract:drift` contra DEV `OPENAPI_DRIFT_CLEAR` (97 rutas/116 operaciones, SHA-256 `25bc363aec8ec88e8d7de37c229becab3279dd8e399a6c3231de575310a25bdd`). `git diff --check` y escaneo seguro de secretos staged PASS.
+- El runner Chromium autenticó en el laboratorio desde Secret Service y consultó el conector DEV: inventario HTTP 200, `items=0`, `total=0`, sin próxima página/filtros y con el conector seleccionado coincidente. No había recursos para revalidar las vistas por producto. La lectura anterior de la sesión vio los cuatro productos Managed con policy y consultas de entorno/proyectos/logs HTTP 200, pero sus valores no se almacenaron. No se ejecutaron mutaciones porque la confirmación de ventana requerida por admisión DEV no estaba disponible. Por tanto esta imagen no reclama `LIVE_GUI_MUTATION_PASS` ni certificación física de esas acciones.
+- El laboratorio `http://localhost:5183` ejecuta este digest, está healthy y conserva los volúmenes originales `iacoc-acceptance-data` (SQLite) y `iacoc-acceptance-keyring` (keyring). Chromium confirmó login local, raíz y readiness HTTP 200.
+- Actualización empresarial manual: registrar el `IACOC_IMAGE` actualmente desplegado y cambiar solo la variable al valor por digest de RC25; conservar variables de entorno, volúmenes y keyring. Verificar el digest resuelto, `/health/live`, readiness y login. No modificar la Stack desde esta sesión.
+- Rollback empresarial: restaurar el `IACOC_IMAGE` previo, RC24 `scm.cyberfuel.com/cyberfuel/iacoc@sha256:7d9483e8e58663203d9b5b407b380673105321f83b53a41e8a8707cbd933eee5`, conservando configuración y volúmenes. Para rollback del laboratorio, sin eliminar volúmenes: `docker compose -p iacoc-acceptance -f /tmp/iacoc-acceptance-rc24-published.compose.json up -d --no-deps --wait portal`.
+
+La publicación RC25 no acredita una actualización de la Stack empresarial.
+
+## RC24 QA · administración del propietario e integración por operación
 
 ## RC24 QA · administración del propietario e integración por operación
 
