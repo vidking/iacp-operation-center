@@ -1216,6 +1216,22 @@ export interface paths {
     patch: operations['change_service_environment_v1_service_instances__service_id__environment_patch'];
     trace?: never;
   };
+  '/v1/service-instances/{service_id}/environment/{name}/reveal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['reveal_service_environment_v1_service_instances__service_id__environment__name__reveal_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/service-instances/{service_id}/environment/validate': {
     parameters: {
       query?: never;
@@ -2723,6 +2739,7 @@ export interface components {
         | 'domain-management'
         | 'logs'
         | 'monitoring'
+        | 'environment-secret-reveal'
       )[];
     };
     /** Offer */
@@ -6191,6 +6208,36 @@ export interface operations {
     };
     responses: {
       202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  reveal_service_environment_v1_service_instances__service_id__environment__name__reveal_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
         headers: {
           [name: string]: unknown;
         };

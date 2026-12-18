@@ -2474,6 +2474,13 @@ body {
   width: 100%;
 }
 
+.managed-env-revealed-secret {
+  display: inline-block;
+  max-width: 24rem;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .managed-log-toolbar label,
 .managed-env-add label {
   display: grid;
@@ -2623,6 +2630,11 @@ body {
 
 .application-capability.is-ready > span {
   color: var(--success-strong, #168052);
+}
+
+.application-capability.is-paused > span {
+  color: var(--warning-strong, var(--warning));
+  background: color-mix(in srgb, var(--warning) 12%, var(--surface));
 }
 
 .application-capability strong,

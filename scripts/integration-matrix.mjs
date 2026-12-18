@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const snapshot = 'docs/audits/IACP_DEV_OPENAPI_2026-12-18_OWNER_ADMIN.json';
+const snapshot = 'docs/audits/IACP_DEV_OPENAPI_2026-12-18_SECRET_REVEAL.json';
 const document = JSON.parse(
   readFileSync(resolve(process.env.IACP_OPENAPI_PATH ?? snapshot), 'utf8'),
 );

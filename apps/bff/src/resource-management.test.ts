@@ -64,6 +64,12 @@ const ownerAdminPublished = JSON.parse(
     'utf8',
   ),
 );
+const secretRevealPublished = JSON.parse(
+  readFileSync(
+    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-18_SECRET_REVEAL.json', import.meta.url),
+    'utf8',
+  ),
+);
 
 it('conserva las huellas de administración con el contrato de administración por defecto', () => {
   for (const [method, path] of Object.values(managementRoutes)) {
@@ -71,6 +77,15 @@ it('conserva las huellas de administración con el contrato de administración p
       operationFingerprint(rc21Published, method, path),
     );
   }
+});
+
+it('reconoce la ruta DEV de revelación individual sin tratar el schema vacío como permiso', () => {
+  expect(
+    operationFingerprint(secretRevealPublished, ...managementRoutes.revealEnvironmentSecret),
+  ).toBe(managementFingerprints.revealEnvironmentSecret);
+  expect(
+    operationFingerprint(ownerAdminPublished, ...managementRoutes.revealEnvironmentSecret),
+  ).toBe(null);
 });
 
 const barePublished = JSON.parse(
@@ -98,7 +113,12 @@ it('verifica Docker para KVM y la extensión compatible de Docker para servicios
 
 it('detecta cambios de contrato en operaciones y en sus schemas referenciados', () => {
   for (const [key, [method, path]] of Object.entries(managementRoutes)) {
-    const document = key === 'releases' || key === 'releaseChange' ? rc19Published : published;
+    const document =
+      key === 'revealEnvironmentSecret'
+        ? secretRevealPublished
+        : key === 'releases' || key === 'releaseChange'
+          ? rc19Published
+          : published;
     expect(operationFingerprint(document, method, path)).toBe(
       managementFingerprints[key as keyof typeof managementRoutes],
     );
@@ -212,6 +232,8 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let reinstallContract = false;
   let releasePermitted = false;
   let releaseRequests = 0;
+  let secretRevealContract = false;
+  let secretRevealRequests = 0;
   const bareInstance = randomUUID();
   const bareOperation = randomUUID();
   let bareOperationInstance = bareInstance;
@@ -262,13 +284,15 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     if (path === '/openapi.json') {
       if (!maintenanceDrift)
         return Response.json(
-          bareDocker
-            ? barePublished
-            : reinstallContract
-              ? rc21Published
-              : latestMaintenanceContract
-                ? rc19Published
-                : published,
+          secretRevealContract
+            ? secretRevealPublished
+            : bareDocker
+              ? barePublished
+              : reinstallContract
+                ? rc21Published
+                : latestMaintenanceContract
+                  ? rc19Published
+                  : published,
         );
       const modified = structuredClone(maintenancePublished);
       delete modified.paths[instanceMaintenanceRoutes.metrics[1]];
@@ -664,6 +688,17 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
           },
         ],
       });
+    if (path === '/v1/service-instances/' + serviceId + '/environment/API_SECRET/reveal') {
+      expect(init?.method).toBe('GET');
+      expect(init?.body).toBeUndefined();
+      secretRevealRequests++;
+      return Response.json({
+        service_id: serviceId,
+        name: 'API_SECRET',
+        sensitive: true,
+        value: 'fixture-revealed-secret',
+      });
+    }
     if (path.endsWith('/guest-operations')) {
       expect(new Headers(init?.headers).get('Idempotency-Key')).toBe(intent);
       expect(JSON.parse(String(init?.body))).toEqual({ action: 'restart' });
@@ -1285,6 +1320,45 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     });
     expect(reinstallEvidence.body).not.toContain('unexpected detail');
     expect(reinstallRequests).toBe(1);
+
+    secretRevealContract = true;
+    revoked = false;
+    effectiveScope = ['environment-management'];
+    const revealPolicy = await app.inject({ url: root + 'management' + query, headers: admin });
+    expect(revealPolicy.statusCode).toBe(200);
+    expect(revealPolicy.json().item.capabilities.revealEnvironmentSecret).toBe(true);
+    const revealUrl =
+      '/api/v2/service-instances/' + serviceId + '/manage/revealEnvironmentSecret' + query;
+    const revealRequest = {
+      method: 'POST' as const,
+      url: revealUrl,
+      payload: { name: 'API_SECRET' },
+    };
+    expect((await app.inject({ ...revealRequest, headers: operator })).statusCode).toBe(403);
+    expect((await app.inject({ ...revealRequest, headers: admin })).json().code).toBe(
+      'ENVIRONMENT_SECRET_REVEAL_NOT_AUTHORIZED',
+    );
+    expect(secretRevealRequests).toBe(0);
+
+    effectiveScope = ['environment-management', 'environment-secret-reveal'];
+    const revealed = await app.inject({ ...revealRequest, headers: admin });
+    expect(revealed.statusCode).toBe(200);
+    expect(revealed.headers['cache-control']).toBe('no-store');
+    expect(revealed.json().item).toEqual({
+      service_id: serviceId,
+      name: 'API_SECRET',
+      sensitive: true,
+      value: 'fixture-revealed-secret',
+    });
+    expect(secretRevealRequests).toBe(1);
+    const revealAudit = database
+      .prepare("SELECT action, resource FROM audit_events WHERE action='environment-secret-reveal'")
+      .all();
+    expect(revealAudit).toEqual([
+      { action: 'environment-secret-reveal', resource: 'service:' + serviceId },
+    ]);
+    expect(JSON.stringify(revealAudit)).not.toContain('API_SECRET');
+    expect(JSON.stringify(revealAudit)).not.toContain('fixture-revealed-secret');
     expect({ sent, domainWrites, projectRemovals }).toEqual({
       sent: 1,
       domainWrites: 1,

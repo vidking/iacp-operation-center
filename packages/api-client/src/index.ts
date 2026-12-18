@@ -818,6 +818,33 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  revealEnvironmentSecret(
+    connectionId: string,
+    serviceId: string,
+    name: string,
+    csrfToken: string,
+    signal?: AbortSignal,
+  ) {
+    return this.request<{
+      connectionId: string;
+      item: { service_id: string; name: string; sensitive: true; value: string };
+    }>(
+      this.resourcePath(
+        '/api/v2/service-instances/' +
+          encodeURIComponent(serviceId) +
+          '/manage/revealEnvironmentSecret',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ name }),
+        signal,
+      },
+    );
+  }
+
   apiDocument(connectionId: string) {
     return this.request<BffOpenApiEnvelope>(this.resourcePath('/api/v2/openapi', connectionId));
   }

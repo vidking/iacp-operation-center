@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { statusLabel } from '../format';
 import { records, type ManagementRun } from './evidence';
+import { ManagementAvailabilityNotice } from './management-availability';
 
 type Change = { action: 'set' | 'remove' | 'generate'; value: string; sensitive: boolean };
 const secretName = /token|secret|password|credential|private.?key|api.?key/i;
@@ -14,6 +15,10 @@ export function EnvironmentPanel({
   enabled,
   projectName,
   operation,
+  revealContractPublished = false,
+  revealScopeGranted = false,
+  canRevealSecrets = false,
+  revealSecret,
 }: {
   data?: Record<string, unknown>;
   schema?: Record<string, unknown>;
@@ -21,6 +26,10 @@ export function EnvironmentPanel({
   enabled: boolean;
   projectName?: string;
   operation?: Record<string, unknown>;
+  revealContractPublished?: boolean;
+  revealScopeGranted?: boolean;
+  canRevealSecrets?: boolean;
+  revealSecret?: (name: string, signal?: AbortSignal) => Promise<string>;
 }) {
   const [draft, setDraft] = useState<Record<string, Change>>({});
   const [adding, setAdding] = useState(false);
@@ -29,18 +38,34 @@ export function EnvironmentPanel({
   const [base, setBase] = useState<number>();
   const [validated, setValidated] = useState(false);
   const [waiting, setWaiting] = useState<{ revision: number; id?: string }>();
+  const [revealed, setRevealed] = useState<{ name: string; value: string }>();
+  const [revealingName, setRevealingName] = useState<string>();
+  const [revealError, setRevealError] = useState<string>();
   const generation = useRef(0);
+  const revealController = useRef<AbortController | undefined>(undefined);
   const revision = typeof data?.revision === 'number' ? data.revision : undefined;
+  const dataAvailable = data?.available === true;
   const lastChange = data?.last_change as { status?: unknown } | null | undefined;
   const entries = Object.entries(draft);
   const stale = entries.length > 0 && revision !== base;
-  const operationFailed = Boolean(
-    waiting?.id && operation?.guest_operation_id === waiting.id && operation.status === 'failed',
+  const trackedOperation =
+    waiting?.id && operation?.guest_operation_id === waiting.id ? operation : undefined;
+  const operationResult =
+    trackedOperation?.result &&
+    typeof trackedOperation.result === 'object' &&
+    !Array.isArray(trackedOperation.result)
+      ? (trackedOperation.result as Record<string, unknown>)
+      : undefined;
+  const operationFailed = trackedOperation?.status === 'failed';
+  const operationApplied =
+    trackedOperation?.status === 'succeeded' && operationResult?.applied === true;
+  const operationReconciled = operationApplied && operationResult?.reconciled === true;
+  const awaitingEvidence = Boolean(
+    waiting && revision === waiting.revision && !operationFailed && !operationApplied,
   );
-  const awaitingEvidence =
-    waiting?.revision === revision && waiting !== undefined && !operationFailed;
+  const awaitingRevision = Boolean(waiting && revision === waiting.revision && !operationFailed);
   const canEdit =
-    enabled && data?.available === true && revision !== undefined && !stale && !awaitingEvidence;
+    enabled && data?.available === true && revision !== undefined && !stale && !awaitingRevision;
   const variables = records(data?.variables);
   const fields = records(schema?.fields);
   const names = [
@@ -50,6 +75,12 @@ export function EnvironmentPanel({
         .concat(Object.keys(draft)),
     ),
   ];
+  useEffect(() => {
+    if (!revealed) return;
+    const timer = window.setTimeout(() => setRevealed(undefined), 30_000);
+    return () => window.clearTimeout(timer);
+  }, [revealed]);
+  useEffect(() => () => revealController.current?.abort(), []);
   const canGenerate = Boolean(
     projectName ||
     (Array.isArray(schema?.capabilities) && schema.capabilities.includes('generate')),
@@ -71,6 +102,8 @@ export function EnvironmentPanel({
 
   function stage(name: string, change?: Change) {
     if (change && (!canEdit || !editable(name))) return;
+    setRevealed(undefined);
+    setRevealError(undefined);
     generation.current += 1;
     setValidated(false);
     if (!entries.length) setBase(revision);
@@ -84,9 +117,33 @@ export function EnvironmentPanel({
 
   function discard() {
     generation.current += 1;
+    setRevealed(undefined);
+    setRevealError(undefined);
     setDraft({});
     setValidated(false);
     setAdding(false);
+  }
+
+  async function reveal(name: string) {
+    if (!canRevealSecrets || !revealSecret || revealingName) return;
+    revealController.current?.abort();
+    const controller = new AbortController();
+    revealController.current = controller;
+    setRevealed(undefined);
+    setRevealError(undefined);
+    setRevealingName(name);
+    try {
+      const value = await revealSecret(name, controller.signal);
+      setRevealed({ name, value });
+    } catch {
+      if (!controller.signal.aborted)
+        setRevealError(
+          'IACP no pudo autorizar o recuperar este secreto. El valor continúa protegido.',
+        );
+    } finally {
+      if (!controller.signal.aborted) setRevealingName(undefined);
+      if (revealController.current === controller) revealController.current = undefined;
+    }
   }
 
   const valid =
@@ -146,11 +203,15 @@ export function EnvironmentPanel({
               ? 'Proyecto Compose · ' + projectName
               : 'Ámbito de la aplicación administrada'}{' '}
             ·{' '}
-            {revision === 0
-              ? 'Sin revisión administrada registrada'
-              : revision === undefined
-                ? 'Revisión sin publicar'
-                : 'Revisión aplicada ' + revision}
+            {!dataAvailable
+              ? revision === undefined
+                ? 'Lectura no disponible actualmente'
+                : `Revisión reportada ${revision} · contenido no verificable`
+              : revision === 0
+                ? 'Sin revisión administrada registrada'
+                : revision === undefined
+                  ? 'Revisión sin publicar'
+                  : 'Revisión aplicada ' + revision}
           </p>
         </div>
         <button
@@ -166,6 +227,18 @@ export function EnvironmentPanel({
         Esta vista refleja las variables declaradas y administradas por IACP en este ámbito. No
         representa todas las variables efectivas que el proceso o contenedor tenga en ejecución.
       </p>
+      {variables.some((item) => item.sensitive === true) && !canRevealSecrets && (
+        <p className="managed-env-scope-note" role="status">
+          {projectName
+            ? 'Los secretos de este proyecto permanecen enmascarados; IACP no publica revelación individual para este ámbito.'
+            : !revealContractPublished
+              ? 'La conexión IACP no publica un contrato compatible para revelar secretos.'
+              : !revealScopeGranted
+                ? 'IACP no concedió el permiso individual para revelar secretos en este servicio.'
+                : 'La revelación de secretos requiere una sesión de Administrador.'}
+        </p>
+      )}
+      {revealError && <p role="alert">{revealError}</p>}
       {adding && (
         <form
           className="managed-env-add"
@@ -206,11 +279,12 @@ export function EnvironmentPanel({
           </button>
         </form>
       )}
-      {data.available !== true && (
-        <p role="status">
-          IACP restringe los cambios
-          {typeof data.unavailable_reason === 'string' ? ' · ' + data.unavailable_reason : ''}.
-        </p>
+      {!dataAvailable && (
+        <ManagementAvailabilityNotice
+          mode="managed"
+          reason={data.unavailable_reason}
+          title="Lectura de entorno no disponible"
+        />
       )}
       {stale && (
         <p role="alert">
@@ -220,13 +294,23 @@ export function EnvironmentPanel({
       {awaitingEvidence && (
         <p role="status">Solicitud aceptada. IACP todavía publica la revisión anterior.</p>
       )}
+      {operationApplied && (
+        <p role="status">
+          {operationReconciled
+            ? 'IACP verificó mediante una observación de solo lectura que la configuración solicitada quedó aplicada y saludable tras el timeout.'
+            : 'IACP reportó que la configuración solicitada quedó aplicada.'}{' '}
+          {revision === waiting?.revision
+            ? 'La lectura todavía publica la revisión anterior; la edición permanece pausada hasta que aparezca la nueva revisión.'
+            : `Revisión actual publicada: ${revision ?? 'sin evidencia'}.`}
+        </p>
+      )}
       {typeof lastChange?.status === 'string' && (
         <p>Última operación de entorno publicada · {statusLabel(lastChange.status)}</p>
       )}
       {operationFailed && (
         <p role="alert">IACP reportó un fallo. Revisa la revisión aplicada antes de reintentar.</p>
       )}
-      {variables.length === 0 && (
+      {dataAvailable && variables.length === 0 && (
         <p>
           IACP no registra variables administradas en este ámbito. El entorno efectivo del
           contenedor puede contener otros valores.
@@ -296,7 +380,11 @@ export function EnvironmentPanel({
                           />
                         )
                       ) : sensitive && item ? (
-                        '••••••••'
+                        revealed?.name === name ? (
+                          <code className="managed-env-revealed-secret">{revealed.value}</code>
+                        ) : (
+                          '••••••••'
+                        )
                       ) : typeof item?.value === 'string' ? (
                         item.value
                       ) : (
@@ -319,6 +407,30 @@ export function EnvironmentPanel({
                     </td>
                     <td>
                       <div className="managed-row-actions">
+                        {!projectName &&
+                          sensitive &&
+                          item?.sensitive === true &&
+                          !change &&
+                          canRevealSecrets &&
+                          revealSecret && (
+                            <button
+                              type="button"
+                              className="button button-small"
+                              aria-label={
+                                revealed?.name === name ? 'Enmascarar ' + name : 'Revelar ' + name
+                              }
+                              disabled={Boolean(revealingName)}
+                              onClick={() =>
+                                revealed?.name === name ? setRevealed(undefined) : void reveal(name)
+                              }
+                            >
+                              {revealingName === name
+                                ? 'Consultando…'
+                                : revealed?.name === name
+                                  ? 'Enmascarar'
+                                  : 'Revelar'}
+                            </button>
+                          )}
                         {!protectedVariable && !change && (
                           <button
                             type="button"

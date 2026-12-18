@@ -13,6 +13,7 @@ import {
   projectRemove,
   dockerAction,
   environmentChange,
+  environmentSecretRevealRequest,
   projectChange,
   projectNameSchema,
   projectVariableChange,
@@ -113,6 +114,7 @@ import {
   listRetainedAddresses,
   requestInstanceMaintenance,
   serviceManagementRequest,
+  revealServiceEnvironmentSecret,
   getInstance,
   getOperation,
   invalidateConnectionHistory,
@@ -1882,6 +1884,65 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       });
     }
   }
+
+  app.post(
+    '/api/v2/service-instances/:serviceId/manage/revealEnvironmentSecret',
+    async (request, reply) => {
+      const appRequest = request as AppRequest;
+      await requireSession(appRequest, reply, database);
+      if (reply.sent) return;
+      if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+        return error(
+          reply,
+          403,
+          'CSRF_REJECTED',
+          'La protección CSRF rechazó la solicitud.',
+          request,
+        );
+      await requireAdministrator(appRequest, reply, database);
+      if (reply.sent) return;
+      const connectionId = connectionIdFromQuery(request);
+      const params = domainServiceParamsSchema.safeParse(request.params);
+      const body = environmentSecretRevealRequest.safeParse(request.body);
+      if (!connectionId || !params.success || !body.success)
+        return error(
+          reply,
+          400,
+          'INVALID_REQUEST',
+          'Indica un secreto válido para su revelación individual.',
+          request,
+        );
+      if (
+        !(await requireConnectionAccess(appRequest, reply, database, connectionId, true)) ||
+        !(await requireServiceAccess(appRequest, reply, connectionId, params.data.serviceId))
+      )
+        return;
+      try {
+        const item = await revealServiceEnvironmentSecret(
+          database,
+          config,
+          connectionId,
+          params.data.serviceId,
+          body.data.name,
+        );
+        database
+          .prepare(
+            'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .run(
+            randomUUID(),
+            appRequest.sessionUser?.id ?? null,
+            'environment-secret-reveal',
+            'service:' + params.data.serviceId,
+            correlationId(request),
+            new Date().toISOString(),
+          );
+        return reply.header('cache-control', 'no-store').send({ connectionId, item });
+      } catch (cause) {
+        return remoteError(reply, request, cause);
+      }
+    },
+  );
 
   app.get('/api/v2/service-jobs/:jobId', async (request, reply) => {
     const appRequest = request as AppRequest;

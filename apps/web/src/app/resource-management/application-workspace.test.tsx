@@ -5,7 +5,9 @@ import { ApplicationReleases, ApplicationWorkspace } from './application-workspa
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, className }: { children: ReactNode; className?: string }) => (
-    <a className={className}>{children}</a>
+    <a className={className} href="#">
+      {children}
+    </a>
   ),
 }));
 
@@ -138,4 +140,34 @@ it('explica una restricción de ownership aunque el contrato Docker y entorno es
     screen.queryByText('La capacidad de entorno no está publicada para este recurso.'),
   ).toBeNull();
   expect(screen.queryByRole('link', { name: 'Contenedores' })).toBeNull();
+});
+
+it('mantiene los accesos a capacidades Managed publicados durante una pausa operativa', () => {
+  render(
+    <ApplicationWorkspace
+      service={{ application_id: 'hermes', status: 'installing' }}
+      policy={{
+        mode: 'managed',
+        available: false,
+        unavailable_reason: 'SERVICE_OPERATION_ACTIVE',
+        scope: ['environment-management', 'docker-management'],
+        capabilities: { environment: true, docker: true, application: true },
+      }}
+      policyState="ready"
+      links={{ environment: true, docker: true, logs: true, domains: true, releases: false }}
+      kind="service"
+      resourceId="resource-qa"
+      connection="connection-qa"
+      serviceId="service-qa"
+    />,
+  );
+
+  expect(screen.getByRole('link', { name: 'Entorno del agente' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Contenedores' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Registros de la aplicación' })).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent(/otra operación/);
+  expect(screen.queryByText('Administración no concedida')).toBeNull();
+  expect(screen.getByText('SERVICE_OPERATION_ACTIVE').closest('details')).not.toHaveAttribute(
+    'open',
+  );
 });

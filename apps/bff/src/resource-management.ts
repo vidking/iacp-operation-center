@@ -13,6 +13,7 @@ export const managementRoutes = {
   projectVariables: ['GET', servicePath + '/docker/projects/{name}'],
   applyProjectVariables: ['PATCH', servicePath + '/docker/projects/{name}/environment'],
   environment: ['GET', servicePath + '/environment'],
+  revealEnvironmentSecret: ['GET', servicePath + '/environment/{name}/reveal'],
   application: ['POST', servicePath + '/guest-operations'],
   docker: ['POST', servicePath + '/docker/operations'],
   operation: ['GET', '/v1/guest-operations/{guest_operation_id}'],
@@ -219,6 +220,16 @@ export const environmentEvidence = z.object({
   variables: z.array(variable),
   last_change: z.object({ status: operationStatus }).nullable(),
 });
+
+export const environmentSecretRevealRequest = z.object({ name: variableName }).strict();
+export const environmentSecretRevealEvidence = z
+  .object({
+    service_id: z.uuid(),
+    name: variableName,
+    sensitive: z.literal(true),
+    value: z.string().max(8192),
+  })
+  .strict();
 
 export const projectEvidence = z.object({
   service_id: z.uuid(),

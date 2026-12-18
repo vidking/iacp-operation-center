@@ -227,6 +227,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/instances\/[^/]+\/docker\/projects$/,
     /^\/v1\/application-schemas\/[a-z][a-z0-9_-]{0,62}$/,
     /^\/v1\/service-instances\/[^/]+\/(management|environment|docker\/projects)$/,
+    /^\/v1\/service-instances\/[^/]+\/environment\/[A-Za-z_][A-Za-z0-9_]{0,127}\/reveal$/,
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/releases$/i,
     /^\/v1\/guest-operations\/[^/]+$/,
     '/v1/domains/availability',

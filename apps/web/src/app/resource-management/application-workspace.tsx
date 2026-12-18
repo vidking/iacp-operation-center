@@ -4,6 +4,7 @@ import { ProductLogo } from '../provisioning/catalog-components';
 import { statusLabel } from '../format';
 import { Facts, records, type ManagementRun } from './evidence';
 import type { ResourceSection } from './sections';
+import { managementUnavailableMessage } from './management-policy';
 
 const products: Record<
   string,
@@ -107,14 +108,14 @@ export function ApplicationWorkspace({
       : policyState === 'error'
         ? 'No se pudo consultar la autorización de IACP. Las capacidades de administración quedan deshabilitadas hasta verificarla.'
         : policy?.available === false
-          ? 'IACP informa que la administración no está disponible en el estado actual del recurso.'
+          ? managementUnavailableMessage(policy.unavailable_reason, policy.mode)
           : undefined;
   const contractCapabilities = policy?.capabilities as Record<string, unknown> | undefined;
   function unavailableDetail(capability: string) {
     if (ownershipRestricted) return 'Restringido por la modalidad autoadministrada del recurso.';
-    if (managementMessage) return managementMessage;
     if (contractCapabilities?.[capability] === false)
       return 'El contrato de la conexión no es compatible con esta capacidad.';
+    if (managementMessage) return managementMessage;
     return 'IACP no confirmó disponibilidad para esta acción en el recurso.';
   }
 
@@ -209,6 +210,15 @@ export function ApplicationWorkspace({
           </span>
         </div>
         {managementMessage && <p role="status">{managementMessage}</p>}
+        {typeof policy?.available === 'boolean' &&
+          policy.available === false &&
+          typeof policy.unavailable_reason === 'string' &&
+          /^[A-Z][A-Z0-9_]+$/.test(policy.unavailable_reason) && (
+            <details className="resource-diagnostic-details">
+              <summary>Diagnóstico de IACP</summary>
+              <code>{policy.unavailable_reason}</code>
+            </details>
+          )}
         <Facts
           values={[
             ['Infraestructura', statusLabel(service.infrastructure_status)],
@@ -220,22 +230,28 @@ export function ApplicationWorkspace({
             {
               name: product.settings,
               available: links.environment,
+              paused: links.environment && policy?.available === false,
               detail: links.environment
-                ? 'El contrato permite consultar esta configuración.'
+                ? ((policy?.available === false ? managementMessage : undefined) ??
+                  'El contrato permite consultar esta configuración.')
                 : unavailableDetail('environment'),
             },
             {
               name: 'Compose y contenedores',
               available: links.docker,
+              paused: links.docker && policy?.available === false,
               detail: links.docker
-                ? 'El workspace Docker está disponible con autorización IACP.'
+                ? ((policy?.available === false ? managementMessage : undefined) ??
+                  'El workspace Docker está disponible con autorización IACP.')
                 : unavailableDetail('docker'),
             },
             {
               name: 'Registros',
               available: links.logs,
+              paused: links.logs && policy?.available === false,
               detail: links.logs
-                ? 'Consulta de registros disponible mediante IACP.'
+                ? ((policy?.available === false ? managementMessage : undefined) ??
+                  'Consulta de registros disponible mediante IACP.')
                 : unavailableDetail('application'),
             },
             {
@@ -248,6 +264,7 @@ export function ApplicationWorkspace({
             {
               name: 'Versiones y releases',
               available: links.releases,
+              paused: links.releases && policy?.available === false,
               detail: links.releases
                 ? 'IACP publica transiciones autorizadas de versión.'
                 : ownershipRestricted
@@ -258,10 +275,16 @@ export function ApplicationWorkspace({
             <div
               key={capability.name}
               className={
-                capability.available ? 'application-capability is-ready' : 'application-capability'
+                capability.available
+                  ? capability.paused
+                    ? 'application-capability is-paused'
+                    : 'application-capability is-ready'
+                  : 'application-capability'
               }
             >
-              <span aria-hidden="true">{capability.available ? '✓' : '—'}</span>
+              <span aria-hidden="true">
+                {capability.available ? (capability.paused ? '!' : '✓') : '—'}
+              </span>
               <div>
                 <strong>{capability.name}</strong>
                 <small>{capability.detail}</small>

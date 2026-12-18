@@ -30,6 +30,9 @@ export function DockerPanel({
   composeFailed,
   composeEvidence,
   projects,
+  projectsStatus = 'idle',
+  projectsStatusMessage,
+  projectsDiagnostic,
   run,
   enabled,
   canCreate,
@@ -58,6 +61,9 @@ export function DockerPanel({
   composeFailed: boolean;
   composeEvidence?: Record<string, unknown>;
   projects: unknown;
+  projectsStatus?: 'idle' | 'pending' | 'error' | 'unavailable' | 'available';
+  projectsStatusMessage?: string;
+  projectsDiagnostic?: unknown;
   run: ManagementRun;
   enabled: boolean;
   canCreate: boolean;
@@ -136,6 +142,43 @@ export function DockerPanel({
       void run('docker', { action: 'compose', project: selectedProject });
     }
   });
+
+  if (selectedProject && projectsStatus !== 'available') {
+    return (
+      <section className="docker-project-workspace" aria-label="Proyecto Docker">
+        <header className="docker-page-heading">
+          <div>
+            <h3>{selectedProject}</h3>
+            <p>Proyecto seleccionado en este servidor.</p>
+          </div>
+          <button className="button button-small" type="button" onClick={onCloseProject}>
+            Volver a Docker Manager
+          </button>
+        </header>
+        {projectsStatus === 'pending' ? (
+          <p role="status">Consultando el proyecto publicado por IACP…</p>
+        ) : projectsStatus === 'error' ? (
+          <p role="alert">No se pudo consultar el proyecto Docker en IACP.</p>
+        ) : projectsStatus === 'unavailable' ? (
+          <div className="docker-empty-state" role="status">
+            <p>
+              {projectsStatusMessage ??
+                'IACP no puede consultar este proyecto en su estado actual.'}
+            </p>
+            {typeof projectsDiagnostic === 'string' &&
+              /^[A-Z][A-Z0-9_]+$/.test(projectsDiagnostic) && (
+                <details className="resource-diagnostic-details">
+                  <summary>Diagnóstico de IACP</summary>
+                  <code>{projectsDiagnostic}</code>
+                </details>
+              )}
+          </div>
+        ) : (
+          <p role="status">Consultando el estado de administración del proyecto…</p>
+        )}
+      </section>
+    );
+  }
 
   if (selectedProject) {
     return (
@@ -220,15 +263,36 @@ export function DockerPanel({
             onCancel={() => setShowCreate(false)}
           />
         )}
-        {visibleProjects.length === 0 && (
+        {projectsStatus === 'unavailable' && visibleProjects.length === 0 && (
+          <div className="docker-empty-state" role="status">
+            <p>
+              {projectsStatusMessage ??
+                'IACP no puede consultar el inventario Docker en el estado actual. Esta respuesta no confirma que el servidor carezca de proyectos.'}
+            </p>
+            {typeof projectsDiagnostic === 'string' &&
+              /^[A-Z][A-Z0-9_]+$/.test(projectsDiagnostic) && (
+                <details className="resource-diagnostic-details">
+                  <summary>Diagnóstico de IACP</summary>
+                  <code>{projectsDiagnostic}</code>
+                </details>
+              )}
+          </div>
+        )}
+        {visibleProjects.length === 0 && projectsStatus !== 'unavailable' && (
           <p className="docker-empty-state" role={inventoryFailed ? 'alert' : 'status'}>
             {inventoryFailed
               ? 'No se pudo consultar el inventario Docker. Puedes actualizar para volver a intentarlo.'
-              : inventoryPending
-                ? 'Consultando proyectos y contenedores en IACP…'
-                : inventory
-                  ? 'IACP no devolvió proyectos para este servidor.'
-                  : 'Aún no hay un inventario Docker disponible para este servidor.'}
+              : projectsStatus === 'pending'
+                ? 'Consultando proyectos publicados por IACP…'
+                : projectsStatus === 'error'
+                  ? 'No se pudo consultar la lista de proyectos Docker de IACP.'
+                  : projectsStatus === 'available'
+                    ? 'IACP confirma que este servidor no tiene proyectos Docker administrados registrados.'
+                    : inventoryPending
+                      ? 'Consultando proyectos y contenedores en IACP…'
+                      : inventory
+                        ? 'IACP no devolvió proyectos para este servidor.'
+                        : 'Aún no hay un inventario Docker disponible para este servidor.'}
           </p>
         )}
         {visibleProjects.length > 0 && (

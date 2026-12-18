@@ -2132,7 +2132,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(
     page.locator('.resource-facts').filter({ hasText: 'Infraestructura' }).first(),
   ).toBeVisible();
-  await expect(page.getByText(/Administración de aplicación no concedida/i)).toBeVisible();
+  await expect(page.getByText(/Este recurso es autoadministrado/i)).toBeVisible();
 
   await expandResourceGroup('Ajustes');
   await page.getByRole('link', { name: 'Acceso SSH', exact: true }).click();
@@ -2580,7 +2580,7 @@ test('administra Docker de una KVM mediante su propio contrato DEV', async ({ pa
           id: connectionId,
           name: 'DEV',
           kind: 'controlplane-v2',
-          endpoint: 'https://dev.fixture.invalid',
+          endpoint: 'https://dev-iac.cyberfuel.com',
           active: true,
           mode: 'LIVE',
           scopeConfirmed: true,
@@ -2618,7 +2618,10 @@ test('administra Docker de una KVM mediante su propio contrato DEV', async ({ pa
   await page.route('**' + root + '/manage/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     let item: Record<string, unknown> = {
+      mode: 'managed',
       available: true,
+      scope: ['docker-management'],
+      actions: ['inventory', 'install'],
       capabilities: { docker: true, operation: true, projects: true },
     };
     if (path.endsWith('/projects')) item = { projects: [] };
@@ -2657,7 +2660,11 @@ test('administra Docker de una KVM mediante su propio contrato DEV', async ({ pa
       '&section=Docker%20Manager',
   );
   await expect(page.getByRole('heading', { name: 'Proyectos de Docker' })).toBeVisible();
-  await expect(page.getByText('IACP no devolvió proyectos para este servidor.')).toBeVisible();
+  await expect(
+    page.getByText(
+      'IACP confirma que este servidor no tiene proyectos Docker administrados registrados.',
+    ),
+  ).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Instalar Docker' }).click();
   await page.getByText('Diagnóstico de IACP', { exact: true }).click();

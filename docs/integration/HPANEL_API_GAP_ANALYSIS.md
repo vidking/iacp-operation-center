@@ -1,5 +1,29 @@
 # Matriz de paridad de administración de VPS
 
+## Sincronización DEV actual · `ac55c30` (18 de diciembre de 2026)
+
+El runtime DEV respondió HTTP 200 con `X-IACP-Build-Revision: ac55c300dfba9cce484099a6604a1c31d2ea74c8`. El OpenAPI actual publica 97 rutas y 116 operaciones; SHA-256 `25bc363aec8ec88e8d7de37c229becab3279dd8e399a6c3231de575310a25bdd`. La ref local de solo lectura `origin/feat/plataforma-integral-dev` apunta al mismo commit. La secuencia reciente incluye `e00f711` (reconciliación de timeout de entorno), `2b67ee1` (QGA ASCII) y `ac55c30` (revelación individual de secreto recuperable). Las ramas de desarrollo no se consideran runtime salvo que coincidan con la revisión anunciada por DEV.
+
+La nueva operación es `GET /v1/service-instances/{service_id}/environment/{name}/reveal`. IACP exige `mode=managed` y el scope explícito `environment-secret-reveal`, revela una sola variable ya registrada y sensible, audita el intento sin guardar valor ni nombre, y responde `Cache-Control: no-store`. El handler publicado en `ac55c30` devuelve `{service_id,name,sensitive,value}`, pero OpenAPI mantiene `responses.200.schema={}`; por ello IACoC valida estrictamente la forma observada en el código de la misma revisión y no presenta el objeto vacío como un contrato tipado completo.
+
+IACoC integra la revelación como una acción individual en la fila de la variable: el botón solo aparece para un servicio Managed con el contrato y scope efectivos, y requiere sesión Administrador y CSRF en el BFF. El nombre viaja en el cuerpo del POST interno y no en la URL del navegador. El BFF consulta IACP mediante la ruta fijada, vuelve a comprobar el contrato y el scope, valida que servicio/nombre coincidan y devuelve `no-store`; el log local registra actor y servicio, nunca nombre ni valor. La GUI mantiene un secreto a la vez en memoria, lo enmascara tras 30 segundos o al navegar y cancela la petición pendiente al desmontar. La integración tiene pruebas locales; la verificación autenticada LIVE de esta acción sigue pendiente.
+
+Esta operación no es la entrega de credenciales de aprovisionamiento. `POST /v1/service-instances/{service_id}/credentials` sigue pendiente: su respuesta OpenAPI continúa sin schema seguro, recibo recuperable o ciclo de custodia. No se implementa un flujo de recibo a partir del endpoint de revelación.
+
+La comparación de OpenAPI encontró exactamente una operación nueva respecto del snapshot RC24 y ninguna retirada. No aparecieron contratos nuevos de terminal, reinstalación, credenciales de aprovisionamiento ni eventos/métricas de progreso en este corte. La matriz se actualiza a 116 operaciones; la única tarea bloqueante de integración continúa siendo el recibo seguro de credenciales.
+
+## Verificación RC25 · 18 de diciembre de 2026
+
+La rama Forgejo `feat/plataforma-integral-dev` avanzó de `0c5610e` a `c4fc7a9`. El commit nuevo solo añade evidencia de login web n8n y SSH en el handoff/script de certificación; no cambia código del Control Plane. DEV conserva `ac55c300dfba9cce484099a6604a1c31d2ea74c8` y el mismo OpenAPI de 97 rutas/116 operaciones. IACP reporta 102/102 comprobaciones en campaña `20261218125640` y 102/102 en `20261218132305`; son certificaciones backend, no del portal.
+
+Chromium autenticado mediante IACoC contra DEV leyó `GET …/management`, `GET …/environment` y `GET …/docker/projects` para Hermes, OpenClaw, n8n y Nextcloud cuando las cuatro filas estaban disponibles. Las policies indicaron `managed`, `available=true`, permisos de Docker/entorno/logs y sus opciones de navegación visibles. El BFF devolvió entorno HTTP 200: una variable (una sensible) en Hermes/n8n/Nextcloud y dos (una sensible) en OpenClaw. Los proyectos Docker personalizados devolvieron HTTP 200, `available=true`, cero entradas después de la limpieza de campaña. El secreto individual no se reveló en el navegador durante esta auditoría.
+
+En una relectura posterior, el inventario de Aplicaciones devolvió `items=0`, `page.total=0`, página inicial (`limit=100`, `offset=0`), conexión DEV coincidente y sin búsqueda/filtro de estado. El usuario local era Administrador; el total upstream publicado por IACP fue cero. Clasificación: **ausencia real de recursos tras cleanup**, no filtro de la interfaz, no permiso denegado y no transformación vacía del BFF. Las cuatro instancias ya no están disponibles para volver a leer runtime Docker, Compose activo o logs.
+
+La implementación RC25 cubre el endpoint de revelación individual con sesión Administrator, CSRF, verificación de policy/scope, contrato observado, respuesta `no-store` y estado efímero en el navegador (autoenmascarado a 30 s). Esta operación no se ejecutó LIVE; la cobertura física que IACP reporta no prueba el flujo GUI. El menú mantiene capacidades publicadas cuando el recurso está temporalmente indisponible y deshabilita solo las acciones, mostrando el motivo verificable.
+
+Sigue sin integrarse por falta de contrato seguro `POST /v1/service-instances/{service_id}/credentials`: OpenAPI tiene respuesta vacía para una acción potencialmente sensible. No hay contrato efectivo para terminal, reinstalación/reemplazo independiente de aplicación ni eventos de progreso. No se deben anunciar esas acciones como disponibles en LIVE.
+
 ## Candidata RC24
 
 La [matriz por operación](IACP_OPERATION_MATRIX.md) refleja las 115 operaciones del runtime DEV `1e853de`. El generador compara el inventario OpenAPI con la [reconciliación auditada](IACP_OPERATION_COVERAGE.json). Una ruta nueva, renombrada o sin entrada auditada aparece en el listado de tareas. Para revisar otro snapshot, monta el archivo en el runner y ejecuta `IACP_OPENAPI_PATH=/tmp/dev-openapi.json node scripts/integration-matrix.mjs`. La validación normal comprueba que la matriz versionada coincida con el snapshot vigente.

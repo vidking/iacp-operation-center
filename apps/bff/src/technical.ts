@@ -29,6 +29,8 @@ import {
   projectEvidence,
   projectVariableEvidence,
   environmentChange,
+  environmentSecretRevealEvidence,
+  environmentSecretRevealRequest,
   type ManagementRoute,
 } from './resource-management';
 import {
@@ -2079,6 +2081,58 @@ export async function serviceManagementRequest(
     throw new UpstreamResponseError(404, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
   if (route === 'environment' || route === 'projects') return item;
   return withoutRemoteSecrets(item);
+}
+
+/**
+ * Reveals one already-registered service secret only after the effective IACP
+ * policy and the exact DEV contract both publish the dedicated reveal scope.
+ * The value is returned to the authenticated caller only; it is never cached,
+ * persisted, attached to an operation, or included in an audit record.
+ */
+export async function revealServiceEnvironmentSecret(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  rawName: unknown,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const { name } = environmentSecretRevealRequest.parse({ name: rawName });
+  const policy = recordValue(
+    await serviceManagementRequest(database, config, connectionId, serviceId, 'management'),
+  );
+  const capabilities = recordValue(policy?.capabilities);
+  const scope = Array.isArray(policy?.scope) ? policy.scope : [];
+  if (
+    policy?.service_id !== serviceId ||
+    policy.mode !== 'managed' ||
+    capabilities?.revealEnvironmentSecret !== true ||
+    !scope.includes('environment-secret-reveal')
+  ) {
+    throw new UpstreamResponseError(403, { detail: 'ENVIRONMENT_SECRET_REVEAL_NOT_AUTHORIZED' });
+  }
+
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/service-instances/' +
+      encodeURIComponent(serviceId) +
+      '/environment/' +
+      encodeURIComponent(name) +
+      '/reveal',
+    bearer,
+    { method: 'GET' },
+  );
+  const evidence = environmentSecretRevealEvidence.safeParse(response.body);
+  if (
+    response.status !== 200 ||
+    !evidence.success ||
+    evidence.data.service_id !== serviceId ||
+    evidence.data.name !== name
+  ) {
+    throw new UpstreamResponseError(502, { detail: 'ENVIRONMENT_SECRET_RESPONSE_INVALID' });
+  }
+  return evidence.data;
 }
 
 export async function listRetainedAddresses(

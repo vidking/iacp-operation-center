@@ -59,6 +59,43 @@ describe('cliente BFF', () => {
     fetchMock.mockRestore();
   });
 
+  it('solicita revelar un secreto por POST sin incluir su nombre en la URL y sin caché', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          connectionId: 'connection-1',
+          item: {
+            service_id: '123e4567-e89b-12d3-a456-426614174000',
+            name: 'API_SECRET',
+            sensitive: true,
+            value: 'fixture-secret-value',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    const controller = new AbortController();
+    await new IacocApiClient().revealEnvironmentSecret(
+      'connection-1',
+      '123e4567-e89b-12d3-a456-426614174000',
+      'API_SECRET',
+      'csrf-token',
+      controller.signal,
+    );
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).not.toContain('API_SECRET');
+    expect(init).toEqual(
+      expect.objectContaining({
+        method: 'POST',
+        cache: 'no-store',
+        headers: expect.objectContaining({ 'x-csrf-token': 'csrf-token' }),
+        body: '{"name":"API_SECRET"}',
+        signal: controller.signal,
+      }),
+    );
+    fetchMock.mockRestore();
+  });
+
   it('lee el detalle técnico de una instancia por su UUID publicado', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
