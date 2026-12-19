@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import { z } from 'zod';
+import { applicationInstallRequest } from './resource-management';
 
 const base = '/v1/instances/{instance_id}';
 
@@ -20,10 +21,69 @@ export const instanceMaintenanceRoutes = {
   updateFirewallRule: ['PUT', base + '/firewall/rules/{rule_id}'],
   removeFirewallRule: ['DELETE', base + '/firewall/rules/{rule_id}'],
   reinstall: ['POST', base + '/reinstall'],
+  reinstallImpact: ['GET', base + '/reinstall-impact'],
   reinstallOperation: ['GET', base + '/reinstall/{operation_id}'],
+  consoleSessions: ['GET', base + '/console-sessions'],
+  createConsoleSession: ['POST', base + '/console-sessions'],
+  consoleSession: ['GET', base + '/console-sessions/{session_id}'],
+  closeConsoleSession: ['DELETE', base + '/console-sessions/{session_id}'],
+  setRootPassword: ['PUT', base + '/root-password'],
 } as const;
 
 export type InstanceMaintenanceRoute = keyof typeof instanceMaintenanceRoutes;
+
+export const consoleSessionRequest = z
+  .object({
+    kind: z.enum(['vps', 'container', 'recovery']),
+    container: z
+      .string()
+      .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/)
+      .optional(),
+    return_to_host: z.boolean().optional(),
+    ttl_seconds: z.number().int().min(60).max(1800).optional(),
+  })
+  .strict()
+  .refine((input) => input.kind !== 'container' || Boolean(input.container), {
+    message: 'La terminal de contenedor requiere seleccionar el contenedor.',
+    path: ['container'],
+  });
+
+export const consoleSessionEvidence = z.object({
+  session_id: z.uuid(),
+  instance_id: z.string().min(1),
+  kind: z.enum(['vps', 'container', 'recovery']),
+  container: z.string().nullable(),
+  return_to_host: z.boolean(),
+  status: z.enum(['pending', 'active', 'closed']),
+  created_at: z.string(),
+  expires_at: z.string(),
+  connected_at: z.string().nullable(),
+  closed_at: z.string().nullable(),
+  close_reason: z.string().nullable(),
+  bytes_in: z.number().int().nonnegative(),
+  bytes_out: z.number().int().nonnegative(),
+  stream_path: z.string(),
+});
+
+export const consoleSessionCreatedEvidence = consoleSessionEvidence.extend({
+  ticket: z.string().min(32).max(256),
+});
+
+export const consoleSessionListEvidence = z.object({
+  sessions: z.array(consoleSessionEvidence),
+});
+
+export const rootPasswordRequest = z
+  .object({ root_password: z.string().min(12).max(256) })
+  .strict();
+export const rootPasswordEvidence = z.object({
+  instance_id: z.string().min(1),
+  user: z.literal('root'),
+  changed: z.literal(true),
+  ssh_password_authentication: z.boolean().nullable(),
+  ssh_permit_root_login: z.string().nullable(),
+  root_locked: z.boolean().nullable(),
+});
 export const instancePolicy = z.object({
   instance_id: z.uuid(),
   provisioning_status: z.string(),
@@ -51,14 +111,48 @@ const reinstallSshPublicKey = z
     // eslint-disable-next-line no-control-regex -- IACP's published SSH-key schema rejects ASCII controls.
     /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-[A-Za-z0-9-]+)\s+[A-Za-z0-9+/]+={0,2}(?:\s+[^\x00-\x1f]{1,160})?$/,
   );
+export const reinstallImpactEvidence = z
+  .object({
+    operation: z.literal('reinstall'),
+    destructive: z.literal(true),
+    destroys_vm: z.literal(false),
+    available: z.boolean(),
+    restrictions: z.array(z.string()),
+    confirmation: z.object({
+      required: z.literal(true),
+      fields: z.array(z.string()),
+      confirm_name: z.string(),
+    }),
+    image: z.object({
+      current: z.string().nullable(),
+      choices: z.array(z.string()),
+    }),
+    applications: z.array(z.record(z.string(), z.unknown())),
+    options: z.record(z.string(), z.string()),
+    impact: z.object({
+      destroyed: z.array(z.string()),
+      preserved: z.array(z.string()),
+      domain: z.object({ fqdn: z.string().nullable(), effect: z.string() }),
+      rollback: z.string(),
+    }),
+  })
+  .passthrough();
+
 export const reinstallChange = z
   .object({
     confirmName: z.string().trim().min(1).max(63),
     imageId: z.string().max(63).nullable().optional(),
-    sshPublicKey: reinstallSshPublicKey,
+    sshPublicKey: reinstallSshPublicKey.optional(),
+    rootPassword: z.string().min(12).max(256).optional(),
+    retireApplication: z.literal(true).optional(),
+    application: applicationInstallRequest.optional(),
     confirm: z.literal(true),
   })
-  .strict();
+  .strict()
+  .refine((input) => Boolean(input.sshPublicKey || input.rootPassword), {
+    message: 'Configura una llave pública SSH o una contraseña root nueva.',
+    path: ['sshPublicKey'],
+  });
 export const reinstallOperation = z.object({
   snapshot_operation_id: z.string().min(1).max(100),
   action: z.literal('reinstall'),
@@ -70,6 +164,19 @@ export const reinstallOperation = z.object({
     .optional()
     .transform((value) =>
       value ? (/^[A-Z][A-Z0-9_]{1,95}$/.test(value) ? value : 'REINSTALL_OPERATION_FAILED') : null,
+    ),
+  retired_service_ids: z.array(z.uuid()).optional(),
+  application_service_id: z.uuid().nullable().optional(),
+  application_error: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((value) =>
+      value
+        ? /^[A-Z][A-Z0-9_]{1,95}$/.test(value)
+          ? value
+          : 'REINSTALL_APPLICATION_FAILED'
+        : null,
     ),
   created_at: z.string(),
   finished_at: z.string().nullable(),

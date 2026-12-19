@@ -1073,10 +1073,11 @@ test('bloquea energía y eliminación mientras IACP publica una operación activ
   await page.getByRole('button', { name: 'Detalles y acciones' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  await dialog.getByRole('group', { name: 'Encender no disponible' }).focus();
   await expect(dialog.getByText(/IACP informa que hay una operación activa/).first()).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Apagar', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Reiniciar', exact: true })).toBeDisabled();
-  await expect(dialog.getByRole('button', { name: 'Eliminar', exact: true })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Eliminar VPS', exact: true })).toBeDisabled();
 });
 
 test('muestra eliminadas solo en el historial explícito', async ({ page }) => {
@@ -1251,7 +1252,7 @@ test('permite a IACP limpiar una provisión fallida sin VMID y exige confirmar e
   await target.locator('.instance-ip').scrollIntoViewIfNeeded();
   await target.getByRole('button', { name: 'Detalles y acciones' }).click();
   const detail = page.getByRole('dialog', { name: 'failed-without-vmid' });
-  const deleteButton = detail.getByRole('button', { name: 'Eliminar', exact: true });
+  const deleteButton = detail.getByRole('button', { name: 'Eliminar VPS', exact: true });
   await expect(deleteButton).toBeEnabled();
   await deleteButton.click();
   const confirmation = page.getByRole('dialog', { name: 'Limpiar provisión' });
@@ -1329,9 +1330,13 @@ test('bloquea la limpieza de un registro pendiente mientras IACP no publique ele
   await target.locator('.instance-ip').scrollIntoViewIfNeeded();
   await target.getByRole('button', { name: 'Detalles y acciones' }).click();
   const detail = page.getByRole('dialog', { name: 'pending-without-vmid' });
-  const deleteButton = detail.getByRole('button', { name: 'Eliminar', exact: true });
+  const deleteButton = detail.getByRole('button', { name: 'Eliminar VPS', exact: true });
   await expect(deleteButton).toBeDisabled();
-  await expect(detail).toContainText('IACP todavía no confirma que el VPS esté listo');
+  const unavailable = detail.getByRole('group', { name: 'Eliminar VPS no disponible' });
+  await unavailable.focus();
+  await expect(unavailable.getByRole('tooltip')).toContainText(
+    'IACP todavía no confirma que el VPS esté listo',
+  );
   expect(deleteRequest).toBeNull();
 });
 
@@ -2160,7 +2165,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
     instanceActions.getByRole('button', { name: 'Encender', exact: true }),
   ).toBeEnabled();
   await expect(
-    instanceActions.getByRole('button', { name: 'Eliminar', exact: true }),
+    instanceActions.getByRole('button', { name: 'Eliminar VPS', exact: true }),
   ).toBeEnabled();
 
   await page.goto(
@@ -2168,7 +2173,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   );
   const applicationActions = page.getByRole('region', { name: 'Acciones principales del VPS' });
   await expect(applicationActions).toContainText('KVM Context Lab');
-  const remove = applicationActions.getByRole('button', { name: 'Eliminar', exact: true });
+  const remove = applicationActions.getByRole('button', { name: 'Eliminar VPS', exact: true });
   await expect(remove).toBeEnabled();
   await remove.click();
   const deleteDialog = page.getByRole('dialog', { name: 'Eliminar VPS y aplicaciones' });
@@ -2186,7 +2191,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(confirmRemoval).toBeEnabled();
   expect(deletionSent).toBe(false);
   await confirmRemoval.click();
-  await expect(applicationActions).toContainText('IACP aceptó la eliminación');
+  await expect(applicationActions).toContainText('IACP confirmó el resultado de la operación');
   expect(deletionSent).toBe(true);
   expect(deletionKey).toMatch(/^[0-9a-f-]{36}$/i);
 });
@@ -2242,7 +2247,7 @@ test('controla energía desde el workspace de KVM y sigue la operación de IACP'
   await expect(power.getByRole('button', { name: 'Apagar' })).toBeDisabled();
   page.once('dialog', (dialog) => dialog.accept());
   await power.getByRole('button', { name: 'Encender' }).click();
-  await expect(power.getByText(/IACP aceptó encender/i)).toBeVisible();
+  await expect(power.getByText(/IACP confirmó el resultado de la operación/i)).toBeVisible();
   await expect(power.locator('details').getByText('Operación Completada')).toBeVisible();
   await expect(power.getByRole('button', { name: 'Apagar' })).toBeEnabled();
   expect(submitted).toBe(true);
@@ -2474,7 +2479,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect(serverInfo.locator('.resource-facts')).toBeVisible();
   const topActions = page.getByRole('region', { name: 'Acciones principales del VPS' });
   await expect(topActions.getByRole('button', { name: 'Terminal' })).toBeDisabled();
-  await expect(topActions).toContainText('IACP no publica sesiones de terminal web');
+  await expect(topActions).toContainText('IACP no publica sesiones de consola compatibles');
   const viewportWidth = page.viewportSize()?.width ?? 0;
   if (viewportWidth >= 1060) {
     const columns = await page

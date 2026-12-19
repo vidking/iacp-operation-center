@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const snapshot = 'docs/audits/IACP_DEV_OPENAPI_2026-12-18_SECRET_REVEAL.json';
+const snapshot = 'docs/audits/IACP_DEV_OPENAPI_2026-12-18_RC26_2b0b6e7.json';
 const document = JSON.parse(
   readFileSync(resolve(process.env.IACP_OPENAPI_PATH ?? snapshot), 'utf8'),
 );
@@ -55,7 +55,7 @@ const markdown = [
   '',
   '| Funcionalidad | Disponible en DEV | Estado IACoC |',
   '| --- | --- | --- |',
-  '| Reinstalación, sustitución y eliminación independiente de aplicación | Pendiente en IACP | Dependencia del ciclo de vida de aplicación |',
+  '| Sustitución de aplicación sobre VPS, instalación sobre KVM existente y eliminación independiente | Parcial en DEV | Instalación y baja integradas; reinstalación de aplicación no publicada en este contrato |',
   '| Terminal y consola web | Pendiente en IACP | Superficies de disponibilidad en el workspace |',
   '| Entorno efectivo, historial de revisiones y rotación especializada | Pendiente en IACP | Edición, generación permitida y revisiones declaradas integradas |',
   '| Backups independientes, registries e instalación de apps en un VPS existente | Pendiente en IACP | Superficies de disponibilidad |',

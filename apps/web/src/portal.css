@@ -3165,13 +3165,91 @@ body {
   color: var(--danger);
 }
 
-.resource-action-bar {
+.application-removal-panel {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--line));
+  border-radius: 14px;
+  background: var(--surface);
+}
+.application-removal-panel > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.application-removal-panel h3,
+.application-removal-panel p {
+  margin: 0;
+}
+.application-removal-panel h3 {
+  margin-top: 4px;
+}
+.application-removal-impact,
+.application-removal-data-choice {
   display: grid;
   gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-soft);
+}
+.application-removal-impact ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+}
+.application-removal-warning {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--danger);
+}
+.application-removal-data-choice {
+  border-color: var(--line);
+}
+.application-removal-data-choice label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+.application-removal-data-choice small {
+  grid-column: 2;
+  color: var(--muted);
+}
+.application-removal-confirm {
+  display: grid;
+  gap: 7px;
+  max-width: 480px;
+}
+.application-removal-confirm input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+}
+.application-removal-panel > .button {
+  justify-self: start;
+}
+
+@media (max-width: 640px) {
+  .application-removal-panel > header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+.resource-action-bar {
+  display: grid;
+  gap: 12px;
   margin: 0 0 18px;
   padding: 14px 16px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--surface);
 }
 .resource-action-bar-heading,
@@ -3202,25 +3280,55 @@ body {
 .resource-action-state {
   color: var(--muted-strong);
   font-size: 12px;
+  font-weight: 600;
 }
 .resource-action-buttons {
+  align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 7px;
 }
 .resource-action-buttons .button {
-  min-height: 36px;
-  padding-inline: 12px;
+  min-height: 32px;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1;
 }
 .resource-power-action {
-  display: grid;
-  gap: 3px;
+  position: relative;
+  display: inline-flex;
   min-width: 0;
 }
-.resource-power-action small {
-  max-width: 230px;
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1.35;
+.resource-action-tooltip {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 8px);
+  left: 50%;
+  display: none;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 36px));
+  padding: 8px 10px;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgb(15 23 42 / 16%);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: normal;
+  pointer-events: none;
+}
+.resource-power-action:hover .resource-action-tooltip,
+.resource-power-action:focus-within .resource-action-tooltip,
+.resource-terminal-action:hover .resource-action-tooltip,
+.resource-terminal-action:focus-within .resource-action-tooltip,
+.resource-destructive-action:hover .resource-action-tooltip,
+.resource-destructive-action:focus-within .resource-action-tooltip {
+  display: block;
 }
 .resource-action-buttons .button-danger,
 .resource-delete-actions .button-danger {
@@ -3233,19 +3341,210 @@ body {
   background: var(--danger);
 }
 .resource-terminal-action {
+  position: relative;
+  display: inline-flex;
+}
+.resource-terminal-action button {
+  border-style: dashed;
+}
+
+.console-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
   display: grid;
-  gap: 3px;
+  place-items: center;
+  padding: 24px;
+  background: rgb(12 17 28 / 68%);
+  backdrop-filter: blur(3px);
 }
-.resource-terminal-action small {
-  max-width: 220px;
-  color: var(--muted);
-  font-size: 10px;
+
+.console-modal {
+  display: grid;
+  grid-template-rows: auto auto minmax(280px, 1fr) auto auto;
+  gap: 14px;
+  width: min(1080px, 100%);
+  height: min(720px, 88vh);
+  padding: 20px;
+  border: 1px solid var(--border, #d8dce5);
+  border-radius: 16px;
+  background: var(--surface, #fff);
+  color: var(--text-primary, #20242d);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 32%);
 }
-.resource-action-reason,
+
+.console-modal-header,
+.console-modal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.console-modal-header h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.console-modal-header p,
+.console-modal-note {
+  margin: 4px 0 0;
+  color: var(--text-secondary, #687080);
+  font-size: 13px;
+}
+
+.console-modal-toolbar {
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.console-terminal-host {
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px;
+  border: 1px solid #2b303b;
+  border-radius: 10px;
+  background: #101217;
+}
+
+.console-terminal-host .xterm {
+  height: 100%;
+}
+
+.console-terminal-host .xterm-viewport {
+  overflow-y: auto !important;
+}
+
+.console-modal-error {
+  margin: 0;
+  color: var(--danger, #b42318);
+  font-size: 13px;
+}
+
+.console-modal-note {
+  line-height: 1.45;
+}
+
+.root-password-panel {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid var(--border, #d8dce5);
+  border-radius: 14px;
+  background: var(--surface, #fff);
+}
+
+.root-password-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.root-password-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--accent, #6346ff) 12%, transparent);
+  color: var(--accent, #6346ff);
+}
+
+.root-password-heading h3 {
+  margin: 0;
+}
+
+.root-password-heading p,
+.root-password-panel small,
+.root-password-actions > span {
+  color: var(--text-secondary, #687080);
+  font-size: 13px;
+}
+
+.root-password-panel form {
+  display: grid;
+  gap: 10px;
+  max-width: 680px;
+}
+
+.root-password-panel label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.root-password-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.root-password-input-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.root-password-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.root-password-result,
+.root-password-error {
+  margin: 0;
+  font-size: 13px;
+}
+
+.root-password-error {
+  color: var(--danger, #b42318);
+}
+
+[data-theme='dark'] .console-modal {
+  --surface: #1b1e26;
+  --text-primary: #eef0f5;
+  --text-secondary: #aab1bf;
+  --border: #373d4b;
+}
+
+@media (max-width: 680px) {
+  .console-modal-backdrop {
+    padding: 8px;
+  }
+
+  .console-modal {
+    width: 100%;
+    height: 94dvh;
+    padding: 14px;
+  }
+}
+.resource-destructive-action {
+  position: relative;
+  display: inline-flex;
+  margin-left: 5px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+.resource-destructive-action .button-danger {
+  min-width: 106px;
+}
+.resource-action-progress,
 .resource-action-feedback {
   margin: 0;
   color: var(--muted-strong);
   font-size: 12px;
+}
+.resource-action-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-soft);
 }
 .resource-action-operation {
   color: var(--muted-strong);
@@ -3442,15 +3741,23 @@ body {
   .resource-action-bar {
     padding: 12px;
   }
-  .resource-action-buttons > button,
-  .resource-terminal-action {
-    flex: 1 1 140px;
+  .resource-action-buttons > .resource-power-action,
+  .resource-action-buttons > .resource-terminal-action,
+  .resource-action-buttons > .resource-destructive-action {
+    flex: 1 1 calc(33.333% - 8px);
   }
   .resource-action-buttons > button {
     justify-content: center;
   }
-  .resource-terminal-action small {
-    max-width: none;
+  .resource-action-buttons > .resource-power-action > button,
+  .resource-action-buttons > .resource-terminal-action > button,
+  .resource-action-buttons > .resource-destructive-action > button {
+    width: 100%;
+  }
+  .resource-destructive-action {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
   }
   .os-software-overview-grid,
   .os-software-options {

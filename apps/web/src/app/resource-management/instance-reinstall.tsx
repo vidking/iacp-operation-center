@@ -1,8 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { ApiError, apiClient } from '@iacoc/api-client';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { ApiError, apiClient, type InstanceReinstallRequest } from '@iacoc/api-client';
+import { applicationProvisioningImages } from '@iacoc/contracts';
+import { AgentModelPicker } from '../agent-model-picker';
+import { useAgentModelDiscovery } from '../agent-model-discovery';
 import { formatRemoteDate, statusLabel } from '../format';
-import { useInstanceMaintenance } from '../query';
+import { useApplications, useInstanceMaintenance } from '../query';
+import { catalogFieldIsVisible, catalogFields, setPayloadPath } from '../provisioning/model';
+
+const PublishedFieldGroup = lazy(() =>
+  import('../provisioning/wizard').then((module) => ({ default: module.PublishedFieldGroup })),
+);
 
 function records(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value)
@@ -16,14 +24,68 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
+function valueAtPath(values: Record<string, unknown>, path: string): unknown {
+  return path.split('.').reduce<unknown>((value, part) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+    return (value as Record<string, unknown>)[part];
+  }, values);
+}
+
+function updateAtPath(values: Record<string, unknown>, path: string, value: unknown) {
+  const next = structuredClone(values);
+  setPayloadPath(next, path, value);
+  return next;
+}
+
+function withoutSecrets(values: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(values)
+      .filter(([key]) => !/(password|token|secret|api[_-]?key|credential)/i.test(key))
+      .map(([key, value]) => [
+        key,
+        value && typeof value === 'object' && !Array.isArray(value)
+          ? withoutSecrets(value as Record<string, unknown>)
+          : value,
+      ]),
+  );
+}
+
+function catalogOptions(value: unknown): Record<string, unknown>[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is Record<string, unknown> =>
+        Boolean(item && typeof item === 'object'),
+      )
+    : [];
+}
+
+function objectAt(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
+
+function catalogOptionId(value: Record<string, unknown>, source: string) {
+  if (source === 'providers')
+    return String(value.provider_id ?? value.api_provider_id ?? value.id ?? value.value ?? '');
+  return String(value.model_id ?? value.id ?? value.value ?? '');
+}
+
 const reinstallRestrictionLabels: Record<string, string> = {
   INSTANCE_NOT_READY: 'El VPS todavía no está listo para reinstalarse.',
   INSTANCE_NOT_RUNNING: 'IACP requiere que el VPS esté encendido para iniciar la reinstalación.',
   INSTANCE_SNAPSHOT_IN_PROGRESS: 'Hay un snapshot en curso; espera a que termine.',
   SERVICE_MANAGEMENT_NOT_GRANTED: 'La aplicación no está bajo administración autorizada de IACP.',
   INSTANCE_HAS_APPLICATION:
-    'La reinstalación no está disponible mientras exista una aplicación asociada.',
+    'IACP requiere retirar explícitamente la aplicación asociada antes de reconstruir el VPS.',
   INSTANCE_PROTECTED: 'IACP protege este VPS y no permite reinstalarlo.',
+  GUEST_OPERATION_OUT_OF_SCOPE:
+    'La aplicación asociada no concede el permiso de ciclo de vida requerido para reconstruir el VPS.',
 };
 
 function remoteError(cause: unknown): string {
@@ -38,9 +100,6 @@ export function InstanceReinstall({
   currentImageId,
   planId,
   images,
-  policy,
-  policyLoading,
-  policyFailed,
   capabilityAvailable,
   accessGranted,
   targetReady,
@@ -53,9 +112,6 @@ export function InstanceReinstall({
   currentImageId?: string;
   planId?: string;
   images?: Record<string, unknown>[];
-  policy?: Record<string, unknown>;
-  policyLoading: boolean;
-  policyFailed: boolean;
   capabilityAvailable: boolean;
   accessGranted: boolean;
   targetReady: boolean;
@@ -65,12 +121,32 @@ export function InstanceReinstall({
   const queryClient = useQueryClient();
   const [confirmName, setConfirmName] = useState('');
   const [sshPublicKey, setSshPublicKey] = useState('');
+  const [rootPassword, setRootPassword] = useState('');
   const [imageId, setImageId] = useState('');
+  const [retireApplication, setRetireApplication] = useState(false);
+  const [applicationId, setApplicationId] = useState('');
+  const [applicationValues, setApplicationValues] = useState<Record<string, unknown>>({});
+  const initializedApplication = useRef('');
   const [accepted, setAccepted] = useState<Record<string, unknown>>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const intent = useRef<{ signature: string; key: string } | null>(null);
+  const applicationsQuery = useApplications(connectionId, accessGranted);
+  const impactQuery = useInstanceMaintenance(
+    connectionId,
+    instanceId,
+    'reinstallImpact',
+    Boolean(
+      connectionId &&
+      instanceId &&
+      capabilityAvailable &&
+      accessGranted &&
+      targetReady &&
+      !isService,
+    ),
+  );
+  const impact = impactQuery.isError ? undefined : impactQuery.data?.item;
   const operationId = text(accepted?.snapshot_operation_id);
   const operation = useInstanceMaintenance(
     connectionId,
@@ -83,14 +159,35 @@ export function InstanceReinstall({
   const status = String(result?.status ?? 'unknown');
   const pending =
     status === 'queued' || status === 'running' || Boolean(operationId && operation.isError);
-  const restrictions = Array.isArray(policy?.reinstall_restrictions)
-    ? policy.reinstall_restrictions
-    : undefined;
-  const managedApplications = records(policy?.applications).filter(
-    (application) => application.revoked_at == null,
+  const applicationCatalog = (applicationsQuery.data?.items ?? []).filter(
+    (item) =>
+      item.enabled === true &&
+      ['nextcloud', 'n8n', 'hermes', 'openclaw'].includes(String(item.application_id ?? '')),
   );
+  const selectedApplication = applicationCatalog.find(
+    (item) => String(item.application_id ?? '') === applicationId,
+  );
+  const applicationFields = catalogFields(selectedApplication, 'application');
+  const publicationFields = catalogFields(selectedApplication, 'publication');
+  const availableModes = Array.isArray(selectedApplication?.access_modes)
+    ? selectedApplication.access_modes.filter((value): value is string => typeof value === 'string')
+    : [];
+  const configuredAccessMode = valueAtPath(applicationValues, 'configuration.access_mode');
+  const accessMode =
+    typeof configuredAccessMode === 'string' && availableModes.includes(configuredAccessMode)
+      ? configuredAccessMode
+      : (availableModes[0] ?? '');
+  const supportedApplicationImages = applicationProvisioningImages(selectedApplication);
+  const impactImage = objectAt(impact?.image);
+  const impactConfirmation = objectAt(impact?.confirmation);
+  const impactDetails = objectAt(impact?.impact);
+  const impactDomain = objectAt(impactDetails?.domain);
+  const impactImageChoices = strings(impactImage?.choices);
   const availableImages = (images ?? []).filter((image) => {
     if (image.enabled === false || image.authorized === false) return false;
+    const id = String(image.image_id ?? image.id ?? '');
+    if (!impactImageChoices.includes(id)) return false;
+    if (applicationId && !supportedApplicationImages.includes(id)) return false;
     const compatiblePlans = image.compatible_plans;
     return !(
       typeof planId === 'string' &&
@@ -99,24 +196,113 @@ export function InstanceReinstall({
       !compatiblePlans.includes(planId)
     );
   });
-  const policyReady = Boolean(policy && restrictions);
+  const providerPath = 'configuration.agent_bootstrap.model.provider';
+  const modePath = 'configuration.agent_bootstrap.model.auth_mode';
+  const modelPath = 'configuration.agent_bootstrap.model.model_id';
+  const apiKeyPath = 'secrets.provider_api_key';
+  const baseUrlPath = 'configuration.agent_bootstrap.model.base_url';
+  const providerRecords = catalogOptions(selectedApplication?.providers);
+  const selectedProvider = providerRecords.find(
+    (provider) =>
+      catalogOptionId(provider, 'providers') ===
+      String(valueAtPath(applicationValues, providerPath) ?? ''),
+  );
+  const authMode = String(valueAtPath(applicationValues, modePath) ?? '');
+  const providerId = selectedProvider ? catalogOptionId(selectedProvider, 'providers') : '';
+  const compatibleProvider = Boolean(
+    selectedProvider?.enabled === true &&
+    Array.isArray(selectedProvider.auth_modes) &&
+    selectedProvider.auth_modes.includes(authMode),
+  );
+  const byok = authMode === 'api_key';
+  const modelDiscovery = useAgentModelDiscovery({
+    connectionId,
+    applicationId,
+    provider: providerId,
+    apiKey: String(valueAtPath(applicationValues, apiKeyPath) ?? ''),
+    baseUrl: String(valueAtPath(applicationValues, baseUrlPath) ?? ''),
+    csrf,
+    enabled: Boolean(accessGranted && csrf && selectedApplication && compatibleProvider && byok),
+  });
+  const providerModels =
+    selectedProvider && Array.isArray(selectedProvider.models)
+      ? selectedProvider.models.filter((item): item is string => typeof item === 'string')
+      : [];
+  const recommendedModels = [
+    ...new Set([
+      ...(selectedProvider && Array.isArray(selectedProvider.recommended_models)
+        ? selectedProvider.recommended_models.filter(
+            (item): item is string => typeof item === 'string',
+          )
+        : []),
+      ...catalogOptions(objectAt(selectedApplication?.agent_bootstrap)?.options)
+        .filter((item) => item.auth_mode === authMode && item.provider === providerId)
+        .map((item) => String(item.model_id ?? item.model ?? ''))
+        .filter(Boolean),
+    ]),
+  ];
+  const availableModels = modelDiscovery.data?.verified
+    ? modelDiscovery.data.models
+    : [...new Set([...recommendedModels, ...providerModels])];
+  const requiredConfigurationValid = [...applicationFields, ...publicationFields].every((field) => {
+    if (field.required !== true || !catalogFieldIsVisible(field, applicationValues)) return true;
+    if (['secret', 'password'].includes(String(field.type)) && field.generate_if_empty === true)
+      return true;
+    const value = valueAtPath(applicationValues, field.path);
+    return (
+      typeof value === 'boolean' ||
+      (Array.isArray(value) ? value.length > 0 : String(value ?? '').trim().length > 0)
+    );
+  });
+  const selectedChannelValues = catalogOptions(
+    valueAtPath(applicationValues, 'configuration.agent_bootstrap.channels'),
+  );
+  const requiredChannelSecrets = catalogOptions(selectedApplication?.channels)
+    .filter((channel) => selectedChannelValues.some((entry) => entry.id === channel.id))
+    .flatMap((channel) => strings(channel.required_secrets));
+  const requiredChannelSecretsValid = requiredChannelSecrets.every(
+    (secret) => String(valueAtPath(applicationValues, `secrets.${secret}`) ?? '').trim().length > 0,
+  );
+  const agentModelField = applicationFields.find((field) => field.path === modelPath);
+  const agentConfigurationValid =
+    !agentModelField ||
+    Boolean(
+      compatibleProvider &&
+      availableModels.includes(String(valueAtPath(applicationValues, modelPath) ?? '')) &&
+      (!byok || modelDiscovery.data?.verified === true),
+    );
+  const targetImageId = imageId || text(impactImage?.current) || currentImageId || '';
+  const applicationImageCompatible =
+    !applicationId || supportedApplicationImages.includes(targetImageId);
+  const impactApplications = records(impact?.applications);
+  const retireRequired =
+    impactApplications.length > 0 &&
+    strings(impactConfirmation?.fields).includes('retire_application');
+  const restrictions = strings(impact?.restrictions);
+  const impactReady = Boolean(impact);
   const canRequest = Boolean(
     csrf &&
     accessGranted &&
     capabilityAvailable &&
     targetReady &&
     !isService &&
-    policyReady &&
-    restrictions?.length === 0 &&
-    managedApplications.length === 0 &&
-    instanceName,
+    impactReady &&
+    impact?.available === true &&
+    restrictions.length === 0 &&
+    text(impactConfirmation?.confirm_name),
   );
+  const confirmedName = text(impactConfirmation?.confirm_name) ?? instanceName;
   const canSubmit = Boolean(
     canRequest &&
     !busy &&
     !pending &&
-    confirmName === instanceName &&
-    sshPublicKey.trim().length >= 40,
+    confirmName === confirmedName &&
+    (sshPublicKey.trim().length >= 40 || rootPassword.length >= 12) &&
+    (!retireRequired || retireApplication) &&
+    requiredConfigurationValid &&
+    requiredChannelSecretsValid &&
+    agentConfigurationValid &&
+    applicationImageCompatible,
   );
   const unavailableReason = !capabilityAvailable
     ? 'IACP no publica una operación compatible de reinstalación para esta conexión.'
@@ -126,18 +312,33 @@ export function InstanceReinstall({
         ? 'La reinstalación se solicita desde el VPS, no desde la página de una aplicación.'
         : !targetReady
           ? 'El estado actual del VPS no permite solicitar una reinstalación.'
-          : policyLoading
-            ? 'Consultando la elegibilidad del VPS con IACP…'
-            : policyFailed || !policyReady
-              ? 'No se pudo verificar la elegibilidad con IACP; por seguridad, el formulario permanece cerrado.'
-              : restrictions?.length
+          : impactQuery.isPending
+            ? 'Consultando con IACP el impacto y la elegibilidad de la reconstrucción…'
+            : impactQuery.isError || !impactReady
+              ? 'No se pudo verificar el impacto con IACP; el formulario destructivo permanece cerrado.'
+              : impact?.available !== true || restrictions.length > 0
                 ? (reinstallRestrictionLabels[String(restrictions[0])] ??
-                  'IACP publicó una restricción que impide reinstalar este VPS.')
-                : managedApplications.length > 0
-                  ? 'El VPS tiene una aplicación administrada asociada. IACP no permite reinstalar el sistema desde este recurso.'
-                  : !instanceName
-                    ? 'IACP no publicó el nombre necesario para confirmar la operación.'
-                    : undefined;
+                  'IACP publicó una restricción que impide reconstruir este VPS.')
+                : !confirmedName
+                  ? 'IACP no publicó el nombre exacto necesario para confirmar la operación.'
+                  : undefined;
+
+  useEffect(() => {
+    if (!applicationId || !selectedApplication || initializedApplication.current === applicationId)
+      return;
+    const defaults: Record<string, unknown> = {};
+    for (const field of [...applicationFields, ...publicationFields]) {
+      if (
+        typeof field.default === 'string' ||
+        typeof field.default === 'boolean' ||
+        typeof field.default === 'number'
+      )
+        setPayloadPath(defaults, field.path, field.default);
+    }
+    setApplicationValues(defaults);
+    initializedApplication.current = applicationId;
+    setImageId('');
+  }, [applicationFields, applicationId, publicationFields, selectedApplication]);
 
   useEffect(() => {
     if (status !== 'succeeded' && status !== 'failed') return;
@@ -147,6 +348,10 @@ export function InstanceReinstall({
       queryKey: ['instance-maintenance', connectionId, instanceId],
     });
     void queryClient.invalidateQueries({ queryKey: ['instance-power', connectionId, instanceId] });
+    void queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] });
+    void queryClient.invalidateQueries({
+      queryKey: ['service-instances-by-instance', connectionId, instanceId],
+    });
   }, [connectionId, instanceId, queryClient, status]);
 
   if (!canRequest) {
@@ -162,17 +367,33 @@ export function InstanceReinstall({
           </div>
           <span className="state-chip state-warn">No disponible</span>
         </header>
-        <p role={policyFailed ? 'alert' : 'status'}>{unavailableReason}</p>
-        {Array.isArray(restrictions) && restrictions.length > 0 && (
+        <p role={impactQuery.isError ? 'alert' : 'status'}>{unavailableReason}</p>
+        {restrictions.length > 0 && (
           <details>
             <summary>Detalles de diagnóstico</summary>
             <ul>
-              {restrictions.map((restriction, index) => (
-                <li key={`${String(restriction)}-${index}`}>
-                  <code>{String(restriction)}</code>
+              {restrictions.map((restriction) => (
+                <li key={restriction}>
+                  <span>{reinstallRestrictionLabels[restriction] ?? statusLabel(restriction)}</span>{' '}
+                  <code>{restriction}</code>
                 </li>
               ))}
             </ul>
+          </details>
+        )}
+        {impact && (
+          <details>
+            <summary>Impacto publicado por IACP</summary>
+            <p>
+              {strings(objectAt(impactDetails)?.destroyed).length
+                ? `Se eliminará: ${strings(objectAt(impactDetails)?.destroyed).join(', ')}.`
+                : 'IACP no publicó el detalle de datos afectados.'}
+            </p>
+            <p>
+              {strings(objectAt(impactDetails)?.preserved).length
+                ? `Se conservará: ${strings(objectAt(impactDetails)?.preserved).join(', ')}.`
+                : 'IACP no publicó la lista de datos preservados.'}
+            </p>
           </details>
         )}
       </section>
@@ -180,11 +401,56 @@ export function InstanceReinstall({
   }
 
   async function submit() {
-    if (!csrf || !canSubmit || busy || !instanceName) return;
+    if (!csrf || !canSubmit || busy || !confirmedName) return;
+    let application: InstanceReinstallRequest['application'];
+    if (selectedApplication && applicationId) {
+      const configuration: Record<string, unknown> = {};
+      const publication: Record<string, unknown> = {};
+      const secrets: Record<string, string> = {};
+      for (const field of [...applicationFields, ...publicationFields]) {
+        if (!catalogFieldIsVisible(field, applicationValues)) continue;
+        const value = valueAtPath(applicationValues, field.path);
+        if (value === undefined || value === '') continue;
+        if (field.path.startsWith('configuration.'))
+          setPayloadPath(configuration, field.path.slice('configuration.'.length), value);
+        else if (field.path.startsWith('publication.'))
+          setPayloadPath(publication, field.path.slice('publication.'.length), value);
+        else if (field.path.startsWith('secrets.') && typeof value === 'string')
+          secrets[field.path.slice('secrets.'.length)] = value;
+      }
+      if (accessMode) configuration.access_mode = accessMode;
+      const selectedChannels = catalogOptions(
+        valueAtPath(applicationValues, 'configuration.agent_bootstrap.channels'),
+      );
+      const requiredChannelSecrets = catalogOptions(selectedApplication.channels)
+        .filter((channel) => selectedChannels.some((entry) => entry.id === channel.id))
+        .flatMap((channel) => strings(channel.required_secrets));
+      for (const secretName of requiredChannelSecrets) {
+        const value = valueAtPath(applicationValues, `secrets.${secretName}`);
+        if (typeof value === 'string' && value.length > 0) secrets[secretName] = value;
+      }
+      if (byok && providerId && String(valueAtPath(applicationValues, apiKeyPath) ?? '').length > 0)
+        setPayloadPath(
+          configuration,
+          'agent_bootstrap.model.credentials_ref',
+          'secret:provider_api_key',
+        );
+      application = {
+        application_id: applicationId as NonNullable<
+          InstanceReinstallRequest['application']
+        >['application_id'],
+        configuration,
+        ...(Object.keys(secrets).length ? { secrets } : {}),
+        ...(Object.keys(publication).length ? { publication } : {}),
+      };
+    }
     const input = {
       confirmName,
       ...(imageId ? { imageId } : {}),
-      sshPublicKey: sshPublicKey.trim(),
+      ...(sshPublicKey.trim() ? { sshPublicKey: sshPublicKey.trim() } : {}),
+      ...(rootPassword ? { rootPassword } : {}),
+      ...(retireRequired && retireApplication ? { retireApplication: true as const } : {}),
+      ...(application ? { application } : {}),
       confirm: true as const,
     };
     const signature = JSON.stringify(input);
@@ -203,12 +469,16 @@ export function InstanceReinstall({
       );
       setAccepted(response.item);
       setSshPublicKey('');
+      setRootPassword('');
+      setApplicationValues((current) => withoutSecrets(current));
       setNotice('Solicitud aceptada por IACP; consultando la operación y la evidencia del VPS.');
       intent.current = null;
     } catch (cause) {
       setError(remoteError(cause));
       if (cause instanceof ApiError && cause.status < 500) intent.current = null;
     } finally {
+      setRootPassword('');
+      setApplicationValues((current) => withoutSecrets(current));
       setBusy(false);
     }
   }
@@ -225,68 +495,96 @@ export function InstanceReinstall({
       </header>
 
       <div className="instance-reinstall-warning" role="note">
-        <strong>Se borran todos los datos de esta KVM.</strong>
-        <span>
-          Las credenciales anteriores dejan de existir. El acceso nuevo se configura con una llave
-          SSH pública.
-        </span>
+        <strong>La reconstrucción reemplaza el disco y puede retirar la aplicación actual.</strong>
+        <span>El VPS conserva su identidad e IP según el impacto publicado por IACP.</span>
       </div>
 
-      {isService ? (
-        <p className="muted-copy">
-          No se ofrece reinstalación desde un servicio de aplicación administrado.
-        </p>
-      ) : managedApplications.length > 0 ? (
-        <p className="muted-copy">
-          IACP publica aplicaciones asociadas; no se permite iniciar la reinstalación desde este
-          contexto.
-        </p>
-      ) : null}
-      {policyLoading && <p role="status">Consultando restricciones de reinstalación en IACP…</p>}
-      {policyFailed && (
+      {impactQuery.isPending && (
+        <p role="status">Consultando el alcance real de la reconstrucción…</p>
+      )}
+      {impactQuery.isError && (
         <p className="form-error" role="alert">
-          No se pudieron verificar las restricciones de reinstalación.
+          No se pudo consultar el impacto de IACP.
         </p>
       )}
-      {policyReady && restrictions?.length ? (
-        <ul
-          className="instance-reinstall-restrictions"
-          aria-label="Restricciones publicadas por IACP"
+      {impact && (
+        <div
+          className="instance-reinstall-impact"
+          aria-label="Impacto de la reconstrucción publicado por IACP"
         >
-          {restrictions.map((restriction) => (
-            <li key={String(restriction)}>{statusLabel(restriction)}</li>
-          ))}
-        </ul>
-      ) : null}
-      {!capabilityAvailable && !policyLoading && !policyFailed ? (
+          <div>
+            <strong>Se eliminará</strong>
+            <ul>
+              {strings(objectAt(impactDetails)?.destroyed).map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <strong>Se conservará</strong>
+            <ul>
+              {strings(objectAt(impactDetails)?.preserved).map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+          <p>
+            <strong>Dominio:</strong> {text(impactDomain?.fqdn) ?? 'Sin dominio publicado'} ·{' '}
+            {text(impactDomain?.effect) ?? 'Sin efecto publicado'}
+          </p>
+          <p>
+            <strong>Rollback:</strong>{' '}
+            {text(impactDetails?.rollback) ?? 'IACP no publicó el mecanismo de rollback.'}
+          </p>
+          <small>VPS eliminado: no · aplicación viva: {impactApplications.length}</small>
+        </div>
+      )}
+      {impactApplications.length > 0 && (
         <p className="muted-copy">
-          La conexión DEV no publica una pareja compatible de solicitud y seguimiento de
-          reinstalación.
+          Aplicación asociada:{' '}
+          {impactApplications
+            .map((item) => text(item.display_name ?? item.application_id) ?? 'Aplicación')
+            .join(', ')}
+          . IACP requiere retirarla para continuar con esta reconstrucción.
         </p>
-      ) : null}
-      {!targetReady && (
-        <p className="muted-copy">La instancia no está lista para solicitar mantenimiento.</p>
+      )}
+      {impactApplications.length > 0 && retireRequired && (
+        <label className="setting-toggle instance-reinstall-retire-confirm">
+          <input
+            type="checkbox"
+            checked={retireApplication}
+            onChange={(event) => setRetireApplication(event.target.checked)}
+            disabled={pending || busy}
+          />
+          <span>
+            <strong>Confirmo retirar la aplicación actual y sus volúmenes</strong>
+            <small>Este consentimiento se enviará como `retire_application: true` a IACP.</small>
+          </span>
+        </label>
       )}
 
       <div className="instance-reinstall-form">
         <label>
-          Nombre exacto del servidor
+          Nombre exacto para confirmar
           <input
             autoComplete="off"
             value={confirmName}
             onChange={(event) => setConfirmName(event.target.value)}
-            placeholder={instanceName ?? 'Nombre no publicado'}
+            placeholder={confirmedName ?? 'Nombre no publicado'}
             disabled={!canRequest || pending || busy}
           />
         </label>
         <label>
-          Imagen publicada por IACP
+          Sistema operativo publicado por IACP
           <select
             value={imageId}
             onChange={(event) => setImageId(event.target.value)}
             disabled={!canRequest || pending || busy}
           >
-            <option value="">Conservar la imagen actual de IACP</option>
+            <option value="">
+              Conservar la imagen actual ·{' '}
+              {text(impactImage?.current) ?? currentImageId ?? 'sin identificar'}
+            </option>
             {availableImages.map((image) => {
               const id = text(image.image_id ?? image.id);
               if (!id) return null;
@@ -298,11 +596,18 @@ export function InstanceReinstall({
               );
             })}
           </select>
-          <small>La compatibilidad final la valida IACP antes de reemplazar el disco.</small>
-          <small>Imagen actual observada: {currentImageId || 'No publicada'}.</small>
+          <small>IACP valida la compatibilidad final antes de encolar la operación.</small>
+          <small>
+            Imagen actual: {text(impactImage?.current) ?? currentImageId ?? 'No publicada'}.
+          </small>
         </label>
+      </div>
+
+      <fieldset className="instance-reinstall-access">
+        <legend>Nuevo acceso al VPS</legend>
+        <p>Elige al menos un método de acceso. Estos datos no se conservan en el navegador.</p>
         <label className="instance-reinstall-key">
-          Llave SSH pública para el nuevo sistema
+          Llave pública SSH
           <textarea
             autoComplete="off"
             spellCheck={false}
@@ -312,11 +617,135 @@ export function InstanceReinstall({
             disabled={!canRequest || pending || busy}
             rows={3}
           />
+          <small>Solo se envía la llave pública; nunca se solicita una llave privada.</small>
+        </label>
+        <label>
+          Contraseña nueva de root (opcional)
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={rootPassword}
+            onChange={(event) => setRootPassword(event.target.value)}
+            minLength={12}
+            maxLength={256}
+            disabled={!canRequest || pending || busy}
+          />
           <small>
-            Solo se envía la llave pública. IACoC no solicita ni persiste contraseñas root.
+            Se transmite solo a IACP por HTTPS y se borra de la memoria del formulario al enviar.
           </small>
         </label>
-      </div>
+      </fieldset>
+
+      <section
+        className="instance-reinstall-application"
+        aria-label="Aplicación posterior a la reconstrucción"
+      >
+        <div>
+          <span className="eyebrow">CATÁLOGO IACP</span>
+          <h4>Aplicación después de reinstalar (opcional)</h4>
+          <p>La aplicación se instalará en la misma KVM después de validar el nuevo acceso.</p>
+        </div>
+        <label>
+          Aplicación
+          <select
+            value={applicationId}
+            onChange={(event) => {
+              setApplicationId(event.target.value);
+              setApplicationValues({});
+              initializedApplication.current = '';
+              setImageId('');
+            }}
+            disabled={!canRequest || pending || busy || applicationsQuery.isPending}
+          >
+            <option value="">No instalar una aplicación</option>
+            {applicationCatalog.map((item) => {
+              const id = String(item.application_id ?? '');
+              return (
+                <option key={id} value={id}>
+                  {text(item.display_name ?? item.name) ?? id}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+        {applicationsQuery.isError && (
+          <p role="alert">No se pudo consultar el catálogo de aplicaciones de IACP.</p>
+        )}
+        {applicationId && !selectedApplication && !applicationsQuery.isPending && (
+          <p role="status">El catálogo no publica esta aplicación para la conexión activa.</p>
+        )}
+        {selectedApplication && (
+          <>
+            {availableModes.length > 0 && (
+              <label>
+                Acceso a la aplicación
+                <select
+                  value={accessMode}
+                  onChange={(event) =>
+                    setApplicationValues((current) =>
+                      updateAtPath(current, 'configuration.access_mode', event.target.value),
+                    )
+                  }
+                  disabled={pending || busy}
+                >
+                  {availableModes.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {mode === 'domain' ? 'Dominio' : mode}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <Suspense fallback={<p role="status">Cargando el formulario publicado…</p>}>
+              <PublishedFieldGroup
+                title={`Configuración de ${text(selectedApplication.display_name ?? selectedApplication.application_id) ?? 'la aplicación'}`}
+                fields={applicationFields.filter((field) => field.path !== modelPath)}
+                application={selectedApplication}
+                values={applicationValues}
+                modelOptions={availableModels}
+                onValue={(path, value) =>
+                  setApplicationValues((current) => updateAtPath(current, path, value))
+                }
+              />
+              {publicationFields.length > 0 && (
+                <PublishedFieldGroup
+                  title="Publicación y dominio"
+                  fields={publicationFields}
+                  application={selectedApplication}
+                  values={applicationValues}
+                  modelOptions={availableModels}
+                  onValue={(path, value) =>
+                    setApplicationValues((current) => updateAtPath(current, path, value))
+                  }
+                />
+              )}
+            </Suspense>
+            {agentModelField && (
+              <AgentModelPicker
+                models={availableModels}
+                recommended={recommendedModels}
+                value={String(valueAtPath(applicationValues, modelPath) ?? '')}
+                onChange={(value) =>
+                  setApplicationValues((current) => updateAtPath(current, modelPath, value))
+                }
+                lookup={modelDiscovery}
+                byok={byok}
+              />
+            )}
+            {applicationId && !applicationImageCompatible && (
+              <p className="form-warning" role="status">
+                La imagen actual no admite esta aplicación. Selecciona una imagen compatible de la
+                lista antes de continuar.
+              </p>
+            )}
+            {applicationId && !requiredChannelSecretsValid && (
+              <p className="form-warning" role="status">
+                Completa las credenciales requeridas para los canales seleccionados.
+              </p>
+            )}
+          </>
+        )}
+      </section>
 
       <div className="instance-reinstall-actions">
         <button
@@ -326,7 +755,7 @@ export function InstanceReinstall({
           onClick={() => {
             if (
               window.confirm(
-                `¿Reinstalar ${instanceName} y borrar todos sus datos? IACP eliminará snapshots y las credenciales anteriores dejarán de funcionar.`,
+                `¿Reconstruir ${confirmedName}? Se eliminarán ${strings(objectAt(impactDetails)?.destroyed).join(', ')}. Se conservarán ${strings(objectAt(impactDetails)?.preserved).join(', ')}.`,
               )
             )
               void submit();
@@ -385,6 +814,20 @@ export function InstanceReinstall({
               La operación terminó en IACP. El estado del nuevo sistema se actualizará cuando su
               inventario vuelva a publicarse.
             </p>
+          )}
+          {text(result.application_service_id) && (
+            <p>
+              Aplicación encadenada: IACP creó el servicio {String(result.application_service_id)}.
+            </p>
+          )}
+          {text(result.application_error) && (
+            <p role="alert">
+              La reconstrucción terminó, pero la instalación posterior de la aplicación informó:{' '}
+              {String(result.application_error)}.
+            </p>
+          )}
+          {Array.isArray(result.retired_service_ids) && result.retired_service_ids.length > 0 && (
+            <p>Servicios retirados: {result.retired_service_ids.map(String).join(', ')}</p>
           )}
         </div>
       )}

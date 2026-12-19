@@ -388,8 +388,10 @@
   },
   "retrieve_service_credentials_v1_service_instances__service_id__credentials_post": {
     "endpoint": "POST /v1/service-instances/{service_id}/credentials",
-    "state": "pendiente de contrato seguro",
-    "surface": "Respuesta OpenAPI vacía para una operación que devuelve secretos; falta esquema de recibo, recuperación con la misma clave y custodia segura."
+    "state": "integración parcial",
+    "surface": "Recibo seguro de credenciales desde el catálogo de entrega: BFF deriva los campos permitidos de web_fields, exige recibo y no almacena valores; la respuesta del endpoint sigue sin schema OpenAPI",
+    "gui": "ServiceDeliveryAction aparece en el workspace de aplicaciones y tiene pruebas del consumidor; no se repite LIVE tras cleanup",
+    "physical": "IACP 20261218125640 certifica gestión/variables, no la GUI del recibo. La campaña 20261218153337 de credenciales web reporta 71/72 comprobaciones del backend; el único FAIL fue un nombre de variable incorrecto en el escenario. IACoC no se certificó físicamente."
   },
   "service_management_v1_service_instances__service_id__management_get": {
     "endpoint": "GET /v1/service-instances/{service_id}/management",
@@ -608,5 +610,96 @@
     "endpoint": "POST /v1/router-reconciliation/{service_id}/{router_reference}/verify",
     "state": "actor específico",
     "surface": "Protocolo del AI Router. Pendiente contrato de administración para tenant."
+  },
+  "install_application_on_instance_v1_instances__instance_id__applications_post": {
+    "endpoint": "POST /v1/instances/{instance_id}/applications",
+    "state": "integrada",
+    "surface": "Wizard contextual con formulario dinámico desde el esquema publicado del producto; conserva contexto del VPS y sigue la operación",
+    "gui": "Ruta de instalación contextual y campos dinámicos cubiertos por Playwright aislado; Chromium LIVE mutativo pendiente de KVM vacía elegible",
+    "physical": "IACP campaign 20261218145138 verificó el contrato físico de instalación en KVM existente; no certifica la GUI IACoC"
+  },
+  "application_removal_impact_v1_service_instances__service_id__application_removal_get": {
+    "endpoint": "GET /v1/service-instances/{service_id}/application/removal",
+    "state": "integrada",
+    "surface": "Administración del recurso y configuración de aplicación",
+    "gui": "Impacto consumido antes de habilitar eliminación; sin recurso DEV para GUI LIVE en RC26",
+    "physical": "IACP campaign 20261218145138 verificó baja de aplicación preservando VPS; consumidor IACoC pendiente"
+  },
+  "remove_application_v1_service_instances__service_id__application_removal_post": {
+    "endpoint": "POST /v1/service-instances/{service_id}/application/removal",
+    "state": "integrada",
+    "surface": "Ciclo de vida de aplicación desde workspace contextual: impacto, elección de datos, confirmación, seguimiento y refresco de inventario",
+    "gui": "Componente real cubierto por pruebas locales; no hay recurso desechable disponible para mutación GUI LIVE en RC26",
+    "physical": "IACP campaign 20261218145138 verificó la eliminación del servicio conservando KVM, IP y acceso; no certifica la GUI IACoC"
+  },
+  "setInstanceRootPassword": {
+    "endpoint": "PUT /v1/instances/{instance_id}/root-password",
+    "state": "integrada",
+    "surface": "Acceso SSH del VPS: cambio de contraseña root con solicitud autenticada; el valor no se persiste ni se devuelve",
+    "gui": "BFF/API client/panel implementados; componente verificado localmente, sin recurso DEV disponible para prueba LIVE del consumidor",
+    "physical": "IACP campaña 20261218160720: nueva contraseña validada por SSH desde fuera y anterior rechazada; es evidencia del backend"
+  },
+  "listEventFeed": {
+    "endpoint": "GET /v1/events/feed",
+    "state": "integrada",
+    "surface": "Recuperación REST del feed al reconectar el canal SSE del portal",
+    "gui": "BFF, API client y hook de sincronización integrados; regresión de ruta local, sin sesión LIVE de IACoC verificada en este corte",
+    "physical": "IACP eventos SSE 10/10; feed REST descrito como fuente de recuperación, no acredita al consumidor"
+  },
+  "getEventsHead": {
+    "endpoint": "GET /v1/events/head",
+    "state": "integrada",
+    "surface": "Obtiene el cursor inicial para escuchar cambios nuevos sin replay histórico",
+    "gui": "Usado por el hook SSE para iniciar el canal desde el cursor actual; validación local BFF/API client",
+    "physical": "IACP eventos SSE 10/10; GUI LIVE consumidor pendiente"
+  },
+  "listRequestAudit": {
+    "endpoint": "GET /v1/audit/requests",
+    "state": "integrada",
+    "surface": "API Explorer de solo lectura para diagnóstico de auditoría del consumidor; no forma parte de la navegación cloud principal",
+    "gui": "Whitelisted para lectura en API Explorer; sin pantalla de auditoría dedicada",
+    "physical": "Contrato DEV publicado; la campaña física 102 no certifica una vista de auditoría IACoC"
+  },
+  "streamEvents": {
+    "endpoint": "GET /v1/events/stream",
+    "state": "integrada",
+    "surface": "Avisos SSE de operación/servicio; invalidan consultas REST y el feed REST permite recuperar cambios al reconectar",
+    "gui": "BFF SSE protegido con sesión Administrador; el hook se limita a conexiones autenticadas y conserva REST como fuente de verdad",
+    "physical": "IACP eventos SSE 10/10; el canal no transporta detalles libres ni secretos"
+  },
+  "createConsoleSession": {
+    "endpoint": "POST /v1/instances/{instance_id}/console-sessions",
+    "state": "integrada",
+    "surface": "Terminal temporal del VPS/contenedor dentro del workspace contextual",
+    "gui": "xterm y puente WebSocket BFF implementados; el ticket queda únicamente en memoria BFF, sin LIVE GUI tras limpieza",
+    "physical": "IACP campaña de consola `20261218160718`: sesión root y ticket de un solo uso PASS; GUI IACoC no certificada"
+  },
+  "listConsoleSessions": {
+    "endpoint": "GET /v1/instances/{instance_id}/console-sessions",
+    "state": "integrada",
+    "surface": "Inventario/auditoría de sesiones activas desde el adaptador de mantenimiento",
+    "gui": "Adaptador BFF; la interfaz opera sobre la sesión iniciada y no publica tickets",
+    "physical": "IACP campaña de consola `20261218160718` reporta sesión cerrada y auditada"
+  },
+  "getConsoleSession": {
+    "endpoint": "GET /v1/instances/{instance_id}/console-sessions/{session_id}",
+    "state": "integrada",
+    "surface": "Lectura del estado de sesión sin ticket",
+    "gui": "Adaptador BFF; no se certificó desde GUI IACoC en este corte",
+    "physical": "IACP campaña de consola `20261218160718` verificó estado/auditoría de sesión"
+  },
+  "closeConsoleSession": {
+    "endpoint": "DELETE /v1/instances/{instance_id}/console-sessions/{session_id}",
+    "state": "integrada",
+    "surface": "Revocación/cierre de sesión temporal desde la GUI del VPS",
+    "gui": "Botón de cierre revoca por el BFF; ticket eliminado al abrir y no se envía al navegador",
+    "physical": "IACP campaña de consola `20261218160718` verificó cierre, auditoría y retiro de la llave efímera"
+  },
+  "getReinstallImpact": {
+    "endpoint": "GET /v1/instances/{instance_id}/reinstall-impact",
+    "state": "integrada",
+    "surface": "Vista previa de reinstalación reutilizada por el formulario dinámico de aplicación; confirma destrucción, preservación, dominio y rollback publicados por IACP",
+    "gui": "Consulta y bloqueo de impacto cubiertos por pruebas locales; ejecución LIVE destructiva no realizada",
+    "physical": "IACP campaign de reconstrucción en feat/plataforma-integral-dev; no se atribuye certificación GUI IACoC"
   }
 }

@@ -1,7 +1,9 @@
 import {
+  consoleSessionRequest,
   firewallChange,
   metricInterval,
   reinstallChange,
+  rootPasswordRequest,
   snapshotChange,
   sshKeyChange,
 } from './instance-maintenance';
@@ -18,12 +20,20 @@ import {
   projectNameSchema,
   projectVariableChange,
   projectUpdate,
+  applicationInstallRequest,
+  applicationRemovalRequest,
+  operationFingerprint,
 } from './resource-management';
+import { instanceMaintenanceFingerprints } from './instance-maintenance-fingerprints';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
+import { Readable, type Duplex } from 'node:stream';
+import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
+import WebSocket, { WebSocketServer } from 'ws';
 import {
   activationRequestSchema,
   agentConnectionsSchema,
@@ -79,6 +89,7 @@ import {
   getConnection,
   listConnections,
   hasConnectionAccess,
+  liveConnectionCredential,
   updateConnection,
   validateConnection,
 } from './connections';
@@ -91,13 +102,19 @@ import {
   TestCampaignAlreadyTrackedError,
   updateTestCampaignTrack,
 } from './campaigns';
-import { validateEndpoint, UpstreamPolicyError } from './upstream';
+import {
+  validateEndpoint,
+  UpstreamPolicyError,
+  connectIacpConsoleStream,
+  fetchIacp,
+} from './upstream';
 import {
   ApplicationProvisioningUnavailable,
   ConnectionUnavailableError,
   deleteInstance,
   isIacpCleanupCandidate,
   createServiceInstance,
+  installApplicationOnInstance,
   domainAvailability,
   domainGrants,
   mutateDomain,
@@ -113,6 +130,10 @@ import {
   getServiceResource,
   listRetainedAddresses,
   requestInstanceMaintenance,
+  createInstanceConsoleSession,
+  listInstanceConsoleSessions,
+  closeInstanceConsoleSession,
+  setInstanceRootPassword,
   serviceManagementRequest,
   revealServiceEnvironmentSecret,
   getInstance,
@@ -121,6 +142,8 @@ import {
   listEvents,
   isUpstreamResponseError,
   listEventsPage,
+  getEventFeedHead,
+  listEventFeed,
   listEnvironments,
   listIncidents,
   listImages,
@@ -139,6 +162,7 @@ import {
   reconcileInstanceDns,
   mutateServiceJob,
   mutateServiceInstance,
+  retrieveServiceCredentials,
   getInstancePower,
   getInstanceNetwork,
   reconcileInstance,
@@ -146,6 +170,7 @@ import {
   getTestCampaign,
   heartbeatTestCampaign,
   finishTestCampaign,
+  openEventStream,
 } from './technical';
 import {
   assignNewResource,
@@ -168,6 +193,47 @@ type AppOptions = {
   database?: Database;
   config?: ServerConfig;
 };
+
+type PendingConsoleTicket = {
+  connectionId: string;
+  instanceId: string;
+  endpoint: string;
+  credentialVersion: number;
+  ticket: string;
+  expiresAt: number;
+};
+
+function rawCookieValue(header: string | undefined, name: string): string | null {
+  for (const part of (header ?? '').split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 0 || part.slice(0, separator).trim() !== name) continue;
+    try {
+      return decodeURIComponent(part.slice(separator + 1).trim());
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function rejectUpgrade(socket: Duplex, status: number) {
+  if (socket.destroyed) return;
+  const reason =
+    status === 401
+      ? 'Unauthorized'
+      : status === 403
+        ? 'Forbidden'
+        : status === 404
+          ? 'Not Found'
+          : status === 409
+            ? 'Conflict'
+            : status === 410
+              ? 'Gone'
+              : status === 503
+                ? 'Service Unavailable'
+                : 'Bad Gateway';
+  socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+}
 
 function correlationId(request: FastifyRequest): string {
   return String(request.headers['x-correlation-id'] ?? randomUUID());
@@ -577,8 +643,25 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   const database = options.database ?? openDatabase(config.dbPath);
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 });
   await app.register(cookie);
+  const pendingConsoleTickets = new Map<string, PendingConsoleTicket>();
+  const consoleWss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const activeConsoleLinks = new Set<{
+    browser: WebSocket;
+    upstream: WebSocket;
+    destroyAgent: () => void;
+  }>();
   const webRoot = resolve(process.env.IACOC_WEB_ROOT ?? join(process.cwd(), 'web'));
   const servesWeb = existsSync(join(webRoot, 'index.html'));
+
+  app.addHook('onClose', async () => {
+    for (const link of activeConsoleLinks) {
+      link.browser.close(1001, 'IACoC shutting down');
+      link.upstream.close(1001, 'IACoC shutting down');
+      link.destroyAgent();
+    }
+    activeConsoleLinks.clear();
+    consoleWss.close();
+  });
 
   app.addHook('onSend', async (_request, reply) => {
     reply.header('x-content-type-options', 'nosniff');
@@ -590,6 +673,220 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   app.get('/health/live', async () => ({ status: 'ok', service: 'iacoc-v2-bff' }));
   app.get('/health/ready', async () => ({ status: 'ok', database: 'available' }));
   app.get('/health', async () => ({ status: 'ok', service: 'iacoc-v2-bff' }));
+
+  app.server.on('upgrade', (request: IncomingMessage, rawSocket, head) => {
+    const requestUrl = new URL(request.url ?? '/', config.publicOrigin);
+    const route =
+      /^\/api\/v2\/instances\/([0-9a-f-]{36})\/maintenance\/console-sessions\/([0-9a-f-]{36})\/stream$/i.exec(
+        requestUrl.pathname,
+      );
+    if (!route) return;
+    const instanceId = route[1]!;
+    const sessionId = route[2]!;
+    const connectionId = requestUrl.searchParams.get('connectionId') ?? '';
+
+    void (async () => {
+      if (
+        request.headers.origin !== config.publicOrigin ||
+        requestUrl.searchParams.size !== 1 ||
+        !connectionId
+      ) {
+        rejectUpgrade(rawSocket, 403);
+        return;
+      }
+      const token = rawCookieValue(request.headers.cookie, 'iacoc_v2_session');
+      const user = token ? findSession(database, token) : null;
+      if (!user) {
+        rejectUpgrade(rawSocket, 401);
+        return;
+      }
+      if (
+        user.role !== 'Administrador' ||
+        !hasConnectionAccess(database, user, connectionId, true) ||
+        !hasResourceAccess(database, user, connectionId, instanceId, true)
+      ) {
+        rejectUpgrade(rawSocket, 403);
+        return;
+      }
+      const pendingTicket = pendingConsoleTickets.get(sessionId);
+      if (
+        !pendingTicket ||
+        pendingTicket.instanceId !== instanceId ||
+        pendingTicket.connectionId !== connectionId ||
+        pendingTicket.expiresAt <= Date.now()
+      ) {
+        pendingConsoleTickets.delete(sessionId);
+        rejectUpgrade(rawSocket, 410);
+        return;
+      }
+      const live = liveConnectionCredential(database, config.keyringFile, connectionId);
+      if (
+        !live ||
+        live.connection.kind !== 'controlplane-v2' ||
+        live.connection.endpoint !== pendingTicket.endpoint ||
+        live.connection.credentialVersion !== pendingTicket.credentialVersion ||
+        new URL(live.connection.endpoint).hostname.replace(/\.$/, '') === 'iac.cyberfuel.com'
+      ) {
+        rejectUpgrade(rawSocket, 409);
+        return;
+      }
+
+      let remote: Awaited<ReturnType<typeof connectIacpConsoleStream>> | undefined;
+      try {
+        validateEndpoint(config, live.connection.endpoint);
+        const document = await fetchIacp(
+          config,
+          live.connection.endpoint,
+          '/openapi.json',
+          live.bearer,
+        );
+        if (
+          operationFingerprint(document, 'POST', '/v1/instances/{instance_id}/console-sessions') !==
+          instanceMaintenanceFingerprints.createConsoleSession
+        ) {
+          rejectUpgrade(rawSocket, 409);
+          return;
+        }
+        remote = await connectIacpConsoleStream(
+          config,
+          live.connection.endpoint,
+          sessionId,
+          live.bearer,
+        );
+        await new Promise<void>((resolveOpen, rejectOpen) => {
+          const timeout = setTimeout(
+            () => rejectOpen(new Error('console handshake timeout')),
+            12_000,
+          );
+          remote!.socket.once('open', () => {
+            clearTimeout(timeout);
+            resolveOpen();
+          });
+          remote!.socket.once('error', (cause) => {
+            clearTimeout(timeout);
+            rejectOpen(cause);
+          });
+        });
+        if (pendingConsoleTickets.get(sessionId) !== pendingTicket) {
+          remote.socket.close();
+          remote.destroy();
+          rejectUpgrade(rawSocket, 410);
+          return;
+        }
+        consoleWss.handleUpgrade(request, rawSocket, head, (browser) => {
+          pendingConsoleTickets.delete(sessionId);
+          const link = {
+            browser,
+            upstream: remote!.socket,
+            destroyAgent: remote!.destroy,
+          };
+          activeConsoleLinks.add(link);
+          const finish = () => {
+            activeConsoleLinks.delete(link);
+            if (browser.readyState === WebSocket.OPEN) browser.close(1000, 'Console closed');
+            if (remote!.socket.readyState === WebSocket.OPEN)
+              remote!.socket.close(1000, 'Portal closed');
+            remote!.destroy();
+          };
+          remote!.socket.send(
+            JSON.stringify({ type: 'auth', ticket: pendingTicket.ticket, cols: 120, rows: 30 }),
+            (cause) => {
+              if (cause) finish();
+            },
+          );
+          browser.on('message', (data, binary) => {
+            if (remote!.socket.readyState !== WebSocket.OPEN) {
+              finish();
+              return;
+            }
+            if (binary) {
+              remote!.socket.send(data, { binary: true });
+              return;
+            }
+            let control: Record<string, unknown>;
+            try {
+              control = JSON.parse(data.toString()) as Record<string, unknown>;
+            } catch {
+              browser.close(1008, 'Invalid terminal control');
+              finish();
+              return;
+            }
+            if (control.type === 'close') {
+              remote!.socket.send(JSON.stringify({ type: 'close' }));
+              finish();
+              return;
+            }
+            if (control.type === 'ping') {
+              remote!.socket.send(JSON.stringify({ type: 'ping' }));
+              return;
+            }
+            if (
+              control.type === 'resize' &&
+              Number.isInteger(control.cols) &&
+              Number.isInteger(control.rows) &&
+              Number(control.cols) >= 10 &&
+              Number(control.cols) <= 500 &&
+              Number(control.rows) >= 5 &&
+              Number(control.rows) <= 300
+            ) {
+              remote!.socket.send(
+                JSON.stringify({ type: 'resize', cols: control.cols, rows: control.rows }),
+              );
+              return;
+            }
+            browser.close(1008, 'Unsupported terminal control');
+            finish();
+          });
+          remote!.socket.on('message', (data, binary) => {
+            if (browser.readyState !== WebSocket.OPEN) return;
+            if (binary) {
+              browser.send(data, { binary: true });
+              return;
+            }
+            let control: Record<string, unknown>;
+            try {
+              control = JSON.parse(data.toString()) as Record<string, unknown>;
+            } catch {
+              return;
+            }
+            if (control.type === 'ready') {
+              if (control.protocol === 'rfb' || Object.hasOwn(control, 'vnc_password')) {
+                browser.send(
+                  JSON.stringify({ type: 'error', code: 'CONSOLE_PROTOCOL_UNSUPPORTED' }),
+                );
+                finish();
+                return;
+              }
+              browser.send(JSON.stringify({ type: 'ready' }));
+            } else if (control.type === 'exit') {
+              const reason =
+                typeof control.reason === 'string' &&
+                ['exit', 'client_closed', 'expired', 'idle', 'revoked', 'error'].includes(
+                  control.reason,
+                )
+                  ? control.reason
+                  : 'error';
+              browser.send(JSON.stringify({ type: 'exit', reason }));
+            } else if (
+              control.type === 'error' &&
+              typeof control.code === 'string' &&
+              /^[A-Z][A-Z0-9_]{1,75}$/u.test(control.code)
+            ) {
+              browser.send(JSON.stringify({ type: 'error', code: control.code }));
+            }
+          });
+          browser.once('close', finish);
+          browser.once('error', finish);
+          remote!.socket.once('close', finish);
+          remote!.socket.once('error', finish);
+        });
+      } catch {
+        remote?.socket.close();
+        remote?.destroy();
+        rejectUpgrade(rawSocket, 502);
+      }
+    })();
+  });
 
   app.get('/api/v2/session', async (request, reply) => {
     const sessionRequest = request as AppRequest;
@@ -1415,13 +1712,363 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     }
   });
 
+  app.post('/api/v2/service-instances/:serviceId/credentials', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const params = domainServiceParamsSchema.safeParse(request.params);
+    const connectionId = connectionIdFromQuery(request);
+    const key = z.uuid().safeParse(request.headers['idempotency-key']);
+    if (!params.success || !connectionId || !key.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'La consulta requiere servicio, conexión e Idempotency-Key válidos.',
+        request,
+      );
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+    if (!(await requireServiceAccess(appRequest, reply, connectionId, params.data.serviceId)))
+      return;
+    try {
+      const item = await retrieveServiceCredentials(
+        database,
+        config,
+        connectionId,
+        params.data.serviceId,
+        key.data,
+      );
+      database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'retrieve-service-credentials',
+          'service:' + params.data.serviceId,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      return reply
+        .header('cache-control', 'no-store, max-age=0')
+        .header('pragma', 'no-cache')
+        .header('expires', '0')
+        .send({ connectionId, item });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.post('/api/v2/instances/:instanceId/applications', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const params = z.object({ instanceId: z.uuid() }).safeParse(request.params);
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    const command = applicationInstallRequest.safeParse(request.body);
+    const key = z.uuid().safeParse(request.headers['idempotency-key']);
+    if (!params.success || !query.success || !command.success || !key.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'La instalación no cumple el contrato de aplicaciones sobre VPS existente.',
+        request,
+      );
+    const { instanceId } = params.data;
+    const { connectionId } = query.data;
+    if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId, true)))
+      return;
+    try {
+      const result = await installApplicationOnInstance(
+        database,
+        config,
+        connectionId,
+        instanceId,
+        command.data,
+        key.data,
+      );
+      database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'application-install-existing',
+          'instance:' + instanceId,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      invalidateConnectionHistory(connectionId);
+      return reply
+        .header('cache-control', 'no-store')
+        .code(202)
+        .send({ connectionId, ...result });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
   const maintenancePath = '/api/v2/instances/:instanceId/maintenance';
+  app.get(maintenancePath + '/console-sessions', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const params = z.object({ instanceId: z.uuid() }).safeParse(request.params);
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    if (!params.success || !query.success)
+      return error(reply, 400, 'INVALID_REQUEST', 'Instancia o conexión inválida.', request);
+    const { instanceId } = params.data;
+    const { connectionId } = query.data;
+    if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId)))
+      return;
+    try {
+      const sessions = await listInstanceConsoleSessions(
+        database,
+        config,
+        connectionId,
+        instanceId,
+      );
+      return reply.header('cache-control', 'no-store').send({ connectionId, sessions });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.post(maintenancePath + '/console-sessions', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const params = z.object({ instanceId: z.uuid() }).safeParse(request.params);
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    const command = consoleSessionRequest.safeParse(request.body);
+    if (!params.success || !query.success || !command.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'La sesión de consola no cumple el contrato.',
+        request,
+      );
+    const { instanceId } = params.data;
+    const { connectionId } = query.data;
+    if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId, true)))
+      return;
+    for (const [key, pending] of pendingConsoleTickets) {
+      if (pending.expiresAt <= Date.now()) pendingConsoleTickets.delete(key);
+    }
+    if (pendingConsoleTickets.size >= 512)
+      return error(
+        reply,
+        503,
+        'CONSOLE_TICKET_CAPACITY',
+        'Hay demasiadas sesiones de consola pendientes.',
+        request,
+      );
+    try {
+      const item = await createInstanceConsoleSession(
+        database,
+        config,
+        connectionId,
+        instanceId,
+        command.data,
+      );
+      const connection = getConnection(database, connectionId);
+      const expiresAt = Date.parse(item.expires_at);
+      if (!connection || !Number.isFinite(expiresAt) || expiresAt <= Date.now())
+        return error(
+          reply,
+          502,
+          'CONSOLE_SESSION_INVALID_EVIDENCE',
+          'IACP no publicó una vigencia válida para la sesión.',
+          request,
+        );
+      const { ticket, ...session } = item;
+      pendingConsoleTickets.set(item.session_id, {
+        connectionId,
+        instanceId,
+        endpoint: connection.endpoint,
+        credentialVersion: connection.credentialVersion,
+        ticket,
+        expiresAt,
+      });
+      const expirationTimer = setTimeout(
+        () => {
+          const pending = pendingConsoleTickets.get(item.session_id);
+          if (pending?.expiresAt === expiresAt) pendingConsoleTickets.delete(item.session_id);
+        },
+        Math.max(0, expiresAt - Date.now()),
+      );
+      expirationTimer.unref();
+      const streamUrl =
+        '/api/v2/instances/' +
+        encodeURIComponent(instanceId) +
+        '/maintenance/console-sessions/' +
+        encodeURIComponent(item.session_id) +
+        '/stream?connectionId=' +
+        encodeURIComponent(connectionId);
+      database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'instance-console-session-create',
+          'instance:' + instanceId + '/session:' + item.session_id,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      return reply
+        .header('cache-control', 'no-store')
+        .code(201)
+        .send({ connectionId, item: { ...session, stream_url: streamUrl } });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.delete(maintenancePath + '/console-sessions/:sessionId', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const params = z
+      .object({ instanceId: z.uuid(), sessionId: z.uuid() })
+      .safeParse(request.params);
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    if (!params.success || !query.success)
+      return error(reply, 400, 'INVALID_REQUEST', 'Instancia o sesión inválida.', request);
+    const { instanceId, sessionId } = params.data;
+    const { connectionId } = query.data;
+    if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId, true)))
+      return;
+    const pending = pendingConsoleTickets.get(sessionId);
+    if (pending?.connectionId === connectionId && pending.instanceId === instanceId)
+      pendingConsoleTickets.delete(sessionId);
+    try {
+      const item = await closeInstanceConsoleSession(
+        database,
+        config,
+        connectionId,
+        instanceId,
+        sessionId,
+      );
+      database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'instance-console-session-close',
+          'instance:' + instanceId + '/session:' + sessionId,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      return reply.header('cache-control', 'no-store').send({ connectionId, item });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.put(maintenancePath + '/root-password', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const params = z.object({ instanceId: z.uuid() }).safeParse(request.params);
+    const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+    const command = rootPasswordRequest.safeParse(request.body);
+    if (!params.success || !query.success || !command.success)
+      return error(reply, 400, 'INVALID_REQUEST', 'La solicitud no cumple el contrato.', request);
+    const { instanceId } = params.data;
+    const { connectionId } = query.data;
+    if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId, true)))
+      return;
+    try {
+      const item = await setInstanceRootPassword(
+        database,
+        config,
+        connectionId,
+        instanceId,
+        command.data,
+      );
+      database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'instance-root-password-change',
+          'instance:' + instanceId,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      return reply.header('cache-control', 'no-store').send({ connectionId, item });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
   for (const view of [
     'capabilities',
     'policy',
     'metrics',
     'snapshots',
     'snapshotOperation',
+    'reinstallImpact',
     'reinstallOperation',
     'sshKeys',
     'firewall',
@@ -1593,6 +2240,9 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
           confirmName: input.confirmName,
           imageId: input.imageId,
           reinstallPublicKey: input.sshPublicKey,
+          reinstallRootPassword: input.rootPassword,
+          retireApplication: input.retireApplication,
+          reinstallApplication: input.application,
         },
       );
       database
@@ -1712,6 +2362,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       'projectVariables',
       'environment',
       'applicationSchema',
+      'applicationRemovalImpact',
       'operation',
     ] as const) {
       if (
@@ -1757,7 +2408,10 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
             return;
           try {
             const { serviceId, operationId, projectName } = params.data;
-            if (
+            if (target === 'service' && route === 'operation') {
+              await requireAdministrator(appRequest, reply, database);
+              if (reply.sent) return;
+            } else if (
               target === 'service' &&
               !(await requireServiceAccess(appRequest, reply, connectionId, serviceId))
             )
@@ -1792,6 +2446,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       ['createProject', projectChange],
       ['updateProject', projectUpdate],
       ['removeProject', projectRemove],
+      ['removeApplication', applicationRemovalRequest],
       ['applyDomain', domainChange],
       ['revokeManagement', domainConfirmationSchema],
     ] as const) {
@@ -2604,6 +3259,29 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
           return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
         if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true)))
           return;
+        const params = domainServiceParamsSchema.safeParse(request.params);
+        if (!params.success)
+          return error(
+            reply,
+            400,
+            'INVALID_SERVICE',
+            'El identificador del servicio no es válido.',
+            request,
+          );
+        const idempotencyKey =
+          action === 'deliver' ? z.uuid().safeParse(request.headers['idempotency-key']) : null;
+        const receipt = request.headers['x-iacp-credential-receipt'];
+        if (
+          action === 'deliver' &&
+          (!idempotencyKey?.success || typeof receipt !== 'string' || receipt.length > 128)
+        )
+          return error(
+            reply,
+            400,
+            'CREDENTIAL_RECEIPT_REQUIRED',
+            'La entrega requiere el recibo de credenciales emitido por IACP y una clave idempotente.',
+            request,
+          );
         if (action === 'delete' && !instanceDeleteRequestSchema.safeParse(request.body).success)
           return error(
             reply,
@@ -2613,13 +3291,14 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
             request,
           );
         try {
-          const { serviceId } = request.params as { serviceId: string };
           const result = await mutateServiceInstance(
             database,
             config,
             connectionId,
-            serviceId,
+            params.data.serviceId,
             action,
+            idempotencyKey?.success ? idempotencyKey.data : undefined,
+            typeof receipt === 'string' ? receipt : undefined,
           );
           await database
             .prepare(
@@ -2629,11 +3308,14 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
               randomUUID(),
               appRequest.sessionUser?.id ?? null,
               action + '-service-instance',
-              'service:' + serviceId,
+              'service:' + params.data.serviceId,
               correlationId(request),
               new Date().toISOString(),
             );
-          return reply.code(result.status === 202 ? 202 : 200).send(result);
+          return reply
+            .header('cache-control', 'no-store')
+            .code(result.status === 202 ? 202 : 200)
+            .send(result);
         } catch (cause) {
           return remoteError(reply, request, cause);
         }
@@ -3307,6 +3989,140 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return reply.send({
         connectionId,
         item,
+      });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get('/api/v2/events/stream', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (request.headers.origin && request.headers.origin !== config.publicOrigin)
+      return error(
+        reply,
+        403,
+        'ORIGIN_REJECTED',
+        'El origen de la solicitud no está permitido.',
+        request,
+      );
+    const query = z
+      .object({
+        connectionId: z.uuid(),
+        after: z.string().max(40).optional(),
+        seconds: z.coerce.number().int().min(1).max(300).default(120),
+      })
+      .strict()
+      .safeParse(request.query);
+    const lastEventHeader = request.headers['last-event-id'];
+    if (!query.success || (lastEventHeader !== undefined && typeof lastEventHeader !== 'string'))
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'El cursor del flujo de eventos es inválido.',
+        request,
+      );
+    const { connectionId, after, seconds } = query.data;
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId))) return;
+
+    const abort = new AbortController();
+    let destroyRemote: (() => Promise<void>) | undefined;
+    let readable: Readable | undefined;
+    let closed = false;
+    const closeStream = () => {
+      if (closed) return;
+      closed = true;
+      abort.abort();
+      readable?.destroy();
+      void destroyRemote?.();
+    };
+    try {
+      const upstream = await openEventStream(database, config, connectionId, {
+        after,
+        lastEventId: typeof lastEventHeader === 'string' ? lastEventHeader : undefined,
+        seconds,
+        signal: abort.signal,
+      });
+      destroyRemote = upstream.destroy;
+      if (!upstream.response.body) throw new Error('IACP no abrió el cuerpo del flujo de eventos.');
+      readable = Readable.fromWeb(upstream.response.body as WebReadableStream<Uint8Array>);
+      reply.hijack();
+      reply.raw.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-store',
+        'x-accel-buffering': 'no',
+        connection: 'keep-alive',
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'same-origin',
+      });
+      reply.raw.once('close', closeStream);
+      readable.once('error', closeStream);
+      readable.pipe(reply.raw);
+    } catch (cause) {
+      closeStream();
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get('/api/v2/events/head', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const query = z.object({ connectionId: z.uuid() }).strict().safeParse(request.query);
+    if (!query.success)
+      return error(reply, 400, 'INVALID_REQUEST', 'Debe indicar una conexión válida.', request);
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!(await requireConnectionAccess(appRequest, reply, database, query.data.connectionId)))
+      return;
+    try {
+      const result = await getEventFeedHead(database, config, query.data.connectionId);
+      return reply.header('cache-control', 'no-store').send({
+        connectionId: query.data.connectionId,
+        ...result,
+      });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get('/api/v2/events/feed', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    const query = z
+      .object({
+        connectionId: z.uuid(),
+        after: z.string().max(40).optional(),
+        limit: z.coerce.number().int().min(1).max(200).default(100),
+      })
+      .strict()
+      .safeParse(request.query);
+    if (!query.success)
+      return error(
+        reply,
+        400,
+        'INVALID_REQUEST',
+        'Los parámetros del feed no son válidos.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!(await requireConnectionAccess(appRequest, reply, database, query.data.connectionId)))
+      return;
+    try {
+      const result = await listEventFeed(database, config, query.data.connectionId, {
+        after: query.data.after,
+        limit: query.data.limit,
+      });
+      return reply.header('cache-control', 'no-store').send({
+        connectionId: query.data.connectionId,
+        ...result,
+        evidence: publishedEvidence(result.items.length),
       });
     } catch (cause) {
       return remoteError(reply, request, cause);

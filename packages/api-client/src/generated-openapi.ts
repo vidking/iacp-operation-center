@@ -96,6 +96,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/audit/requests': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['listRequestAudit'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/domains/availability': {
     parameters: {
       query?: never;
@@ -136,6 +152,54 @@ export interface paths {
       cookie?: never;
     };
     get: operations['listEvents'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/events/feed': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['listEventFeed'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/events/head': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['getEventsHead'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/events/stream': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['streamEvents'];
     put?: never;
     post?: never;
     delete?: never;
@@ -272,6 +336,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/instances/{instance_id}/applications': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['install_application_on_instance_v1_instances__instance_id__applications_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/instances/{instance_id}/capabilities': {
     parameters: {
       query?: never;
@@ -283,6 +363,38 @@ export interface paths {
     put?: never;
     post?: never;
     delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/instances/{instance_id}/console-sessions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['listConsoleSessions'];
+    put?: never;
+    post: operations['createConsoleSession'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/instances/{instance_id}/console-sessions/{session_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['getConsoleSession'];
+    put?: never;
+    post?: never;
+    delete: operations['closeConsoleSession'];
     options?: never;
     head?: never;
     patch?: never;
@@ -576,6 +688,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/instances/{instance_id}/reinstall-impact': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['getReinstallImpact'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/instances/{instance_id}/reinstall/{operation_id}': {
     parameters: {
       query?: never;
@@ -585,6 +713,22 @@ export interface paths {
     };
     get: operations['getReinstall'];
     put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/instances/{instance_id}/root-password': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations['setInstanceRootPassword'];
     post?: never;
     delete?: never;
     options?: never;
@@ -875,6 +1019,22 @@ export interface paths {
     put?: never;
     post?: never;
     delete: operations['delete_service_instance_v1_service_instances__service_id__delete'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/application/removal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['application_removal_impact_v1_service_instances__service_id__application_removal_get'];
+    put?: never;
+    post: operations['remove_application_v1_service_instances__service_id__application_removal_post'];
+    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -1599,6 +1759,8 @@ export interface components {
       /** Channels */
       channels?: components['schemas']['AgentChannelConfiguration'][];
       model: components['schemas']['AgentBootstrapModel'];
+      /** Web Username */
+      web_username?: string | null;
       wizard?: components['schemas']['AgentWizardContext'];
     };
     /** AgentBootstrapModel */
@@ -1853,6 +2015,20 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    /** ApplicationInstallRequest */
+    ApplicationInstallRequest: {
+      /**
+       * Application Id
+       * @enum {string}
+       */
+      application_id: 'nextcloud' | 'n8n' | 'hermes' | 'openclaw';
+      configuration?: components['schemas']['ApplicationConfiguration'];
+      management?: components['schemas']['ManagementConfiguration'];
+      publication?: components['schemas']['PublicationRequest'] | null;
+      /** Router Reference */
+      router_reference?: string | null;
+      secrets?: components['schemas']['ApplicationSecrets'];
+    };
     /** ApplicationReleaseRequest */
     ApplicationReleaseRequest: {
       /**
@@ -1862,6 +2038,16 @@ export interface components {
       action: 'update' | 'rollback';
       /** Target Recipe */
       target_recipe: string;
+    };
+    /** ApplicationRemovalRequest */
+    ApplicationRemovalRequest: {
+      /** Confirm Service Id */
+      confirm_service_id: string;
+      /**
+       * Delete Data
+       * @default true
+       */
+      delete_data: boolean;
     };
     /** ApplicationSecrets */
     ApplicationSecrets: {
@@ -1879,6 +2065,8 @@ export interface components {
       slack_bot_token?: string | null;
       /** Telegram Bot Token */
       telegram_bot_token?: string | null;
+      /** Web Password */
+      web_password?: string | null;
       /** Whatsapp Cloud Access Token */
       whatsapp_cloud_access_token?: string | null;
       /** Whatsapp Cloud App Secret */
@@ -1999,6 +2187,26 @@ export interface components {
     Consent: {
       /** Signature */
       signature: string;
+    };
+    /** ConsoleSessionRequest */
+    ConsoleSessionRequest: {
+      /** Container */
+      container?: string | null;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'vps' | 'container' | 'recovery';
+      /**
+       * Return To Host
+       * @default false
+       */
+      return_to_host: boolean;
+      /**
+       * Ttl Seconds
+       * @default 900
+       */
+      ttl_seconds: number;
     };
     /** CredentialCapability */
     CredentialCapability: {
@@ -2740,6 +2948,9 @@ export interface components {
         | 'logs'
         | 'monitoring'
         | 'environment-secret-reveal'
+        | 'application-lifecycle'
+        | 'console-vps'
+        | 'console-container'
       )[];
     };
     /** Offer */
@@ -3010,6 +3221,20 @@ export interface components {
       /** Web Access Status */
       web_access_status: string;
     };
+    /** RebuildRequest */
+    RebuildRequest: {
+      access: components['schemas']['AccessRequest'];
+      application?: components['schemas']['ApplicationInstallRequest'] | null;
+      /** Confirm Name */
+      confirm_name: string;
+      /** Image Id */
+      image_id?: string | null;
+      /**
+       * Retire Application
+       * @default false
+       */
+      retire_application: boolean;
+    };
     /** Receipt */
     Receipt: {
       /** Evidence */
@@ -3039,12 +3264,18 @@ export interface components {
        * @constant
        */
       action: 'reinstall';
+      /** Application Error */
+      application_error?: string | null;
+      /** Application Service Id */
+      application_service_id?: string | null;
       /** Created At */
       created_at: string;
       /** Error */
       error: string;
       /** Finished At */
       finished_at: string | null;
+      /** Retired Service Ids */
+      retired_service_ids?: string[];
       /** Snapshot Name */
       snapshot_name: string;
       /** Snapshot Operation Id */
@@ -3054,14 +3285,6 @@ export interface components {
        * @enum {string}
        */
       status: 'queued' | 'running' | 'succeeded' | 'failed';
-    };
-    /** ReinstallRequest */
-    ReinstallRequest: {
-      access: components['schemas']['AccessRequest'];
-      /** Confirm Name */
-      confirm_name: string;
-      /** Image Id */
-      image_id?: string | null;
     };
     /** ReleaseCapability */
     ReleaseCapability: {
@@ -3109,6 +3332,14 @@ export interface components {
       target_validation_scope: string;
       /** Target Version */
       target_version: string;
+    };
+    /** RootPasswordRequest */
+    RootPasswordRequest: {
+      /**
+       * Root Password
+       * Format: password
+       */
+      root_password: string;
     };
     /** ServiceCreateRequest */
     ServiceCreateRequest: {
@@ -3351,6 +3582,38 @@ export interface operations {
       };
     };
   };
+  listRequestAudit: {
+    parameters: {
+      query?: {
+        after?: number;
+        category?: string | null;
+        limit?: number;
+        resource_id?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   domain_availability_v1_domains_availability_get: {
     parameters: {
       query: {
@@ -3409,6 +3672,87 @@ export interface operations {
         sort?: 'asc' | 'desc';
       };
       header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listEventFeed: {
+    parameters: {
+      query?: {
+        after?: string | null;
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  getEventsHead: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+    };
+  };
+  streamEvents: {
+    parameters: {
+      query?: {
+        after?: string | null;
+        seconds?: number;
+      };
+      header?: {
+        'Last-Event-ID'?: string | null;
+      };
       path?: never;
       cookie?: never;
     };
@@ -3741,6 +4085,41 @@ export interface operations {
       };
     };
   };
+  install_application_on_instance_v1_instances__instance_id__applications_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string | null;
+      };
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApplicationInstallRequest'];
+      };
+    };
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   getInstanceCapabilities: {
     parameters: {
       query?: never;
@@ -3766,6 +4145,128 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MaintenanceError'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  listConsoleSessions: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  createConsoleSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ConsoleSessionRequest'];
+      };
+    };
+    responses: {
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  getConsoleSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  closeConsoleSession: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+        session_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
         };
       };
       422: {
@@ -4615,7 +5116,7 @@ export interface operations {
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['ReinstallRequest'];
+        'application/json': components['schemas']['RebuildRequest'];
       };
     };
     responses: {
@@ -4661,6 +5162,35 @@ export interface operations {
       };
     };
   };
+  getReinstallImpact: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   getReinstall: {
     parameters: {
       query?: never;
@@ -4687,6 +5217,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MaintenanceError'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  setInstanceRootPassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RootPasswordRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
         };
       };
       422: {
@@ -5342,6 +5905,70 @@ export interface operations {
       cookie?: never;
     };
     requestBody?: never;
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  application_removal_impact_v1_service_instances__service_id__application_removal_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  remove_application_v1_service_instances__service_id__application_removal_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string | null;
+      };
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApplicationRemovalRequest'];
+      };
+    };
     responses: {
       202: {
         headers: {

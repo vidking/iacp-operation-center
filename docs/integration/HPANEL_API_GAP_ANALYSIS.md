@@ -1,6 +1,16 @@
 # Matriz de paridad de administración de VPS
 
-## Sincronización DEV actual · `ac55c30` (18 de diciembre de 2026)
+## RC26 · integración tras certificación física IACP (18 de diciembre de 2026)
+
+DEV publica 107 rutas/129 operaciones; el SHA-256 del OpenAPI es `90b3a86b65a4ecf4c2eda35561b32e1e992ca40c94189cfbb77296f200ceced3`, idéntico a `IACP_DEV_OPENAPI_2026-12-18_RC26_2b0b6e7.json`. La ruta pública `/health/live` responde `alive` y no devuelve revisión de build. La rama `feat/plataforma-integral-dev` está en `f4c13d7`; el delta desde `2b0b6e7` son siete archivos de documentación/herramientas de certificación, sin drift de OpenAPI ni endpoint nuevo desplegado.
+
+IACP reporta 102/102 comprobaciones físicas para n8n, Nextcloud, Hermes y OpenClaw en la campaña `20261218125640`: entorno, mutación/revelación de secretos, reinicio/verificación, dos proyectos Docker por servicio y SSH externo. Esa evidencia certifica al Control Plane; no equivale a ejecutar cambios desde la GUI IACoC. La comparación por capacidad, pantallas, cliente/BFF, pruebas del consumidor y brechas está en [RC26_IACP_CERTIFICATION_CROSSWALK.md](RC26_IACP_CERTIFICATION_CROSSWALK.md).
+
+El RC26 reconcilia las operaciones de instalación en KVM existente, preview/eliminación de aplicación y preview de reinstalación como integradas en el cliente, BFF y superficies de producto. `POST …/credentials` queda como integración parcial porque su respuesta OpenAPI todavía es `{}`. `./scripts/integration-matrix.mjs --check` verifica que la matriz publicada coincida con las 129 operaciones del snapshot.
+
+La campaña mutativa desde IACoC y la validación Chromium LIVE no se ejecutaron: los recursos previos de DEV ya habían sido limpiados. E2E del wizard cubre los cuatro productos con respuestas interceptadas; solo es `MOCK_E2E_PASS`. No atribuir `LIVE_GUI_MUTATION_PASS` ni `PHYSICAL_PASS` al consumidor.
+
+## Registro RC25 · sincronización DEV en `ac55c30` (18 de diciembre de 2026)
 
 El runtime DEV respondió HTTP 200 con `X-IACP-Build-Revision: ac55c300dfba9cce484099a6604a1c31d2ea74c8`. El OpenAPI actual publica 97 rutas y 116 operaciones; SHA-256 `25bc363aec8ec88e8d7de37c229becab3279dd8e399a6c3231de575310a25bdd`. La ref local de solo lectura `origin/feat/plataforma-integral-dev` apunta al mismo commit. La secuencia reciente incluye `e00f711` (reconciliación de timeout de entorno), `2b67ee1` (QGA ASCII) y `ac55c30` (revelación individual de secreto recuperable). Las ramas de desarrollo no se consideran runtime salvo que coincidan con la revisión anunciada por DEV.
 

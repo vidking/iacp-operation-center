@@ -95,6 +95,72 @@ export function useSession() {
   });
 }
 
+export function useLiveIacpEventSignals(connectionId: string | null, enabled: boolean) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!connectionId || !enabled || typeof window === 'undefined' || !window.EventSource) return;
+    let disposed = false;
+    let stream: EventSource | undefined;
+    let cursor: string | undefined;
+    let hasOpened = false;
+    let recoveryQueue = Promise.resolve();
+    const refreshResourceViews = () =>
+      queryClient.invalidateQueries({
+        predicate: (query) => query.queryKey.some((part) => part === connectionId),
+      });
+    const recoverFeed = () => {
+      recoveryQueue = recoveryQueue
+        .then(async () => {
+          if (disposed || !cursor) return;
+          let changed = false;
+          for (;;) {
+            const page = await apiClient.eventFeed(connectionId, { after: cursor, limit: 200 });
+            changed ||= page.items.length > 0;
+            if (page.next === cursor) break;
+            cursor = page.next;
+            if (!page.hasMore) break;
+          }
+          if (changed && !disposed) await refreshResourceViews();
+        })
+        .catch(() => {
+          // The event channel is only a change signal; existing REST queries keep their polling and retry rules.
+        });
+    };
+    const connect = async () => {
+      try {
+        const head = await apiClient.eventFeedHead(connectionId);
+        if (disposed) return;
+        cursor = head.cursor;
+        const params = new URLSearchParams({
+          connectionId,
+          after: head.cursor,
+          seconds: '120',
+        });
+        stream = new EventSource('/api/v2/events/stream?' + params.toString());
+        stream.addEventListener('open', () => {
+          if (hasOpened) recoverFeed();
+          hasOpened = true;
+        });
+        const onChange = () => {
+          if (disposed) return;
+          void refreshResourceViews();
+          recoverFeed();
+        };
+        stream.addEventListener('operation', onChange);
+        stream.addEventListener('service', onChange);
+        stream.addEventListener('reconnect', onChange);
+      } catch {
+        // Regular REST queries remain authoritative if event discovery or SSE is unavailable.
+      }
+    };
+    void connect();
+    return () => {
+      disposed = true;
+      stream?.close();
+    };
+  }, [connectionId, enabled, queryClient]);
+}
+
 export function useOverview(enabled: boolean) {
   return useRemoteQuery({
     queryKey: ['overview'],
@@ -686,6 +752,7 @@ export function useManagementRead(
     | 'projectVariables'
     | 'environment'
     | 'applicationSchema'
+    | 'applicationRemovalImpact'
     | 'operation',
   enabled: boolean,
   operationId?: string,
@@ -741,6 +808,7 @@ export function useInstanceMaintenance(
     | 'metrics'
     | 'snapshots'
     | 'snapshotOperation'
+    | 'reinstallImpact'
     | 'reinstallOperation'
     | 'sshKeys'
     | 'firewall',

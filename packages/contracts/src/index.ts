@@ -823,6 +823,10 @@ const bootstrap = z
       })
       .strict(),
     channels: z.array(channel).max(5).optional(),
+    web_username: z
+      .string()
+      .regex(/^[a-z][a-z0-9_.-]{2,31}$/)
+      .optional(),
     wizard: z
       .object({
         step: z
@@ -899,6 +903,12 @@ const secrets = z
       .regex(/[a-z]/)
       .regex(/[A-Z]/)
       .regex(/[0-9]/)
+      .optional(),
+    web_password: z
+      .string()
+      .min(12)
+      .max(128)
+      .regex(/^[\x21-\x26\x28-\x5B\x5D-\x7E]+$/)
       .optional(),
   })
   .strict();
@@ -986,6 +996,13 @@ export const serviceCreateRequestSchema = z
       reject('configuration', 'Los datos del propietario de n8n se indican juntos.');
     if (provided.admin_password && app !== 'nextcloud')
       reject('secrets', 'La contraseña de administrador aplica a Nextcloud.');
+    if (provided.web_password && !['hermes', 'openclaw'].includes(app))
+      reject('secrets', 'La contraseña de acceso web aplica únicamente a Hermes y OpenClaw.');
+    if (config.agent_bootstrap?.web_username && !['hermes', 'openclaw'].includes(app))
+      reject(
+        'configuration.agent_bootstrap.web_username',
+        'El usuario web aplica únicamente a Hermes y OpenClaw.',
+      );
     if (!isWebApplication(app) && !agent)
       reject('configuration', 'Se requiere el bootstrap de agente publicado en el catálogo.');
     if (

@@ -14,8 +14,14 @@ export const instanceMaintenanceFingerprints = {
   addFirewallRule: '4edab14cc0fe8dddb04b67de40c59a8c28da666f032bddeec8f421f50883a707',
   updateFirewallRule: 'bf023473cc8d002938aa0e30dac54e583be39e0782a21866b86fdfe21219b7f6',
   removeFirewallRule: 'c3fbe3c56d186b24116b58e6ba9b744a2ea1ed524b52365e87cc28f97cb26f7e',
-  reinstall: 'adc43b826840ed42e4d5d45b695910b73f7396d41c5eeffc03c6ea49a194e808',
-  reinstallOperation: '0cdfba4f43f4e73a2f4ba6130dd38a4cf31cb98e410989d94bb1c51fd48a22f5',
+  reinstall: '5269d5a3b086124fdd3ed1249deda1b07972c92ef0e4c2e7cddbc6641c20a5dc',
+  reinstallImpact: 'bab932c8e19144cd5c36816e523d1989cd645e2328b6a9e6ab4902967ac92865',
+  reinstallOperation: '1c1cbffe812a649cea08482fe83b9c0ed4162e78501a5c50cceefb361598655a',
+  consoleSessions: 'f0b8d465ce5c36404db48e0d86a74e08384ef945298b22ca24d97c2aa4da09d7',
+  createConsoleSession: '18ba1ac611177d03f3dd55275337d7e7fb0710aa5d544de1aa1b67f6eabcccea',
+  consoleSession: 'ef4ec7f530cc9e0c7c2a3dc06967631b843ec5c4bac6f7b0c4ba06a62b85f991',
+  closeConsoleSession: '1bac20db94495cde5b5673f35869a5d6fa0ee05c2d2b95ececbdeeb8b6f90b8b',
+  setRootPassword: '2d8245f316365556fd06dc50b9d505f082274825c13fde20a28a4c314967a891',
 } as const;
 
 export const typedFirewallFingerprints: Partial<

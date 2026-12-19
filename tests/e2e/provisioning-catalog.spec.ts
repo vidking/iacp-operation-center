@@ -913,6 +913,140 @@ test('a model field without IACP-published choices never becomes free text', asy
   await expect(page.getByText(/No se acepta un identificador personalizado/)).toBeVisible();
 });
 
+test('el wizard muestra configuración de acceso publicada y separa SSH, aplicación y proveedor', async ({
+  page,
+}) => {
+  await page.route('**/api/v2/openapi**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        document: JSON.parse(
+          readFileSync(
+            new URL(
+              '../../docs/audits/IACP_DEV_OPENAPI_2026-12-18_OWNER_ADMIN.json',
+              import.meta.url,
+            ),
+            'utf8',
+          ),
+        ),
+      },
+    }),
+  );
+  const products = catalogApplications
+    .filter((item) => ['hermes', 'openclaw', 'n8n', 'nextcloud'].includes(item.application_id))
+    .map((item) => {
+      const schema = JSON.parse(JSON.stringify(item.ui_schema)) as Record<string, unknown>;
+      const groups = schema.groups as Record<string, unknown>[];
+      const applicationGroup = groups.find((group) => group.id === 'application');
+      if (!applicationGroup || !Array.isArray(applicationGroup.fields))
+        throw new Error('The product fixture must publish an application field group.');
+      const fields = applicationGroup.fields as Record<string, unknown>[];
+      if (item.application_id === 'hermes' || item.application_id === 'openclaw') {
+        fields.push(
+          {
+            path: 'configuration.agent_bootstrap.web_username',
+            type: 'text',
+            label: 'Usuario de la interfaz web',
+            default: 'administrador',
+          },
+          {
+            path: 'secrets.web_password',
+            type: 'secret',
+            label: 'Contraseña de la interfaz web',
+            generate_if_empty: true,
+          },
+        );
+      } else if (item.application_id === 'n8n') {
+        fields.push(
+          { path: 'configuration.owner_email', type: 'text', label: 'Correo del propietario' },
+          { path: 'secrets.owner_password', type: 'secret', label: 'Contraseña inicial' },
+        );
+      } else {
+        fields.push(
+          { path: 'configuration.admin_user', type: 'text', label: 'Usuario administrador' },
+          { path: 'secrets.admin_password', type: 'secret', label: 'Contraseña inicial' },
+        );
+      }
+      const webFields =
+        item.application_id === 'hermes' || item.application_id === 'openclaw'
+          ? ['access_url', 'web_username', 'web_password', 'gateway_token']
+          : item.application_id === 'n8n'
+            ? ['owner_email', 'owner_password']
+            : ['admin_user', 'admin_password'];
+      return {
+        ...item,
+        ui_schema: schema,
+        delivery_schema: {
+          method: 'POST',
+          path: '/v1/service-instances/{service_id}/credentials',
+          idempotency_key_required: true,
+          receipt_field: 'credential_receipt',
+          web_fields: webFields,
+        },
+      };
+    });
+  await page.unroute('**/api/v2/applications**');
+  await page.route('**/api/v2/applications**', (route) =>
+    route.fulfill({ json: { connectionId: connection.id, catalogVersion: 44, items: products } }),
+  );
+
+  for (const productId of ['hermes', 'openclaw', 'n8n', 'nextcloud']) {
+    const password = `fixture-${productId}-application-password`;
+    await page.goto('/app/marketplace');
+    await chooseProduct(page, productId);
+    await page.getByLabel('Instance name').fill(`qa-${productId}-access`);
+    await page.getByLabel('Network profile').selectOption('lab_dhcp');
+    await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST access@example.invalid');
+    await page.getByRole('button', { name: 'Continue' }).click();
+
+    if (productId === 'hermes' || productId === 'openclaw') {
+      await page.getByRole('button', { name: /OpenAI Codex/ }).click();
+      await page.locator('.agent-model-picker select').selectOption('codex-fixture');
+      await page.getByLabel('Nombre del agente').fill(`Agente ${productId}`);
+      await page.getByLabel('Usuario de la interfaz web').fill('equipo.portal');
+      const webPassword = page.getByLabel('Contraseña de la interfaz web');
+      if (productId === 'hermes') {
+        await expect(webPassword).not.toHaveAttribute('required', '');
+      } else {
+        await webPassword.fill(password);
+      }
+    } else if (productId === 'n8n') {
+      await page.getByLabel('Administrator email').fill('owner@example.invalid');
+      await page.getByLabel('Correo del propietario').fill('owner@example.invalid');
+      await page.getByLabel('Contraseña inicial').fill(password);
+    } else {
+      await page.getByLabel('Administrator email').fill('admin@example.invalid');
+      await page.getByLabel('Usuario administrador').fill('admin-portal');
+      await page.getByLabel('Contraseña inicial').fill(password);
+    }
+
+    const review = page.getByTestId('wizard-review-stage');
+    if (!(await review.count()))
+      await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
+    await expect(review).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Credenciales del producto y del VPS' }),
+    ).toBeVisible();
+    await expect(page.getByText('ACCESO AL VPS · SSH')).toBeVisible();
+    await expect(page.getByText('ACCESO A LA APLICACIÓN')).toBeVisible();
+    await expect(page.getByText(/Entrega de credenciales publicada por IACP/)).toBeVisible();
+    await expect(page.getByTestId('deploy-button')).toBeEnabled();
+    if (productId === 'hermes')
+      await expect(
+        page.getByText(/IACP lo genera si se deja vacío y lo entrega una vez/),
+      ).toBeVisible();
+    await expect(page.getByText(password, { exact: true })).toHaveCount(0);
+    await expect(page.locator('.technical-request-preview')).not.toContainText(password);
+    const browserStorage = await page.evaluate(() =>
+      JSON.stringify({
+        local: Object.entries(localStorage),
+        session: Object.entries(sessionStorage),
+      }),
+    );
+    expect(browserStorage).not.toContain(password);
+  }
+});
+
 test('confirmed LIVE DEV connection remains usable when IACP does not publish tenant_id', async ({
   page,
 }) => {

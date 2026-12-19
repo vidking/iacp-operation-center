@@ -6,6 +6,7 @@ import {
   displayDependencyState,
   displayPublishedValue,
   instanceProvisionRequestSchema,
+  serviceCreateRequestSchema,
   applicationProvisioningImages,
   isProvisionableApplicationId,
   publishedManagementModes,
@@ -19,6 +20,43 @@ import {
 } from './index';
 
 describe('contratos de datos publicados', () => {
+  it('acepta las credenciales web publicadas para Hermes y OpenClaw y las rechaza en web apps', () => {
+    const agent = {
+      model: {
+        provider: 'openai-codex',
+        model_id: 'gpt-5.6-luna',
+        auth_mode: 'oauth',
+      },
+      agent: { display_name: 'Agente QA', language: 'es-CR', timezone: 'America/Costa_Rica' },
+      web_username: 'equipo.web',
+    };
+    const request = {
+      connectionId: '90e7d6fa-dada-4d9e-93cb-d24dcf3e9cb8',
+      application_id: 'hermes',
+      instance: {
+        name: 'agente-qa',
+        plan_id: 'kvm-2',
+        image_id: 'ubuntu-2404',
+        access: { root_password: 'root-password-fixture', ssh_public_keys: [] },
+      },
+      configuration: { agent_bootstrap: agent },
+      secrets: { web_password: 'AveryStrong42-credential' },
+    };
+    expect(serviceCreateRequestSchema.safeParse(request).success).toBe(true);
+    expect(
+      serviceCreateRequestSchema.safeParse({ ...request, application_id: 'openclaw' }).success,
+    ).toBe(true);
+    expect(
+      serviceCreateRequestSchema.safeParse({ ...request, application_id: 'n8n' }).success,
+    ).toBe(false);
+    expect(
+      serviceCreateRequestSchema.safeParse({
+        ...request,
+        secrets: { web_password: "Invalid ' password" },
+      }).success,
+    ).toBe(false);
+  });
+
   it('valida las ofertas de consentimiento del propietario según la acción', () => {
     expect(
       ownerActionOfferSchema.safeParse({

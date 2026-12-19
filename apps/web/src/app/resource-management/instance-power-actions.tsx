@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiClient } from '@iacoc/api-client';
-import { Power, PowerOff, RefreshCw, TerminalSquare, Trash2 } from 'lucide-react';
+import { Power, PowerOff, RefreshCw, Trash2 } from 'lucide-react';
 import { DetailModal } from '../components';
+import { InstanceConsole } from './instance-console';
 import { statusLabel } from '../format';
 import { findRemoteIdentifier, remoteText } from '../provisioning/model';
 import {
@@ -52,6 +53,7 @@ export function InstancePowerActions({
   const related = useServiceInstancesForInstance(connectionId, instanceId, connectionAllowed);
   const [operationId, setOperationId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -88,13 +90,32 @@ export function InstancePowerActions({
   const paths = contract.data?.document?.paths as
     Record<string, Record<string, unknown>> | undefined;
   const deletePublished = Boolean(paths?.['/v1/instances/{instance_id}']?.delete);
+  const consolePublished = Boolean(paths?.['/v1/instances/{instance_id}/console-sessions']?.post);
   const powerPublished = (action: (typeof powerActions)[number]['name']) =>
     Boolean(paths?.[`/v1/instances/{instance_id}/power/${action}`]?.post);
-  const operationPending = Boolean(operationId && !settled);
-  const actionPending = busy || operationPending || uncertain || powerBlocked;
+  const operationPending = Boolean(operationId && !settled && !operation.isError);
+  const resultUncertain = uncertain || Boolean(operationId && operation.isError);
+  const actionPending = busy || operationPending || resultUncertain || powerBlocked;
+  const remoteAction = String(operation.data?.item.action ?? '').toLowerCase();
+  const operationActionLabel =
+    pendingAction ||
+    ({
+      start: 'Encendido',
+      shutdown: 'Apagado',
+      reboot: 'Reinicio',
+      destroy: 'Eliminación del VPS',
+    }[remoteAction] ??
+      'Operación del VPS');
 
   useEffect(() => {
     if (!settled) return;
+    setPendingAction('');
+    setUncertain(false);
+    setNotice(
+      operationStatus === 'failed'
+        ? 'IACP informó que la operación no se completó. Revisa el detalle y el estado actual del VPS.'
+        : 'IACP confirmó el resultado de la operación. El estado del VPS se actualizó.',
+    );
     for (const key of [
       'instance',
       'instance-detail',
@@ -107,7 +128,14 @@ export function InstancePowerActions({
       'resource-management',
     ])
       void queryClient.invalidateQueries({ queryKey: [key, connectionId] });
-  }, [connectionId, queryClient, settled]);
+  }, [connectionId, operationStatus, queryClient, settled]);
+
+  useEffect(() => {
+    if (operationId && operation.isError) {
+      setPendingAction('');
+      setUncertain(true);
+    }
+  }, [operation.isError, operationId]);
 
   const permissionReason = !connectionAllowed
     ? 'La conexión activa no permite operar este recurso desde el portal.'
@@ -128,6 +156,21 @@ export function InstancePowerActions({
     : contract.isError
       ? 'No se pudo verificar el contrato de ciclo de vida.'
       : undefined;
+  const terminalReason = permissionReason
+    ? permissionReason
+    : contractReason
+      ? contractReason
+      : !consolePublished
+        ? 'IACP no publica sesiones de consola compatibles para esta conexión.'
+        : !lifecycleReady
+          ? 'IACP todavía no confirma que el VPS esté listo para abrir una consola.'
+          : power.isPending
+            ? 'Consultando el estado de energía publicado por IACP.'
+            : power.isError
+              ? 'No se pudo verificar el estado del VPS.'
+              : powerState !== 'running'
+                ? 'Enciende el VPS antes de abrir la consola web.'
+                : undefined;
 
   async function requestPower(action: (typeof powerActions)[number]) {
     if (
@@ -141,6 +184,7 @@ export function InstancePowerActions({
       return;
     if (!window.confirm(`¿${action.label} el VPS ${resolvedName || instanceId}?`)) return;
     setBusy(true);
+    setPendingAction(action.label);
     setNotice('');
     setError('');
     try {
@@ -153,13 +197,10 @@ export function InstancePowerActions({
       const id = findRemoteIdentifier(response.result, ['operation_id', 'operationId', 'job_id']);
       setOperationId(id);
       setUncertain(!id);
-      setNotice(
-        id
-          ? `IACP aceptó ${action.label.toLowerCase()}. Se está verificando el resultado.`
-          : 'IACP aceptó la solicitud sin publicar el identificador de operación. Revisa Actividad antes de repetirla.',
-      );
+      if (!id) setPendingAction('');
       void power.refetch();
     } catch (cause) {
+      setPendingAction('');
       setError(
         cause instanceof ApiError
           ? `${cause.message}${cause.code ? ` · ${cause.code}` : ''}`
@@ -192,13 +233,14 @@ export function InstancePowerActions({
                       ? 'Consultando el estado de energía en IACP.'
                       : !cleanupWithoutPower && powerState !== 'stopped'
                         ? 'Apaga el VPS y espera a que IACP confirme que está apagado.'
-                        : operationPending || uncertain
+                        : operationPending || resultUncertain
                           ? 'Hay una operación en curso o incierta. Revisa Actividad antes de continuar.'
                           : undefined;
 
   async function removeResource() {
     if (!csrf || deleteReason || confirmName !== resolvedName || actionPending) return;
     setBusy(true);
+    setPendingAction(cleanupWithoutPower ? 'Limpieza de provisión' : 'Eliminación del VPS');
     setNotice('');
     setError('');
     try {
@@ -214,13 +256,7 @@ export function InstancePowerActions({
       setUncertain(!id);
       setDeleteOpen(false);
       setConfirmName('');
-      setNotice(
-        id
-          ? cleanupWithoutPower
-            ? 'IACP aceptó la limpieza de la provisión. Se está siguiendo el resultado y se actualizará el inventario.'
-            : 'IACP aceptó la eliminación. Se está siguiendo la operación y se actualizará el inventario.'
-          : 'IACP aceptó la solicitud sin identificar la operación. Revisa Actividad antes de repetirla.',
-      );
+      if (!id) setPendingAction('');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['instance', connectionId, instanceId] }),
         queryClient.invalidateQueries({ queryKey: ['instance-power', connectionId, instanceId] }),
@@ -232,6 +268,7 @@ export function InstancePowerActions({
         }),
       ]);
     } catch (cause) {
+      setPendingAction('');
       const known = cause instanceof ApiError && cause.status >= 400 && cause.status < 500;
       setUncertain(!known);
       setError(
@@ -266,7 +303,7 @@ export function InstancePowerActions({
         <div className="resource-action-buttons">
           {powerActions.map((action) => {
             const Icon = action.icon;
-            const reason =
+            const unavailableReason =
               permissionReason ??
               stateReason ??
               contractReason ??
@@ -279,59 +316,86 @@ export function InstancePowerActions({
                       ? 'El VPS ya está encendido o su estado no permite iniciarlo.'
                       : 'Esta acción solo está disponible cuando el VPS está encendido.'
                   : undefined);
+            const reason =
+              unavailableReason ?? (actionPending ? 'IACP está procesando otra operación.' : '');
+            const reasonId = `vps-${instanceId}-${action.name}-reason`;
             return (
-              <span className="resource-power-action" key={action.name}>
+              <span
+                className="resource-power-action"
+                key={action.name}
+                tabIndex={reason ? 0 : -1}
+                role={reason ? 'group' : undefined}
+                aria-label={reason ? `${action.label} no disponible` : undefined}
+                aria-describedby={reason ? reasonId : undefined}
+                title={reason || undefined}
+              >
                 <button
                   type="button"
-                  className="button button-small"
-                  title={reason}
-                  aria-describedby={reason ? `vps-${action.name}-reason` : undefined}
-                  disabled={Boolean(reason || actionPending)}
+                  className={`button button-small ${action.name === 'start' ? 'button-primary' : ''}`}
+                  disabled={Boolean(unavailableReason || actionPending)}
                   onClick={() => void requestPower(action)}
                 >
                   <Icon size={15} /> {action.label}
                 </button>
-                {reason && <small id={`vps-${action.name}-reason`}>{reason}</small>}
+                {reason ? (
+                  <span className="resource-action-tooltip" role="tooltip" id={reasonId}>
+                    {reason}
+                  </span>
+                ) : null}
               </span>
             );
           })}
-          <span className="resource-terminal-action">
+          <InstanceConsole
+            connectionId={connectionId}
+            instanceId={instanceId}
+            csrf={csrf}
+            disabledReason={terminalReason}
+          />
+          <span
+            className="resource-destructive-action"
+            tabIndex={deleteReason || actionPending ? 0 : -1}
+            role={deleteReason || actionPending ? 'group' : undefined}
+            aria-label={deleteReason || actionPending ? 'Eliminar VPS no disponible' : undefined}
+            aria-describedby={
+              deleteReason || actionPending ? `vps-${instanceId}-delete-reason` : undefined
+            }
+            title={
+              deleteReason || (actionPending ? 'IACP está procesando otra operación.' : undefined)
+            }
+          >
             <button
               type="button"
-              className="button button-small"
-              disabled
-              aria-describedby="vps-terminal-reason"
-              title="IACP no publica una sesión de terminal web para este VPS."
+              className="button button-small button-danger"
+              disabled={Boolean(deleteReason || actionPending)}
+              onClick={() => setDeleteOpen(true)}
             >
-              <TerminalSquare size={15} /> Terminal
+              <Trash2 size={15} /> Eliminar VPS
             </button>
-            <small id="vps-terminal-reason">
-              IACP no publica sesiones de terminal web para esta instancia.
-            </small>
+            {deleteReason || actionPending ? (
+              <span
+                className="resource-action-tooltip"
+                role="tooltip"
+                id={`vps-${instanceId}-delete-reason`}
+              >
+                {deleteReason || 'IACP está procesando otra operación.'}
+              </span>
+            ) : null}
           </span>
-          <button
-            type="button"
-            className="button button-small button-danger"
-            disabled={Boolean(deleteReason || actionPending)}
-            title={deleteReason}
-            aria-describedby="vps-delete-reason"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 size={15} /> Eliminar
-          </button>
         </div>
-        <p className="resource-action-reason" aria-live="polite">
-          {deleteReason
-            ? `Eliminar: ${deleteReason}`
-            : powerBlocked
-              ? 'IACP mantiene restringidas las acciones mientras exista una operación activa.'
-              : ''}
-        </p>
-        {notice && (
+        {busy || operationPending || resultUncertain ? (
+          <p className="resource-action-progress" role="status" aria-live="polite">
+            {busy
+              ? `Enviando ${pendingAction || 'la acción'} a IACP…`
+              : operationPending
+                ? `IACP procesa ${operationActionLabel.toLowerCase()} · ${statusLabel(operationStatus || 'pending')}.`
+                : `No se pudo confirmar el resultado de ${operationActionLabel.toLowerCase()}. Revisa Actividad antes de volver a intentarlo.`}
+          </p>
+        ) : null}
+        {notice && !busy && !operationPending && !resultUncertain ? (
           <p className="resource-action-feedback" role="status">
             {notice}
           </p>
-        )}
+        ) : null}
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -354,14 +418,6 @@ export function InstancePowerActions({
             )}
           </details>
         )}
-        {uncertain && !operationId && (
-          <p className="resource-action-feedback" role="status">
-            No se repetirá automáticamente una solicitud sin identificador de operación.
-          </p>
-        )}
-        <span className="visually-hidden" id="vps-delete-reason">
-          {deleteReason ?? 'Eliminar el VPS y las aplicaciones asociadas'}
-        </span>
       </section>
 
       <DetailModal

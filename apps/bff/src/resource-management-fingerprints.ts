@@ -19,7 +19,17 @@ export const managementFingerprints = {
   removeProject: '1f192ea815b8ad2e3acad4c067526053fb28031ff692004d82b0154db4a7f6a7',
   applicationSchema: '272f7948c46fdb48df27cbb47c92722ed7f0925f26c88f956125fa628fc6b73f',
   updateProject: 'de28e7e0f99b976fca3c72c1294c408483234c13989f7fc663d3b7c04923486b',
+  applicationRemovalImpact: '66fb3f8ef18d1cca2deebe62e3b187dc0b5c133af650b7b5ae281411674a024f',
+  removeApplication: 'd7256e643288f115afa8ba61d15b933f92742dda2c0f721a2bef59079d0dcf76',
 } as const;
+
+export const applicationInstallOnInstanceFingerprint =
+  '4edeacd98a894c6c52ccd7a0ca8a93657c38ca8388caea9258e19af2e2143e16';
+
+export const applicationCredentialReceiptFingerprint =
+  '6a73d87ceb5fad78c7b8e167fe859d7408c09631c288111d070eb40d0786724b';
+export const applicationDeliveryReceiptFingerprint =
+  'dded5b89088254b506866ccf17404c51950b583e816ba7de769663046ed3ac2b';
 
 export const instanceDockerFingerprints = {
   projectVariables: '02b0b0d4d97b12056f07d353ab0f94ed69440b407d8d623176e7c8d83c053227',

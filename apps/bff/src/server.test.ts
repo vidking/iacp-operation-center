@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -136,6 +136,261 @@ describe('BFF V2', () => {
           idempotencyKey,
         },
       ]);
+    } finally {
+      await app.close();
+      database.close();
+      rmSync(directory, { recursive: true, force: true });
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('mantiene el ticket de consola en el BFF y solo expone la URL local del stream', async () => {
+    const database = openDatabase(':memory:');
+    await createUser(
+      database,
+      'administrator.console',
+      'console-test-password',
+      'Administrador',
+      'tenant-test',
+    );
+    const directory = mkdtempSync(join(tmpdir(), 'iacoc-console-ticket-test-'));
+    const keyring = join(directory, 'keyring.json');
+    const keyId = randomUUID();
+    writeFileSync(
+      keyring,
+      JSON.stringify({
+        version: 1,
+        activeKeyId: keyId,
+        keys: { [keyId]: randomBytes(32).toString('base64') },
+      }),
+    );
+    const config = readServerConfig({
+      NODE_ENV: 'test',
+      LIVE_ENABLED: 'true',
+      IACOC_KEYRING_FILE: keyring,
+      IACP_ALLOWED_TARGETS: JSON.stringify([
+        { origin: 'https://fixture.invalid', addresses: ['127.0.0.1'] },
+      ]),
+    });
+    const connection = createConnection(database, keyring, {
+      name: 'console fixture',
+      endpoint: 'https://fixture.invalid',
+      bearer: 'fixture-bearer',
+    });
+    database
+      .prepare(
+        "UPDATE connections SET status='active', scope_confirmed=1, mode='LIVE', active=1, tenant_id='tenant-test', tenant_published=1, dependencies='published', last_validation_at=?, evidence_at=?, contract_fingerprint='test-contract' WHERE id=?",
+      )
+      .run(new Date().toISOString(), new Date().toISOString(), connection.id);
+
+    const instanceId = randomUUID();
+    const sessionId = randomUUID();
+    const ticket = 'one-time-console-ticket-not-for-browser-' + randomBytes(16).toString('hex');
+    const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
+    const openapi = JSON.parse(
+      readFileSync(
+        new URL(
+          '../../../docs/audits/IACP_DEV_OPENAPI_2026-12-18_RC26_2b0b6e7.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    ) as unknown;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/openapi.json') return Response.json(openapi);
+      if (
+        url.pathname === `/v1/instances/${instanceId}/console-sessions` &&
+        init?.method === 'POST'
+      )
+        return Response.json(
+          {
+            session_id: sessionId,
+            instance_id: instanceId,
+            kind: 'vps',
+            container: null,
+            return_to_host: false,
+            status: 'pending',
+            created_at: new Date().toISOString(),
+            expires_at: expiresAt,
+            connected_at: null,
+            closed_at: null,
+            close_reason: null,
+            bytes_in: 0,
+            bytes_out: 0,
+            stream_path: `/v1/console-sessions/${sessionId}/stream`,
+            ticket,
+          },
+          { status: 201 },
+        );
+      throw new Error('Unexpected upstream request');
+    });
+
+    const app = await createApp({ database, config });
+    try {
+      const login = await app.inject({
+        method: 'POST',
+        url: '/api/v2/auth/login',
+        payload: { username: 'administrator.console', password: 'console-test-password' },
+        headers: { origin: 'http://localhost:5174' },
+      });
+      const cookies = login.cookies.map((item) => item.name + '=' + item.value).join('; ');
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/v2/instances/${instanceId}/maintenance/console-sessions?connectionId=${connection.id}`,
+        headers: {
+          cookie: cookies,
+          origin: 'http://localhost:5174',
+          'x-csrf-token': login.json().csrfToken,
+        },
+        payload: { kind: 'vps', ttl_seconds: 300 },
+      });
+      expect(response.statusCode).toBe(201);
+      expect(response.body).not.toContain(ticket);
+      expect(response.json().item).toMatchObject({
+        session_id: sessionId,
+        instance_id: instanceId,
+        stream_url: `/api/v2/instances/${instanceId}/maintenance/console-sessions/${sessionId}/stream?connectionId=${connection.id}`,
+      });
+      expect(response.json().item).not.toHaveProperty('ticket');
+      expect(response.headers['cache-control']).toContain('no-store');
+    } finally {
+      await app.close();
+      database.close();
+      rmSync(directory, { recursive: true, force: true });
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('retransmite los avisos SSE de IACP solo por la sesión autenticada del Administrador', async () => {
+    const database = openDatabase(':memory:');
+    await createUser(
+      database,
+      'administrator.events',
+      'event-stream-test-password',
+      'Administrador',
+      'tenant-test',
+    );
+    const directory = mkdtempSync(join(tmpdir(), 'iacoc-event-stream-test-'));
+    const keyring = join(directory, 'keyring.json');
+    const keyId = randomUUID();
+    writeFileSync(
+      keyring,
+      JSON.stringify({
+        version: 1,
+        activeKeyId: keyId,
+        keys: { [keyId]: randomBytes(32).toString('base64') },
+      }),
+    );
+    const config = readServerConfig({
+      NODE_ENV: 'test',
+      LIVE_ENABLED: 'true',
+      IACOC_KEYRING_FILE: keyring,
+      IACP_ALLOWED_TARGETS: JSON.stringify([
+        { origin: 'https://fixture.invalid', addresses: ['127.0.0.1'] },
+      ]),
+    });
+    const connection = createConnection(database, keyring, {
+      name: 'event fixture',
+      endpoint: 'https://fixture.invalid',
+      bearer: 'fixture-bearer',
+    });
+    database
+      .prepare(
+        "UPDATE connections SET status='active', scope_confirmed=1, mode='LIVE', active=1, tenant_id='tenant-test', tenant_published=1, dependencies='published', last_validation_at=?, evidence_at=?, contract_fingerprint='test-contract' WHERE id=?",
+      )
+      .run(new Date().toISOString(), new Date().toISOString(), connection.id);
+    const openapi = JSON.parse(
+      readFileSync(
+        new URL(
+          '../../../docs/audits/IACP_DEV_OPENAPI_2026-12-18_RC26_2b0b6e7.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    ) as unknown;
+    const eventPayload = JSON.stringify({
+      source: 'operation',
+      event_id: 1,
+      operation_id: randomUUID(),
+      kind: 'provision.started',
+      status: 'running',
+      occurred_at: new Date().toISOString(),
+    });
+    const authorizationHeaders: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/openapi.json') return Response.json(openapi);
+      if (url.pathname === '/v1/events/head') return Response.json({ cursor: 'o4.s7' });
+      if (url.pathname === '/v1/events/feed')
+        return Response.json({
+          items: [
+            {
+              source: 'service',
+              event_id: 8,
+              service_id: 'service-fixture',
+              job_id: 'job-fixture',
+              kind: 'delivered',
+              status: 'succeeded',
+              occurred_at: new Date().toISOString(),
+            },
+          ],
+          next: 'o4.s8',
+          has_more: false,
+        });
+      if (url.pathname === '/v1/events/stream') {
+        authorizationHeaders.push(new Headers(init?.headers).get('authorization') ?? '');
+        return new Response(`id: o1.s0\\nevent: operation\\ndata: ${eventPayload}\\n\\n`, {
+          headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+        });
+      }
+      throw new Error('Unexpected upstream request');
+    });
+
+    const app = await createApp({ database, config });
+    try {
+      const login = await app.inject({
+        method: 'POST',
+        url: '/api/v2/auth/login',
+        payload: { username: 'administrator.events', password: 'event-stream-test-password' },
+        headers: { origin: 'http://localhost:5174' },
+      });
+      const cookies = login.cookies.map((item) => item.name + '=' + item.value).join('; ');
+      const head = await app.inject({
+        method: 'GET',
+        url: `/api/v2/events/head?connectionId=${connection.id}`,
+        headers: { cookie: cookies, origin: 'http://localhost:5174' },
+      });
+      expect(head.statusCode).toBe(200);
+      expect(head.json()).toMatchObject({ connectionId: connection.id, cursor: 'o4.s7' });
+      const feed = await app.inject({
+        method: 'GET',
+        url: `/api/v2/events/feed?connectionId=${connection.id}&after=o4.s7&limit=25`,
+        headers: { cookie: cookies, origin: 'http://localhost:5174' },
+      });
+      expect(feed.statusCode).toBe(200);
+      expect(feed.json()).toMatchObject({
+        connectionId: connection.id,
+        items: [{ source: 'service', kind: 'delivered' }],
+        next: 'o4.s8',
+        hasMore: false,
+      });
+      expect(feed.headers['cache-control']).toContain('no-store');
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/v2/events/stream?connectionId=${connection.id}&seconds=1`,
+        headers: {
+          cookie: cookies,
+          origin: 'http://localhost:5174',
+          'last-event-id': 'o0.s0',
+        },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-type']).toContain('text/event-stream');
+      expect(response.headers['cache-control']).toContain('no-store');
+      expect(response.body).toContain('provision.started');
+      expect(response.body).not.toContain('fixture-bearer');
+      expect(authorizationHeaders).toEqual(['Bearer fixture-bearer']);
     } finally {
       await app.close();
       database.close();

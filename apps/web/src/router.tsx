@@ -78,6 +78,7 @@ const provisioningRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'provisioning',
   validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.connection === 'string' ? { connection: search.connection } : {}),
     product: typeof search.product === 'string' ? search.product : undefined,
     source:
       search.source === 'marketplace' ||
@@ -88,6 +89,9 @@ const provisioningRoute = createRoute({
         ? search.source
         : ('provisioning' as const),
     mode: search.mode === 'technical' ? ('technical' as const) : ('customer' as const),
+    ...(typeof search.instance === 'string' && /^[0-9a-f-]{36}$/i.test(search.instance)
+      ? { instance: search.instance }
+      : {}),
   }),
   component: lazyRouteComponent(loadProvisioning, 'ProvisioningRoutePage'),
 });

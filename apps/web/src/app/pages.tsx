@@ -66,6 +66,7 @@ import {
   useServiceProvisioning,
   useOperations,
   useOverviewSourceSnapshots,
+  useLiveIacpEventSignals,
   usePlans,
   useSession,
   useServiceInstances,
@@ -1637,10 +1638,14 @@ export function ProvisioningPage({
   initialProduct = '',
   source = 'provisioning',
   presentationMode = 'customer',
+  existingInstanceId,
+  preferredConnectionId,
 }: {
   initialProduct?: string;
   source?: 'provisioning' | 'marketplace' | 'instances' | 'applications' | 'agents' | 'crm';
   presentationMode?: 'customer' | 'technical';
+  existingInstanceId?: string;
+  preferredConnectionId?: string;
 }) {
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
@@ -1651,7 +1656,11 @@ export function ProvisioningPage({
         : connections.data,
     [source, connections.data],
   );
-  const [connectionId, setConnectionId] = useActiveConnectionId(sourceConnections);
+  const [activeConnectionId, setConnectionId] = useActiveConnectionId(sourceConnections);
+  const connectionId =
+    preferredConnectionId && sourceConnections?.some((item) => item.id === preferredConnectionId)
+      ? preferredConnectionId
+      : activeConnectionId;
   return (
     <Suspense
       fallback={
@@ -1667,6 +1676,8 @@ export function ProvisioningPage({
         initialProduct={initialProduct}
         source={source}
         presentationMode={presentationMode}
+        existingInstanceId={existingInstanceId}
+        preferredConnectionId={preferredConnectionId}
       />
     </Suspense>
   );
@@ -2418,6 +2429,10 @@ function RemoteModulePage({
   const [remoteId, setRemoteId] = useState('');
   const [remoteIdInput, setRemoteIdInput] = useState('');
   const [refreshKey, setRefreshKey] = useState('');
+  useLiveIacpEventSignals(
+    connectionId,
+    Boolean(session.data?.authenticated) && session.data?.user?.role === 'Administrador',
+  );
   const historyQuery = { limit: 25, offset };
   const operations = useOperations(
     connectionId,

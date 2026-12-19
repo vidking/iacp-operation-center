@@ -5,7 +5,14 @@ import {
   firewallEvidence,
   instanceMetrics,
   instancePolicy,
+  reinstallImpactEvidence,
   reinstallOperation,
+  consoleSessionCreatedEvidence,
+  consoleSessionEvidence,
+  consoleSessionListEvidence,
+  consoleSessionRequest,
+  rootPasswordEvidence,
+  rootPasswordRequest,
   snapshotInventory,
   snapshotOperation,
   sshKeyInventory,
@@ -15,6 +22,7 @@ import {
   instanceMaintenanceFingerprints,
   typedFirewallFingerprints,
 } from './instance-maintenance-fingerprints';
+import { eventFingerprints } from './event-fingerprints';
 import {
   environmentEvidence,
   applicationSchemaEvidence,
@@ -31,11 +39,17 @@ import {
   environmentChange,
   environmentSecretRevealEvidence,
   environmentSecretRevealRequest,
+  applicationInstallRequest,
+  applicationRemovalImpactEvidence,
+  applicationRemovalRequest,
   type ManagementRoute,
 } from './resource-management';
 import {
   instanceDockerFingerprints,
   managementFingerprints,
+  applicationInstallOnInstanceFingerprint,
+  applicationCredentialReceiptFingerprint,
+  applicationDeliveryReceiptFingerprint,
   serviceDockerWithInstallFingerprint,
 } from './resource-management-fingerprints';
 import { randomBytes, randomUUID, X509Certificate } from 'node:crypto';
@@ -74,6 +88,7 @@ import {
   fetchIacpServiceCa,
   UpstreamPolicyError,
   UpstreamResponseError,
+  openIacpEventStream,
 } from './upstream';
 
 export type RemotePlan = {
@@ -156,7 +171,10 @@ function withoutRemoteSecrets(value: unknown, submitted: readonly string[] = [])
     Object.entries(value as Record<string, unknown>)
       .filter(
         ([key, field]) =>
-          (key === 'credentials_available' && typeof field === 'boolean') ||
+          ((key === 'credentials_available' ||
+            key === 'credentials_recovery_possible' ||
+            key === 'credential_receipt_required') &&
+            typeof field === 'boolean') ||
           (!sensitiveResponseKey.test(key) && key !== 'commercial_context'),
       )
       .map(([key, nested]) => [key, withoutRemoteSecrets(nested, submitted)]),
@@ -515,8 +533,11 @@ function isExplorerReadablePath(path: string): boolean {
       '/health/ready',
       '/v1/applications',
       '/v1/application-schemas',
+      '/v1/audit/requests',
       '/v1/environments',
       '/v1/events',
+      '/v1/events/feed',
+      '/v1/events/head',
       '/v1/images',
       '/v1/instances',
       '/v1/network-profiles',
@@ -561,9 +582,14 @@ function sanitizeProvisioningCatalog(value: unknown, schemaProperty = false): un
   if (Array.isArray(value))
     return value.map((item) => sanitizeProvisioningCatalog(item, schemaProperty));
   if (!value || typeof value !== 'object') return value;
+  const field = value as Record<string, unknown>;
+  const fieldPath = typeof field.path === 'string' ? field.path : '';
+  const sensitiveUiField =
+    field.sensitive === true || fieldPath.startsWith('secrets.') || fieldPath.includes('password');
   const result: Record<string, unknown> = {};
   for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
     if (schemaProperty && ['default', 'example', 'examples', 'const'].includes(key)) continue;
+    if (sensitiveUiField && ['default', 'example', 'examples', 'value'].includes(key)) continue;
     if (sensitiveResponseKey.test(key) && !schemaProperty) continue;
     if (key === 'properties' && nested && typeof nested === 'object' && !Array.isArray(nested)) {
       result[key] = Object.fromEntries(
@@ -684,12 +710,14 @@ async function serviceMutation(
   body?: unknown,
   requestedIdempotencyKey?: string,
   testCampaignRunId?: string,
+  credentialReceipt?: string,
 ) {
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   const idempotencyKey = requestedIdempotencyKey ?? randomUUID();
   const response = await requestIacpJson(config, connection.endpoint, path, bearer, {
     method,
     idempotencyKey,
+    ...(credentialReceipt ? { credentialReceipt } : {}),
     ...(body === undefined ? {} : { body }),
     ...(testCampaignRunId ? { testCampaignId: testCampaignRunId } : {}),
   });
@@ -1213,15 +1241,35 @@ export async function mutateServiceInstance(
   connectionId: string,
   serviceId: string,
   action: 'deliver' | 'delete',
+  idempotencyKey?: string,
+  credentialReceipt?: string,
 ) {
   const service = await requireOperableService(database, config, connectionId, serviceId);
   if (
     action === 'deliver' &&
-    (service.status !== 'awaiting_customer' || service.credentials_available !== false)
+    (service.status !== 'awaiting_customer' ||
+      service.credentials_available !== false ||
+      !idempotencyKey ||
+      (service.credential_receipt_required === true && !credentialReceipt))
   ) {
     throw new ApplicationProvisioningUnavailable(
-      'La entrega requiere que el cliente previamente reclame las credenciales mediante IACP.',
+      'La entrega requiere credenciales reclamadas y el recibo de IACP correspondiente.',
     );
+  }
+  if (action === 'deliver') {
+    const document = await fetchIacp(
+      config,
+      connectionTarget(database, config, connectionId).connection.endpoint,
+      '/openapi.json',
+      connectionTarget(database, config, connectionId).bearer,
+    );
+    if (
+      operationFingerprint(document, 'POST', '/v1/service-instances/{service_id}/deliver') !==
+      applicationDeliveryReceiptFingerprint
+    )
+      throw new UpstreamResponseError(409, {
+        detail: 'APPLICATION_DELIVERY_CONTRACT_INCOMPATIBLE',
+      });
   }
   return serviceMutation(
     database,
@@ -1231,7 +1279,97 @@ export async function mutateServiceInstance(
       encodeURIComponent(serviceId) +
       (action === 'deliver' ? '/deliver' : ''),
     action === 'delete' ? 'DELETE' : 'POST',
+    undefined,
+    idempotencyKey,
+    undefined,
+    credentialReceipt,
   );
+}
+
+const deliveryFieldName = /^[a-z][a-z0-9_]{0,63}$/u;
+
+/** Retrieves only fields named by the live catalog's delivery schema. Values and receipt are
+ * returned once to an authenticated, explicit GUI action and must never enter query caches. */
+export async function retrieveServiceCredentials(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  idempotencyKey: string,
+) {
+  const service = await requireOperableService(database, config, connectionId, serviceId);
+  if (
+    service.status !== 'awaiting_customer' ||
+    (service.credentials_available !== true && service.credentials_recovery_possible !== true)
+  )
+    throw new UpstreamResponseError(409, { detail: 'CREDENTIALS_UNAVAILABLE' });
+
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const [document, catalog] = await Promise.all([
+    fetchIacp(config, connection.endpoint, '/openapi.json', bearer),
+    listApplications(database, config, connectionId),
+  ]);
+  const path = '/v1/service-instances/{service_id}/credentials';
+  if (operationFingerprint(document, 'POST', path) !== applicationCredentialReceiptFingerprint)
+    throw new UpstreamResponseError(409, { detail: 'CREDENTIAL_RECEIPT_CONTRACT_INCOMPATIBLE' });
+
+  const application = catalog.applications.find(
+    (item) => item.application_id === service.application_id,
+  );
+  const delivery = recordValue(application?.delivery_schema);
+  const webFields = Array.isArray(delivery?.web_fields)
+    ? delivery.web_fields.filter(
+        (field): field is string => typeof field === 'string' && deliveryFieldName.test(field),
+      )
+    : [];
+  if (
+    delivery?.method !== 'POST' ||
+    delivery.path !== path ||
+    delivery.idempotency_key_required !== true ||
+    delivery.receipt_field !== 'credential_receipt' ||
+    webFields.length === 0
+  )
+    throw new UpstreamResponseError(409, { detail: 'CREDENTIAL_DELIVERY_SCHEMA_INCOMPATIBLE' });
+
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    path.replace('{service_id}', encodeURIComponent(serviceId)),
+    bearer,
+    {
+      method: 'POST',
+      idempotencyKey,
+    },
+  );
+  const result = recordValue(response.body);
+  const receipt = result?.credential_receipt;
+  if (
+    response.status !== 200 ||
+    !result ||
+    typeof receipt !== 'string' ||
+    receipt.length < 16 ||
+    receipt.length > 128
+  )
+    throw new UpstreamResponseError(502, { detail: 'CREDENTIAL_RECEIPT_RESPONSE_INVALID' });
+
+  const fields: Record<string, string> = {};
+  for (const name of webFields) {
+    const value = result[name];
+    if (typeof value === 'string' && value.length > 0 && value.length <= 8192) fields[name] = value;
+  }
+  if (result.access === 'ssh' || result.access === 'https') fields.access = result.access;
+  if (typeof fields.access_url === 'string') {
+    try {
+      const url = new URL(fields.access_url);
+      if (url.protocol !== 'https:' || url.username || url.password || url.hash)
+        delete fields.access_url;
+    } catch {
+      delete fields.access_url;
+    }
+  }
+  if (!Object.keys(fields).length)
+    throw new UpstreamResponseError(502, { detail: 'CREDENTIAL_FIELDS_MISSING' });
+  return { serviceId, applicationId: String(service.application_id), fields, receipt };
 }
 
 export async function listInstances(
@@ -1309,6 +1447,50 @@ export async function getInstance(
       bearer,
     ),
   ) as RemoteInstance;
+}
+
+/** Installs an IACP catalog application on the exact existing instance selected by the user. */
+export async function installApplicationOnInstance(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  instanceId: string,
+  input: unknown,
+  idempotencyKey: string,
+) {
+  const request = applicationInstallRequest.parse(input);
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  if (
+    operationFingerprint(document, 'POST', '/v1/instances/{instance_id}/applications') !==
+    applicationInstallOnInstanceFingerprint
+  )
+    throw new UpstreamResponseError(409, { detail: 'APPLICATION_INSTALL_CONTRACT_INCOMPATIBLE' });
+
+  const instance = await getInstance(database, config, connectionId, instanceId);
+  if (String(instance.instance_id ?? instance.id ?? '') !== instanceId)
+    throw new UpstreamResponseError(404, { detail: 'INSTANCE_IDENTITY_MISMATCH' });
+
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/instances/' + encodeURIComponent(instanceId) + '/applications',
+    bearer,
+    { method: 'POST', body: request, idempotencyKey },
+  );
+  const submittedSecrets = Object.values(request.secrets ?? {}).filter(
+    (value): value is string => value.length > 0,
+  );
+  const body = recordValue(withoutRemoteSecrets(response.body, [bearer, ...submittedSecrets]));
+  if (
+    response.status !== 202 ||
+    body?.instance_id !== instanceId ||
+    typeof body.service_id !== 'string' ||
+    typeof body.job_id !== 'string' ||
+    typeof body.status !== 'string'
+  )
+    throw new UpstreamResponseError(502, { detail: 'APPLICATION_INSTALL_RESPONSE_INVALID' });
+  return { status: response.status, item: body };
 }
 
 export async function getInstancePower(
@@ -1444,6 +1626,118 @@ export async function listEventsPage(
       nextAfter: typeof cursor === 'number' ? cursor : null,
     },
   };
+}
+
+const eventCursorPattern = /^o\d{1,18}\.s\d{1,18}$/u;
+
+function eventCursorParts(cursor: string): [bigint, bigint] | null {
+  if (!eventCursorPattern.test(cursor)) return null;
+  const [operations, services] = cursor.slice(1).split('.s');
+  if (!operations || !services) return null;
+  return [BigInt(operations), BigInt(services)];
+}
+
+async function requireEventContract(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  path: string,
+  expected: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  if (operationFingerprint(document, 'GET', path) !== expected)
+    throw new UpstreamResponseError(409, { detail: 'EVENT_CONTRACT_UNAVAILABLE' });
+  return { connection, bearer };
+}
+
+export async function getEventFeedHead(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+) {
+  const { connection, bearer } = await requireEventContract(
+    database,
+    config,
+    connectionId,
+    '/v1/events/head',
+    eventFingerprints.head,
+  );
+  const body = recordValue(await fetchIacp(config, connection.endpoint, '/v1/events/head', bearer));
+  const cursor = typeof body?.cursor === 'string' ? body.cursor : '';
+  if (!eventCursorPattern.test(cursor))
+    throw new UpstreamResponseError(502, { detail: 'EVENT_HEAD_RESPONSE_INVALID' });
+  return { cursor };
+}
+
+export async function listEventFeed(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  input: { after?: string; limit: number },
+) {
+  const after = input.after;
+  if (
+    (after !== undefined && !eventCursorPattern.test(after)) ||
+    !Number.isInteger(input.limit) ||
+    input.limit < 1 ||
+    input.limit > 200
+  )
+    throw new UpstreamResponseError(422, { detail: 'EVENT_CURSOR_INVALID' });
+  const { connection, bearer } = await requireEventContract(
+    database,
+    config,
+    connectionId,
+    '/v1/events/feed',
+    eventFingerprints.feed,
+  );
+  const query = new URLSearchParams({ limit: String(input.limit) });
+  if (after) query.set('after', after);
+  const raw = await fetchIacp(
+    config,
+    connection.endpoint,
+    '/v1/events/feed?' + query.toString(),
+    bearer,
+  );
+  const body = recordValue(raw);
+  const items = body?.items;
+  const next = typeof body?.next === 'string' ? body.next : '';
+  const hasMore = body?.has_more;
+  const previousParts = eventCursorParts(after ?? 'o0.s0');
+  const nextParts = eventCursorParts(next);
+  if (
+    !Array.isArray(items) ||
+    !nextParts ||
+    !previousParts ||
+    nextParts[0] < previousParts[0] ||
+    nextParts[1] < previousParts[1] ||
+    typeof hasMore !== 'boolean' ||
+    items.some((item) => !recordValue(item))
+  )
+    throw new UpstreamResponseError(502, { detail: 'EVENT_FEED_RESPONSE_INVALID' });
+  return {
+    items: withoutRemoteSecrets(items, [bearer]) as Record<string, unknown>[],
+    next,
+    hasMore,
+  };
+}
+
+export async function openEventStream(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  input: { after?: string; lastEventId?: string; seconds: number; signal: AbortSignal },
+) {
+  if (
+    (input.after && !eventCursorPattern.test(input.after)) ||
+    (input.lastEventId && !eventCursorPattern.test(input.lastEventId))
+  )
+    throw new UpstreamResponseError(422, { detail: 'EVENT_CURSOR_INVALID' });
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  if (operationFingerprint(document, 'GET', '/v1/events/stream') !== eventFingerprints.stream)
+    throw new UpstreamResponseError(409, { detail: 'EVENT_STREAM_CONTRACT_UNAVAILABLE' });
+  return openIacpEventStream(config, connection.endpoint, bearer, input);
 }
 
 export async function getObservability(
@@ -1868,6 +2162,7 @@ export async function serviceManagementRequest(
     (input && route !== 'revokeManagement' && !supported('operation'))
   )
     throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_CONTRACT_INCOMPATIBLE' });
+
   const inputBody = recordValue(input?.body);
   const send = async (name: ManagementRoute, applicationId?: string) => {
     const { method, template } = routeTemplate(name);
@@ -1920,6 +2215,30 @@ export async function serviceManagementRequest(
     }
   };
 
+  // A guest operation may outlive the service record it removed. Query it directly by its
+  // published ID and bind the returned evidence to the service context before returning it.
+  if (!bare && route === 'operation') {
+    if (!operationId) throw new UpstreamResponseError(400, { detail: 'OPERATION_ID_REQUIRED' });
+    let serviceRemoved = false;
+    try {
+      await getServiceResource(database, config, connectionId, 'service-instances', serviceId);
+    } catch (cause) {
+      if (cause instanceof UpstreamResponseError && cause.status === 404) serviceRemoved = true;
+      else throw cause;
+    }
+    if (!serviceRemoved) {
+      const currentManagement = managementEvidence.parse(await send('management'));
+      if (currentManagement.service_id !== serviceId)
+        throw new UpstreamResponseError(502, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
+      if (currentManagement.mode !== 'managed' || !currentManagement.available)
+        throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_UNAVAILABLE' });
+    }
+    const item = guestOperation.parse(withoutRemoteSecrets(await send('operation'), [bearer]));
+    if (item.service_id !== serviceId || item.guest_operation_id !== operationId)
+      throw new UpstreamResponseError(404, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
+    return item;
+  }
+
   const listing = bare
     ? projectEvidence.omit({ service_id: true }).parse(await send('projects'))
     : undefined;
@@ -1952,6 +2271,51 @@ export async function serviceManagementRequest(
   }
   if ((!bare && management?.mode !== 'managed') || (input && !(listing ?? management)?.available))
     throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_UNAVAILABLE' });
+  if (route === 'applicationRemovalImpact' || route === 'removeApplication') {
+    const scope = management?.scope;
+    if (
+      !management ||
+      management.mode !== 'managed' ||
+      !scope?.includes('application-lifecycle') ||
+      (management.lifecycle_actions !== undefined &&
+        !management.lifecycle_actions.includes('application_remove'))
+    )
+      throw new UpstreamResponseError(403, { detail: 'APPLICATION_LIFECYCLE_NOT_AUTHORIZED' });
+
+    // Resolve the authoritative relation from IACP. The operation is scoped to this exact
+    // service and its linked instance; names, IPs and catalog images are never used to associate it.
+    const service = await getServiceResource(
+      database,
+      config,
+      connectionId,
+      'service-instances',
+      serviceId,
+    );
+    const impactResult = applicationRemovalImpactEvidence.safeParse(
+      withoutRemoteSecrets(await send('applicationRemovalImpact'), [bearer]),
+    );
+    if (
+      !impactResult.success ||
+      impactResult.data.service_id !== serviceId ||
+      impactResult.data.instance_id !== String(service.instance_id ?? '') ||
+      impactResult.data.application_id !== service.application_id ||
+      impactResult.data.confirmation.value !== serviceId
+    )
+      throw new UpstreamResponseError(502, { detail: 'APPLICATION_REMOVAL_IMPACT_INVALID' });
+    if (route === 'applicationRemovalImpact') return impactResult.data;
+
+    const removal = applicationRemovalRequest.parse(input?.body);
+    if (removal.confirm_service_id !== serviceId)
+      throw new UpstreamResponseError(400, { detail: 'APPLICATION_REMOVAL_CONFIRMATION_MISMATCH' });
+    if (!impactResult.data.available)
+      throw new UpstreamResponseError(409, {
+        detail: impactResult.data.unavailable_reason ?? 'APPLICATION_REMOVAL_NOT_AVAILABLE',
+      });
+    const accepted = recordValue(await send('removeApplication'));
+    if (typeof accepted?.guest_operation_id !== 'string' || typeof accepted.status !== 'string')
+      throw new UpstreamResponseError(502, { detail: 'APPLICATION_REMOVAL_RESPONSE_INVALID' });
+    return { guest_operation_id: accepted.guest_operation_id, status: accepted.status };
+  }
   if (route === 'releases' || route === 'releaseChange') {
     if (!supported('releases'))
       throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_CONTRACT_INCOMPATIBLE' });
@@ -2170,6 +2534,9 @@ export async function requestInstanceMaintenance(
     confirmName?: string;
     imageId?: string | null;
     reinstallPublicKey?: string;
+    reinstallRootPassword?: string;
+    retireApplication?: boolean;
+    reinstallApplication?: Record<string, unknown>;
     ruleId?: string;
     firewallChange?: unknown;
   },
@@ -2202,7 +2569,14 @@ export async function requestInstanceMaintenance(
       snapshots: supported('snapshots'),
       sshKeys: supported('sshKeys'),
       policy: supported('policy'),
-      reinstall: supported('reinstall') && supported('reinstallOperation'),
+      reinstall:
+        supported('reinstall') && supported('reinstallImpact') && supported('reinstallOperation'),
+      console:
+        supported('consoleSessions') &&
+        supported('createConsoleSession') &&
+        supported('consoleSession') &&
+        supported('closeConsoleSession'),
+      rootPassword: supported('setRootPassword'),
       ...firewallCapabilities(),
     };
   }
@@ -2210,7 +2584,8 @@ export async function requestInstanceMaintenance(
     !supported(route) ||
     (['create', 'restore', 'delete'].includes(route) &&
       (!options.key || !supported('snapshots') || !supported('snapshotOperation'))) ||
-    (route === 'reinstall' && (!options.key || !supported('reinstallOperation')))
+    (route === 'reinstall' &&
+      (!options.key || !supported('reinstallImpact') || !supported('reinstallOperation')))
   )
     throw new UpstreamResponseError(409, { detail: 'INSTANCE_MAINTENANCE_CONTRACT_UNAVAILABLE' });
   const [method, template] = instanceMaintenanceRoutes[route];
@@ -2264,7 +2639,14 @@ export async function requestInstanceMaintenance(
                 ...(options.imageId ? { image_id: options.imageId } : {}),
                 access: {
                   ssh_public_keys: options.reinstallPublicKey ? [options.reinstallPublicKey] : [],
+                  ...(options.reinstallRootPassword
+                    ? { root_password: options.reinstallRootPassword }
+                    : {}),
                 },
+                ...(options.retireApplication ? { retire_application: true } : {}),
+                ...(options.reinstallApplication
+                  ? { application: options.reinstallApplication }
+                  : {}),
               },
             }
           : {}),
@@ -2283,7 +2665,7 @@ export async function requestInstanceMaintenance(
     throw new UpstreamResponseError(
       cause.status,
       typeof detail === 'string' &&
-        /^(?:IACP|INSTANCE|METRICS|SNAPSHOT|FIREWALL|IDEMPOTENCY|GUEST|SERVICE)_[A-Z0-9_]{1,75}$/.test(
+        /^(?:IACP|INSTANCE|REINSTALL|METRICS|SNAPSHOT|FIREWALL|IDEMPOTENCY|GUEST|SERVICE)_[A-Z0-9_]{1,75}$/.test(
           detail,
         ) &&
         !detail.includes(bearer)
@@ -2291,11 +2673,26 @@ export async function requestInstanceMaintenance(
         : null,
     );
   }
-  const sanitized = withoutRemoteSecrets(body, [bearer]);
+  const applicationSecrets = Object.values(
+    recordValue(options.reinstallApplication)?.secrets ?? {},
+  ).filter((value): value is string => typeof value === 'string' && value.length > 0);
+  const sanitized = withoutRemoteSecrets(body, [
+    bearer,
+    ...applicationSecrets,
+    ...(options.reinstallRootPassword ? [options.reinstallRootPassword] : []),
+  ]);
   if (route === 'policy') {
     const parsed = instancePolicy.safeParse(sanitized);
     if (!parsed.success || parsed.data.instance_id !== instanceId)
       throw new UpstreamResponseError(502, { detail: 'INSTANCE_EVIDENCE_MISMATCH' });
+    return parsed.data;
+  }
+  if (route === 'reinstallImpact') {
+    const parsed = reinstallImpactEvidence.safeParse(sanitized);
+    if (!parsed.success)
+      throw new UpstreamResponseError(502, {
+        detail: 'INSTANCE_REINSTALL_IMPACT_INVALID_EVIDENCE',
+      });
     return parsed.data;
   }
   if (route === 'reinstall' || route === 'reinstallOperation') {
@@ -2361,4 +2758,181 @@ export async function requestInstanceMaintenance(
   )
     throw new UpstreamResponseError(502, { detail: 'INSTANCE_MAINTENANCE_INVALID_EVIDENCE' });
   return parsed.data;
+}
+
+function assertInstanceOwnerConnection(connection: { kind: string; endpoint: string }) {
+  if (
+    connection.kind !== 'controlplane-v2' ||
+    new URL(connection.endpoint).hostname.replace(/\.$/, '') === 'iac.cyberfuel.com'
+  )
+    throw new UpstreamResponseError(403, { detail: 'INSTANCE_MAINTENANCE_DEV_ONLY' });
+}
+
+function operationPublished(
+  document: unknown,
+  method: string,
+  path: string,
+  expected: string,
+): boolean {
+  return operationFingerprint(document, method, path) === expected;
+}
+
+const consoleSessionOperationFingerprints = {
+  list: instanceMaintenanceFingerprints.consoleSessions,
+  create: instanceMaintenanceFingerprints.createConsoleSession,
+  get: instanceMaintenanceFingerprints.consoleSession,
+  close: instanceMaintenanceFingerprints.closeConsoleSession,
+  rootPassword: instanceMaintenanceFingerprints.setRootPassword,
+};
+
+export async function createInstanceConsoleSession(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  instanceId: string,
+  input: unknown,
+) {
+  const parsedInput = consoleSessionRequest.safeParse(input);
+  if (!parsedInput.success)
+    throw new UpstreamResponseError(400, { detail: 'CONSOLE_REQUEST_INVALID' });
+  if (parsedInput.data.kind === 'recovery')
+    throw new UpstreamResponseError(409, { detail: 'CONSOLE_RECOVERY_UI_UNAVAILABLE' });
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  assertInstanceOwnerConnection(connection);
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  if (
+    !operationPublished(
+      document,
+      'POST',
+      '/v1/instances/{instance_id}/console-sessions',
+      consoleSessionOperationFingerprints.create,
+    )
+  )
+    throw new UpstreamResponseError(409, { detail: 'CONSOLE_CONTRACT_UNAVAILABLE' });
+  const path = '/v1/instances/' + encodeURIComponent(instanceId) + '/console-sessions';
+  const { body } = await requestIacpJson(config, connection.endpoint, path, bearer, {
+    method: 'POST',
+    body: parsedInput.data,
+    timeoutMs: 30_000,
+  });
+  const created = consoleSessionCreatedEvidence.safeParse(body);
+  const expectedStreamPath = created.success
+    ? `/v1/console-sessions/${created.data.session_id}/stream`
+    : '';
+  if (
+    !created.success ||
+    created.data.instance_id !== instanceId ||
+    created.data.status !== 'pending' ||
+    created.data.kind !== parsedInput.data.kind ||
+    created.data.stream_path !== expectedStreamPath
+  )
+    throw new UpstreamResponseError(502, { detail: 'CONSOLE_SESSION_INVALID_EVIDENCE' });
+  const { ticket, ...session } = created.data;
+  return { ...session, ticket };
+}
+
+export async function listInstanceConsoleSessions(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  instanceId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  assertInstanceOwnerConnection(connection);
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  if (
+    !operationPublished(
+      document,
+      'GET',
+      '/v1/instances/{instance_id}/console-sessions',
+      consoleSessionOperationFingerprints.list,
+    )
+  )
+    throw new UpstreamResponseError(409, { detail: 'CONSOLE_CONTRACT_UNAVAILABLE' });
+  const body = await fetchIacp(
+    config,
+    connection.endpoint,
+    '/v1/instances/' + encodeURIComponent(instanceId) + '/console-sessions',
+    bearer,
+  );
+  const list = consoleSessionListEvidence.safeParse(body);
+  if (!list.success || list.data.sessions.some((session) => session.instance_id !== instanceId))
+    throw new UpstreamResponseError(502, { detail: 'CONSOLE_SESSION_INVALID_EVIDENCE' });
+  return list.data.sessions;
+}
+
+export async function closeInstanceConsoleSession(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  instanceId: string,
+  sessionId: string,
+) {
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  assertInstanceOwnerConnection(connection);
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  if (
+    !operationPublished(
+      document,
+      'DELETE',
+      '/v1/instances/{instance_id}/console-sessions/{session_id}',
+      consoleSessionOperationFingerprints.close,
+    )
+  )
+    throw new UpstreamResponseError(409, { detail: 'CONSOLE_CONTRACT_UNAVAILABLE' });
+  const body = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/instances/' +
+      encodeURIComponent(instanceId) +
+      '/console-sessions/' +
+      encodeURIComponent(sessionId),
+    bearer,
+    { method: 'DELETE', timeoutMs: 15_000 },
+  );
+  const session = consoleSessionEvidence.safeParse(body.body);
+  if (
+    !session.success ||
+    session.data.instance_id !== instanceId ||
+    session.data.session_id !== sessionId
+  )
+    throw new UpstreamResponseError(502, { detail: 'CONSOLE_SESSION_INVALID_EVIDENCE' });
+  return session.data;
+}
+
+export async function setInstanceRootPassword(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  instanceId: string,
+  input: unknown,
+) {
+  const parsedInput = rootPasswordRequest.safeParse(input);
+  if (!parsedInput.success)
+    throw new UpstreamResponseError(400, { detail: 'ROOT_PASSWORD_REQUEST_INVALID' });
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  assertInstanceOwnerConnection(connection);
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  if (
+    !operationPublished(
+      document,
+      'PUT',
+      '/v1/instances/{instance_id}/root-password',
+      consoleSessionOperationFingerprints.rootPassword,
+    )
+  )
+    throw new UpstreamResponseError(409, { detail: 'ROOT_PASSWORD_CONTRACT_UNAVAILABLE' });
+  const result = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/instances/' + encodeURIComponent(instanceId) + '/root-password',
+    bearer,
+    { method: 'PUT', body: parsedInput.data, timeoutMs: 60_000 },
+  );
+  const evidence = rootPasswordEvidence.safeParse(
+    withoutRemoteSecrets(result.body, [parsedInput.data.root_password]),
+  );
+  if (!evidence.success || evidence.data.instance_id !== instanceId)
+    throw new UpstreamResponseError(502, { detail: 'ROOT_PASSWORD_INVALID_EVIDENCE' });
+  return evidence.data;
 }

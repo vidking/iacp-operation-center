@@ -13,6 +13,7 @@ import {
   KeyRound,
   LockKeyhole,
   RefreshCw,
+  Server,
   ShieldCheck,
   Sparkles,
   TerminalSquare,
@@ -26,7 +27,12 @@ import {
   providerMonogram,
 } from '../provider-presentation';
 import { useAgentModelDiscovery } from '../agent-model-discovery';
-import { ApiError, apiClient, type ServiceCreateInput } from '@iacoc/api-client';
+import {
+  ApiError,
+  apiClient,
+  type ApplicationInstallInput,
+  type ServiceCreateInput,
+} from '@iacoc/api-client';
 import {
   applicationProvisioningImages,
   publishedServiceManagement,
@@ -47,6 +53,8 @@ import {
   useServiceInstances,
   useServiceProvisioning,
   useSession,
+  useInstance,
+  useLiveIacpEventSignals,
 } from '../query';
 import { EvidenceState, LoginRequired, PageFrame } from '../components';
 import {
@@ -319,6 +327,12 @@ function writePath(values: Record<string, unknown>, path: string, value: unknown
   return clone;
 }
 
+function withoutSecretInputs(values: Record<string, unknown>) {
+  const clone = structuredClone(values);
+  delete clone.secrets;
+  return clone;
+}
+
 function appStatusCategory(product: Record<string, unknown>) {
   const category = String(product.category ?? '').toLowerCase();
   return category === 'agent' || ['hermes', 'openclaw'].includes(String(product.application_id))
@@ -369,18 +383,31 @@ function createSteps({
   imageCount,
   accessMode,
   publicationFields,
+  existingInstance,
 }: {
   productId: string;
   application?: Record<string, unknown>;
   imageCount: number;
   accessMode: string;
   publicationFields: CatalogField[];
+  existingInstance?: boolean;
 }): WizardStep[] {
   if (!productId) return [stepLabels.product];
   const agent = Boolean(application && appStatusCategory(application) === 'AI Agents');
   const hasDomain = Boolean(
     application && (publicationFields.length > 0 || accessMode === 'domain'),
   );
+  if (existingInstance) {
+    return [
+      stepLabels.product,
+      ...(application && !agent && catalogFields(application, 'application').length
+        ? [stepLabels.application]
+        : []),
+      ...(agent ? [stepLabels.agent] : []),
+      ...(hasDomain ? [stepLabels.domain] : []),
+      stepLabels.review,
+    ];
+  }
   return [
     stepLabels.product,
     stepLabels.plan,
@@ -504,7 +531,12 @@ function CatalogFieldInput({
     path === 'secrets.provider_api_key'
       ? 'Clave API del proveedor'
       : translatedAgentFieldLabel(path, field.label ?? humanize(path.split('.').at(-1) ?? path));
-  const help = typeof field.help === 'string' ? field.help : '';
+  const help =
+    typeof field.help === 'string'
+      ? field.help
+      : typeof field.description === 'string'
+        ? field.description
+        : '';
   const type = String(field.type ?? 'text');
   const source = String(field.enum_source ?? '');
   const options = schemaFieldOptions(field, application, catalogValues, modelOptions);
@@ -827,7 +859,7 @@ function CatalogFieldInput({
         type={isSecret ? 'password' : type === 'number' ? 'number' : 'text'}
         autoComplete={isSecret ? 'new-password' : 'off'}
         value={typeof value === 'string' || typeof value === 'number' ? String(value) : ''}
-        required={field.required === true}
+        required={field.required === true && !(isSecret && field.generate_if_empty === true)}
         min={typeof field.min === 'number' ? field.min : undefined}
         max={typeof field.max === 'number' ? field.max : undefined}
         maxLength={
@@ -847,8 +879,11 @@ function CatalogFieldInput({
       {help ? <small>{help}</small> : null}
       {isSecret ? (
         <small className="schema-secret-note">
-          <LockKeyhole size={12} /> Used once in this request and cleared from the form after
-          submission.
+          <LockKeyhole size={12} /> El valor se conserva solo en memoria durante esta configuración,
+          se excluye de la vista previa y se borra al enviar la solicitud.
+          {field.generate_if_empty === true
+            ? ' Si lo dejas vacío, IACP generará uno y lo entregará mediante el recibo del servicio.'
+            : ''}
         </small>
       ) : null}
     </label>
@@ -1025,7 +1060,7 @@ function DeploymentSummary({
   );
 }
 
-function PublishedFieldGroup({
+export function PublishedFieldGroup({
   title,
   fields,
   application,
@@ -1043,7 +1078,9 @@ function PublishedFieldGroup({
   const visible = fields.filter((field) => catalogFieldIsVisible(field, values));
   if (!visible.length)
     return (
-      <p className="catalog-no-fields">No additional fields are required for this configuration.</p>
+      <p className="catalog-no-fields">
+        El catálogo no publica campos adicionales para esta configuración.
+      </p>
     );
   return (
     <div className="published-field-group">
@@ -1066,6 +1103,165 @@ function PublishedFieldGroup({
         ))}
       </div>
     </div>
+  );
+}
+
+function credentialFieldLabel(name: string, fields: CatalogField[]) {
+  const field = fields.find((candidate) => candidate.path.split('.').at(-1) === name);
+  if (typeof field?.label === 'string' && field.label.trim()) return field.label;
+  const labels: Record<string, string> = {
+    access: 'Método de acceso',
+    access_url: 'Dirección de acceso',
+    web_username: 'Usuario de la aplicación',
+    web_password: 'Contraseña de la aplicación',
+    gateway_token: 'Token del agente',
+    owner_email: 'Correo del propietario',
+    owner_password: 'Contraseña del propietario',
+    admin_user: 'Usuario administrador',
+    admin_password: 'Contraseña administradora',
+  };
+  return labels[name] ?? humanize(name);
+}
+
+function CredentialPlanSummary({
+  application,
+  fields,
+  values,
+  existingInstance,
+  isApplication,
+  rootPasswordProvided,
+  sshKeyProvided,
+}: {
+  application?: Record<string, unknown>;
+  fields: CatalogField[];
+  values: Record<string, unknown>;
+  existingInstance: boolean;
+  isApplication: boolean;
+  rootPasswordProvided: boolean;
+  sshKeyProvided: boolean;
+}) {
+  const delivery = objectValue(application?.delivery_schema);
+  const webFields = stringOptions(delivery?.web_fields);
+  const hasCredentialReceipt =
+    delivery?.method === 'POST' &&
+    typeof delivery.path === 'string' &&
+    delivery.path.includes('/credentials') &&
+    delivery.idempotency_key_required === true &&
+    typeof delivery.receipt_field === 'string';
+  const authMode = String(
+    valueForPath(values, 'configuration.agent_bootstrap.model.auth_mode') ?? '',
+  );
+  const providerFields = fields.filter((field) => {
+    if (
+      !field.path.startsWith('secrets.') ||
+      webFields.includes(field.path.split('.').at(-1) ?? '')
+    )
+      return false;
+    return catalogFieldIsVisible(field, values);
+  });
+
+  return (
+    <section className="credential-plan-summary" aria-label="Credenciales del producto y del VPS">
+      <div className="credential-plan-heading">
+        <LockKeyhole size={18} />
+        <div>
+          <strong>Cómo accederás a tu VPS y a la aplicación</strong>
+          <small>
+            El resumen no muestra contraseñas ni claves. Los valores sensibles solo viajan al
+            contrato publicado de IACP.
+          </small>
+        </div>
+      </div>
+      <div className="credential-plan-grid">
+        {!existingInstance ? (
+          <article>
+            <span className="eyebrow">ACCESO AL VPS · SSH</span>
+            <strong>
+              {sshKeyProvided
+                ? 'Clave pública configurada'
+                : rootPasswordProvided
+                  ? 'Contraseña SSH configurada'
+                  : 'No se ingresaron credenciales SSH'}
+            </strong>
+            <p>
+              {sshKeyProvided || rootPasswordProvided
+                ? 'Se enviará como acceso del sistema operativo; no es el usuario ni la contraseña de la aplicación.'
+                : 'La conexión al VPS se administra por separado del acceso a la aplicación.'}
+            </p>
+          </article>
+        ) : (
+          <article>
+            <span className="eyebrow">ACCESO AL VPS · SSH</span>
+            <strong>Se conserva la configuración actual del VPS</strong>
+            <p>
+              La instalación de la aplicación no reemplaza las credenciales existentes del servidor.
+            </p>
+          </article>
+        )}
+        {isApplication && webFields.length ? (
+          <article>
+            <span className="eyebrow">ACCESO A LA APLICACIÓN</span>
+            <strong>
+              {hasCredentialReceipt
+                ? 'Entrega de credenciales publicada por IACP'
+                : 'Entrega de credenciales no confirmada'}
+            </strong>
+            <ul>
+              {webFields.map((name) => {
+                const field = fields.find((candidate) => candidate.path.split('.').at(-1) === name);
+                const configured = field ? valueForPath(values, field.path) : undefined;
+                const state =
+                  name === 'access_url'
+                    ? 'Se mostrará cuando IACP confirme que la instalación está lista.'
+                    : typeof configured === 'string' && configured.length > 0
+                      ? 'Ingresado por ti; el valor no aparece en el resumen.'
+                      : field?.generate_if_empty === true
+                        ? 'El contrato indica que IACP lo genera si se deja vacío y lo entrega una vez.'
+                        : 'El valor y su forma de entrega se rigen por el esquema de IACP.';
+                return (
+                  <li key={name}>
+                    <span>{credentialFieldLabel(name, fields)}</span>
+                    <small>{state}</small>
+                  </li>
+                );
+              })}
+            </ul>
+            {hasCredentialReceipt ? (
+              <p>
+                Al terminar la instalación podrás consultar o recuperar el recibo desde la ficha de
+                esta aplicación. La entrega al propietario requerirá ese recibo.
+              </p>
+            ) : (
+              <p>
+                El catálogo actual no publica una ruta de entrega validada; no se promete la
+                recuperación desde el portal.
+              </p>
+            )}
+          </article>
+        ) : null}
+        {isApplication && (authMode || providerFields.length) ? (
+          <article>
+            <span className="eyebrow">PROVEEDOR E INTEGRACIONES</span>
+            <strong>{authMode ? authModeLabel(authMode) : 'Credenciales de integraciones'}</strong>
+            <p>
+              {providerFields.length
+                ? `${providerFields.length} credencial(es) declaradas por el catálogo. Los valores se envían como secretos y nunca se repiten aquí.`
+                : 'No se han declarado claves de proveedor para esta configuración.'}
+            </p>
+          </article>
+        ) : null}
+        {isApplication && webFields.length === 0 ? (
+          <article>
+            <span className="eyebrow">ACCESO A LA APLICACIÓN</span>
+            <strong>Entrega no publicada en el catálogo</strong>
+            <p>
+              IACP no declara campos de entrega para este producto; el portal no promete
+              credenciales que el contrato no publique.
+            </p>
+          </article>
+        ) : null}
+      </div>
+    </section>
   );
 }
 
@@ -1423,6 +1619,8 @@ export function UnifiedProvisioningWizard({
   initialProduct = '',
   source = 'provisioning',
   presentationMode = 'customer',
+  existingInstanceId,
+  preferredConnectionId,
 }: {
   connections: Connection[];
   connectionId: string | null;
@@ -1430,10 +1628,21 @@ export function UnifiedProvisioningWizard({
   initialProduct?: string;
   source?: WizardSource;
   presentationMode?: PresentationMode;
+  existingInstanceId?: string;
+  preferredConnectionId?: string;
 }) {
   const session = useSession();
   const authenticated = Boolean(session.data?.authenticated);
+  useLiveIacpEventSignals(
+    connectionId,
+    authenticated && session.data?.user?.role === 'Administrador',
+  );
   const applications = useApplications(connectionId, authenticated);
+  const existingInstance = useInstance(
+    connectionId,
+    existingInstanceId ?? '',
+    authenticated && Boolean(existingInstanceId),
+  );
   const plans = usePlans(connectionId, authenticated);
   const images = useImages(connectionId, authenticated);
   const profiles = useNetworkProfiles(connectionId, authenticated);
@@ -1500,6 +1709,14 @@ export function UnifiedProvisioningWizard({
   }, [applicationItems]);
   const selectedProduct = products.find((item) => String(item.application_id) === productId);
   const isKvm = productId === 'kvm';
+  const installingOnExistingInstance = Boolean(existingInstanceId);
+  const existingInstanceItem = existingInstance.isError ? undefined : existingInstance.data?.item;
+  const existingInstanceName = remoteText(existingInstanceItem, ['name', 'display_name'], 'VPS');
+  const existingInstanceConfirmed = Boolean(
+    existingInstanceItem &&
+    String(existingInstanceItem.instance_id ?? existingInstanceItem.id ?? '') ===
+      existingInstanceId,
+  );
   const selectedApplication = !isKvm ? selectedProduct : undefined;
   const supportedAppImages = useMemo(
     () => applicationProvisioningImages(selectedApplication),
@@ -1687,7 +1904,14 @@ export function UnifiedProvisioningWizard({
     imageCount: availableImages.length,
     accessMode: selectedAccessMode,
     publicationFields,
+    existingInstance: installingOnExistingInstance,
   });
+
+  useEffect(() => {
+    if (preferredConnectionId && connections.some((item) => item.id === preferredConnectionId)) {
+      onConnectionChange(preferredConnectionId);
+    }
+  }, [preferredConnectionId, connections, onConnectionChange]);
 
   useEffect(() => {
     if (productId !== initialProduct && initialProduct) setProductId(initialProduct);
@@ -1807,11 +2031,23 @@ export function UnifiedProvisioningWizard({
   const supportedProduct = Boolean(
     selectedProduct &&
     selectedProduct.enabled !== false &&
-    (isKvm || (isProvisionableApplicationId(productId) && supportedAppImages.length > 0)),
+    (isKvm ||
+      (isProvisionableApplicationId(productId) &&
+        (installingOnExistingInstance || supportedAppImages.length > 0))),
+  );
+  const contractRecord = objectValue(contract.data?.document);
+  const contractPaths = objectValue(contractRecord?.paths);
+  const applicationInstallPublished = Boolean(
+    objectValue(objectValue(contractPaths?.['/v1/instances/{instance_id}/applications'])?.post),
   );
   const requiredFieldsValid = (fields: CatalogField[]) =>
     fields.every((field) => {
-      if (field.required !== true || !catalogFieldIsVisible(field, catalogValues)) return true;
+      if (
+        field.required !== true ||
+        (['secret', 'password'].includes(String(field.type)) && field.generate_if_empty === true) ||
+        !catalogFieldIsVisible(field, catalogValues)
+      )
+        return true;
       const value = valueForPath(catalogValues, field.path);
       return (
         typeof value === 'boolean' ||
@@ -1861,21 +2097,29 @@ export function UnifiedProvisioningWizard({
     (!needsDomainInput ||
       Boolean(String(valueForPath(catalogValues, 'configuration.domain') ?? '').trim()));
   const validity: Partial<Record<StepId, boolean>> = {
-    product: supportedProduct,
+    product: supportedProduct && (!installingOnExistingInstance || applicationInstallPublished),
     plan: Boolean(selectedPlan),
     image: availableImages.length <= 1 || Boolean(selectedImage),
     infrastructure: infrastructureValid,
     application: productFieldsValid,
     agent: productFieldsValid,
     domain: domainFieldsValid,
-    review: Boolean(
-      supportedProduct &&
-      selectedPlan &&
-      selectedImage &&
-      infrastructureValid &&
-      productFieldsValid &&
-      domainFieldsValid,
-    ),
+    review: installingOnExistingInstance
+      ? Boolean(
+          supportedProduct &&
+          applicationInstallPublished &&
+          existingInstanceConfirmed &&
+          productFieldsValid &&
+          domainFieldsValid,
+        )
+      : Boolean(
+          supportedProduct &&
+          selectedPlan &&
+          selectedImage &&
+          infrastructureValid &&
+          productFieldsValid &&
+          domainFieldsValid,
+        ),
   };
   const activeStepIndex = steps.findIndex((item) => item.id === step);
   const effectiveStep = activeStepIndex < 0 ? (steps[0]?.id ?? 'product') : step;
@@ -1886,9 +2130,9 @@ export function UnifiedProvisioningWizard({
     connectionReady &&
     isDevConnection &&
     supportedProduct &&
-    selectedPlan &&
-    selectedImage &&
-    infrastructureValid &&
+    (installingOnExistingInstance
+      ? applicationInstallPublished && existingInstanceConfirmed
+      : selectedPlan && selectedImage && infrastructureValid) &&
     productFieldsValid &&
     domainFieldsValid &&
     (isKvm ||
@@ -1902,6 +2146,7 @@ export function UnifiedProvisioningWizard({
 
   const filteredProducts = products.filter((item) => {
     if (category === 'Operating Systems') return false;
+    if (installingOnExistingInstance && item.application_id === 'kvm') return false;
     if (category !== 'All products' && productCategory(item) !== category) return false;
     const needle = search.trim().toLowerCase();
     if (!needle) return true;
@@ -1932,19 +2177,21 @@ export function UnifiedProvisioningWizard({
     setError(null);
     setNotice(null);
     initializedCatalogFor.current = '';
-    setStep(firstStep);
+    setStep(installingOnExistingInstance ? 'product' : firstStep);
   }
 
   function currentPayload() {
-    if (!selectedProduct || !selectedPlan || !selectedImage || !connectionId || !selectedProfile)
+    if (!selectedProduct || !connectionId) return null;
+    if (!installingOnExistingInstance && (!selectedPlan || !selectedImage || !selectedProfile))
       return null;
+    if (installingOnExistingInstance && !existingInstanceConfirmed) return null;
     const campaign = isDevConnection && campaignRunId ? { testCampaignRunId: campaignRunId } : {};
     if (isKvm) {
       return {
         ...campaign,
         name,
         planId,
-        imageId: String(selectedImage.image_id),
+        imageId: String(selectedImage?.image_id ?? ''),
         connectionId,
         networkProfile: networkProfile as InstanceProvisionRequest['networkProfile'],
         ...(rootPassword ? { rootPassword } : {}),
@@ -1953,44 +2200,45 @@ export function UnifiedProvisioningWizard({
         access: { sshPublicKeys: sshKey.trim() ? [sshKey.trim()] : [] },
       };
     }
-    const payload: Record<string, unknown> = {
-      ...campaign,
-      connectionId,
-      application_id: productId,
-      ...(!ownerAdministrationDefault && managementModes.find((mode) => mode === managementMode)
-        ? {
-            management: {
-              mode: managementMode,
-              ...(managementMode === 'managed'
-                ? {
-                    scope: selectedManagementScopes.filter((scope) =>
-                      managementScopes.includes(scope),
-                    ),
-                  }
-                : {}),
+    const payload: Record<string, unknown> = installingOnExistingInstance
+      ? {
+          application_id: productId,
+          configuration: { access_mode: selectedAccessMode || 'domain' },
+        }
+      : {
+          ...campaign,
+          connectionId,
+          application_id: productId,
+          instance: {
+            name,
+            plan_id: planId,
+            image_id: String(selectedImage?.image_id ?? ''),
+            environment: 'lab',
+            access: {
+              ...(rootPassword ? { root_password: rootPassword } : {}),
+              ssh_public_keys: sshKey.trim() ? [sshKey.trim()] : [],
             },
-          }
-        : {}),
-      instance: {
-        name,
-        plan_id: planId,
-        image_id: String(selectedImage.image_id),
-        environment: 'lab',
-        access: {
-          ...(rootPassword ? { root_password: rootPassword } : {}),
-          ssh_public_keys: sshKey.trim() ? [sshKey.trim()] : [],
-        },
-        network_profile: networkProfile,
-        tags: [],
-        start_on_create: true,
-      },
-      configuration: {
-        access_mode: selectedAccessMode,
-        ...(needsDomainInput
-          ? { domain: String(valueForPath(catalogValues, 'configuration.domain') ?? '').trim() }
+            network_profile: networkProfile,
+            tags: [],
+            start_on_create: true,
+          },
+          configuration: {
+            access_mode: selectedAccessMode,
+            ...(needsDomainInput
+              ? { domain: String(valueForPath(catalogValues, 'configuration.domain') ?? '').trim() }
+              : {}),
+          },
+        };
+    if (!ownerAdministrationDefault && managementModes.find((mode) => mode === managementMode)) {
+      payload.management = {
+        mode: managementMode,
+        ...(managementMode === 'managed'
+          ? {
+              scope: selectedManagementScopes.filter((scope) => managementScopes.includes(scope)),
+            }
           : {}),
-      },
-    };
+      };
+    }
     const visibleFields = [...visibleApplicationFields, ...visiblePublicationFields];
     for (const field of visibleFields) {
       const value = valueForPath(catalogValues, field.path);
@@ -2028,6 +2276,12 @@ export function UnifiedProvisioningWizard({
     return payload;
   }
 
+  function idempotencyPayload(payload: Record<string, unknown>) {
+    return installingOnExistingInstance
+      ? { target_instance_id: existingInstanceId, request: payload }
+      : payload;
+  }
+
   function nextStep() {
     const current = steps.findIndex((item) => item.id === effectiveStep);
     if (!validity[effectiveStep]) return;
@@ -2039,7 +2293,7 @@ export function UnifiedProvisioningWizard({
         setIdempotencyKey(
           isKvm
             ? getInstanceCreateIdempotencyKey(connectionId, payload)
-            : getServiceCreateIdempotencyKey(connectionId, payload),
+            : getServiceCreateIdempotencyKey(connectionId, idempotencyPayload(payload)),
         );
     }
     setStep(next.id);
@@ -2052,7 +2306,7 @@ export function UnifiedProvisioningWizard({
         setIdempotencyKey(
           isKvm
             ? getInstanceCreateIdempotencyKey(connectionId, payload)
-            : getServiceCreateIdempotencyKey(connectionId, payload),
+            : getServiceCreateIdempotencyKey(connectionId, idempotencyPayload(payload)),
         );
     }
     setStep(id);
@@ -2060,7 +2314,10 @@ export function UnifiedProvisioningWizard({
 
   async function checkDomainAvailability() {
     if (!connectionId || !csrfToken) return;
-    const currentSubdomain = String(valueForPath(catalogValues, 'publication.subdomain') ?? name)
+    const currentSubdomain = String(
+      valueForPath(catalogValues, 'publication.subdomain') ??
+        (installingOnExistingInstance ? existingInstanceName : name),
+    )
       .trim()
       .toLowerCase();
     if (!currentSubdomain) {
@@ -2088,9 +2345,7 @@ export function UnifiedProvisioningWizard({
       !canDeploy ||
       !connectionId ||
       !csrfToken ||
-      !selectedImage ||
-      !selectedPlan ||
-      !selectedProfile
+      (!installingOnExistingInstance && (!selectedImage || !selectedPlan || !selectedProfile))
     )
       return;
     if (campaignRunId && !/^[0-9]{1,14}$/u.test(campaignRunId)) {
@@ -2104,30 +2359,47 @@ export function UnifiedProvisioningWizard({
     setNotice(null);
     let generatedKey = '';
     try {
-      let response: { status: number; idempotencyKey: string; result: unknown; tracking?: unknown };
+      let responseStatus: number;
+      let remote: Record<string, unknown>;
+      let trackingObject: Record<string, unknown> = {};
       let kind: TrackingRecord['kind'];
       generatedKey = isKvm
         ? getInstanceCreateIdempotencyKey(connectionId, payload)
-        : getServiceCreateIdempotencyKey(connectionId, payload);
+        : getServiceCreateIdempotencyKey(connectionId, idempotencyPayload(payload));
       setIdempotencyKey(generatedKey);
       if (isKvm) {
-        response = await apiClient.provisionInstance(
+        const response = await apiClient.provisionInstance(
           payload as InstanceProvisionRequest,
           csrfToken,
           generatedKey,
         );
+        responseStatus = response.status;
+        remote = objectValue(response.result) ?? {};
+        trackingObject = objectValue(response.tracking) ?? {};
         kind = 'instance';
+      } else if (installingOnExistingInstance && existingInstanceId) {
+        const response = await apiClient.installApplicationOnInstance(
+          connectionId,
+          existingInstanceId,
+          payload as ApplicationInstallInput,
+          csrfToken,
+          generatedKey,
+        );
+        responseStatus = response.status;
+        remote = response.item;
+        kind = 'service';
       } else {
-        response = await apiClient.createServiceInstance(
+        const response = await apiClient.createServiceInstance(
           connectionId,
           payload as ServiceCreateInput,
           csrfToken,
           generatedKey,
         );
+        responseStatus = response.status;
+        remote = objectValue(response.result) ?? {};
+        trackingObject = objectValue(response.tracking) ?? {};
         kind = 'service';
       }
-      const remote = objectValue(response.result) ?? {};
-      const trackingObject = objectValue(response.tracking) ?? {};
       const operationId =
         findRemoteIdentifier(trackingObject, ['operationId', 'operation_id']) ??
         findRemoteIdentifier(remote, ['operationId', 'operation_id']);
@@ -2140,11 +2412,11 @@ export function UnifiedProvisioningWizard({
         connectionId,
         productId,
         productName: remoteText(selectedProduct, ['display_name', 'label', 'application_id']),
-        name,
+        name: installingOnExistingInstance ? existingInstanceName : name,
         kind,
         operationId,
         resourceId,
-        idempotencyKey: response.idempotencyKey ?? generatedKey ?? null,
+        idempotencyKey: generatedKey || null,
         acceptedAt: new Date().toISOString(),
       };
       setTracking(nextTracking);
@@ -2154,7 +2426,7 @@ export function UnifiedProvisioningWizard({
         else clearServiceCreateIdempotencyKey(generatedKey);
       }
       setNotice(
-        `IACP accepted the request with HTTP ${response.status}. The following panel uses published operation evidence.`,
+        `IACP accepted the request with HTTP ${responseStatus}. The following panel uses published operation evidence.`,
       );
       setRootPassword('');
       setSshKey('');
@@ -2184,6 +2456,7 @@ export function UnifiedProvisioningWizard({
     } finally {
       setRootPassword('');
       setSshKey('');
+      setCatalogValues((current) => withoutSecretInputs(current));
       setBusy(false);
     }
   }
@@ -2222,19 +2495,26 @@ export function UnifiedProvisioningWizard({
     if (mode === 'managed_custom') {
       const useName = valueForPath(catalogValues, 'publication.use_instance_name') === true;
       const subdomain = useName
-        ? name
+        ? installingOnExistingInstance
+          ? existingInstanceName
+          : name
         : String(valueForPath(catalogValues, 'publication.subdomain') ?? '');
       return subdomain ? `${subdomain}.cyberfuel.org` : '';
     }
     if (needsDomainInput) return String(valueForPath(catalogValues, 'configuration.domain') ?? '');
     return '';
-  }, [catalogValues, name, needsDomainInput]);
+  }, [catalogValues, name, needsDomainInput, installingOnExistingInstance, existingInstanceName]);
   const selectedAuth = String(
     valueForPath(catalogValues, 'configuration.agent_bootstrap.model.auth_mode') ?? '',
   );
   const summaryValid = Boolean(validity.review);
   const request = currentPayload();
-  const endpoint = isKvm ? '/api/v2/instances' : '/api/v2/service-instances';
+  const endpoint =
+    installingOnExistingInstance && existingInstanceId
+      ? `/api/v2/instances/${existingInstanceId}/applications`
+      : isKvm
+        ? '/api/v2/instances'
+        : '/api/v2/service-instances';
   const filteredProfileLabel = remoteText(selectedProfile, ['label', 'profile_id'], 'Not selected');
   const selectedImageName = remoteText(selectedImage, ['tag', 'image_id'], 'Not selected');
   const selectedPlanName = remoteText(selectedPlan, ['plan_id'], 'Not selected');
@@ -2302,9 +2582,13 @@ export function UnifiedProvisioningWizard({
     );
   });
   const catalogLoading = Boolean(
-    connectionId && (applications.isPending || plans.isPending || images.isPending),
+    connectionId &&
+    (applications.isPending ||
+      (!installingOnExistingInstance && (plans.isPending || images.isPending))),
   );
-  const catalogError = applications.isError || plans.isError || images.isError || profiles.isError;
+  const catalogError =
+    applications.isError ||
+    (!installingOnExistingInstance && (plans.isError || images.isError || profiles.isError));
   const progressHistory = provisioningHistory.data?.items ?? [];
 
   return (
@@ -2317,13 +2601,19 @@ export function UnifiedProvisioningWizard({
             : 'CLOUD PROVISIONING'
       }
       title={
-        source === 'marketplace'
-          ? 'Marketplace en la nube'
-          : source === 'crm'
-            ? 'Provisioning Simulator'
-            : 'Despliega un recurso'
+        installingOnExistingInstance
+          ? 'Instalar aplicación en VPS existente'
+          : source === 'marketplace'
+            ? 'Marketplace en la nube'
+            : source === 'crm'
+              ? 'Provisioning Simulator'
+              : 'Despliega un recurso'
       }
-      description="Elige un producto publicado por IACP y configura sus opciones disponibles."
+      description={
+        installingOnExistingInstance
+          ? `Selecciona una aplicación para ${existingInstanceName}. IACP conserva la decisión final de compatibilidad y permisos.`
+          : 'Elige un producto publicado por IACP y configura sus opciones disponibles.'
+      }
     >
       {source === 'crm' ? (
         <div className="crm-experience-switch" role="group" aria-label="CRM Simulator presentation">
@@ -2450,6 +2740,31 @@ export function UnifiedProvisioningWizard({
           </div>
           {effectiveStep === 'product' ? (
             <section className="wizard-stage-content" data-testid="wizard-product-stage">
+              {installingOnExistingInstance ? (
+                <div className="stage-context-card">
+                  <Server size={20} aria-hidden="true" />
+                  <span>
+                    <strong>{existingInstanceName}</strong>
+                    <small>
+                      VPS existente · IACP instalará la aplicación sin crear otra instancia.
+                    </small>
+                  </span>
+                </div>
+              ) : null}
+              {installingOnExistingInstance && !applicationInstallPublished ? (
+                <EvidenceState
+                  title="Instalación en VPS existente no disponible"
+                  reason="El OpenAPI efectivo de esta conexión no publica POST /v1/instances/{instance_id}/applications. No se enviará una solicitud de instalación."
+                  tone="warning"
+                />
+              ) : null}
+              {installingOnExistingInstance && existingInstance.isError ? (
+                <EvidenceState
+                  title="No se pudo comprobar el VPS seleccionado"
+                  reason="IACP no confirmó esta instancia. El catálogo no permite enviar una instalación hasta validar el recurso."
+                  tone="error"
+                />
+              ) : null}
               <div className="market-search-row">
                 <label className="market-search">
                   <span className="sr-only">Search catalog</span>
@@ -2531,10 +2846,11 @@ export function UnifiedProvisioningWizard({
                         image.authorized !== false,
                     );
                     const supported = isKvmItem
-                      ? Boolean(plans.data && images.data && itemImages.length > 0)
+                      ? !installingOnExistingInstance &&
+                        Boolean(plans.data && images.data && itemImages.length > 0)
                       : isProvisionableApplicationId(id) &&
                         item.enabled === true &&
-                        itemImages.length > 0;
+                        (installingOnExistingInstance || itemImages.length > 0);
                     const reason =
                       item.enabled === false
                         ? 'Unavailable in IACP'
@@ -3092,31 +3408,57 @@ export function UnifiedProvisioningWizard({
                   <ShieldCheck size={22} />
                 </span>
                 <span>
-                  <strong>Review this infrastructure request</strong>
+                  <strong>
+                    {installingOnExistingInstance
+                      ? 'Confirmar instalación en VPS existente'
+                      : 'Revisa el aprovisionamiento'}
+                  </strong>
                   <small>
-                    The BFF sends the request using the active connection. IACP decides admission,
-                    capacity and final status.
+                    {installingOnExistingInstance
+                      ? 'IACP instala solo la aplicación sobre la KVM confirmada. No se solicita una segunda VM; el orquestador valida elegibilidad y permisos.'
+                      : 'IACoC envía esta solicitud por la conexión seleccionada. IACP decide admisión, capacidad y resultado final.'}
                   </small>
                 </span>
               </div>
               <div className="review-facts-grid">
                 <SummaryRow
-                  label="Product"
+                  label="Producto"
                   value={remoteText(selectedProduct, ['display_name', 'application_id'])}
                 />
-                <SummaryRow label="Instance" value={name || 'Not set'} />
-                <SummaryRow label="Plan" value={selectedPlanName} />
-                <SummaryRow label="Operating system" value={selectedImageName} />
-                <SummaryRow label="Network" value={filteredProfileLabel} />
-                <SummaryRow label="Domain" value={selectedDomain || 'Not requested'} />
+                <SummaryRow
+                  label={installingOnExistingInstance ? 'VPS existente' : 'Nombre del VPS'}
+                  value={installingOnExistingInstance ? existingInstanceName : name || 'Not set'}
+                />
+                {!installingOnExistingInstance ? (
+                  <>
+                    <SummaryRow label="Plan" value={selectedPlanName} />
+                    <SummaryRow label="Sistema operativo" value={selectedImageName} />
+                    <SummaryRow label="Red" value={filteredProfileLabel} />
+                  </>
+                ) : null}
+                <SummaryRow label="Dominio" value={selectedDomain || 'No solicitado'} />
                 {selectedAuth ? (
                   <SummaryRow
                     label="Autenticación del agente"
                     value={authModeLabel(selectedAuth)}
                   />
                 ) : null}
-                <SummaryRow label="Environment" value="DEV · lab" />
+                <SummaryRow
+                  label="Ambiente"
+                  value={
+                    installingOnExistingInstance ? 'Publicado con el VPS' : 'DEV · laboratorio'
+                  }
+                />
               </div>
+              <CredentialPlanSummary
+                application={selectedApplication}
+                fields={selectedApplication ? visibleApplicationFields : []}
+                values={catalogValues}
+                existingInstance={installingOnExistingInstance}
+                isApplication={!isKvm}
+                rootPasswordProvided={Boolean(rootPassword)}
+                sshKeyProvided={Boolean(sshKey.trim())}
+              />
               {source === 'crm' && presentation === 'customer' ? (
                 <div className="crm-customer-note">
                   Customer Experience mode keeps the same validation and request path; it does not

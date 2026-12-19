@@ -26,3 +26,13 @@ describe('allowlist de delegaciones oficiales de IACP', () => {
     ).toBe(false);
   });
 });
+
+describe('allowlist de impacto para reinstalación', () => {
+  it('permite consultar el impacto en una instancia y rechaza sufijos arbitrarios', () => {
+    const instanceId = '1f7db188-d553-4771-b2a9-9637eb84dd7a';
+    expect(isDocumentedIacpPath(`/v1/instances/${instanceId}/reinstall-impact`, 'GET')).toBe(true);
+    expect(isDocumentedIacpPath(`/v1/instances/${instanceId}/reinstall-impact/other`, 'GET')).toBe(
+      false,
+    );
+  });
+});

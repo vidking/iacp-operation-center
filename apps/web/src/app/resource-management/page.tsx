@@ -13,6 +13,7 @@ import { objectValue, remoteText } from '../provisioning/model';
 import { RuntimeUsage } from './runtime-usage';
 import { InstanceMetrics, InstanceSnapshots } from './instance-maintenance';
 import { InstanceSshKeys } from './instance-ssh-keys';
+import { InstanceRootPassword } from './instance-root-password';
 import { InstancePolicyPanel } from './instance-policy';
 import { ApplicationWorkspace, ApplicationReleases } from './application-workspace';
 import { InstanceFirewall } from './instance-firewall';
@@ -26,6 +27,7 @@ import { LogViewer } from './log-viewer';
 import { DockerCatalogPanel, DockerRegistryPanel } from './docker-capabilities';
 import { ServiceOwnerOperations } from './service-owner-operations';
 import { ServiceDeliveryAction } from './service-delivery-action';
+import { ApplicationRemovalPanel } from './application-removal';
 import { Facts, records, type ManagementRun } from './evidence';
 import { type ResourceSection } from './sections';
 import { ManagementAvailabilityNotice } from './management-availability';
@@ -386,6 +388,18 @@ function ResourceWorkspace({
   const managementTarget = serviceId ? 'service' : 'instance';
   const managementResourceId = serviceId || id;
   const actions = Array.isArray(policy?.actions) ? policy.actions : [];
+  const applicationLifecyclePermission = Boolean(effectiveScope?.includes('application-lifecycle'));
+  const removalImpact = useManagementRead(
+    connectionId,
+    serviceId,
+    'applicationRemovalImpact',
+    Boolean(
+      serviceId &&
+      capabilities.applicationRemovalImpact &&
+      managedMode &&
+      applicationLifecyclePermission,
+    ),
+  );
   const dockerCapabilityVisible = hasManagedCapability(policy, 'docker', 'docker-management');
   const environmentCapabilityVisible = Boolean(
     serviceId && hasManagedCapability(policy, 'environment', 'environment-management'),
@@ -446,7 +460,7 @@ function ResourceWorkspace({
     connectionId,
     managementResourceId,
     'operation',
-    Boolean(managementGranted && capabilities.operation),
+    Boolean(operationId),
     operationId,
     managementTarget,
   );
@@ -463,7 +477,12 @@ function ResourceWorkspace({
     inventoryId,
     managementTarget,
   );
-  const operationItem = operation.isError || !managementGranted ? undefined : operation.data?.item;
+  const operationItem = operation.isError ? undefined : operation.data?.item;
+  const removalOperation =
+    operationItem &&
+    ['application_remove', 'remove_application'].includes(String(operationItem.action))
+      ? operationItem
+      : undefined;
   const composeOperation = useManagementRead(
     connectionId,
     managementResourceId,
@@ -566,6 +585,14 @@ function ResourceWorkspace({
         ) {
           setInventoryId(undefined);
           setComposeRead(undefined);
+        } else if (command === 'removeApplication') {
+          setInventoryId(undefined);
+          setComposeRead(undefined);
+          void queryClient.invalidateQueries({ queryKey: ['instances', connectionId] });
+          void queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] });
+          void queryClient.invalidateQueries({
+            queryKey: ['service-instances-by-instance', connectionId, instanceId],
+          });
         } else if (
           command === 'docker' &&
           ['install', 'start', 'stop', 'restart', 'recreate', 'pull', 'redeploy'].includes(
@@ -656,6 +683,11 @@ function ResourceWorkspace({
       });
       void queryClient.invalidateQueries({
         queryKey: ['resource-management', connectionId, managementResourceId, 'environment'],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['instances', connectionId] });
+      void queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] });
+      void queryClient.invalidateQueries({
+        queryKey: ['service-instances-by-instance', connectionId, instanceId],
       });
     }
   }, [connectionId, managementResourceId, operationId, operationStatus, queryClient, serviceId]);
@@ -1304,16 +1336,10 @@ function ResourceWorkspace({
                       <p>
                         IACP no publica una operación compatible de reinstalación para este VPS.
                       </p>
-                    ) : isService ||
-                      relatedApplications.some(
-                        (app) =>
-                          String(app.status ?? app.normalized_status ?? '').toLowerCase() !==
-                          'deleted',
-                      ) ? (
+                    ) : isService ? (
                       <p>
-                        La reinstalación no está disponible porque este VPS tiene una aplicación
-                        asociada. Administra o retira primero la aplicación mediante las operaciones
-                        autorizadas.
+                        La reinstalación se administra desde el contexto del VPS. La operación del
+                        orquestador puede retirar una aplicación asociada si su impacto lo exige.
                       </p>
                     ) : (
                       <InstanceReinstall
@@ -1323,9 +1349,6 @@ function ResourceWorkspace({
                         currentImageId={String(instanceItem?.image_id ?? '')}
                         planId={String(instanceItem?.plan_id ?? '')}
                         images={images.data?.items}
-                        policy={instancePolicy.isError ? undefined : instancePolicy.data?.item}
-                        policyLoading={showPolicy && instancePolicy.isPending}
-                        policyFailed={!showPolicy || instancePolicy.isError}
                         capabilityAvailable={maintenanceCapabilities.reinstall === true}
                         accessGranted={admin}
                         targetReady={Boolean(maintenanceConnectionAvailable && instanceProvisioned)}
@@ -1335,48 +1358,83 @@ function ResourceWorkspace({
                     )}
                   </article>
 
-                  <article className="portal-server-card os-operation-card os-operation-unavailable">
+                  <article className="portal-server-card os-operation-card">
                     <div>
-                      <span className="eyebrow">APLICACIÓN ACTUAL</span>
-                      <h3>Reinstalar aplicación</h3>
+                      <span className="eyebrow">CATÁLOGO IACP</span>
+                      <h3>Instalar o cambiar aplicación</h3>
                       <p>
-                        Vuelve a desplegar solo el producto y conserva la infraestructura del VPS.
+                        IACP puede instalar aplicaciones sobre una KVM existente sin crear otra
+                        instancia. La compatibilidad y los permisos se validan al enviar la
+                        solicitud.
                       </p>
                     </div>
-                    <button type="button" className="button button-small" disabled>
-                      Reinstalar aplicación
-                    </button>
-                    <p>
-                      IACP no publica un contrato para reinstalar una aplicación conservando el VPS.
-                    </p>
-                  </article>
-
-                  <article className="portal-server-card os-operation-card os-operation-unavailable">
-                    <div>
-                      <span className="eyebrow">CATÁLOGO</span>
-                      <h3>Cambiar software</h3>
-                      <p>Instala otro producto sobre un VPS que ya existe.</p>
-                    </div>
-                    <button type="button" className="button button-small" disabled>
-                      Cambiar software
-                    </button>
-                    <p>
-                      IACP no publica instalación o sustitución de aplicaciones sobre un VPS
-                      existente. Marketplace crea recursos nuevos.
-                    </p>
+                    {serviceItem && serviceId ? (
+                      <p role="status">
+                        Este VPS ya tiene una aplicación asociada. Primero consulta y, si está
+                        autorizado, elimina la aplicación desde Administración del recurso. El VPS
+                        se conserva; luego podrás iniciar una instalación separada.
+                      </p>
+                    ) : instanceId ? (
+                      <Link
+                        className="button button-small"
+                        to="/app/provisioning"
+                        search={{
+                          connection: connectionId,
+                          product: undefined,
+                          source: 'instances',
+                          mode: 'customer',
+                          instance: instanceId,
+                        }}
+                      >
+                        Elegir aplicación para este VPS
+                      </Link>
+                    ) : (
+                      <p role="status">
+                        IACP no publicó un identificador de instancia para este recurso.
+                      </p>
+                    )}
                   </article>
                 </section>
               </>
             )}
             {section === 'Resource Administration' && (
-              <ResourceLifecycle
-                kind={kind}
-                resourceId={id}
-                connectionId={connectionId}
-                serviceId={serviceId || undefined}
-                service={serviceItem}
-                policy={policy}
-              />
+              <>
+                <ResourceLifecycle
+                  kind={kind}
+                  resourceId={id}
+                  connectionId={connectionId}
+                  serviceId={serviceId || undefined}
+                  service={serviceItem}
+                  policy={policy}
+                />
+                {serviceItem && serviceId && (
+                  <ApplicationRemovalPanel
+                    serviceId={serviceId}
+                    applicationName={remoteText(
+                      serviceItem,
+                      ['display_name', 'name', 'application_id'],
+                      'Aplicación',
+                    )}
+                    impact={removalImpact.isError ? undefined : removalImpact.data?.item}
+                    loading={
+                      removalImpact.isPending && capabilities.applicationRemovalImpact === true
+                    }
+                    failed={removalImpact.isError}
+                    supported={
+                      capabilities.applicationRemovalImpact === true &&
+                      capabilities.removeApplication === true &&
+                      capabilities.operation === true
+                    }
+                    permissionGranted={
+                      managedMode && managementGranted && applicationLifecyclePermission
+                    }
+                    isAdministrator={admin}
+                    busy={Boolean(busy || pending)}
+                    operation={removalOperation}
+                    run={run}
+                  />
+                )}
+              </>
             )}
             {section === 'Docker Credentials' && <DockerRegistryPanel />}
             {section === 'Docker Catalog' && <DockerCatalogPanel />}
@@ -1470,6 +1528,16 @@ function ResourceWorkspace({
                 <InstanceSshKeys
                   connectionId={connectionId}
                   instanceId={instanceId}
+                  csrf={admin ? (csrf ?? undefined) : undefined}
+                />
+              )}
+            {section === 'SSH Access' &&
+              maintenanceConnectionAvailable &&
+              maintenanceCapabilities?.rootPassword === true && (
+                <InstanceRootPassword
+                  connectionId={connectionId}
+                  instanceId={instanceId}
+                  instanceName={remoteText(instanceItem, ['name', 'display_name'], 'VPS')}
                   csrf={admin ? (csrf ?? undefined) : undefined}
                 />
               )}
@@ -1812,13 +1880,51 @@ function ResourceWorkspace({
                     <ServiceDeliveryAction
                       connectionId={connectionId}
                       serviceId={serviceId}
+                      applicationId={String(serviceItem.application_id ?? '')}
                       status={String(serviceItem.status ?? '')}
                       credentialsAvailable={
                         typeof serviceItem.credentials_available === 'boolean'
                           ? serviceItem.credentials_available
                           : undefined
                       }
+                      credentialsRecoveryPossible={
+                        typeof serviceItem.credentials_recovery_possible === 'boolean'
+                          ? serviceItem.credentials_recovery_possible
+                          : undefined
+                      }
+                      credentialReceiptRequired={
+                        typeof serviceItem.credential_receipt_required === 'boolean'
+                          ? serviceItem.credential_receipt_required
+                          : undefined
+                      }
                       administrator={admin}
+                    />
+                  )}
+                  {serviceItem && serviceId && (
+                    <ApplicationRemovalPanel
+                      serviceId={serviceId}
+                      applicationName={remoteText(
+                        serviceItem,
+                        ['display_name', 'name', 'application_id'],
+                        'Aplicación',
+                      )}
+                      impact={removalImpact.isError ? undefined : removalImpact.data?.item}
+                      loading={
+                        removalImpact.isPending && capabilities.applicationRemovalImpact === true
+                      }
+                      failed={removalImpact.isError}
+                      supported={
+                        capabilities.applicationRemovalImpact === true &&
+                        capabilities.removeApplication === true &&
+                        capabilities.operation === true
+                      }
+                      permissionGranted={
+                        managedMode && managementGranted && applicationLifecyclePermission
+                      }
+                      isAdministrator={admin}
+                      busy={Boolean(busy || pending)}
+                      operation={removalOperation}
+                      run={run}
                     />
                   )}
                   {showReleases && (

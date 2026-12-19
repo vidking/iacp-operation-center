@@ -12,6 +12,7 @@ import { managementRoutes, operationFingerprint } from './resource-management';
 import {
   instanceMaintenanceRoutes,
   reinstallChange,
+  reinstallImpactEvidence,
   reinstallOperation,
 } from './instance-maintenance';
 import {
@@ -21,6 +22,7 @@ import {
 import {
   instanceDockerFingerprints,
   managementFingerprints,
+  applicationInstallOnInstanceFingerprint,
   serviceDockerWithInstallFingerprint,
 } from './resource-management-fingerprints';
 
@@ -70,6 +72,40 @@ const secretRevealPublished = JSON.parse(
     'utf8',
   ),
 );
+const applicationLifecyclePublished = JSON.parse(
+  readFileSync(
+    new URL(
+      '../../../docs/audits/IACP_DEV_OPENAPI_2026-12-18_APPLICATION_LIFECYCLE.json',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+);
+const rc26Published = JSON.parse(
+  readFileSync(
+    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-18_RC26_2b0b6e7.json', import.meta.url),
+    'utf8',
+  ),
+);
+
+it('ancla la instalación, el impacto y la baja de aplicación al OpenAPI efectivo de DEV', () => {
+  expect(
+    operationFingerprint(
+      applicationLifecyclePublished,
+      'POST',
+      '/v1/instances/{instance_id}/applications',
+    ),
+  ).toBe(applicationInstallOnInstanceFingerprint);
+  for (const name of ['applicationRemovalImpact', 'removeApplication'] as const) {
+    const [method, path] = managementRoutes[name];
+    expect(operationFingerprint(applicationLifecyclePublished, method, path)).toBe(
+      managementFingerprints[name],
+    );
+  }
+  expect(
+    operationFingerprint(secretRevealPublished, 'POST', '/v1/instances/{instance_id}/applications'),
+  ).toBeNull();
+});
 
 it('conserva las huellas de administración con el contrato de administración por defecto', () => {
   for (const [method, path] of Object.values(managementRoutes)) {
@@ -116,9 +152,11 @@ it('detecta cambios de contrato en operaciones y en sus schemas referenciados', 
     const document =
       key === 'revealEnvironmentSecret'
         ? secretRevealPublished
-        : key === 'releases' || key === 'releaseChange'
-          ? rc19Published
-          : published;
+        : key === 'applicationRemovalImpact' || key === 'removeApplication'
+          ? applicationLifecyclePublished
+          : key === 'releases' || key === 'releaseChange'
+            ? rc19Published
+            : published;
     expect(operationFingerprint(document, method, path)).toBe(
       managementFingerprints[key as keyof typeof managementRoutes],
     );
@@ -139,8 +177,15 @@ it('comprueba las operaciones de métricas, snapshots y claves SSH publicadas en
   ) as (keyof typeof instanceMaintenanceRoutes)[]) {
     const [method, path] = instanceMaintenanceRoutes[name];
     const document =
-      name === 'reinstall' || name === 'reinstallOperation'
-        ? rc21Published
+      name === 'reinstallImpact' ||
+      name === 'consoleSessions' ||
+      name === 'createConsoleSession' ||
+      name === 'consoleSession' ||
+      name === 'closeConsoleSession' ||
+      name === 'setRootPassword' ||
+      name === 'reinstall' ||
+      name === 'reinstallOperation'
+        ? rc26Published
         : name === 'policy'
           ? rc18Published
           : name === 'firewall' || name.includes('Firewall')
@@ -168,6 +213,20 @@ it('acepta solo credenciales públicas y redacta resultados de reinstalación', 
   expect(
     reinstallChange.safeParse({
       confirmName: 'qa-vps',
+      rootPassword: 'temporary-root-test-password',
+      confirm: true,
+    }).success,
+  ).toBe(true);
+  expect(
+    reinstallChange.safeParse({
+      confirmName: 'qa-vps',
+      rootPassword: 'short',
+      confirm: true,
+    }).success,
+  ).toBe(false);
+  expect(
+    reinstallChange.safeParse({
+      confirmName: 'qa-vps',
       sshPublicKey: key,
       rootPassword: 'invalid',
       confirm: true,
@@ -184,6 +243,42 @@ it('acepta solo credenciales públicas y redacta resultados de reinstalación', 
       finished_at: null,
     }).error,
   ).toBe('REINSTALL_OPERATION_FAILED');
+});
+
+it('valida el impacto publicado y permite encadenar la aplicación del catálogo', () => {
+  const impact = {
+    operation: 'reinstall',
+    destructive: true,
+    destroys_vm: false,
+    available: true,
+    restrictions: [],
+    confirmation: {
+      required: true,
+      fields: ['confirm_name', 'retire_application'],
+      confirm_name: 'qa-vps',
+    },
+    image: { current: 'ubuntu-2204', choices: ['ubuntu-2204', 'ubuntu-2404'] },
+    applications: [{ service_id: randomUUID(), application_id: 'n8n' }],
+    options: { application: 'catálogo IACP', retire_application: 'obligatorio' },
+    impact: {
+      destroyed: ['disco', 'aplicación y volúmenes', 'snapshots IACP', 'credenciales anteriores'],
+      preserved: ['VMID', 'IP', 'nombre y plan'],
+      domain: { fqdn: null, effect: 'se retira con la aplicación' },
+      rollback: 'El disco anterior se conserva hasta verificar el nuevo arranque.',
+    },
+  };
+  expect(reinstallImpactEvidence.parse(impact)).toEqual(impact);
+  expect(reinstallImpactEvidence.safeParse({ ...impact, destroys_vm: true }).success).toBe(false);
+  expect(reinstallChange.safeParse({ confirmName: 'qa-vps', confirm: true }).success).toBe(false);
+  expect(
+    reinstallChange.safeParse({
+      confirmName: 'qa-vps',
+      sshPublicKey: 'ssh-ed25519 ' + 'A'.repeat(48) + ' qa',
+      retireApplication: true,
+      application: { application_id: 'n8n', secrets: { OWNER_PASSWORD: 'temporary-value' } },
+      confirm: true,
+    }).success,
+  ).toBe(true);
 });
 
 it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revocación', async () => {
@@ -230,6 +325,9 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let bareDocker = false;
   let latestMaintenanceContract = false;
   let reinstallContract = false;
+  let applicationLifecycleContract = false;
+  let applicationRemoved = false;
+  let applicationInstallRequests = 0;
   let releasePermitted = false;
   let releaseRequests = 0;
   let secretRevealContract = false;
@@ -241,6 +339,10 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   const bearer = 'fixture-management-bearer';
   const snapshotName = 'iacp_20261214195000';
   const reinstallOperationId = randomUUID();
+  const applicationRemovalOperationId = randomUUID();
+  const linkedInstanceId = randomUUID();
+  const installedServiceId = randomUUID();
+  const installedJobId = randomUUID();
   const reinstallSnapshotName = 'iacp_20261214195100';
   const reinstallPublicKey = 'ssh-ed25519 ' + 'B'.repeat(48) + ' qa';
   let reinstallRequests = 0;
@@ -284,19 +386,43 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     if (path === '/openapi.json') {
       if (!maintenanceDrift)
         return Response.json(
-          secretRevealContract
-            ? secretRevealPublished
-            : bareDocker
-              ? barePublished
-              : reinstallContract
-                ? rc21Published
-                : latestMaintenanceContract
-                  ? rc19Published
-                  : published,
+          applicationLifecycleContract
+            ? applicationLifecyclePublished
+            : secretRevealContract
+              ? secretRevealPublished
+              : bareDocker
+                ? barePublished
+                : reinstallContract
+                  ? rc26Published
+                  : latestMaintenanceContract
+                    ? rc19Published
+                    : published,
         );
       const modified = structuredClone(maintenancePublished);
       delete modified.paths[instanceMaintenanceRoutes.metrics[1]];
       return Response.json(modified);
+    }
+    if (path === '/v1/instances/' + linkedInstanceId)
+      return Response.json({ instance_id: linkedInstanceId, status: 'ready' });
+    if (path === '/v1/instances/' + linkedInstanceId + '/applications') {
+      expect(init?.method).toBe('POST');
+      expect(new Headers(init?.headers).get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(JSON.parse(String(init?.body))).toEqual({
+        application_id: 'n8n',
+        configuration: { admin_user: 'qa-user' },
+        secrets: { ADMIN_PASSWORD: 'fixture-existing-vps-password' },
+      });
+      applicationInstallRequests++;
+      return Response.json(
+        {
+          instance_id: linkedInstanceId,
+          service_id: installedServiceId,
+          job_id: installedJobId,
+          status: 'waiting_vm',
+          message: 'accepted fixture-existing-vps-password',
+        },
+        { status: 202 },
+      );
     }
     if (path === '/v1/instances/' + bareInstance + '/docker/projects')
       return Response.json({ available: true, projects: [] });
@@ -318,11 +444,39 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         result: { status: 'done', token: bearer },
       });
     const resource = '/v1/instances/' + serviceId;
+    if (path === resource + '/reinstall-impact')
+      return Response.json({
+        operation: 'reinstall',
+        destructive: true,
+        destroys_vm: false,
+        available: true,
+        restrictions: [],
+        confirmation: {
+          required: true,
+          fields: ['confirm_name', 'retire_application'],
+          confirm_name: 'qa-vps',
+        },
+        image: { current: 'ubuntu-2204', choices: ['ubuntu-2204', 'ubuntu-2404'] },
+        applications: [{ service_id: randomUUID(), application_id: 'n8n' }],
+        options: { application: 'catálogo IACP', retire_application: 'obligatorio' },
+        impact: {
+          destroyed: ['disco', 'aplicación y volúmenes', 'snapshots IACP'],
+          preserved: ['VMID', 'IP', 'nombre y plan'],
+          domain: { fqdn: 'qa.example.test', effect: 'se actualiza al retirar la aplicación' },
+          rollback: 'El disco anterior se conserva hasta verificar el nuevo arranque.',
+        },
+      });
     if (path === resource + '/reinstall' && init?.method === 'POST') {
       expect(JSON.parse(String(init.body))).toEqual({
         confirm_name: 'qa-vps',
         image_id: 'ubuntu-24',
         access: { ssh_public_keys: [reinstallPublicKey] },
+        retire_application: true,
+        application: {
+          application_id: 'n8n',
+          configuration: { admin_user: 'qa-user' },
+          secrets: { OWNER_PASSWORD: 'test-only-reinstall-secret' },
+        },
       });
       expect(new Headers(init.headers).get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/i);
       reinstallRequests++;
@@ -543,10 +697,13 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
           },
         ],
       });
+    if (path === '/v1/service-instances/' + serviceId && applicationRemoved)
+      return Response.json({ detail: 'SERVICE_NOT_FOUND' }, { status: 404 });
     if (path === '/v1/service-instances/' + serviceId)
       return Response.json({
         service_id: serviceId,
         application_id: 'hermes',
+        instance_id: linkedInstanceId,
         management_mode: 'self_managed',
         status: 'delivered',
       });
@@ -558,8 +715,47 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         unavailable_reason: revoked ? 'SERVICE_NOT_MANAGED' : null,
         actions: ['restart'],
         scope: effectiveScope,
+        lifecycle_actions: applicationLifecycleContract ? ['application_remove'] : [],
         operations: [],
       });
+    if (path === '/v1/service-instances/' + serviceId + '/application/removal') {
+      if (init?.method === 'GET')
+        return Response.json({
+          service_id: serviceId,
+          instance_id: linkedInstanceId,
+          application_id: 'hermes',
+          operation: 'application_remove',
+          destroys_vm: false,
+          destructive: true,
+          available: true,
+          unavailable_reason: null,
+          confirmation: { required: true, field: 'confirm_service_id', value: serviceId },
+          options: {
+            delete_data: {
+              default: true,
+              when_true: 'Se elimina el proyecto y los datos administrados.',
+              when_false: 'Se conserva el volumen de datos.',
+            },
+          },
+          impact: {
+            removed: ['Servicio Hermes'],
+            removed_projects: ['hermes-agent'],
+            preserved: ['KVM', 'disco del VPS', 'IP'],
+            after: 'La KVM queda disponible para otra aplicación.',
+          },
+        });
+      expect(init?.method).toBe('POST');
+      expect(JSON.parse(String(init?.body))).toEqual({
+        confirm_service_id: serviceId,
+        delete_data: false,
+      });
+      expect(new Headers(init?.headers).get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/i);
+      applicationRemoved = true;
+      return Response.json(
+        { guest_operation_id: applicationRemovalOperationId, status: 'queued' },
+        { status: 202 },
+      );
+    }
     if (path === '/v1/service-instances/' + serviceId + '/tls-ca') {
       expect(new Headers(init?.headers).get('Accept')).toBe('application/x-pem-file');
       return new Response(pilotBody, { headers: { 'Content-Type': pilotMedia } });
@@ -713,6 +909,14 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         status: 'succeeded',
         result: { status: 'done', token: 'unexpected-operation-value' },
       });
+    if (path === '/v1/guest-operations/' + applicationRemovalOperationId)
+      return Response.json({
+        service_id: serviceId,
+        guest_operation_id: applicationRemovalOperationId,
+        action: 'application_remove',
+        status: 'succeeded',
+        result: { vm_preserved: true },
+      });
     return Response.json({ detail: 'UNEXPECTED_TEST_PATH' }, { status: 404 });
   });
 
@@ -822,6 +1026,50 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     expect(reconciliations).toBe(1);
     const root = '/api/v2/service-instances/' + serviceId + '/manage/';
     const query = '?connectionId=' + connection.id;
+    applicationLifecycleContract = true;
+    const installOnInstanceUrl = '/api/v2/instances/' + linkedInstanceId + '/applications' + query;
+    const installOnInstancePayload = {
+      application_id: 'n8n',
+      configuration: { admin_user: 'qa-user' },
+      secrets: { ADMIN_PASSWORD: 'fixture-existing-vps-password' },
+    };
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: installOnInstanceUrl,
+          headers: { ...operator, 'idempotency-key': randomUUID() },
+          payload: installOnInstancePayload,
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: installOnInstanceUrl,
+          headers: { ...admin, 'x-csrf-token': 'invalid', 'idempotency-key': randomUUID() },
+          payload: installOnInstancePayload,
+        })
+      ).statusCode,
+    ).toBe(403);
+    const installOnInstance = await app.inject({
+      method: 'POST',
+      url: installOnInstanceUrl,
+      headers: { ...admin, 'idempotency-key': randomUUID() },
+      payload: installOnInstancePayload,
+    });
+    expect(installOnInstance.statusCode).toBe(202);
+    expect(installOnInstance.json().item).toMatchObject({
+      instance_id: linkedInstanceId,
+      service_id: installedServiceId,
+      job_id: installedJobId,
+      status: 'waiting_vm',
+    });
+    expect(installOnInstance.body).not.toContain('fixture-existing-vps-password');
+    expect(applicationInstallRequests).toBe(1);
+    applicationLifecycleContract = false;
+
     const command = {
       method: 'POST' as const,
       url: root + 'application' + query,
@@ -1264,10 +1512,31 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
 
     reinstallContract = true;
     const reinstallUrl = maintenance + 'reinstall' + query;
+    const reinstallImpact = await app.inject({
+      url: maintenance + 'reinstallImpact' + query,
+      headers: admin,
+    });
+    expect(reinstallImpact.statusCode, reinstallImpact.body).toBe(200);
+    expect(reinstallImpact.headers['cache-control']).toBe('no-store');
+    expect(reinstallImpact.json().item).toMatchObject({
+      available: true,
+      destroys_vm: false,
+      confirmation: { fields: ['confirm_name', 'retire_application'] },
+      impact: { preserved: ['VMID', 'IP', 'nombre y plan'] },
+    });
+    expect(
+      (await app.inject({ url: maintenance + 'reinstallImpact' + query, headers: {} })).statusCode,
+    ).toBe(401);
     const reinstallPayload = {
       confirmName: 'qa-vps',
       imageId: 'ubuntu-24',
       sshPublicKey: reinstallPublicKey,
+      retireApplication: true,
+      application: {
+        application_id: 'n8n',
+        configuration: { admin_user: 'qa-user' },
+        secrets: { OWNER_PASSWORD: 'test-only-reinstall-secret' },
+      },
       confirm: true,
     };
     expect(
@@ -1306,6 +1575,7 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     });
     expect(acceptedReinstall.body).not.toContain(bearer);
     expect(acceptedReinstall.body).not.toContain('root_password');
+    expect(acceptedReinstall.body).not.toContain('test-only-reinstall-secret');
     reinstallStatus = 'succeeded';
     const reinstallEvidence = await app.inject({
       url: maintenance + 'reinstallOperation/' + reinstallOperationId + query,
@@ -1359,6 +1629,67 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     ]);
     expect(JSON.stringify(revealAudit)).not.toContain('API_SECRET');
     expect(JSON.stringify(revealAudit)).not.toContain('fixture-revealed-secret');
+
+    applicationLifecycleContract = true;
+    effectiveScope = ['application-lifecycle'];
+    const applicationImpact = await app.inject({
+      url: root + 'applicationRemovalImpact' + query,
+      headers: admin,
+    });
+    expect(applicationImpact.statusCode, applicationImpact.body).toBe(200);
+    expect(applicationImpact.json().item).toMatchObject({
+      service_id: serviceId,
+      instance_id: linkedInstanceId,
+      destroys_vm: false,
+      available: true,
+    });
+    expect(applicationImpact.body).not.toContain(bearer);
+
+    const removeApplicationUrl = root + 'removeApplication' + query;
+    const removalPayload = { confirm_service_id: serviceId, delete_data: false };
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: removeApplicationUrl,
+          headers: { ...operator, 'idempotency-key': randomUUID() },
+          payload: removalPayload,
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: removeApplicationUrl,
+          headers: { ...admin, 'idempotency-key': randomUUID() },
+          payload: { ...removalPayload, confirm_service_id: randomUUID() },
+        })
+      ).statusCode,
+    ).toBe(400);
+    const removalAccepted = await app.inject({
+      method: 'POST',
+      url: removeApplicationUrl,
+      headers: { ...admin, 'idempotency-key': randomUUID() },
+      payload: removalPayload,
+    });
+    expect(removalAccepted.statusCode).toBe(202);
+    expect(removalAccepted.json().item).toEqual({
+      guest_operation_id: applicationRemovalOperationId,
+      status: 'queued',
+    });
+    expect(removalAccepted.body).not.toContain(bearer);
+    const removalTracking = await app.inject({
+      url: root + 'operation/' + applicationRemovalOperationId + query,
+      headers: admin,
+    });
+    expect(removalTracking.statusCode, removalTracking.body).toBe(200);
+    expect(removalTracking.json().item).toMatchObject({
+      action: 'application_remove',
+      status: 'succeeded',
+      result: { vm_preserved: true },
+    });
+
     expect({ sent, domainWrites, projectRemovals }).toEqual({
       sent: 1,
       domainWrites: 1,

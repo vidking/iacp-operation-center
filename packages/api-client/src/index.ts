@@ -1,4 +1,5 @@
 import type { RetainedAddress } from '@iacoc/contracts';
+import type { components } from './generated-openapi';
 import type {
   ActivationRequest,
   AgentConnections,
@@ -181,8 +182,53 @@ export type InstanceFirewallChange =
 export type InstanceReinstallRequest = {
   confirmName: string;
   imageId?: string;
-  sshPublicKey: string;
+  sshPublicKey?: string;
+  rootPassword?: string;
+  retireApplication?: true;
+  application?: {
+    application_id: 'nextcloud' | 'n8n' | 'hermes' | 'openclaw';
+    configuration?: Record<string, unknown>;
+    secrets?: Record<string, string>;
+    publication?: Record<string, unknown> | null;
+    management?: { mode: 'managed' | 'self_managed'; scope?: string[] };
+    router_reference?: string | null;
+  };
   confirm: true;
+};
+
+export type ConsoleSessionRequest = {
+  kind: 'vps' | 'container' | 'recovery';
+  container?: string;
+  return_to_host?: boolean;
+  ttl_seconds?: number;
+};
+
+export type ConsoleSession = {
+  session_id: string;
+  instance_id: string;
+  kind: 'vps' | 'container' | 'recovery';
+  container: string | null;
+  return_to_host: boolean;
+  status: 'pending' | 'active' | 'closed';
+  created_at: string;
+  expires_at: string;
+  connected_at: string | null;
+  closed_at: string | null;
+  close_reason: string | null;
+  bytes_in: number;
+  bytes_out: number;
+  stream_path: string;
+};
+
+export type ConsoleSessionCreated = ConsoleSession & { stream_url: string };
+
+export type RootPasswordEvidence = {
+  instance_id: string;
+  user: 'root';
+  changed: true;
+  ssh_password_authentication: boolean | null;
+  ssh_permit_root_login: string | null;
+  root_locked: boolean | null;
 };
 
 export type BffWorkersEnvelope = {
@@ -222,6 +268,8 @@ export type BffServiceWorkersEnvelope = Omit<BffWorkersEnvelope, 'source'> & {
   max_concurrent?: number | null;
 };
 export type ServiceCreateInput = Omit<ServiceCreateRequest, 'connectionId'>;
+export type ApplicationInstallInput = components['schemas']['ApplicationInstallRequest'];
+export type ApplicationRemovalInput = components['schemas']['ApplicationRemovalRequest'];
 export type DomainMutationEnvelope<T> = { status: number; idempotencyKey: string; result: T };
 
 export type BffContract = {
@@ -444,7 +492,12 @@ export type BffContract = {
     input: ServiceCreateInput,
     csrfToken: string,
     idempotencyKey?: string,
-  ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  ) => Promise<{
+    status: number;
+    idempotencyKey: string;
+    result: unknown;
+    tracking?: { instanceId?: string | null; operationId?: string | null };
+  }>;
   retryServiceJob: (
     connectionId: string,
     jobId: string,
@@ -461,7 +514,23 @@ export type BffContract = {
     connectionId: string,
     serviceId: string,
     csrfToken: string,
+    credentialReceipt: string,
+    idempotencyKey: string,
   ) => Promise<{ status: number; idempotencyKey: string; result: unknown }>;
+  retrieveServiceCredentials: (
+    connectionId: string,
+    serviceId: string,
+    csrfToken: string,
+    idempotencyKey: string,
+  ) => Promise<{
+    connectionId: string;
+    item: {
+      serviceId: string;
+      applicationId: string;
+      fields: Record<string, string>;
+      receipt: string;
+    };
+  }>;
   deleteServiceInstance: (
     connectionId: string,
     serviceId: string,
@@ -644,6 +713,7 @@ export class IacocApiClient implements BffContract {
       | 'metrics'
       | 'snapshots'
       | 'snapshotOperation'
+      | 'reinstallImpact'
       | 'reinstallOperation'
       | 'sshKeys'
       | 'firewall',
@@ -659,6 +729,74 @@ export class IacocApiClient implements BffContract {
     );
     const suffix = view === 'metrics' && value ? '&timeframe=' + encodeURIComponent(value) : '';
     return this.request<BffResourceItem<Record<string, unknown>>>(path + suffix, { signal });
+  }
+
+  consoleSessions(connectionId: string, instanceId: string, signal?: AbortSignal) {
+    return this.request<{ connectionId: string; sessions: ConsoleSession[] }>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/console-sessions',
+        connectionId,
+      ),
+      { signal, cache: 'no-store' },
+    );
+  }
+
+  createConsoleSession(
+    connectionId: string,
+    instanceId: string,
+    input: ConsoleSessionRequest,
+    csrfToken: string,
+  ) {
+    return this.request<BffResourceItem<ConsoleSessionCreated>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/console-sessions',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify(input),
+        cache: 'no-store',
+      },
+    );
+  }
+
+  closeConsoleSession(
+    connectionId: string,
+    instanceId: string,
+    sessionId: string,
+    csrfToken: string,
+  ) {
+    return this.request<BffResourceItem<ConsoleSession>>(
+      this.resourcePath(
+        '/api/v2/instances/' +
+          encodeURIComponent(instanceId) +
+          '/maintenance/console-sessions/' +
+          encodeURIComponent(sessionId),
+        connectionId,
+      ),
+      { method: 'DELETE', headers: { 'x-csrf-token': csrfToken }, cache: 'no-store' },
+    );
+  }
+
+  setInstanceRootPassword(
+    connectionId: string,
+    instanceId: string,
+    rootPassword: string,
+    csrfToken: string,
+  ) {
+    return this.request<BffResourceItem<RootPasswordEvidence>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/root-password',
+        connectionId,
+      ),
+      {
+        method: 'PUT',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ root_password: rootPassword }),
+        cache: 'no-store',
+      },
+    );
   }
 
   changeSnapshot(
@@ -756,6 +894,7 @@ export class IacocApiClient implements BffContract {
       | 'projectVariables'
       | 'environment'
       | 'applicationSchema'
+      | 'applicationRemovalImpact'
       | 'operation',
     signal: AbortSignal,
     operationId?: string,
@@ -793,6 +932,7 @@ export class IacocApiClient implements BffContract {
       | 'createProject'
       | 'updateProject'
       | 'removeProject'
+      | 'removeApplication'
       | 'applyDomain'
       | 'revokeManagement',
     input: unknown,
@@ -808,6 +948,36 @@ export class IacocApiClient implements BffContract {
           encodeURIComponent(serviceId) +
           '/manage/' +
           command,
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        headers: { 'x-csrf-token': csrfToken, 'idempotency-key': idempotencyKey },
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
+  installApplicationOnInstance(
+    connectionId: string,
+    instanceId: string,
+    input: ApplicationInstallInput,
+    csrfToken: string,
+    idempotencyKey: string,
+  ) {
+    return this.request<{
+      connectionId: string;
+      status: number;
+      item: {
+        instance_id: string;
+        service_id: string;
+        job_id: string;
+        status: string;
+        operation_id?: string | null;
+      };
+    }>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/applications',
         connectionId,
       ),
       {
@@ -994,6 +1164,22 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  eventFeedHead(connectionId: string) {
+    return this.request<{ connectionId: string; cursor: string }>(
+      this.resourcePath('/api/v2/events/head', connectionId),
+      { cache: 'no-store' },
+    );
+  }
+
+  eventFeed(connectionId: string, query: { after?: string; limit?: number } = {}) {
+    return this.request<{
+      connectionId: string;
+      items: Array<Record<string, unknown>>;
+      next: string;
+      hasMore: boolean;
+    }>(this.resourcePath('/api/v2/events/feed', connectionId, query), { cache: 'no-store' });
+  }
+
   workers(connectionId: string) {
     return this.request<BffWorkersEnvelope>(this.resourcePath('/api/v2/workers', connectionId));
   }
@@ -1005,17 +1191,23 @@ export class IacocApiClient implements BffContract {
   }
 
   provisionInstance(input: InstanceProvisionRequest, csrfToken: string, idempotencyKey?: string) {
-    return this.request<{ status: number; idempotencyKey: string; result: unknown }>(
-      '/api/v2/instances',
-      {
-        method: 'POST',
-        headers: {
-          'x-csrf-token': csrfToken,
-          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
-        },
-        body: JSON.stringify(input),
+    return this.request<{
+      status: number;
+      idempotencyKey: string;
+      result: unknown;
+      tracking?: {
+        requestedName?: string;
+        instanceId?: string | null;
+        operationId?: string | null;
+      };
+    }>('/api/v2/instances', {
+      method: 'POST',
+      headers: {
+        'x-csrf-token': csrfToken,
+        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
       },
-    );
+      body: JSON.stringify(input),
+    });
   }
 
   changeInstancePower(
@@ -1158,17 +1350,19 @@ export class IacocApiClient implements BffContract {
     csrfToken: string,
     idempotencyKey?: string,
   ) {
-    return this.request<{ status: number; idempotencyKey: string; result: unknown }>(
-      '/api/v2/service-instances',
-      {
-        method: 'POST',
-        headers: {
-          'x-csrf-token': csrfToken,
-          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
-        },
-        body: JSON.stringify({ connectionId, ...input }),
+    return this.request<{
+      status: number;
+      idempotencyKey: string;
+      result: unknown;
+      tracking?: { instanceId?: string | null; operationId?: string | null };
+    }>('/api/v2/service-instances', {
+      method: 'POST',
+      headers: {
+        'x-csrf-token': csrfToken,
+        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
       },
-    );
+      body: JSON.stringify({ connectionId, ...input }),
+    });
   }
 
   serviceProvisioning(connectionId: string, serviceId: string, signal?: AbortSignal) {
@@ -1438,11 +1632,53 @@ export class IacocApiClient implements BffContract {
     );
   }
 
-  deliverService(connectionId: string, serviceId: string, csrfToken: string) {
-    return this.serviceMutation(
-      '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/deliver',
-      connectionId,
-      csrfToken,
+  deliverService(
+    connectionId: string,
+    serviceId: string,
+    csrfToken: string,
+    credentialReceipt: string,
+    idempotencyKey: string,
+  ) {
+    return this.request<{ status: number; idempotencyKey: string; result: unknown }>(
+      this.resourcePath(
+        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/deliver',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        headers: {
+          'x-csrf-token': csrfToken,
+          'x-iacp-credential-receipt': credentialReceipt,
+          'idempotency-key': idempotencyKey,
+        },
+      },
+    );
+  }
+
+  retrieveServiceCredentials(
+    connectionId: string,
+    serviceId: string,
+    csrfToken: string,
+    idempotencyKey: string,
+  ) {
+    return this.request<{
+      connectionId: string;
+      item: {
+        serviceId: string;
+        applicationId: string;
+        fields: Record<string, string>;
+        receipt: string;
+      };
+    }>(
+      this.resourcePath(
+        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/credentials',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'x-csrf-token': csrfToken, 'idempotency-key': idempotencyKey },
+      },
     );
   }
 

@@ -10,6 +10,8 @@ export function ProvisioningRoutePage() {
       initialProduct={search.product ?? ''}
       source={source}
       presentationMode={search.mode ?? 'customer'}
+      existingInstanceId={search.instance}
+      preferredConnectionId={search.connection}
     />
   );
 }

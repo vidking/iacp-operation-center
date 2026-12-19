@@ -1,6 +1,9 @@
-import { lookup } from 'node:dns/promises';
+import { lookup as lookupAll } from 'node:dns/promises';
+import type { LookupFunction } from 'node:net';
+import https from 'node:https';
 import type { ServerConfig } from '@iacoc/config';
 import { Agent } from 'undici';
+import WebSocket from 'ws';
 
 export class UpstreamPolicyError extends Error {
   constructor(message: string) {
@@ -52,6 +55,7 @@ async function requestIacp(
     method?: string;
     body?: unknown;
     idempotencyKey?: string;
+    credentialReceipt?: string;
     testCampaignId?: string;
     timeoutMs?: number;
     responseFormat?: 'pem';
@@ -66,7 +70,7 @@ async function requestIacp(
   const dispatcher = new Agent({
     connect: {
       lookup(hostname, opts, done) {
-        void lookup(hostname, {
+        void lookupAll(hostname, {
           all: true,
           family: opts.family === 4 || opts.family === 6 ? opts.family : 0,
         }).then(
@@ -99,6 +103,9 @@ async function requestIacp(
       Authorization: 'Bearer ' + bearer,
       ...(requestBody ? { 'Content-Type': 'application/json' } : {}),
       ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+      ...(options.credentialReceipt
+        ? { 'X-IACP-Credential-Receipt': options.credentialReceipt }
+        : {}),
       ...(options.testCampaignId ? { 'X-IACP-Test-Campaign': options.testCampaignId } : {}),
     },
     body: requestBody,
@@ -146,6 +153,123 @@ async function requestIacp(
   }
 }
 
+export async function connectIacpConsoleStream(
+  config: ServerConfig,
+  endpoint: string,
+  sessionId: string,
+  bearer: string,
+): Promise<{ socket: WebSocket; destroy: () => void }> {
+  const target = allowedTarget(config, endpoint);
+  if (!/^[0-9a-f-]{36}$/i.test(sessionId))
+    throw new UpstreamPolicyError('La sesión de consola no tiene un identificador válido.');
+  const url = new URL(`/v1/console-sessions/${encodeURIComponent(sessionId)}/stream`, endpoint);
+  if (url.origin !== target.origin || url.search || url.hash)
+    throw new UpstreamPolicyError('La ruta de consola no coincide con el origen permitido.');
+  url.protocol = 'wss:';
+
+  const pinnedLookup: LookupFunction = (hostname, options, callback) => {
+    void lookupAll(hostname, {
+      all: true,
+      family: options.family === 4 || options.family === 6 ? options.family : 0,
+    }).then(
+      (records) => {
+        const approved = records.filter((record) => target.addresses.includes(record.address));
+        if (!approved.length) {
+          callback(
+            new UpstreamPolicyError('El DNS del endpoint no coincide con la allowlist.'),
+            '',
+            0,
+          );
+          return;
+        }
+        if (options.all) callback(null, approved);
+        else callback(null, approved[0]!.address, approved[0]!.family);
+      },
+      (cause: Error) => callback(cause, '', 0),
+    );
+  };
+  const agent = new https.Agent({
+    keepAlive: false,
+    rejectUnauthorized: true,
+    lookup: pinnedLookup,
+  });
+  const socket = new WebSocket(url, {
+    agent,
+    headers: { Authorization: 'Bearer ' + bearer },
+    handshakeTimeout: Math.min(config.timeoutMs, 15_000),
+    perMessageDeflate: false,
+    rejectUnauthorized: true,
+    maxPayload: 64 * 1024,
+  });
+  return { socket, destroy: () => agent.destroy() };
+}
+
+export async function openIacpEventStream(
+  config: ServerConfig,
+  endpoint: string,
+  bearer: string,
+  input: { after?: string; lastEventId?: string; seconds: number; signal: AbortSignal },
+): Promise<{ response: Response; destroy: () => Promise<void> }> {
+  const target = allowedTarget(config, endpoint);
+  const url = new URL('/v1/events/stream', endpoint);
+  if (url.origin !== target.origin || url.hash || url.username || url.password)
+    throw new UpstreamPolicyError('La ruta de eventos no coincide con el origen permitido.');
+  const seconds = Math.max(1, Math.min(300, Math.floor(input.seconds)));
+  url.searchParams.set('seconds', String(seconds));
+  if (input.after && !input.lastEventId) url.searchParams.set('after', input.after);
+
+  const dispatcher = new Agent({
+    connect: {
+      lookup(hostname, options, callback) {
+        void lookupAll(hostname, {
+          all: true,
+          family: options.family === 4 || options.family === 6 ? options.family : 0,
+        }).then(
+          (records) => {
+            const approved = records.filter((record) => target.addresses.includes(record.address));
+            if (!approved.length) {
+              callback(
+                new UpstreamPolicyError('El DNS del endpoint no coincide con la allowlist.'),
+                '',
+                0,
+              );
+              return;
+            }
+            if (options.all) callback(null, approved);
+            else callback(null, approved[0]!.address, approved[0]!.family);
+          },
+          (cause: Error) => callback(cause, '', 0),
+        );
+      },
+    },
+  });
+  try {
+    const response = await fetch(url, {
+      dispatcher,
+      method: 'GET',
+      headers: {
+        Accept: 'text/event-stream',
+        Authorization: 'Bearer ' + bearer,
+        ...(input.lastEventId ? { 'Last-Event-ID': input.lastEventId } : {}),
+      },
+      redirect: 'error',
+      signal: AbortSignal.any([input.signal, AbortSignal.timeout((seconds + 15) * 1000)]),
+    } as unknown as RequestInit);
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new UpstreamResponseError(response.status, { detail: 'EVENT_STREAM_UNAVAILABLE' });
+    }
+    if (!response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream')) {
+      await response.body?.cancel();
+      throw new UpstreamPolicyError('IACP no devolvió un canal de eventos SSE.');
+    }
+    return { response, destroy: () => dispatcher.destroy() };
+  } catch (cause) {
+    await dispatcher.destroy();
+    throw cause;
+  }
+}
+
 export async function fetchIacpServiceCa(
   config: ServerConfig,
   endpoint: string,
@@ -182,6 +306,7 @@ export async function requestIacpJson(
     method?: string;
     body?: unknown;
     idempotencyKey?: string;
+    credentialReceipt?: string;
     testCampaignId?: string;
     timeoutMs?: number;
   } = {},
@@ -200,6 +325,10 @@ export const documentedIacpPaths = [
   '/health/live',
   '/health/ready',
   '/v1/events',
+  '/v1/events/feed',
+  '/v1/events/head',
+  '/v1/events/stream',
+  '/v1/audit/requests',
   '/v1/environments',
   '/v1/images',
   '/v1/instances',
@@ -223,16 +352,23 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     ...documentedIacpPaths,
     '/v1/workers',
     '/v1/application-schemas',
+    '/v1/events/feed',
+    '/v1/events/head',
+    '/v1/audit/requests',
+    '/v1/events/stream',
     /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/,
     /^\/v1\/instances\/[^/]+\/docker\/projects$/,
     /^\/v1\/application-schemas\/[a-z][a-z0-9_-]{0,62}$/,
     /^\/v1\/service-instances\/[^/]+\/(management|environment|docker\/projects)$/,
+    /^\/v1\/service-instances\/[^/]+\/application\/removal$/,
     /^\/v1\/service-instances\/[^/]+\/environment\/[A-Za-z_][A-Za-z0-9_]{0,127}\/reveal$/,
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/releases$/i,
     /^\/v1\/guest-operations\/[^/]+$/,
     '/v1/domains/availability',
     '/v1/network/retained-addresses',
     /^\/v1\/instances\/[^/]+\/(metrics|ssh-keys|snapshots|snapshot-operations\/[^/]+|firewall)$/,
+    /^\/v1\/instances\/[^/]+\/reinstall-impact$/,
+    /^\/v1\/instances\/[^/]+\/console-sessions(?:\/[0-9a-f-]{36})?$/i,
     /^\/v1\/instances\/[^/]+\/reinstall\/[^/]+$/,
     /^\/v1\/instances\/[0-9a-f-]{36}\/capabilities$/i,
     /^\/v1\/instances\/[^/]+(?:\/(power|network))?$/,
@@ -246,6 +382,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
   PUT: [
     /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/,
     /^\/v1\/instances\/[^/]+\/firewall(?:\/rules\/[0-9a-f]{12})?$/,
+    /^\/v1\/instances\/[^/]+\/root-password$/,
   ],
   PATCH: [
     /^\/v1\/service-instances\/[^/]+\/environment$/,
@@ -259,9 +396,13 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/instances\/[^/]+\/docker\/(operations|projects(?:\/validate)?)$/,
     /^\/v1\/instances\/[^/]+\/ssh-keys$/,
     /^\/v1\/instances\/[^/]+\/reinstall$/,
+    /^\/v1\/instances\/[^/]+\/console-sessions$/,
     /^\/v1\/instances\/[^/]+\/firewall\/rules$/,
     /^\/v1\/instances\/[^/]+\/snapshots(?:\/iacp_\d{14}\/restore)?$/,
     /^\/v1\/service-instances\/[^/]+\/(guest-operations|environment\/validate|docker\/(operations|projects(?:\/validate)?))$/,
+    /^\/v1\/service-instances\/[^/]+\/credentials$/,
+    /^\/v1\/service-instances\/[^/]+\/application\/removal$/,
+    /^\/v1\/instances\/[^/]+\/applications$/,
     '/v1/instances',
     '/v1/service-instances',
     '/v1/test-campaigns',
@@ -276,6 +417,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
   DELETE: [
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/delegations\/[0-9a-f-]{36}$/i,
     /^\/v1\/instances\/[^/]+\/ssh-keys\/[0-9a-f]{64}$/,
+    /^\/v1\/instances\/[^/]+\/console-sessions\/[0-9a-f-]{36}$/i,
     /^\/v1\/instances\/[^/]+\/snapshots\/iacp_\d{14}$/,
     /^\/v1\/instances\/[^/]+\/firewall\/rules\/[0-9a-f]{12}$/,
     /^\/v1\/service-instances\/[^/]+\/management$/,

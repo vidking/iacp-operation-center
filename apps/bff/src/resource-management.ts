@@ -25,6 +25,8 @@ export const managementRoutes = {
   removeProject: ['DELETE', servicePath + '/docker/projects/{name}'],
   applicationSchema: ['GET', '/v1/application-schemas/{application_id}'],
   updateProject: ['PUT', servicePath + '/docker/projects/{name}'],
+  applicationRemovalImpact: ['GET', servicePath + '/application/removal'],
+  removeApplication: ['POST', servicePath + '/application/removal'],
 } as const;
 
 export type ManagementRoute = keyof typeof managementRoutes;
@@ -133,6 +135,56 @@ export const domainChange = z
   .strict();
 export const projectRemove = projectChange.pick({ name: true }).strict();
 
+export const applicationRemovalRequest = z
+  .object({
+    confirm_service_id: z.uuid(),
+    delete_data: z.boolean(),
+  })
+  .strict();
+
+export const applicationInstallRequest = z
+  .object({
+    application_id: z.enum(['nextcloud', 'n8n', 'hermes', 'openclaw']),
+    configuration: z.record(z.string(), z.unknown()).optional(),
+    secrets: z.record(z.string(), z.string().max(8192)).optional(),
+    publication: z.record(z.string(), z.unknown()).nullable().optional(),
+    management: z
+      .object({
+        mode: z.enum(['managed', 'self_managed']),
+        scope: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)).optional(),
+      })
+      .strict()
+      .optional(),
+    router_reference: z.uuid().nullable().optional(),
+  })
+  .strict();
+
+export const applicationRemovalImpactEvidence = z
+  .object({
+    service_id: z.uuid(),
+    instance_id: z.string().min(1),
+    application_id: z.enum(['nextcloud', 'n8n', 'hermes', 'openclaw']),
+    operation: z.literal('application_remove'),
+    destroys_vm: z.literal(false),
+    destructive: z.literal(true),
+    available: z.boolean(),
+    unavailable_reason: z.string().nullable(),
+    confirmation: z.object({
+      required: z.literal(true),
+      field: z.literal('confirm_service_id'),
+      value: z.uuid(),
+    }),
+    options: z.object({
+      delete_data: z.object({
+        default: z.boolean(),
+        when_true: z.string(),
+        when_false: z.string(),
+      }),
+    }),
+    impact: z.record(z.string(), z.unknown()),
+  })
+  .passthrough();
+
 export const applicationSchemaEvidence = z.object({
   application_id: z.string(),
   schema_version: z.string(),
@@ -173,6 +225,7 @@ export const managementEvidence = z.object({
   unavailable_reason: z.string().nullable(),
   actions: z.array(z.string()),
   scope: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)).optional(),
+  lifecycle_actions: z.array(z.string()).optional(),
   operations: z.array(guestOperation.omit({ result: true })),
 });
 

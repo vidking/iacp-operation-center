@@ -20,6 +20,26 @@ vi.mock('../query', () => ({
   useServiceInstancesForInstance: vi.fn(),
 }));
 
+vi.mock('@xterm/xterm', () => ({
+  Terminal: class {
+    cols = 80;
+    rows = 24;
+
+    loadAddon() {}
+    open() {}
+    dispose() {}
+    writeln() {}
+    write() {}
+    focus() {}
+    onData() {
+      return { dispose() {} };
+    }
+    onResize() {
+      return { dispose() {} };
+    }
+  },
+}));
+
 function show(overrides: Partial<ComponentProps<typeof InstancePowerActions>> = {}) {
   return render(
     <QueryClientProvider
@@ -84,8 +104,44 @@ describe('acciones principales del VPS', () => {
     expect(screen.getByRole('button', { name: 'Apagar' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Reiniciar' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Terminal' })).toBeDisabled();
-    expect(screen.getByText(/IACP no publica sesiones de terminal web/i)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Eliminar' })).toBeEnabled();
+    const terminal = screen.getByRole('group', { name: 'Terminal no disponible' });
+    expect(terminal).toHaveAttribute('title', expect.stringMatching(/IACP no publica sesiones/i));
+    expect(terminal).toHaveAttribute('aria-describedby');
+    expect(screen.getByRole('button', { name: 'Eliminar VPS' })).toBeEnabled();
+  });
+
+  it('expone terminal cuando la conexión publica sesiones y el VPS está encendido', () => {
+    vi.mocked(useInstance).mockReturnValue({
+      data: { item: { instance_id: 'vps-123', name: 'qa-vps', status: 'ready' } },
+      isError: false,
+      refetch: vi.fn(),
+    } as never);
+    vi.mocked(useInstancePower).mockReturnValue({
+      data: { item: { power_state: 'running', mutations_available: true } },
+      isPending: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as never);
+    vi.mocked(useOpenApiDocument).mockReturnValue({
+      data: {
+        document: {
+          paths: {
+            '/v1/instances/{instance_id}': { delete: {} },
+            '/v1/instances/{instance_id}/console-sessions': { post: {} },
+          },
+        },
+      },
+      isPending: false,
+      isError: false,
+    } as never);
+
+    show({ instanceStatus: 'ready' });
+    const terminal = screen.getByRole('button', { name: 'Terminal' });
+    expect(terminal).toBeEnabled();
+    fireEvent.click(terminal);
+    expect(screen.getByRole('dialog', { name: 'Terminal del VPS' })).toBeInTheDocument();
+    expect(screen.getByText(/sesión temporal de root/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Conectar' })).toBeEnabled();
   });
 
   it('explica el alcance conjunto y exige el nombre antes de enviar la eliminación', async () => {
@@ -94,7 +150,7 @@ describe('acciones principales del VPS', () => {
       result: { operation_id: 'operation-123' },
     });
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar VPS' }));
     const dialog = screen.getByRole('dialog', { name: 'Eliminar VPS y aplicaciones' });
     expect(dialog).toBeInTheDocument();
     expect(
@@ -115,9 +171,15 @@ describe('acciones principales del VPS', () => {
   it('mantiene las acciones visibles, pero bloqueadas para una identidad sin permiso', () => {
     show({ csrf: undefined });
     expect(screen.getByRole('button', { name: 'Encender' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Eliminar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Eliminar VPS' })).toBeDisabled();
     const actionBar = screen.getByRole('region', { name: 'Acciones principales del VPS' });
-    expect(within(actionBar).getByText(/Eliminar: Tu usuario puede consultar/i)).toBeVisible();
+    const unavailable = within(actionBar).getByRole('group', {
+      name: 'Eliminar VPS no disponible',
+    });
+    expect(unavailable).toHaveAttribute(
+      'title',
+      expect.stringMatching(/Tu usuario puede consultar/i),
+    );
   });
 
   it('permite solicitar a IACP el cierre seguro de una provisión fallida sin VMID', () => {
@@ -135,8 +197,8 @@ describe('acciones principales del VPS', () => {
       refetch: vi.fn(),
     } as never);
     show({ instanceName: 'qa-vps-failed', instanceStatus: 'failed' });
-    expect(screen.getByRole('button', { name: 'Eliminar' })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+    expect(screen.getByRole('button', { name: 'Eliminar VPS' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar VPS' }));
     const dialog = screen.getByRole('dialog', { name: 'Limpiar provisión' });
     expect(dialog).toHaveTextContent('IACP verificará la provisión fallida');
     expect(dialog).toHaveTextContent('reservas o recursos físicos pendientes');
@@ -157,11 +219,12 @@ describe('acciones principales del VPS', () => {
       refetch: vi.fn(),
     } as never);
     show({ instanceName: 'qa-vps-pending', instanceStatus: 'pending' });
-    expect(screen.getByRole('button', { name: 'Eliminar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Eliminar VPS' })).toBeDisabled();
     expect(
-      within(screen.getByRole('region', { name: 'Acciones principales del VPS' })).getByText(
-        /^Eliminar: IACP todavía no confirma que el VPS esté listo para eliminarlo\.$/,
+      within(screen.getByRole('region', { name: 'Acciones principales del VPS' })).getByRole(
+        'group',
+        { name: 'Eliminar VPS no disponible' },
       ),
-    ).toBeVisible();
+    ).toHaveAttribute('title', expect.stringMatching(/IACP todavía no confirma/));
   });
 });

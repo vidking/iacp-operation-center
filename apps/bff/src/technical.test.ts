@@ -14,6 +14,7 @@ import { activateConnection, createConnection, validateConnection } from './conn
 import { openDatabase } from './db';
 import {
   createServiceInstance,
+  retrieveServiceCredentials,
   discoverProviderModels,
   configureAgent,
   getServiceProvisioning,
@@ -83,6 +84,107 @@ afterEach(() => {
 });
 
 describe('adaptador técnico ControlPlaneV2', () => {
+  it('recupera únicamente los campos de credenciales publicados para la entrega del servicio', async () => {
+    const database = openDatabase(':memory:');
+    const keyring = keyringFile();
+    const serverConfig = config(keyring);
+    const connection = createConnection(database, keyring, {
+      name: 'credentials-fixture',
+      endpoint: 'https://fixture.invalid',
+      bearer: 'fixture-token',
+    });
+    const snapshot = JSON.parse(
+      readFileSync(
+        new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-18_RC26.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const calls: Array<{ path: string; method: string; idempotencyKey: string | null }> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      calls.push({
+        path: url.pathname,
+        method: init?.method ?? 'GET',
+        idempotencyKey: new Headers(init?.headers).get('Idempotency-Key'),
+      });
+      if (url.pathname === '/health/live') return Response.json({ status: 'live' });
+      if (url.pathname === '/health/ready') return Response.json({ status: 'ready' });
+      if (url.pathname === '/v1/observability')
+        return Response.json({ tenant_id: 'fixture-tenant', dependencies: { api: 'healthy' } });
+      if (url.pathname === '/openapi.json') return Response.json(snapshot);
+      if (url.pathname === '/v1/service-instances/service-fixture')
+        return Response.json({
+          service_id: 'service-fixture',
+          application_id: 'hermes',
+          status: 'awaiting_customer',
+          credentials_available: true,
+          credentials_recovery_possible: false,
+        });
+      if (url.pathname === '/v1/provisioning-catalog')
+        return Response.json({
+          version: 1,
+          applications: [
+            {
+              application_id: 'hermes',
+              delivery_schema: {
+                method: 'POST',
+                path: '/v1/service-instances/{service_id}/credentials',
+                idempotency_key_required: true,
+                receipt_field: 'credential_receipt',
+                web_fields: ['access_url', 'web_username', 'web_password', 'gateway_token'],
+              },
+            },
+          ],
+        });
+      if (url.pathname === '/v1/service-instances/service-fixture/credentials') {
+        expect(init?.method).toBe('POST');
+        return Response.json({
+          access_url: 'https://agent.example.test/',
+          web_username: 'admin-fixture',
+          web_password: 'web-password-fixture',
+          gateway_token: 'gateway-token-fixture',
+          credential_receipt: 'credential-receipt-fixture-1234',
+          provider_api_key: 'must-not-be-forwarded',
+          unrelated_debug_value: 'must-not-be-forwarded',
+        });
+      }
+      throw new Error('Unexpected IACP request: ' + url.pathname);
+    });
+
+    const now = new Date().toISOString();
+    database
+      .prepare(
+        "UPDATE connections SET status='active', scope_confirmed=1, mode='LIVE', active=1, tenant_id='fixture-tenant', tenant_published=1, last_validation_at=?, evidence_at=?, contract_fingerprint='fixture-contract' WHERE id=?",
+      )
+      .run(now, now, connection.id);
+    const key = randomUUID();
+    const response = await retrieveServiceCredentials(
+      database,
+      serverConfig,
+      connection.id,
+      'service-fixture',
+      key,
+    );
+    expect(response).toEqual({
+      serviceId: 'service-fixture',
+      applicationId: 'hermes',
+      fields: {
+        access_url: 'https://agent.example.test/',
+        web_username: 'admin-fixture',
+        web_password: 'web-password-fixture',
+        gateway_token: 'gateway-token-fixture',
+      },
+      receipt: 'credential-receipt-fixture-1234',
+    });
+    expect(calls).toContainEqual({
+      path: '/v1/service-instances/service-fixture/credentials',
+      method: 'POST',
+      idempotencyKey: key,
+    });
+    expect(JSON.stringify(response.fields)).not.toContain('must-not-be-forwarded');
+    database.close();
+  });
+
   it('solo reconoce los candidatos de cleanup sin energía que IACP admite', () => {
     expect(isIacpCleanupCandidate({ status: 'failed', vmid: null })).toBe(true);
     expect(isIacpCleanupCandidate({ status: 'uncertain', vmid: null })).toBe(true);
