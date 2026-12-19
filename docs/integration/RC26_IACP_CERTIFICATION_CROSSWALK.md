@@ -34,6 +34,12 @@ Esto no demuestra que IACoC haya emitido esas mutaciones. Son evidencias de IACP
 - Los escenarios Chromium del wizard prueban los cuatro productos, campos publicados, OAuth/BYOK, filtrado de modelos, dominios, redacción y payload. Las llamadas API están interceptadas por Playwright: cuentan como `MOCK_E2E_PASS`, no `LIVE_GUI_READ_PASS` ni `LIVE_GUI_MUTATION_PASS`.
 - La matriz completa está en [`IACP_OPERATION_MATRIX.md`](IACP_OPERATION_MATRIX.md), generada desde el OpenAPI efectivo y [`IACP_OPERATION_COVERAGE.json`](IACP_OPERATION_COVERAGE.json). Integración en código, LIVE GUI y físico son estados separados.
 
+## Lectura autenticada de formularios LIVE DEV (RC26)
+
+Chromium entró al laboratorio IACoC, seleccionó el conector IACP DEV en la GUI y recorrió el catálogo LIVE sin enviar acciones de aprovisionamiento. El catálogo devolvió KVM, Nextcloud, n8n, Hermes y OpenClaw. Para los cuatro productos solicitados, la etapa basada en schema publicada se renderizó correctamente: campos de identidad/interfaz/canales para Hermes y OpenClaw; correo/nombre/apellido/contraseña inicial para n8n; usuario administrador/contraseña inicial para Nextcloud. Las capturas están en [`evidence/rc26/live-wizard`](../evidence/rc26/live-wizard/README.md).
+
+El navegador no emitió solicitudes mutativas después del login local. No se eligió BYOK con una clave real, no se completó OAuth, no se descubrieron modelos mediante credenciales reales y no se desplegó una aplicación. La consulta de modelos y el payload completo continúan cubiertos por `MOCK_E2E_PASS`, no por evidencia LIVE. El inventario DEV estaba vacío tras cleanup y no fue posible certificar acceso posterior/Compose/variables/logs/persistencia desde un recurso activo. No se reclama `LIVE_GUI_MUTATION_PASS` ni `PHYSICAL_PASS` para IACoC.
+
 ## Dependencias concretas para IACP
 
 1. Tipar en OpenAPI la respuesta de `POST /v1/service-instances/{service_id}/credentials`, definir la semántica de recibo de una sola consulta/recuperación e idempotencia y publicar la política de expiración sin exponer secretos en listados.

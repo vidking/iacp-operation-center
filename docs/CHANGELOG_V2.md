@@ -1,5 +1,15 @@
 # Changelog V2
 
+## 2026-12-18 · RC26 QA · operaciones del propietario y configuración guiada por catálogo
+
+- Comparte acciones compactas de energía, terminal y eliminación en resumen VPS, aplicaciones e inventario; la eliminación explica que el contrato DEV actual incluye la KVM y sus servicios asociados.
+- Reutiliza el renderizador publicado por IACP para configurar aplicaciones nuevas, instalaciones contextuales y reinstalaciones. Distingue el acceso SSH del VPS, las credenciales de la aplicación y las credenciales del proveedor IA; los valores secretos del wizard son efímeros y se quitan del borrador al enviar.
+- Registra la lectura Chromium autenticada de los schemas LIVE DEV para Hermes, OpenClaw, n8n y Nextcloud. No hubo altas ni escrituras al API; los recorridos con interceptación siguen identificados como mock.
+- DEV permanece en 107 rutas y 129 operaciones. No se atribuye revisión de código a `/health/live`, que solo devuelve `alive`. La respuesta de recibo de credenciales continúa sin schema suficiente en OpenAPI.
+- Validación funcional del commit RC26: `./scripts/validate.sh` PASS (125/125 Playwright); `./scripts/validate-persistence.sh` PASS (59/59); drift OpenAPI PASS. Sin campaña mutativa del consumidor y sin `PHYSICAL_PASS` de IACoC.
+- OCI linux/amd64 publicada por digest: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:37a1fa55839b5eb2063d1c1e41930605dde29d47b6499f6c74f1defc364e6ed5`. Rollback a RC25: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:72f2ad4ab009b35ffacae83c014c195a4f0a8144d2b68a9f131bbcd5094784ef`.
+- Detalle de evidencias y límites: [RC26 live-wizard](evidence/rc26/live-wizard/README.md) y [cruce con campañas IACP](integration/RC26_IACP_CERTIFICATION_CROSSWALK.md).
+
 ## 2026-12-18 · RC25 QA · secretos con scope y lecturas de administración
 
 - Integra el contrato publicado de revelación individual de secretos con control de scope, sesión, rol Administrator, CSRF y fingerprint; el valor no se persiste ni se registra y vuelve a enmascararse al vencer su ventana temporal.

@@ -1,6 +1,20 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA más reciente es **2.0.0-rc25-qa-29a7fb2**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+La candidata QA más reciente es **2.0.0-rc26-qa-31e2c8f**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+
+## RC26 QA · acciones del propietario y wizard de aplicaciones por schema
+
+- Commit funcional `31e2c8f6ca54e6fa5d71b0beb704ed26f20ce7c9`; rama `feat/iacoc-hpanel-visual-rebuild`; tag Git/OCI `2.0.0-rc26-qa-31e2c8f`.
+- OCI index/digest: `sha256:37a1fa55839b5eb2063d1c1e41930605dde29d47b6499f6c74f1defc364e6ed5`; manifiesto `linux/amd64`: `sha256:fc9c88cbf1c6386032c52011858c2b3c0f26ea78f4c239431bac9e5ed87050c8`.
+- Valor exacto para configuración manual de Portainer: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:37a1fa55839b5eb2063d1c1e41930605dde29d47b6499f6c74f1defc364e6ed5`.
+- El pull autenticado por digest verificó plataforma `linux/amd64`, versión `2.0.0-rc26-qa` y revisión funcional completa `31e2c8f6ca54e6fa5d71b0beb704ed26f20ce7c9`. El laboratorio `localhost:5183` corre ese digest: `/`, `/health/live` y `/health/ready` responden 200; la API protegida sin sesión responde 401. Montajes originales conservados: SQLite `iacoc-acceptance-data` y keyring `iacoc-acceptance-keyring`.
+- Validación del commit funcional: `./scripts/validate.sh` PASS (BFF 59, Web 68, API client 12, contracts 14, Playwright 125/125, build/matriz); `./scripts/validate-persistence.sh` PASS (59/59); `npm run contract:drift` reportó sin drift sobre el snapshot DEV observado. El build mostró 12 avisos de vulnerabilidades en dependencias de desarrollo (8 moderadas, 4 críticas) y 1 moderada de runtime; quedan por revisar antes de promoción empresarial.
+- Smoke GUI LIVE de lectura en Chromium: catálogo DEV y formularios publicados para Hermes, OpenClaw, n8n y Nextcloud. No se envió aprovisionamiento ni escritura. Las campañas IACP 102/102 certifican el backend solamente; no hubo recurso/despliegue de campaña para certificar la GUI post-entrega. Ver [evidencia de formularios](evidence/rc26/live-wizard/README.md) y [cruce de capacidades](integration/RC26_IACP_CERTIFICATION_CROSSWALK.md).
+- **Actualización manual empresarial:** cambiar únicamente `IACOC_IMAGE` al valor por digest indicado, conservar la configuración, volúmenes SQLite y montaje de keyring; no sustituir el resto de variables. Tras actualizar, verificar el digest resuelto, health/readiness y login. Esta guía no autoriza ni ejecuta la modificación de la Stack.
+- **Rollback empresarial:** restaurar `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:72f2ad4ab009b35ffacae83c014c195a4f0a8144d2b68a9f131bbcd5094784ef` (RC25) y redeploy manual conservando las mismas variables, SQLite y keyring.
+- **Rollback solo del laboratorio** a RC25, sin eliminar ni recrear los volúmenes: `docker compose -p iacoc-acceptance -f /tmp/iacoc-acceptance-rc24-published.compose.json -f /tmp/iacoc-acceptance-rc25.override.json up -d --no-deps --wait portal`.
+
+La publicación RC26 no representa una actualización de la Stack empresarial ni una certificación física de mutaciones desde IACoC.
 
 ## RC25 QA · revelación segura de secretos y capacidades administradas
 
