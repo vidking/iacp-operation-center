@@ -1,13 +1,15 @@
 # Changelog V2
 
-## 2026-12-22 · RC27 · candidata de integración
+## 2026-12-22 · RC27 QA · catálogo contextual, validación y seguridad
 
 - Catálogo de software dentro del VPS con búsqueda, selección contextual y acceso al ciclo de vida independiente de aplicaciones.
 - Validación compartida de restricciones publicadas entre wizard y reconstrucción, incluso para credenciales opcionales.
 - Contexto de servicio descarta registros eliminados y mantiene la identidad de publicación por aplicación de DEV 959b149.
 - Actualizaciones compatibles de dependencias: 14 alertas npm a 5; auditoría de producción de 1 a 0.
 - Alcance de protección: snapshots y firewall invitado mediante IACP, backups externos diferidos.
-- [Reconciliación DEV y auditoría de dependencias](integration/RC27_DEV_RECONCILIATION.md).
+- Validación final en Docker: 155 pruebas de workspace, 125/125 Playwright, 59/59 persistencia, lint sin warnings y drift DEV sin cambios.
+- OCI final linux/amd64 `scm.cyberfuel.com/cyberfuel/iacoc@sha256:bbd2ccd7b2eb15b0298b85d3bfb86a8bad8d044f7a46c1d3a6330a21f9ce7f0a`, tag `2.0.0-rc27-qa-63c3ed3`.
+- [Reconciliación DEV y auditoría de dependencias](integration/RC27_DEV_RECONCILIATION.md) y [evidencia Chromium](evidence/rc27/README.md).
 
 ## 2026-12-18 · RC26 QA · operaciones del propietario y configuración guiada por catálogo
 

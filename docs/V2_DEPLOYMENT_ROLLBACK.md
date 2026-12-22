@@ -1,6 +1,16 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA más reciente es **2.0.0-rc26-qa-31e2c8f**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+La candidata QA más reciente es **2.0.0-rc27-qa-63c3ed3**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+
+## RC27 QA · catálogo contextual y seguridad
+
+- Commit final `63c3ed302ffadda26f2782d3bb7e457f398b8f9e`, tag Git/OCI `2.0.0-rc27-qa-63c3ed3`.
+- `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:bbd2ccd7b2eb15b0298b85d3bfb86a8bad8d044f7a46c1d3a6330a21f9ce7f0a`. Manifiesto linux/amd64 `sha256:0cfe0c5b4baecfa9c2fd63b593b68e412ce6d9945951a298a6b6eff55526a7ba`.
+- Pull autenticado por digest, metadata OCI, healthy y smoke HTTP verificados en el laboratorio. SQLite y keyring conservados. Validación del runner Docker final: exit 0, 155 workspace, 125/125 Playwright, lint sin warnings, persistencia 59/59, contract drift sin cambios. Auditoría npm de producción 0; cinco avisos exclusivos del runner.
+- El digest intermedio 9041298 no se recomienda para esta revisión; el digest final contiene la corrección de las proporciones de logos detectada en la inspección visual real. La evidencia de consumidor sigue acotada a lecturas LIVE del catálogo y formularios.
+- Rollback empresarial manual, restaurar `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:37a1fa55839b5eb2063d1c1e41930605dde29d47b6499f6c74f1defc364e6ed5` y redeploy con los montajes originales.
+- Rollback laboratorio con la misma referencia en `IACOC_CERT_IMAGE` y `docker compose -p iacoc-acceptance -f /tmp/iacoc-acceptance-rc27.compose.json up -d --no-deps --wait portal`. Si el archivo temporal ya no existe, reconstruir la configuración desde el contenedor del laboratorio manteniendo el binding loopback y ambos volúmenes externos. No usar down -v.
+- [Evidencia](evidence/rc27/README.md) y [matriz de reconciliación](integration/RC27_DEV_RECONCILIATION.md).
 
 ## RC26 QA · acciones del propietario y wizard de aplicaciones por schema
 
