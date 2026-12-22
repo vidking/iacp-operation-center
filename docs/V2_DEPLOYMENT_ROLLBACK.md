@@ -1,6 +1,22 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA más reciente es **2.0.0-rc28-qa-c4afe38**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+La candidata QA más reciente es **2.0.0-rc29-qa-0149a3f**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+
+## RC29 QA · acceso y credenciales
+
+- Commit funcional `0149a3f9a418277fc56b03066c0f7eb6f5d81f38`, tag `2.0.0-rc29-qa-0149a3f`.
+- `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:570eb1cb8e8cba523ae07a1796c8ac76323a49f5a68770b70db7c875a6dba4e9`. Manifiesto linux/amd64 `sha256:fca419036aa282108ba838d0936502308e08b210866b3eba8c1fdea6354af3e8`.
+- Arranque por digest comprobado sobre el laboratorio existente, con SQLite y keyring preservados. `/`, `/health/live` y `/health/ready` devolvieron HTTP 200. El API sin sesión devolvió HTTP 401.
+- En Portainer, el usuario puede actualizar manualmente solo `IACOC_IMAGE`. Para volver a RC28, restaurar `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:f2ea9ef2e6b769b5f2d3ba29e88d6b25c897ac41de47cf4c5e3aa9730c4af38e` y redeplegar con la misma configuración y montajes.
+- En el laboratorio, la reversión usa el manifiesto local de aceptación y el digest de RC28. El comando recrea solo el contenedor.
+
+```sh
+IACOC_CERT_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:f2ea9ef2e6b769b5f2d3ba29e88d6b25c897ac41de47cf4c5e3aa9730c4af38e \
+  docker compose -p iacoc-acceptance -f /tmp/iacoc-acceptance-rc28.compose.json \
+  up -d --no-deps --wait portal
+```
+
+Los [resultados comerciales](certification/PRODUCT_CERTIFICATION_MATRIX.md) distinguen QA y lecturas LIVE. No se ejecutó una campaña mutativa.
 
 ## RC28 QA · sustitución contextual y recuperación
 

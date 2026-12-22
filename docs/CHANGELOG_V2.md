@@ -6,6 +6,7 @@
 - El recibo inicial está en el resumen y en Configuración. El token del Gateway de OpenClaw se identifica por separado de la contraseña web.
 - Variables y secretos distingue el origen declarado y la disponibilidad del valor, permite copiar, mostrar y generar durante la edición, y separa las credenciales nativas del lote de variables generales.
 - El catálogo contextual explica el requisito que impide seleccionar un producto. El informe de la [auditoría comercial](certification/PRODUCT_CERTIFICATION_MATRIX.md) conserva las brechas LIVE y los nuevos criterios de aceptación.
+- Imagen QA linux/amd64 `scm.cyberfuel.com/cyberfuel/iacoc@sha256:570eb1cb8e8cba523ae07a1796c8ac76323a49f5a68770b70db7c875a6dba4e9`, tag `2.0.0-rc29-qa-0149a3f`. [Evidencia Chromium QA](evidence/rc29/README.md) y [rollback a RC28](V2_DEPLOYMENT_ROLLBACK.md#rc29-qa--acceso-y-credenciales).
 
 ## 2026-12-22 · RC28 QA · sustitución contextual y recuperación
 
