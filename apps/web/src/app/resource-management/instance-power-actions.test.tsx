@@ -6,6 +6,7 @@ import { apiClient } from '@iacoc/api-client';
 import {
   useInstance,
   useInstancePower,
+  useManagementRead,
   useOpenApiDocument,
   useOperation,
   useServiceInstancesForInstance,
@@ -15,6 +16,7 @@ import { InstancePowerActions } from './instance-power-actions';
 vi.mock('../query', () => ({
   useInstance: vi.fn(),
   useInstancePower: vi.fn(),
+  useManagementRead: vi.fn(),
   useOpenApiDocument: vi.fn(),
   useOperation: vi.fn(),
   useServiceInstancesForInstance: vi.fn(),
@@ -89,6 +91,11 @@ beforeEach(() => {
     isPending: false,
     isError: false,
   } as never);
+  vi.mocked(useManagementRead).mockReturnValue({
+    data: { item: { mode: 'managed', scope: ['console-vps'] } },
+    isPending: false,
+    isError: false,
+  } as never);
   vi.mocked(useOperation).mockReturnValue({ data: undefined, isError: false } as never);
 });
 
@@ -110,7 +117,7 @@ describe('acciones principales del VPS', () => {
     expect(screen.getByRole('button', { name: 'Eliminar VPS' })).toBeEnabled();
   });
 
-  it('expone terminal cuando la conexión publica sesiones y el VPS está encendido', () => {
+  it.each([true, false])('habilita terminal según el alcance efectivo (%s)', (granted) => {
     vi.mocked(useInstance).mockReturnValue({
       data: { item: { instance_id: 'vps-123', name: 'qa-vps', status: 'ready' } },
       isError: false,
@@ -135,8 +142,22 @@ describe('acciones principales del VPS', () => {
       isError: false,
     } as never);
 
+    if (!granted)
+      vi.mocked(useManagementRead).mockReturnValue({
+        data: { item: { mode: 'managed', scope: ['console-container'] } },
+        isPending: false,
+        isError: false,
+      } as never);
     show({ instanceStatus: 'ready' });
     const terminal = screen.getByRole('button', { name: 'Terminal' });
+    if (!granted) {
+      expect(terminal).toBeDisabled();
+      expect(screen.getByRole('group', { name: 'Terminal no disponible' })).toHaveAttribute(
+        'title',
+        expect.stringContaining('no incluye la consola del VPS'),
+      );
+      return;
+    }
     expect(terminal).toBeEnabled();
     fireEvent.click(terminal);
     expect(screen.getByRole('dialog', { name: 'Terminal del VPS' })).toBeInTheDocument();

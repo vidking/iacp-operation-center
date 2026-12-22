@@ -37,6 +37,10 @@ Ejemplo de ejecución (la contraseña viaja solo por el pipe):
 
 No cambiar el script para reiniciar, restaurar, editar, borrar o reprovisionar el recurso Hermes observado. Su propósito es verificar lectura/UX y los rechazos legítimos. Las mutaciones de campaña se hacen exclusivamente sobre recursos con nombre único creados para la campaña.
 
+### Auditoría de acceso y preflight
+
+`scripts/live-portal-access-audit.mjs` recibe usuario y contraseña por stdin autorizado. El laboratorio por defecto es `http://localhost:5183`. Para la inspección empresarial de solo lectura, seleccionar `IACOC_GUI_BASE_URL=https://iacoc.cyberfuel.com`. El navegador solo permite la escritura del login y bloquea lectura de credenciales y sesiones de terminal. El informe contiene contadores, estados, permisos y presencia del workspace. No genera capturas ni trazas. Su resultado no constituye admisión.
+
 ## Campaña mutativa DEV
 
 1. Registrar prefijo único de campaña y responsable. Concurrencia inicial `1`.
@@ -67,6 +71,8 @@ Clasificar sin agregar estados:
 No contabilizar una capacidad no aplicable como PASS. No atribuir al GUI una evidencia obtenida solo por CLI. No incluir Bearer, contraseñas, API keys, user codes, private keys, cuerpos sin redactar, tokens ni headers en capturas, consola, logs, commits o documentación.
 
 ## Validación y promoción
+
+Los [gates permanentes de release](../certification/RELEASE_GATES.md) y la [matriz por producto](../certification/PRODUCT_CERTIFICATION_MATRIX.md) registran el resultado funcional. Una operación que alcanza su estado terminal requiere corroboración en el producto para recibir `PASS_LIVE_GUI`.
 
 Ejecutar dentro de Docker, desde la raíz del repo:
 

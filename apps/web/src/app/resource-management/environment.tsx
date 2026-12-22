@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Copy, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { generateSecret } from './secret-value';
 import { statusLabel } from '../format';
 import { records, type ManagementRun } from './evidence-model';
 import { ManagementAvailabilityNotice } from './management-availability';
@@ -39,6 +41,8 @@ export function EnvironmentPanel({
   const [validated, setValidated] = useState(false);
   const [waiting, setWaiting] = useState<{ revision: number; id?: string }>();
   const [revealed, setRevealed] = useState<{ name: string; value: string }>();
+  const [visibleDraft, setVisibleDraft] = useState<string>();
+  const [copyStatus, setCopyStatus] = useState<string>();
   const [revealingName, setRevealingName] = useState<string>();
   const [revealError, setRevealError] = useState<string>();
   const generation = useRef(0);
@@ -81,6 +85,13 @@ export function EnvironmentPanel({
     return () => window.clearTimeout(timer);
   }, [revealed]);
   useEffect(() => () => revealController.current?.abort(), []);
+  useEffect(() => {
+    if (canRevealSecrets && dataAvailable) return;
+    revealController.current?.abort();
+    setRevealingName(undefined);
+    setRevealed(undefined);
+    setRevealError(undefined);
+  }, [canRevealSecrets, dataAvailable]);
   const canGenerate = Boolean(
     projectName ||
     (Array.isArray(schema?.capabilities) && schema.capabilities.includes('generate')),
@@ -104,6 +115,7 @@ export function EnvironmentPanel({
     if (change && (!canEdit || !editable(name))) return;
     setRevealed(undefined);
     setRevealError(undefined);
+    setCopyStatus(undefined);
     generation.current += 1;
     setValidated(false);
     if (!entries.length) setBase(revision);
@@ -122,10 +134,11 @@ export function EnvironmentPanel({
     setDraft({});
     setValidated(false);
     setAdding(false);
+    setVisibleDraft(undefined);
   }
 
   async function reveal(name: string) {
-    if (!canRevealSecrets || !revealSecret || revealingName) return;
+    if (!canRevealSecrets || !dataAvailable || !revealSecret || revealingName) return;
     revealController.current?.abort();
     const controller = new AbortController();
     revealController.current = controller;
@@ -134,7 +147,7 @@ export function EnvironmentPanel({
     setRevealingName(name);
     try {
       const value = await revealSecret(name, controller.signal);
-      setRevealed({ name, value });
+      if (!controller.signal.aborted) setRevealed({ name, value });
     } catch {
       if (!controller.signal.aborted)
         setRevealError(
@@ -146,22 +159,64 @@ export function EnvironmentPanel({
     }
   }
 
+  async function copy(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyStatus('Valor copiado. Retíralo del portapapeles cuando termines.');
+    } catch {
+      setCopyStatus('El navegador no permitió copiar el valor.');
+    }
+  }
+
+  function invalidValue(name: string, value: string) {
+    if (!value.length || value.length > 8192 || redactedValue.test(value.trim()))
+      return 'Introduce un valor admitido por IACP.';
+    const field = fields.find((item) => item.name === name);
+    if (Array.isArray(field?.enum) && !field.enum.includes(value))
+      return 'Selecciona uno de los valores publicados.';
+    if (
+      field?.type === 'timezone' &&
+      !/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){0,2}$/u.test(value)
+    )
+      return 'Introduce una zona horaria como America/Costa_Rica.';
+    if (typeof field?.pattern === 'string') {
+      try {
+        if (!new RegExp(field.pattern, 'u').test(value))
+          return 'El valor no cumple el formato publicado por IACP.';
+      } catch {
+        // IACP valida los patrones de su contrato que JavaScript no representa.
+      }
+    }
+    return undefined;
+  }
+
+  const adapters = new Set(
+    entries.map(([name]) => fields.find((item) => item.name === name)?.adapter),
+  );
+  const incompatibleBatch = adapters.size > 1;
+  const nativeChange = adapters.size === 1 && !adapters.has(undefined);
   const valid =
     canEdit &&
+    !incompatibleBatch &&
     entries.length > 0 &&
     entries.length <= 64 &&
     entries.every(
       ([name, change]) =>
         variableName.test(name) &&
         editable(name) &&
-        (change.action !== 'set' ||
-          (change.value.length > 0 &&
-            change.value.length <= 8192 &&
-            !redactedValue.test(change.value.trim()))),
+        (change.action !== 'set' || !invalidValue(name, change.value)),
     );
   async function submit(apply: boolean) {
     if (!valid || base === undefined || (apply && !projectName && !validated)) return;
-    if (apply && !window.confirm('¿Aplicar el borrador y recrear los servicios afectados?')) return;
+    if (
+      apply &&
+      !window.confirm(
+        nativeChange
+          ? '¿Actualizar las credenciales mediante el mecanismo nativo de la aplicación?'
+          : '¿Aplicar el borrador y recrear los servicios afectados?',
+      )
+    )
+      return;
     const version = generation.current;
     let operationId: string | undefined;
     const accepted = await run(
@@ -239,6 +294,7 @@ export function EnvironmentPanel({
         </p>
       )}
       {revealError && <p role="alert">{revealError}</p>}
+      {copyStatus && <p role="status">{copyStatus}</p>}
       {adding && (
         <form
           className="managed-env-add"
@@ -285,6 +341,11 @@ export function EnvironmentPanel({
           reason={data.unavailable_reason}
           title="Lectura de entorno no disponible"
         />
+      )}
+      {incompatibleBatch && (
+        <p role="alert">
+          Aplica las credenciales de acceso y las variables del contenedor en lotes separados.
+        </p>
       )}
       {stale && (
         <p role="alert">
@@ -348,12 +409,18 @@ export function EnvironmentPanel({
                   ? (field.enum.filter((value) => typeof value === 'string') as string[])
                   : [];
                 const label = 'Valor de ' + name;
+                const shown = canRevealSecrets && dataAvailable && revealed?.name === name;
+                const valueError =
+                  change?.action === 'set' ? invalidValue(name, change.value) : undefined;
                 const set = (value: string) => stage(name, { action: 'set', value, sensitive });
                 return (
                   <tr key={name}>
                     <th scope="row">
                       <code>{name}</code>
                       {typeof field?.description === 'string' && <small>{field.description}</small>}
+                      {typeof field?.adapter === 'string' && (
+                        <small>Credencial nativa de la aplicación</small>
+                      )}
                     </th>
                     <td>
                       {change?.action === 'set' ? (
@@ -370,25 +437,67 @@ export function EnvironmentPanel({
                             ))}
                           </select>
                         ) : (
-                          <input
-                            aria-label={label}
-                            type={sensitive ? 'password' : 'text'}
-                            autoComplete="off"
-                            value={change.value}
-                            disabled={!canEdit}
-                            onChange={(event) => set(event.target.value)}
-                          />
+                          <div className="managed-env-value-editor">
+                            <div className="root-password-input-row">
+                              <input
+                                aria-label={label}
+                                type={sensitive && visibleDraft !== name ? 'password' : 'text'}
+                                autoComplete={sensitive ? 'new-password' : 'off'}
+                                value={change.value}
+                                disabled={!canEdit}
+                                aria-invalid={Boolean(valueError)}
+                                onChange={(event) => set(event.target.value)}
+                              />
+                              {sensitive && canEdit && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="button button-small button-tertiary"
+                                    aria-label={
+                                      visibleDraft === name
+                                        ? 'Ocultar borrador de ' + name
+                                        : 'Mostrar borrador de ' + name
+                                    }
+                                    onClick={() =>
+                                      setVisibleDraft(visibleDraft === name ? undefined : name)
+                                    }
+                                  >
+                                    {visibleDraft === name ? (
+                                      <EyeOff size={15} />
+                                    ) : (
+                                      <Eye size={15} />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="button button-small button-tertiary"
+                                    aria-label={'Generar valor para el borrador de ' + name}
+                                    onClick={() => set(generateSecret())}
+                                  >
+                                    <RefreshCw size={15} />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                            {valueError && <small>{valueError}</small>}
+                          </div>
                         )
                       ) : sensitive && item ? (
-                        revealed?.name === name ? (
-                          <code className="managed-env-revealed-secret">{revealed.value}</code>
+                        shown ? (
+                          <code className="managed-env-revealed-secret">{revealed?.value}</code>
                         ) : (
                           '••••••••'
                         )
                       ) : typeof item?.value === 'string' ? (
-                        item.value
+                        item.value === '' ? (
+                          'Valor vacío'
+                        ) : (
+                          item.value
+                        )
+                      ) : item ? (
+                        'Valor no observable'
                       ) : (
-                        'Sin valor publicado'
+                        'Sin valor administrado'
                       )}
                     </td>
                     <td>{sensitive ? 'Secreto' : 'Variable'}</td>
@@ -402,7 +511,9 @@ export function EnvironmentPanel({
                             : change
                               ? 'En borrador'
                               : item
-                                ? 'Publicado'
+                                ? sensitive && !canRevealSecrets
+                                  ? 'Secreto protegido'
+                                  : 'Configuración administrada'
                                 : 'Disponible en la receta'}
                     </td>
                     <td>
@@ -424,13 +535,25 @@ export function EnvironmentPanel({
                                 revealed?.name === name ? setRevealed(undefined) : void reveal(name)
                               }
                             >
-                              {revealingName === name
-                                ? 'Consultando…'
-                                : revealed?.name === name
-                                  ? 'Enmascarar'
-                                  : 'Revelar'}
+                              {revealingName === name ? (
+                                'Consultando…'
+                              ) : shown ? (
+                                <EyeOff size={15} />
+                              ) : (
+                                <Eye size={15} />
+                              )}
                             </button>
                           )}
+                        {!change && (shown || (!sensitive && typeof item?.value === 'string')) && (
+                          <button
+                            type="button"
+                            className="button button-small button-tertiary"
+                            aria-label={'Copiar ' + name}
+                            onClick={() => void copy(shown ? revealed!.value : String(item?.value))}
+                          >
+                            <Copy size={15} />
+                          </button>
+                        )}
                         {!protectedVariable && !change && (
                           <button
                             type="button"
@@ -467,23 +590,31 @@ export function EnvironmentPanel({
                               {item ? 'Rotar' : 'Generar'}
                             </button>
                           )}
-                        {!protectedVariable && item && !change && (
-                          <button
-                            type="button"
-                            className="button button-small"
-                            aria-label={'Eliminar ' + name}
-                            disabled={!canEdit}
-                            onClick={() => stage(name, { action: 'remove', value: '', sensitive })}
-                          >
-                            Eliminar
-                          </button>
-                        )}
+                        {!protectedVariable &&
+                          typeof field?.adapter !== 'string' &&
+                          item &&
+                          !change && (
+                            <button
+                              type="button"
+                              className="button button-small"
+                              aria-label={'Eliminar ' + name}
+                              disabled={!canEdit}
+                              onClick={() =>
+                                stage(name, { action: 'remove', value: '', sensitive })
+                              }
+                            >
+                              Eliminar
+                            </button>
+                          )}
                         {change && (
                           <button
                             type="button"
                             className="button button-small"
                             aria-label={'Retirar ' + name}
-                            onClick={() => stage(name)}
+                            onClick={() => {
+                              setVisibleDraft(undefined);
+                              stage(name);
+                            }}
                           >
                             Retirar
                           </button>
@@ -535,7 +666,7 @@ export function EnvironmentPanel({
               disabled={!valid || (!projectName && !validated)}
               onClick={() => void submit(true)}
             >
-              Aplicar y recrear
+              {nativeChange ? 'Aplicar credenciales' : 'Aplicar y recrear'}
             </button>
           </div>
         </footer>

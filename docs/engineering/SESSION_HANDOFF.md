@@ -1,5 +1,15 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC29 · acceso al producto y auditoría comercial · 22 de diciembre de 2026
+
+- Punto de partida `bb37b72` sobre el funcional RC28 `c4afe387`. La configuración local preexistente de `playwright.config.ts` y `scripts/validate.sh` queda fuera del cambio de producto.
+- La terminal consulta el alcance efectivo del servicio asociado al VPS. El BFF liga el ticket de un uso a la sesión que lo solicitó. El recibo de acceso está disponible desde el resumen y Configuración durante la entrega. Variables distingue registro administrado, valor vacío publicado, valor no observado y secreto protegido; reutiliza la generación de contraseñas y aplica separadamente las credenciales nativas.
+- DEV observado `959b149`; OpenAPI sin drift. Forgejo `feat/plataforma-integral-dev` en `70cf3848`. Chromium autenticado en IACoC empresarial, restringido a lectura tras login: siete servicios y siete instancias desde el conector DEV, tres operaciones activas y cero jobs activos. El OpenClaw observado carecía de `console-vps` y no ofrecía recibo aunque concedía revelación individual de entorno. No hubo revelaciones, tickets ni mutaciones. La autenticación empresarial no abrió una sesión local (HTTP 401).
+- QA: 164 pruebas de workspace acumuladas, incluida la regresión root ejecutada aparte. Chromium 131/131 acumulados (125 primera corrida y 6 repetidos con artefactos aislados y un worker). El recorrido de Variables/Docker se repitió sobre el CSS final en escritorio, móvil y tablet. Persistencia BFF 59/59 en el código final, Compose empresarial y drift aprobados. [Evidencia visual QA](../evidence/rc29/README.md).
+- GitHub respondió que el espejo es público. La rama de trabajo no estaba publicada allí. La fuente corporativa continúa en Forgejo. Las credenciales se consumen desde stdin autorizado. El archivo indicado por el usuario se mantiene excluido de Git y del contexto Docker.
+- [Matriz comercial](../certification/PRODUCT_CERTIFICATION_MATRIX.md), [auditoría de pruebas](../certification/TEST_COVERAGE_AUDIT.md), [criterios permanentes](../certification/RELEASE_GATES.md), [backlog](../certification/GUI_FUNCTIONAL_GAPS.md), [brechas para IACP](../integration/IACP_CONTRACT_GAPS.md), [terminal](../certification/VPS_TERMINAL_CERTIFICATION.md) y [OpenClaw](../certification/OPENCLAW_GATEWAY_CERTIFICATION.md).
+- Siguiente campaña: esperar ventana confirmada y certificar por GUI una KVM y un OpenClaw propios comenzando por acceso real, luego administración, persistencia y limpieza. El acceso permanente al token del Gateway depende de IACP-GW-01.
+
 ## RC28 QA · reemplazo contextual, recuperación e identidad por aplicación · 22 de diciembre de 2026
 
 - Rama `feat/iacoc-hpanel-visual-rebuild`. Commit funcional publicado `c4afe3872a465f5d10a3c9200c06613f6646ccd8`; tag Git/OCI `2.0.0-rc28-qa-c4afe38`. Handoff documental RC28 queda en el commit posterior de documentación.

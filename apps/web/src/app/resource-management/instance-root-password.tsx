@@ -2,12 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
 import { Check, Copy, Eye, EyeOff, KeyRound, RefreshCw } from 'lucide-react';
 
-function generatedPassword() {
-  const bytes = crypto.getRandomValues(new Uint8Array(36));
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
+import { generateSecret } from './secret-value';
 
 function passwordError(cause: unknown) {
   if (!(cause instanceof ApiError)) return 'No se pudo confirmar el cambio con IACP.';
@@ -137,7 +132,7 @@ export function InstanceRootPassword({
                 className="button button-small button-tertiary"
                 type="button"
                 onClick={() => {
-                  setPassword(generatedPassword());
+                  setPassword(generateSecret());
                   setError('');
                 }}
                 disabled={busy}

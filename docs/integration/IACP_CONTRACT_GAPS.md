@@ -1,0 +1,31 @@
+# Brechas comerciales para el equipo del Control Plane
+
+Auditoría contra DEV `959b1499001de36889831104f2ced14cda500827`, OpenAPI SHA-256 `90b3a86b65a4ecf4c2eda35561b32e1e992ca40c94189cfbb77296f200ceced3`. La punta observada de Forgejo `feat/plataforma-integral-dev` era `70cf3848`, con evidencia posterior de OAuth, firewall y snapshots. Esa evidencia corresponde al Control Plane.
+
+## IACP-GW-01 · P0 · OpenClaw · Recuperación y rotación posterior a la entrega
+
+Un cliente llega al Gateway pero desconoce su credencial. IACP genera un token dedicado y lo publica en el recibo inicial `POST /v1/service-instances/{service_id}/credentials`, con idempotencia y ventana de recuperación. `GET /v1/service-instances/{service_id}/environment` consulta otro almacén. La receta reserva `OPENCLAW_*`, y el contrato individual de variables solo revela secretos administrados registrados. Chromium observó `awaiting_customer`, recibo indisponible y alcance de revelación de entorno presente. No hay evidencia de acceso, pairing ni conversación desde IACoC.
+
+**Para Claude.** Definir y publicar el contrato de metadatos del Gateway OpenClaw por servicio, incluyendo autenticación activa, existencia/custodia de la credencial, estado de aplicación y elegibilidad de revelación o rotación. Usar autorización explícita por tenant y servicio, con permisos distintos para lectura, revelación y rotación, auditoría sin valores, secreto fuera de URLs y consultas cacheables. Si el modo de custodia impide recuperar, publicar la posibilidad de rotación. Una rotación debe responder con una operación idempotente con revisión esperada, reconciliación del resultado después de un timeout y evidencia de verificación en el Gateway. Documentar efectos sobre logins nuevos, sesiones y dispositivos, proveedor/modelo, identidad DNS, VPS/IP y persistencia. Tipar la respuesta de recibo y el motivo de indisponibilidad. Publicar pairing/dispositivos únicamente según el contrato nativo soportado.
+
+Aceptación del equipo IACP: probar autorización, redacción y reintento del mismo intento, login con credencial nueva, rechazo de la anterior en logins nuevos y persistencia tras recreación. Aceptación IACoC adicional: repetir desde Chromium con un recurso propio, sin SSH ni obtención lateral del secreto. Dependencia frontend: adaptador y centro de credenciales reúnen resultados de esos contratos cuando exista publicación compatible.
+
+## IACP-CONSOLE-02 · P0 · VPS y productos con aplicación · Elegibilidad de consola
+
+La asignación desde el host seleccionado está integrada. `POST /v1/instances/{instance_id}/console-sessions` usa `kind=vps`, TTL, ticket de un uso, stream y DELETE. El scope `console-vps` faltaba en la policy efectivamente observada. La GUI ahora explica ese estado sin emitir el POST. El caso concreto es `PERMISSION_RESTRICTED`. La decisión sobre otorgar consola de root a un producto comercial corresponde a IACP.
+
+**Para Claude.** Confirmar cómo se concede ese alcance por producto, variante y estado de lifecycle desde el catálogo o contrato de administración. Considerar publicación de disponibilidad/razón para consola de host, contenedor y recuperación, diferenciando roles, runtime y restricciones. Mantener TTL, un solo uso y revocación. Para varios servicios asociados, publicar la relación efectiva que decide la autorización. Pruebas solicitadas: host protegido, servicio instalado con/sin scope, consola de KVM sin aplicación, sesión/tenant ajenos, cierre y expiración. La GUI necesita semántica verificable antes de ofrecer una sesión y luego debe certificar la shell correcta.
+
+## IACP-ENV-03 · P1 · Valores declarados y efectivos
+
+`GET/PATCH …/environment`, `POST …/environment/validate` y reveal individual están publicados. `GET` lee el conjunto administrado y el catálogo de schemas describe campos posibles. Un nombre de receta sin registro puede tener valor efectivo del proceso, configuración nativa o una credencial de entrega. Las credenciales nativas y variables de contenedor se aplican en operaciones distintas según el schema. DEV rechaza un valor vacío al aplicar. La interfaz puede distinguir una lectura vacía literal de un valor no publicado y conserva esa restricción de escritura.
+
+**Para Claude.** Publicar procedencia, configuración declarada/observada, revisión y fecha de observación por campo, más estado de recuperabilidad por secreto. Redactar valores sensibles e inspecciones amplias. Exponer fallos de aplicación y evidencia de revisión efectiva, idempotencia con revisión esperada y reglas de valores vacíos por campo si se necesitan comercialmente. Confirmar política de inicialización y migración para credenciales anteriores al seeding del almacén. Aceptación: recursos nuevos y existentes, lectura con/sin alcance, cambios mixtos rechazados sin mutación parcial y secretos ausentes de los registros.
+
+## IACP-CATALOG-04 · P1 · Instalación y sustitución contextuales
+
+El catálogo publicó productos, mientras RC28 observó todos deshabilitados en los recursos de su muestreo. La lógica de IACoC también depende de ruta VPS, inventario, estado, imagen admitida, permiso local, contrato, scope `application-lifecycle` e impacto disponible. Las lecturas RC29 encontraron servicios sin ese scope. No permiten reproducir todos los predicados de los recursos exactos de RC28. La GUI ahora identifica el primer requisito pendiente. La sustitución sigue sin certificación física desde IACoC.
+
+**Para Claude.** Si el contrato evoluciona, publicar elegibilidad y razón por VPS/producto, imagen, estado y política. Conservar solicitud idempotente y semántica de recuperación, identidad del VPS/IP, DNS/TLS por aplicación y ausencia de segunda mutación automática tras HTTP 429. Aceptación: recorrido con VPS elegible, recurso restringido, comparación de impacto y verificación posterior de identidad y limpieza.
+
+Fuente de cobertura operación por operación: [Matriz IACP](IACP_OPERATION_MATRIX.md). Criterios de consumidor: [Matriz comercial](../certification/PRODUCT_CERTIFICATION_MATRIX.md).

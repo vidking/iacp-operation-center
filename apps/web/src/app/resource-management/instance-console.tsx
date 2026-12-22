@@ -146,6 +146,8 @@ export function InstanceConsole({
       if (message.type === 'ready') {
         connectedRef.current = true;
         setStatus('Conectado');
+        if (terminal && socket.readyState === WebSocket.OPEN)
+          socket.send(JSON.stringify({ type: 'resize', cols: terminal.cols, rows: terminal.rows }));
         terminal?.focus();
       } else if (message.type === 'exit') {
         connectedRef.current = false;

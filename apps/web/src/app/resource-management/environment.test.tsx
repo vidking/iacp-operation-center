@@ -145,3 +145,62 @@ it('presenta la reconciliación LIVE de IACP y mantiene el borrador bloqueado ha
     confirm.mockRestore();
   }
 });
+
+it('conserva la distinción entre un valor vacío publicado y un valor no observable', () => {
+  render(
+    <EnvironmentPanel
+      data={{
+        available: true,
+        revision: 2,
+        variables: [
+          { name: 'EMPTY', value: '', sensitive: false, masked: false },
+          { name: 'UNOBSERVED', value: null, sensitive: false, masked: false },
+        ],
+      }}
+      schema={{ fields: [{ name: 'TZ', type: 'timezone', editable: true }] }}
+      run={run}
+      enabled
+    />,
+  );
+  expect(screen.getByText('Valor vacío')).toBeVisible();
+  expect(screen.getByText('Valor no observable')).toBeVisible();
+  expect(screen.getByText('Sin valor administrado')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Editar TZ' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Valor de TZ' }), {
+    target: { value: 'zona horaria incorrecta' },
+  });
+  expect(screen.getByRole('button', { name: 'Validar cambio' })).toBeDisabled();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Valor de TZ' }), {
+    target: { value: 'America/Costa_Rica' },
+  });
+  expect(screen.getByRole('button', { name: 'Validar cambio' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Retirar TZ' }));
+  expect(screen.queryByRole('textbox', { name: 'Valor de TZ' })).toBeNull();
+});
+
+it('ignora una revelación que llega después de revocar la autorización', async () => {
+  let resolveReveal!: (value: string) => void;
+  const revealSecret = vi.fn(
+    () =>
+      new Promise<string>((resolve) => {
+        resolveReveal = resolve;
+      }),
+  );
+  const props = {
+    data: {
+      available: true,
+      revision: 2,
+      variables: [{ name: 'API_SECRET', value: null, sensitive: true, masked: true }],
+    },
+    run,
+    enabled: false,
+    revealSecret,
+  };
+  const { rerender } = render(<EnvironmentPanel {...props} canRevealSecrets />);
+  fireEvent.click(screen.getByRole('button', { name: 'Revelar API_SECRET' }));
+  rerender(<EnvironmentPanel {...props} canRevealSecrets={false} />);
+  expect(revealSecret.mock.calls).toHaveLength(1);
+  resolveReveal('fixture-revoked-secret');
+  await waitFor(() => expect(screen.queryByText('fixture-revoked-secret')).toBeNull());
+  expect(screen.getByText('••••••••')).toBeVisible();
+});

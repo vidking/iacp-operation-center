@@ -2474,6 +2474,59 @@ body {
   width: 100%;
 }
 
+/* A project editor can be narrow even on a desktop viewport. */
+.managed-environment .resource-table-scroll {
+  container-type: inline-size;
+}
+
+@container (max-width: 39rem) {
+  .managed-environment .managed-env-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .managed-env-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .managed-env-table tbody {
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  .managed-env-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    gap: 0.35rem 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 0.65rem;
+  }
+
+  .managed-env-table tbody :is(td, th) {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .managed-env-table tbody :is(th, td:nth-child(2), td:last-child) {
+    grid-column: 1 / -1;
+  }
+
+  .managed-env-table .managed-env-value-editor input {
+    min-width: 0;
+  }
+
+  .managed-env-table :is(.root-password-input-row, .managed-row-actions) button {
+    flex: 0 0 auto;
+  }
+}
+
 .managed-env-revealed-secret {
   display: inline-block;
   max-width: 24rem;

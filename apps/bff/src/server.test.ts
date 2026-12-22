@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import WebSocket from 'ws';
 import type { Connection } from '@iacoc/contracts';
 import { readServerConfig } from '@iacoc/config';
 import { createUser } from './auth';
@@ -144,7 +145,7 @@ describe('BFF V2', () => {
     }
   });
 
-  it('mantiene el ticket de consola en el BFF y solo expone la URL local del stream', async () => {
+  it('protege el ticket de consola incluso frente a otra sesión del mismo administrador', async () => {
     const database = openDatabase(':memory:');
     await createUser(
       database,
@@ -254,6 +255,37 @@ describe('BFF V2', () => {
       });
       expect(response.json().item).not.toHaveProperty('ticket');
       expect(response.headers['cache-control']).toContain('no-store');
+
+      const otherLogin = await app.inject({
+        method: 'POST',
+        url: '/api/v2/auth/login',
+        payload: { username: 'administrator.console', password: 'console-test-password' },
+        headers: { origin: 'http://localhost:5174' },
+      });
+      expect(otherLogin.statusCode).toBe(200);
+      const otherCookies = otherLogin.cookies
+        .map((item) => item.name + '=' + item.value)
+        .join('; ');
+      expect(otherCookies).not.toBe(cookies);
+      const address = await app.listen({ host: '127.0.0.1', port: 0 });
+      const stream = new URL(response.json().item.stream_url, address);
+      stream.protocol = 'ws:';
+      const denied = await new Promise<number | undefined>((resolve, reject) => {
+        const socket = new WebSocket(stream, {
+          headers: { cookie: otherCookies, origin: 'http://localhost:5174' },
+          handshakeTimeout: 3_000,
+        });
+        socket.once('unexpected-response', (_request, reply) => {
+          reply.resume();
+          resolve(reply.statusCode);
+        });
+        socket.once('error', reject);
+        socket.once('open', () => {
+          socket.close();
+          reject(new Error('Una sesión diferente recibió acceso al stream'));
+        });
+      });
+      expect(denied).toBe(403);
     } finally {
       await app.close();
       database.close();

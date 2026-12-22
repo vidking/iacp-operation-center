@@ -199,6 +199,8 @@ export const applicationSchemaEvidence = z.object({
       editable: z.boolean(),
       sensitive: z.boolean().optional(),
       enum: z.array(z.string()).optional(),
+      pattern: z.string().max(512).optional(),
+      adapter: z.string().max(64).optional(),
       requires: z.array(z.string()).optional(),
     }),
   ),

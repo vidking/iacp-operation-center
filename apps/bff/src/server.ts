@@ -27,7 +27,7 @@ import {
 import { instanceMaintenanceFingerprints } from './instance-maintenance-fingerprints';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { Readable, type Duplex } from 'node:stream';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
@@ -195,6 +195,7 @@ type AppOptions = {
 };
 
 type PendingConsoleTicket = {
+  sessionBinding: string;
   connectionId: string;
   instanceId: string;
   endpoint: string;
@@ -657,12 +658,14 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     browser: WebSocket;
     upstream: WebSocket;
     destroyAgent: () => void;
+    clearAuthorizationCheck: () => void;
   }>();
   const webRoot = resolve(process.env.IACOC_WEB_ROOT ?? join(process.cwd(), 'web'));
   const servesWeb = existsSync(join(webRoot, 'index.html'));
 
   app.addHook('onClose', async () => {
     for (const link of activeConsoleLinks) {
+      link.clearAuthorizationCheck();
       link.browser.close(1001, 'IACoC shutting down');
       link.upstream.close(1001, 'IACoC shutting down');
       link.destroyAgent();
@@ -704,7 +707,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       }
       const token = rawCookieValue(request.headers.cookie, 'iacoc_v2_session');
       const user = token ? findSession(database, token) : null;
-      if (!user) {
+      if (!token || !user) {
         rejectUpgrade(rawSocket, 401);
         return;
       }
@@ -725,6 +728,10 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       ) {
         pendingConsoleTickets.delete(sessionId);
         rejectUpgrade(rawSocket, 410);
+        return;
+      }
+      if (pendingTicket.sessionBinding !== createHash('sha256').update(token).digest('hex')) {
+        rejectUpgrade(rawSocket, 403);
         return;
       }
       const live = liveConnectionCredential(database, config.keyringFile, connectionId);
@@ -775,7 +782,10 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
             rejectOpen(cause);
           });
         });
-        if (pendingConsoleTickets.get(sessionId) !== pendingTicket) {
+        if (
+          pendingTicket.expiresAt <= Date.now() ||
+          pendingConsoleTickets.get(sessionId) !== pendingTicket
+        ) {
           remote.socket.close();
           remote.destroy();
           rejectUpgrade(rawSocket, 410);
@@ -783,14 +793,30 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         }
         consoleWss.handleUpgrade(request, rawSocket, head, (browser) => {
           pendingConsoleTickets.delete(sessionId);
+          const authorizationCheck = setInterval(() => {
+            const currentSession = findSession(database, token);
+            const connection = getConnection(database, connectionId);
+            if (
+              pendingTicket.expiresAt <= Date.now() ||
+              currentSession?.role !== 'Administrador' ||
+              !hasConnectionAccess(database, currentSession, connectionId, true) ||
+              !hasResourceAccess(database, currentSession, connectionId, instanceId, true) ||
+              connection?.credentialVersion !== pendingTicket.credentialVersion ||
+              connection?.endpoint !== pendingTicket.endpoint
+            )
+              finish();
+          }, 2_000);
+          authorizationCheck.unref();
           const link = {
             browser,
             upstream: remote!.socket,
             destroyAgent: remote!.destroy,
+            clearAuthorizationCheck: () => clearInterval(authorizationCheck),
           };
           activeConsoleLinks.add(link);
           const finish = () => {
-            activeConsoleLinks.delete(link);
+            if (!activeConsoleLinks.delete(link)) return;
+            link.clearAuthorizationCheck();
             if (browser.readyState === WebSocket.OPEN) browser.close(1000, 'Console closed');
             if (remote!.socket.readyState === WebSocket.OPEN)
               remote!.socket.close(1000, 'Portal closed');
@@ -1890,6 +1916,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         'La sesión de consola no cumple el contrato.',
         request,
       );
+    const sessionToken = cookieToken(request);
+    if (!sessionToken) return error(reply, 401, 'AUTH_REQUIRED', 'Sesión no válida.', request);
     const { instanceId } = params.data;
     const { connectionId } = query.data;
     if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId, true)))
@@ -1925,6 +1953,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         );
       const { ticket, ...session } = item;
       pendingConsoleTickets.set(item.session_id, {
+        sessionBinding: createHash('sha256').update(sessionToken).digest('hex'),
         connectionId,
         instanceId,
         endpoint: connection.endpoint,

@@ -1,5 +1,12 @@
 # Changelog V2
 
+## 2026-12-22 · RC29 QA · acceso al producto y auditoría de certificación
+
+- La terminal del VPS consulta el permiso efectivo del servicio antes de intentar conectar. El BFF limita el ticket a su sesión de origen.
+- El recibo inicial está en el resumen y en Configuración. El token del Gateway de OpenClaw se identifica por separado de la contraseña web.
+- Variables y secretos distingue el origen declarado y la disponibilidad del valor, permite copiar, mostrar y generar durante la edición, y separa las credenciales nativas del lote de variables generales.
+- El catálogo contextual explica el requisito que impide seleccionar un producto. El informe de la [auditoría comercial](certification/PRODUCT_CERTIFICATION_MATRIX.md) conserva las brechas LIVE y los nuevos criterios de aceptación.
+
 ## 2026-12-22 · RC28 QA · sustitución contextual y recuperación
 
 - Seguimiento persistente de retirada de aplicación desde el catálogo del VPS; comprueba identidad, disponibilidad, inventario e IP antes de continuar al wizard.

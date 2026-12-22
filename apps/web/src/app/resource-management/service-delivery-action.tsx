@@ -14,7 +14,7 @@ const credentialLabels: Record<string, string> = {
   access_url: 'Dirección de acceso',
   web_username: 'Usuario de acceso web',
   web_password: 'Contraseña de acceso web',
-  gateway_token: 'Token del agente',
+  gateway_token: 'Token del Gateway',
   owner_email: 'Correo del propietario',
   owner_password: 'Contraseña del propietario',
   admin_user: 'Usuario administrador',
@@ -199,6 +199,7 @@ export function ServiceDeliveryAction({
   return (
     <section
       className="detail-section service-owner-operations"
+      id="credenciales-entrega"
       aria-label="Credenciales y entrega"
     >
       <div className="detail-section-heading">

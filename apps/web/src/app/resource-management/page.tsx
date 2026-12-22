@@ -813,6 +813,31 @@ function ResourceWorkspace({
     nextcloud: 'Nextcloud',
   };
   const productName = productNameById[String(serviceItem?.application_id ?? '')];
+  const deliveryAction = serviceItem?.status === 'awaiting_customer' && (
+    <ServiceDeliveryAction
+      key={`delivery:${connectionId}:${serviceId}:${admin}`}
+      connectionId={connectionId}
+      serviceId={serviceId}
+      applicationId={String(serviceItem.application_id ?? '')}
+      status={String(serviceItem.status ?? '')}
+      credentialsAvailable={
+        typeof serviceItem.credentials_available === 'boolean'
+          ? serviceItem.credentials_available
+          : undefined
+      }
+      credentialsRecoveryPossible={
+        typeof serviceItem.credentials_recovery_possible === 'boolean'
+          ? serviceItem.credentials_recovery_possible
+          : undefined
+      }
+      credentialReceiptRequired={
+        typeof serviceItem.credential_receipt_required === 'boolean'
+          ? serviceItem.credential_receipt_required
+          : undefined
+      }
+      administrator={admin}
+    />
+  );
 
   return (
     <div className="portal-resource-page">
@@ -1019,6 +1044,23 @@ function ResourceWorkspace({
             )}
             {section === 'Overview' && (
               <>
+                {deliveryAction}
+                {serviceItem?.application_id === 'openclaw' &&
+                  serviceItem.status !== 'awaiting_customer' && (
+                    <section className="detail-section">
+                      <h3>Acceso a OpenClaw</h3>
+                      {appUrl && (
+                        <a href={appUrl} target="_blank" rel="noreferrer">
+                          Abrir OpenClaw
+                        </a>
+                      )}
+                      <p>
+                        El token del Gateway es distinto de la contraseña web. IACP lo entrega en el
+                        recibo inicial. El contrato actual no permite volver a consultarlo ni
+                        rotarlo desde el portal.
+                      </p>
+                    </section>
+                  )}
                 <div className="portal-resource-apps">
                   <h3>Mis aplicaciones</h3>
                   {relatedApplications.map((app) => {
@@ -1562,6 +1604,26 @@ function ResourceWorkspace({
                               installPublished &&
                               app.enabled === true &&
                               !replacement.record;
+                            const unavailableReason = replacement.record
+                              ? replacement.record.product === product
+                                ? 'Sustitución seleccionada'
+                                : 'Hay una sustitución en curso'
+                              : app.enabled !== true
+                                ? 'Producto deshabilitado en el catálogo'
+                                : !compatibleImage
+                                  ? 'La imagen del VPS no figura entre las compatibles'
+                                  : !admin || !maintenanceConnectionAvailable
+                                    ? 'La sesión o conexión no permite solicitar el cambio'
+                                    : !installPublished
+                                      ? 'Contrato de instalación sin confirmar'
+                                      : !relatedServices.isSuccess ||
+                                          instanceItem?.status !== 'ready'
+                                        ? 'A la espera de confirmar el VPS y sus aplicaciones'
+                                        : isService
+                                          ? 'Abre el contexto del VPS para instalar o sustituir'
+                                          : relatedApplications.length > 0
+                                            ? 'La sustitución requiere autorización e impacto confirmado'
+                                            : 'IACP no confirmó el aprovisionamiento del VPS';
                             return (
                               <li key={product}>
                                 <ProductLogo productId={product} label={label} />
@@ -1612,9 +1674,7 @@ function ResourceWorkspace({
                                   </button>
                                 ) : (
                                   <span className="os-catalog-unavailable">
-                                    {replacement.record?.product === product
-                                      ? 'Sustitución seleccionada'
-                                      : 'No disponible'}
+                                    {unavailableReason}
                                   </span>
                                 )}
                               </li>
@@ -1889,7 +1949,7 @@ function ResourceWorkspace({
             {section === 'Docker Manager' &&
               (dockerCapabilityVisible && capabilities.projects ? (
                 <DockerPanel
-                  key={connectionId + managementResourceId}
+                  key={`environment:${connectionId}:${managementResourceId}:${admin}:${managementGranted}:${hasScope('environment-management')}`}
                   projectScope={
                     capabilities.projectVariables
                       ? {
@@ -2030,7 +2090,7 @@ function ResourceWorkspace({
                   />
                 ) : (
                   <EnvironmentPanel
-                    key={connectionId + managementResourceId}
+                    key={`environment:${connectionId}:${managementResourceId}:${admin}:${managementGranted}:${hasScope('environment-management')}`}
                     data={environment.data.item}
                     schema={applicationSchema.isError ? undefined : applicationSchema.data?.item}
                     enabled={
@@ -2157,30 +2217,7 @@ function ResourceWorkspace({
                       administrator={admin}
                     />
                   )}
-                  {serviceItem && (
-                    <ServiceDeliveryAction
-                      connectionId={connectionId}
-                      serviceId={serviceId}
-                      applicationId={String(serviceItem.application_id ?? '')}
-                      status={String(serviceItem.status ?? '')}
-                      credentialsAvailable={
-                        typeof serviceItem.credentials_available === 'boolean'
-                          ? serviceItem.credentials_available
-                          : undefined
-                      }
-                      credentialsRecoveryPossible={
-                        typeof serviceItem.credentials_recovery_possible === 'boolean'
-                          ? serviceItem.credentials_recovery_possible
-                          : undefined
-                      }
-                      credentialReceiptRequired={
-                        typeof serviceItem.credential_receipt_required === 'boolean'
-                          ? serviceItem.credential_receipt_required
-                          : undefined
-                      }
-                      administrator={admin}
-                    />
-                  )}
+                  {deliveryAction}
                   {serviceItem && serviceId && (
                     <ApplicationRemovalPanel
                       serviceId={serviceId}

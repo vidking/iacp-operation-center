@@ -1,0 +1,7 @@
+# Evidencia RC29 QA
+
+Chromium ejecutó la ruta real del workspace usando respuestas de prueba interceptadas. Las capturas del editor de entorno de proyecto cubren [móvil claro](project-environment-mobile-light-fixture.png), [móvil oscuro](project-environment-mobile-dark-fixture.png), [tablet claro](project-environment-tablet-light-fixture.png), [tablet oscuro](project-environment-tablet-dark-fixture.png), [escritorio claro](project-environment-desktop-light-fixture.png) y [escritorio oscuro](project-environment-desktop-dark-fixture.png). La captura de [Variables de aplicación en móvil](application-environment-mobile-dark-fixture.png) registra la edición inline de una variable de test.
+
+Inspección visual: la tabla de la primera ejecución recortaba valores y acciones en móvil y tablet. Las capturas de esta carpeta corresponden a la distribución corregida, que conserva acciones y valores en una tarjeta por variable cuando el panel es estrecho. Los valores visibles son sintéticos y los secretos permanecen enmascarados. Estas capturas son evidencia visual QA y no prueban que un recurso DEV haya cambiado.
+
+Chromium empresarial abrió doce workspaces contextualizados desde un OpenClaw de DEV. La comprobación acreditó la apertura y el encabezado. No se solicitaron credenciales ni tickets y se bloquearon mutaciones después del login. Las lecturas confirmaron el estado de los permisos y la disponibilidad del recibo. Los resultados se conservan agregados en la [matriz](../../certification/PRODUCT_CERTIFICATION_MATRIX.md).
