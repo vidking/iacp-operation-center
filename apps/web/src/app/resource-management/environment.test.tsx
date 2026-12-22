@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { EnvironmentPanel } from './environment';
-import type { ManagementRun } from './evidence';
+import { type ManagementRun } from './evidence-model';
 
 afterEach(cleanup);
 

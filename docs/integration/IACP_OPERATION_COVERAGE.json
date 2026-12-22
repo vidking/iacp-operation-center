@@ -212,7 +212,7 @@
   "applications_catalog_v1_applications_get": {
     "endpoint": "GET /v1/applications",
     "state": "integrada",
-    "surface": "Marketplace y wizard",
+    "surface": "Marketplace, catálogo contextual de software, wizard y reinstalación; Hermes, OpenClaw, n8n, Nextcloud.",
     "gui": "Wizard DEV, lectura de catálogo confirmada"
   },
   "agent_provider_models_v1_agent_providers_models_post": {
@@ -234,7 +234,7 @@
   "service_domains_v1_service_instances__service_id__domains_get": {
     "endpoint": "GET /v1/service-instances/{service_id}/domains",
     "state": "integrada",
-    "surface": "Dominios y TLS"
+    "surface": "Dominios y TLS contextual por service_id y domain_id. DEV 959b149 identifica publicaciones por aplicación y observaciones TLS por FQDN."
   },
   "attach_external_domain_v1_service_instances__service_id__domains_post": {
     "endpoint": "POST /v1/service-instances/{service_id}/domains",
@@ -614,23 +614,23 @@
   "install_application_on_instance_v1_instances__instance_id__applications_post": {
     "endpoint": "POST /v1/instances/{instance_id}/applications",
     "state": "integrada",
-    "surface": "Wizard contextual con formulario dinámico desde el esquema publicado del producto; conserva contexto del VPS y sigue la operación",
+    "surface": "Catálogo contextual del VPS con búsqueda y selección; wizard según esquema compartido con reinstalación. Una aplicación de catálogo viva por KVM.",
     "gui": "Ruta de instalación contextual y campos dinámicos cubiertos por Playwright aislado; Chromium LIVE mutativo pendiente de KVM vacía elegible",
-    "physical": "IACP campaign 20261218145138 verificó el contrato físico de instalación en KVM existente; no certifica la GUI IACoC"
+    "physical": "IACP identidad por aplicación DEV 959b149: 33/33 instalación, baja y sustitución conservando KVM/IP. Certificación del consumidor pendiente."
   },
   "application_removal_impact_v1_service_instances__service_id__application_removal_get": {
     "endpoint": "GET /v1/service-instances/{service_id}/application/removal",
     "state": "integrada",
     "surface": "Administración del recurso y configuración de aplicación",
     "gui": "Impacto consumido antes de habilitar eliminación; sin recurso DEV para GUI LIVE en RC26",
-    "physical": "IACP campaign 20261218145138 verificó baja de aplicación preservando VPS; consumidor IACoC pendiente"
+    "physical": "IACP identidad por aplicación DEV 959b149: 33/33 instalación, baja y sustitución conservando KVM/IP. Certificación del consumidor pendiente."
   },
   "remove_application_v1_service_instances__service_id__application_removal_post": {
     "endpoint": "POST /v1/service-instances/{service_id}/application/removal",
     "state": "integrada",
     "surface": "Ciclo de vida de aplicación desde workspace contextual: impacto, elección de datos, confirmación, seguimiento y refresco de inventario",
     "gui": "Componente real cubierto por pruebas locales; no hay recurso desechable disponible para mutación GUI LIVE en RC26",
-    "physical": "IACP campaign 20261218145138 verificó la eliminación del servicio conservando KVM, IP y acceso; no certifica la GUI IACoC"
+    "physical": "IACP identidad por aplicación DEV 959b149: 33/33 instalación, baja y sustitución conservando KVM/IP. Certificación del consumidor pendiente."
   },
   "setInstanceRootPassword": {
     "endpoint": "PUT /v1/instances/{instance_id}/root-password",

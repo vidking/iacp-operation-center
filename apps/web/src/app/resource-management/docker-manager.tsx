@@ -6,7 +6,7 @@ import { EnvironmentPanel } from './environment';
 import { LogViewer } from './log-viewer';
 import { ComposeServiceEditor } from './compose-service-editor';
 import { remoteText } from '../provisioning/model';
-import { records, type ManagementRun } from './evidence';
+import { records, type ManagementRun } from './evidence-model';
 import { RuntimeUsage } from './runtime-usage';
 
 const ComposeYamlEditor = lazy(() => import('./compose-yaml-editor'));

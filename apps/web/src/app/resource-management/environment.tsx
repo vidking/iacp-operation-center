@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { statusLabel } from '../format';
-import { records, type ManagementRun } from './evidence';
+import { records, type ManagementRun } from './evidence-model';
 import { ManagementAvailabilityNotice } from './management-availability';
 
 type Change = { action: 'set' | 'remove' | 'generate'; value: string; sensitive: boolean };

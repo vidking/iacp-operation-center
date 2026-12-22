@@ -2,7 +2,8 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { ProductLogo } from '../provisioning/catalog-components';
 import { statusLabel } from '../format';
-import { Facts, records, type ManagementRun } from './evidence';
+import { Facts } from './evidence';
+import { records, type ManagementRun } from './evidence-model';
 import type { ResourceSection } from './sections';
 import { managementUnavailableMessage } from './management-policy';
 

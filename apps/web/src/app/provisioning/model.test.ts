@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { catalogFieldIsVisible, redactRequestPayload, setPayloadPath } from './model';
+import {
+  catalogFieldError,
+  catalogFieldIsVisible,
+  redactRequestPayload,
+  setPayloadPath,
+} from './model';
 
 describe('provisioning catalog model', () => {
   it('evaluates conditional schema fields against nested request paths', () => {
@@ -26,6 +31,25 @@ describe('provisioning catalog model', () => {
     expect(catalogFieldIsVisible(field, values)).toBe(true);
     setPayloadPath(values, 'configuration.channels', [{ id: 'discord' }]);
     expect(catalogFieldIsVisible(field, values)).toBe(false);
+  });
+
+  it('validates optional credentials against the published constraints before submitting', () => {
+    const field = {
+      path: 'secrets.web_password',
+      type: 'secret',
+      generate_if_empty: true,
+      validation: { minLength: 12, maxLength: 128 },
+    };
+    expect(catalogFieldError(field, {})).toBeUndefined();
+    expect(catalogFieldError(field, { secrets: { web_password: 'short' } })).toBeDefined();
+    expect(
+      catalogFieldError(field, { secrets: { web_password: 'test-only-long-password' } }),
+    ).toBeUndefined();
+    const user = {
+      path: 'configuration.user',
+      validation: { pattern: '^[a-z][a-z0-9_.-]{2,31}$' },
+    };
+    expect(catalogFieldError(user, { configuration: { user: 'INVALID' } })).toBeDefined();
   });
 
   it('redacts nested credentials from technical previews', () => {

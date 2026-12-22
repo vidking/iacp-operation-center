@@ -34,6 +34,24 @@ describe('resource context resolution', () => {
     );
   });
 
+  it('does not select a removed service after installing another application', () => {
+    const result = resolveServiceContext(
+      [
+        { ...services[0], status: 'deleted' },
+        { ...services[1], status: 'ready' },
+      ],
+      instanceId,
+    );
+    expect(result.selected?.service_id).toBe('service-b');
+    expect(
+      resolveServiceContext(
+        [{ ...services[0], status: 'deleted' }, services[1]!],
+        instanceId,
+        'service-a',
+      ).selectionInvalid,
+    ).toBe(true);
+  });
+
   it('does not associate by a matching label, domain, or address', () => {
     expect(resolveServiceContext(services, 'missing-instance').services).toEqual([]);
   });

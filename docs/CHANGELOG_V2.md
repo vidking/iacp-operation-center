@@ -1,5 +1,14 @@
 # Changelog V2
 
+## 2026-12-22 · RC27 · candidata de integración
+
+- Catálogo de software dentro del VPS con búsqueda, selección contextual y acceso al ciclo de vida independiente de aplicaciones.
+- Validación compartida de restricciones publicadas entre wizard y reconstrucción, incluso para credenciales opcionales.
+- Contexto de servicio descarta registros eliminados y mantiene la identidad de publicación por aplicación de DEV 959b149.
+- Actualizaciones compatibles de dependencias: 14 alertas npm a 5; auditoría de producción de 1 a 0.
+- Alcance de protección: snapshots y firewall invitado mediante IACP, backups externos diferidos.
+- [Reconciliación DEV y auditoría de dependencias](integration/RC27_DEV_RECONCILIATION.md).
+
 ## 2026-12-18 · RC26 QA · operaciones del propietario y configuración guiada por catálogo
 
 - Comparte acciones compactas de energía, terminal y eliminación en resumen VPS, aplicaciones e inventario; la eliminación explica que el contrato DEV actual incluye la KVM y sus servicios asociados.

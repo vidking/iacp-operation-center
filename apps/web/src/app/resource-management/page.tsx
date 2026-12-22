@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { Activity, Boxes, ChevronDown, Server, ShieldCheck } from 'lucide-react';
+import { isProvisionableApplicationId } from '@iacoc/contracts';
 import { ProductLogo } from '../provisioning/catalog-components';
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
@@ -28,7 +29,8 @@ import { DockerCatalogPanel, DockerRegistryPanel } from './docker-capabilities';
 import { ServiceOwnerOperations } from './service-owner-operations';
 import { ServiceDeliveryAction } from './service-delivery-action';
 import { ApplicationRemovalPanel } from './application-removal';
-import { Facts, records, type ManagementRun } from './evidence';
+import { Facts } from './evidence';
+import { records, type ManagementRun } from './evidence-model';
 import { type ResourceSection } from './sections';
 import { ManagementAvailabilityNotice } from './management-availability';
 import {
@@ -42,6 +44,7 @@ import {
   useInstance,
   useInstanceMaintenance,
   useManagementRead,
+  useOpenApiDocument,
   useImages,
   usePlans,
   useServiceDetail,
@@ -199,14 +202,29 @@ export function ResourceManagementPage() {
   const { connection, section, service, dockerProject } = useSearch({
     from: '/app/resources/$kind/$resourceId',
   });
+  const session = useSession();
+  const connections = useConnections(Boolean(session.data?.authenticated));
+  const activeConnection = connections.data?.find((item) => item.id === connection && item.active);
+  const relatedServices = useServiceInstancesForInstance(
+    activeConnection ? connection : null,
+    resourceId,
+    kind !== 'service' && Boolean(activeConnection),
+  );
+  const context = resolveServiceContext(
+    relatedServices.isError ? [] : (relatedServices.data ?? []),
+    resourceId,
+    service,
+  );
+  const resolvedServiceId = kind === 'service' ? resourceId : (context.selected?.service_id ?? '');
   return (
     <ResourceWorkspace
-      key={JSON.stringify([kind, resourceId, connection])}
+      key={JSON.stringify([kind, resourceId, connection, resolvedServiceId])}
       kind={kind}
       id={resourceId}
       connectionId={connection}
       section={section}
-      selectedServiceId={service}
+      serviceContext={context}
+      relatedServices={relatedServices}
       dockerProject={dockerProject}
     />
   );
@@ -217,14 +235,16 @@ function ResourceWorkspace({
   id,
   connectionId,
   section,
-  selectedServiceId,
+  serviceContext,
+  relatedServices,
   dockerProject,
 }: {
   kind: string;
   id: string;
   connectionId: string;
   section: ResourceSection;
-  selectedServiceId?: string;
+  serviceContext: ReturnType<typeof resolveServiceContext>;
+  relatedServices: ReturnType<typeof useServiceInstancesForInstance>;
   dockerProject?: string;
 }) {
   const activeNavGroup = resourceGroups.find(({ sections }) =>
@@ -245,12 +265,6 @@ function ResourceWorkspace({
   const connection = connections.data?.find((item) => item.id === connectionId && item.active);
   const isService = kind === 'service';
   const apiConnection = connection ? connectionId : null;
-  const relatedServices = useServiceInstancesForInstance(
-    apiConnection,
-    id,
-    !isService && Boolean(connection),
-  );
-  const serviceContext = resolveServiceContext(relatedServices.data ?? [], id, selectedServiceId);
   const serviceId = isService ? id : String(serviceContext.selected?.service_id ?? '');
   const service = useServiceDetail(serviceId ? apiConnection : null, serviceId);
   const serviceItem = service.isError ? undefined : service.data?.item;
@@ -258,7 +272,21 @@ function ResourceWorkspace({
   const showAgentManagement =
     section === 'Application Settings' &&
     (agentApplication === 'hermes' || agentApplication === 'openclaw');
-  const applications = useApplications(apiConnection, showAgentManagement);
+  const applications = useApplications(
+    apiConnection,
+    showAgentManagement || section === 'OS & Software',
+  );
+  const installationContract = useOpenApiDocument(apiConnection, section === 'OS & Software');
+  const installPublished = Boolean(
+    !installationContract.isError &&
+    objectValue(
+      objectValue(objectValue(installationContract.data?.document)?.paths)?.[
+        '/v1/instances/{instance_id}/applications'
+      ],
+    )?.post,
+  );
+  const [softwareSearch, setSoftwareSearch] = useState('');
+  const [imageSearch, setImageSearch] = useState('');
   const agentCatalog = applications.data?.items.find(
     (item) => item.application_id === agentApplication,
   );
@@ -690,7 +718,15 @@ function ResourceWorkspace({
         queryKey: ['service-instances-by-instance', connectionId, instanceId],
       });
     }
-  }, [connectionId, managementResourceId, operationId, operationStatus, queryClient, serviceId]);
+  }, [
+    connectionId,
+    instanceId,
+    managementResourceId,
+    operationId,
+    operationStatus,
+    queryClient,
+    serviceId,
+  ]);
   const logs =
     operationItem?.action === 'logs' || operationItem?.action === 'docker_logs'
       ? result?.logs
@@ -1223,10 +1259,32 @@ function ResourceWorkspace({
                           }
                           )
                         </summary>
+                        <label className="schema-field">
+                          Buscar imagen
+                          <input
+                            type="search"
+                            value={imageSearch}
+                            onChange={(event) => setImageSearch(event.target.value)}
+                            placeholder="Distribución o versión"
+                          />
+                        </label>
                         <ul>
                           {(images.data?.items ?? [])
                             .filter(
                               (image) => image.enabled !== false && image.authorized !== false,
+                            )
+                            .filter((image) =>
+                              [
+                                image.display_name,
+                                image.name,
+                                image.distribution,
+                                image.version,
+                                image.image_id,
+                              ].some((value) =>
+                                String(value ?? '')
+                                  .toLowerCase()
+                                  .includes(imageSearch.trim().toLowerCase()),
+                              ),
                             )
                             .map((image) => (
                               <li key={String(image.image_id ?? image.id)}>
@@ -1368,30 +1426,123 @@ function ResourceWorkspace({
                         solicitud.
                       </p>
                     </div>
-                    {serviceItem && serviceId ? (
-                      <p role="status">
-                        Este VPS ya tiene una aplicación asociada. Primero consulta y, si está
-                        autorizado, elimina la aplicación desde Administración del recurso. El VPS
-                        se conserva; luego podrás iniciar una instalación separada.
+                    {isService || relatedApplications.length > 0 ? (
+                      <>
+                        <p role="status">
+                          IACP admite una aplicación de catálogo activa por VPS. Retira primero la
+                          aplicación mediante el flujo de eliminación que conserva el VPS y su IP.
+                        </p>
+                        {serviceId && serviceItem ? (
+                          <Link
+                            className="button button-small"
+                            to="/app/resources/$kind/$resourceId"
+                            params={{ kind: 'service', resourceId: serviceId }}
+                            search={{
+                              connection: connectionId,
+                              section: 'Resource Administration',
+                            }}
+                          >
+                            Administrar ciclo de vida de la aplicación
+                          </Link>
+                        ) : null}
+                      </>
+                    ) : null}
+                    {relatedServices.isError && !isService && (
+                      <p role="alert">
+                        No se pudo confirmar el inventario de aplicaciones de este VPS.
                       </p>
-                    ) : instanceId ? (
-                      <Link
-                        className="button button-small"
-                        to="/app/provisioning"
-                        search={{
-                          connection: connectionId,
-                          product: undefined,
-                          source: 'instances',
-                          mode: 'customer',
-                          instance: instanceId,
-                        }}
-                      >
-                        Elegir aplicación para este VPS
-                      </Link>
+                    )}
+                    {relatedServices.isPending && !isService && (
+                      <p role="status">Verificando aplicaciones asociadas…</p>
+                    )}
+                    {installationContract.isPending && (
+                      <p role="status">Consultando contrato de instalación…</p>
+                    )}
+                    {!installationContract.isPending && !installPublished && (
+                      <p role="status">
+                        La conexión no confirmó un contrato de instalación compatible.
+                      </p>
+                    )}
+                    <label className="schema-field">
+                      Buscar aplicación
+                      <input
+                        type="search"
+                        value={softwareSearch}
+                        onChange={(event) => setSoftwareSearch(event.target.value)}
+                        placeholder="Nombre o categoría"
+                      />
+                    </label>
+                    {applications.isPending ? (
+                      <p role="status">Consultando catálogo de IACP…</p>
+                    ) : applications.isError ? (
+                      <p role="alert">No se pudo consultar el catálogo de aplicaciones.</p>
                     ) : (
-                      <p role="status">
-                        IACP no publicó un identificador de instancia para este recurso.
-                      </p>
+                      <ul className="os-installed-applications os-available-applications">
+                        {(applications.data?.items ?? [])
+                          .filter(
+                            (app) =>
+                              isProvisionableApplicationId(app.application_id) &&
+                              [
+                                app.display_name,
+                                app.application_id,
+                                app.category,
+                                app.description,
+                              ].some((value) =>
+                                String(value ?? '')
+                                  .toLowerCase()
+                                  .includes(softwareSearch.trim().toLowerCase()),
+                              ),
+                          )
+                          .map((app) => {
+                            const product = String(app.application_id);
+                            const label = remoteText(app, [
+                              'display_name',
+                              'name',
+                              'application_id',
+                            ]);
+                            const eligible =
+                              !isService &&
+                              relatedServices.isSuccess &&
+                              relatedApplications.length === 0 &&
+                              instanceProvisioned &&
+                              maintenanceConnectionAvailable &&
+                              admin &&
+                              installPublished &&
+                              app.enabled === true;
+                            return (
+                              <li key={product}>
+                                <ProductLogo productId={product} label={label} />
+                                <span>
+                                  <strong>{label}</strong>
+                                  <small>
+                                    {app.enabled === true
+                                      ? 'Publicado en el catálogo'
+                                      : 'No disponible en IACP'}
+                                  </small>
+                                </span>
+                                {eligible ? (
+                                  <Link
+                                    className="button button-small"
+                                    to="/app/provisioning"
+                                    search={{
+                                      connection: connectionId,
+                                      product,
+                                      source: 'instances',
+                                      mode: 'customer',
+                                      instance: instanceId,
+                                    }}
+                                  >
+                                    Configurar
+                                  </Link>
+                                ) : (
+                                  <span className="os-catalog-unavailable">
+                                    Consulta disponibilidad
+                                  </span>
+                                )}
+                              </li>
+                            );
+                          })}
+                      </ul>
                     )}
                   </article>
                 </section>
@@ -2329,9 +2480,8 @@ function ResourceWorkspace({
                 <h3>Copias de seguridad</h3>
                 <Facts
                   values={[
-                    ['Inventario y restauración', 'Contrato pendiente'],
-                    ['Programación', 'Contrato pendiente'],
-                    ['Retención de copias', 'Contrato pendiente'],
+                    ['Copias externas', 'Fuera del alcance actual'],
+                    ['Protección disponible', 'Snapshots administrados por IACP'],
                   ]}
                 />
                 <Link

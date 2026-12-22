@@ -59,6 +59,7 @@ import {
 import { EvidenceState, LoginRequired, PageFrame } from '../components';
 import {
   catalogFieldIsVisible,
+  catalogFieldError,
   catalogFields,
   clearInstanceCreateIdempotencyKey,
   clearServiceCreateIdempotencyKey,
@@ -862,6 +863,11 @@ function CatalogFieldInput({
         required={field.required === true && !(isSecret && field.generate_if_empty === true)}
         min={typeof field.min === 'number' ? field.min : undefined}
         max={typeof field.max === 'number' ? field.max : undefined}
+        minLength={
+          typeof objectValue(field.validation)?.minLength === 'number'
+            ? Number(objectValue(field.validation)?.minLength)
+            : undefined
+        }
         maxLength={
           typeof (field.validation as Record<string, unknown> | undefined)?.maxLength === 'number'
             ? Number((field.validation as Record<string, unknown>).maxLength)
@@ -873,10 +879,19 @@ function CatalogFieldInput({
             : undefined
         }
         onChange={(event) =>
-          onChange(type === 'number' ? Number(event.target.value) : event.target.value)
+          onChange(
+            type === 'number' && event.target.value !== ''
+              ? Number(event.target.value)
+              : event.target.value,
+          )
         }
       />
       {help ? <small>{help}</small> : null}
+      {value !== undefined && value !== '' && catalogFieldError(field, catalogValues) && (
+        <small className="form-warning" role="status">
+          {catalogFieldError(field, catalogValues)}
+        </small>
+      )}
       {isSecret ? (
         <small className="schema-secret-note">
           <LockKeyhole size={12} /> El valor se conserva solo en memoria durante esta configuración,
@@ -2041,19 +2056,7 @@ export function UnifiedProvisioningWizard({
     objectValue(objectValue(contractPaths?.['/v1/instances/{instance_id}/applications'])?.post),
   );
   const requiredFieldsValid = (fields: CatalogField[]) =>
-    fields.every((field) => {
-      if (
-        field.required !== true ||
-        (['secret', 'password'].includes(String(field.type)) && field.generate_if_empty === true) ||
-        !catalogFieldIsVisible(field, catalogValues)
-      )
-        return true;
-      const value = valueForPath(catalogValues, field.path);
-      return (
-        typeof value === 'boolean' ||
-        (Array.isArray(value) ? value.length > 0 : String(value ?? '').trim().length > 0)
-      );
-    });
+    fields.every((field) => !catalogFieldError(field, catalogValues));
   const nameValid = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(name) && name.length <= 63;
   const accessValid = Boolean(rootPassword || sshKey.trim());
   const infrastructureValid = Boolean(

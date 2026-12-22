@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiClient } from '@iacoc/api-client';
 import { useInstanceMaintenance } from '../query';
-import { records } from './evidence';
+import { records } from './evidence-model';
 
 export function InstanceSshKeys({
   connectionId,

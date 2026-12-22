@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
-import type { ManagementRun } from './evidence';
+import { type ManagementRun } from './evidence-model';
 
 type RemovalImpact = Record<string, unknown>;
 

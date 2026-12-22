@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
 import { formatRemoteDate, statusLabel } from '../format';
 import { useInstanceMaintenance } from '../query';
-import { Facts, records } from './evidence';
+import { Facts } from './evidence';
+import { records } from './evidence-model';
 
 type Scope = { connectionId: string; instanceId: string };
 

@@ -2286,6 +2286,30 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
       ],
     }),
   );
+  await page.route('**/api/v2/applications**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        catalogVersion: 1,
+        items: [
+          { application_id: 'n8n', display_name: 'n8n', enabled: true },
+          { application_id: 'nextcloud', display_name: 'Nextcloud', enabled: true },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v2/openapi?**', (route) =>
+    route.fulfill({
+      json: {
+        document: {
+          paths: {
+            ...lifecycleContract.document.paths,
+            '/v1/instances/{instance_id}/applications': { post: {} },
+          },
+        },
+      },
+    }),
+  );
   await page.route('**/api/v2/instances/' + instanceId + '?**', (route) =>
     route.fulfill({
       json: {
@@ -2526,7 +2550,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect(snapshots.getByText('IACP no reporta snapshots', { exact: false })).toBeVisible();
   await page.getByRole('link', { name: 'Backups', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Copias de seguridad' })).toContainText(
-    'Contrato pendiente',
+    'Fuera del alcance actual',
   );
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -2561,6 +2585,14 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
     software.getByRole('heading', { name: 'Reinstalar sistema operativo' }),
   ).toBeVisible();
   await expect(software.getByRole('textbox')).toHaveCount(0);
+  await software.getByRole('searchbox', { name: 'Buscar aplicación' }).fill('nextcloud');
+  await expect(software.getByText('Nextcloud', { exact: true })).toBeVisible();
+  await expect(software.getByText('n8n', { exact: true })).toHaveCount(0);
+  await expect(software.getByRole('link', { name: 'Configurar' })).toHaveAttribute(
+    'href',
+    /product=nextcloud/,
+  );
+  await software.getByRole('searchbox', { name: 'Buscar aplicación' }).clear();
   await expect(software).not.toContainText('INSTANCE_PROTECTED');
   await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
   await page.screenshot({

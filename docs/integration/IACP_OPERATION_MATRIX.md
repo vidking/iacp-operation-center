@@ -63,11 +63,11 @@ La columna física separa evidencia del Control Plane de la certificación desde
 | `GET /v1/events` | Sí | integrada | Administración avanzada y diagnóstico | Sin verificación individual en este corte | Pendiente en GUI |
 | `GET /v1/workers` | Sí | integrada | Administración avanzada y diagnóstico | Sin verificación individual en este corte | Pendiente en GUI |
 | `GET /v1/observability` | Sí | integrada | Administración avanzada y diagnóstico | Sin verificación individual en este corte | Pendiente en GUI |
-| `GET /v1/applications` | Sí | integrada | Marketplace y wizard | Wizard DEV, lectura de catálogo confirmada | Pendiente en GUI |
+| `GET /v1/applications` | Sí | integrada | Marketplace, catálogo contextual de software, wizard y reinstalación; Hermes, OpenClaw, n8n, Nextcloud. | Wizard DEV, lectura de catálogo confirmada | Pendiente en GUI |
 | `POST /v1/agent-providers/models` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
 | `GET /v1/provisioning-catalog` | Sí | integrada | Marketplace y wizard | Wizard DEV, lectura de catálogo confirmada | Pendiente en GUI |
 | `GET /v1/domains/availability` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
-| `GET /v1/service-instances/{service_id}/domains` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
+| `GET /v1/service-instances/{service_id}/domains` | Sí | integrada | Dominios y TLS contextual por service_id y domain_id. DEV 959b149 identifica publicaciones por aplicación y observaciones TLS por FQDN. | Sin verificación individual en este corte | Pendiente en GUI |
 | `POST /v1/service-instances/{service_id}/domains` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
 | `POST /v1/service-instances/{service_id}/domains/{domain_id}/verify` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
 | `POST /v1/service-instances/{service_id}/domains/{domain_id}/verify-redirect` | Sí | integrada | Dominios y TLS | Sin verificación individual en este corte | Pendiente en GUI |
@@ -87,7 +87,7 @@ La columna física separa evidencia del Control Plane de la certificación desde
 | `POST /v1/guest-delegations/{grant_id}/start` | Sí | actor específico | Protocolo del agente invitado autenticado por concesión. El portal administra la oferta. | Sin verificación individual en este corte | Pendiente en GUI |
 | `POST /v1/service-instances` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | IACP n8n en 1e853de; GUI física pendiente |
 | `GET /v1/service-instances` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
-| `POST /v1/instances/{instance_id}/applications` | Sí | integrada | Wizard contextual con formulario dinámico desde el esquema publicado del producto; conserva contexto del VPS y sigue la operación | Ruta de instalación contextual y campos dinámicos cubiertos por Playwright aislado; Chromium LIVE mutativo pendiente de KVM vacía elegible | IACP campaign 20261218145138 verificó el contrato físico de instalación en KVM existente; no certifica la GUI IACoC |
+| `POST /v1/instances/{instance_id}/applications` | Sí | integrada | Catálogo contextual del VPS con búsqueda y selección; wizard según esquema compartido con reinstalación. Una aplicación de catálogo viva por KVM. | Ruta de instalación contextual y campos dinámicos cubiertos por Playwright aislado; Chromium LIVE mutativo pendiente de KVM vacía elegible | IACP identidad por aplicación DEV 959b149: 33/33 instalación, baja y sustitución conservando KVM/IP. Certificación del consumidor pendiente. |
 | `GET /v1/service-instances/{service_id}` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
 | `DELETE /v1/service-instances/{service_id}` | Sí | integrada por equivalente | Destruye el VPS. El portal usa la baja contextual de KVM con confirmación. | Sin verificación individual en este corte | Pendiente en GUI |
 | `GET /v1/service-jobs/{job_id}/trace` | Sí | integrada | Seguimiento del trabajo y recuperación | Lectura histórica RC23 | Pendiente en GUI |
@@ -102,8 +102,8 @@ La columna física separa evidencia del Control Plane de la certificación desde
 | `DELETE /v1/service-instances/{service_id}/management` | Sí | integración de compatibilidad | El flujo por defecto conserva permisos y evita el traspaso clásico. | Sin verificación individual en este corte | Pendiente en GUI |
 | `GET /v1/service-instances/{service_id}/releases` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
 | `POST /v1/service-instances/{service_id}/release-operations` | Sí | integrada | Configuración contextual de aplicaciones | Sin verificación individual en este corte | Pendiente en GUI |
-| `GET /v1/service-instances/{service_id}/application/removal` | Sí | integrada | Administración del recurso y configuración de aplicación | Impacto consumido antes de habilitar eliminación; sin recurso DEV para GUI LIVE en RC26 | IACP campaign 20261218145138 verificó baja de aplicación preservando VPS; consumidor IACoC pendiente |
-| `POST /v1/service-instances/{service_id}/application/removal` | Sí | integrada | Ciclo de vida de aplicación desde workspace contextual: impacto, elección de datos, confirmación, seguimiento y refresco de inventario | Componente real cubierto por pruebas locales; no hay recurso desechable disponible para mutación GUI LIVE en RC26 | IACP campaign 20261218145138 verificó la eliminación del servicio conservando KVM, IP y acceso; no certifica la GUI IACoC |
+| `GET /v1/service-instances/{service_id}/application/removal` | Sí | integrada | Administración del recurso y configuración de aplicación | Impacto consumido antes de habilitar eliminación; sin recurso DEV para GUI LIVE en RC26 | IACP identidad por aplicación DEV 959b149: 33/33 instalación, baja y sustitución conservando KVM/IP. Certificación del consumidor pendiente. |
+| `POST /v1/service-instances/{service_id}/application/removal` | Sí | integrada | Ciclo de vida de aplicación desde workspace contextual: impacto, elección de datos, confirmación, seguimiento y refresco de inventario | Componente real cubierto por pruebas locales; no hay recurso desechable disponible para mutación GUI LIVE en RC26 | IACP identidad por aplicación DEV 959b149: 33/33 instalación, baja y sustitución conservando KVM/IP. Certificación del consumidor pendiente. |
 | `POST /v1/service-instances/{service_id}/guest-operations` | Sí | integrada | Seguimiento de operaciones | Sin verificación individual en este corte | Campaña IACP 20261218043654: lectura de entorno PASS en n8n, Nextcloud, Hermes y OpenClaw; GUI IACoC pendiente |
 | `GET /v1/network/retained-addresses` | Sí | integrada | Administración avanzada y diagnóstico | Sin verificación individual en este corte | Pendiente en GUI |
 | `GET /v1/application-schemas` | Sí | integrada | API Explorer, catálogo de esquemas | RC24, Chromium autenticado, HTTP 200 y cuatro esquemas DEV | Pendiente en GUI |
@@ -142,12 +142,12 @@ La columna física separa evidencia del Control Plane de la certificación desde
 | `POST /v1/router-reconciliation/{service_id}/{router_reference}/confirm` | Sí | actor específico | Protocolo del AI Router. Pendiente contrato de administración para tenant. | Sin verificación individual en este corte | Pendiente en GUI |
 | `POST /v1/router-reconciliation/{service_id}/{router_reference}/verify` | Sí | actor específico | Protocolo del AI Router. Pendiente contrato de administración para tenant. | Sin verificación individual en este corte | Pendiente en GUI |
 
-## Capacidades pendientes de contrato
+## Alcance complementario y dependencias
 
 | Funcionalidad | Disponible en DEV | Estado IACoC |
 | --- | --- | --- |
-| Sustitución de aplicación sobre VPS, instalación sobre KVM existente y eliminación independiente | Parcial en DEV | Instalación y baja integradas; reinstalación de aplicación no publicada en este contrato |
-| Terminal y consola web | Pendiente en IACP | Superficies de disponibilidad en el workspace |
+| Sustitución de aplicación sobre VPS | Publicada mediante baja e instalación separadas | Catálogo contextual, impacto y seguimiento; una aplicación de catálogo viva por KVM |
+| Terminal y consola web | Publicada en DEV | Sesiones de VPS, recuperación y contenedor integradas; evidencia LIVE de consumidor pendiente |
 | Entorno efectivo, historial de revisiones y rotación especializada | Pendiente en IACP | Edición, generación permitida y revisiones declaradas integradas |
-| Backups independientes, registries e instalación de apps en un VPS existente | Pendiente en IACP | Superficies de disponibilidad |
-| SSE/webhooks y evidencia del emisor efectivo y failover ACME | Pendiente en IACP | Consultas y seguimiento HTTP vigentes |
+| Backups externos PBS/Veeam | Diferidos por alcance | Snapshots del VPS integrados; sin dependencias externas |
+| Webhooks, registries y catálogo Docker externo | Diferidos o pendientes de contrato | SSE y recuperación por cursor integrados; webhooks diferidos |

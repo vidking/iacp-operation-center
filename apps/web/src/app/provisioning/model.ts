@@ -143,6 +143,60 @@ export function catalogFieldIsVisible(field: CatalogField, values: Record<string
   });
 }
 
+/** Validate the constraints actually published by the catalog, including optional values. */
+export function catalogFieldError(
+  field: CatalogField,
+  values: Record<string, unknown>,
+): string | undefined {
+  if (!catalogFieldIsVisible(field, values)) return;
+  const value = field.path
+    .split('.')
+    .reduce<unknown>((current, key) => objectValue(current)?.[key], values);
+  const empty =
+    value === undefined ||
+    value === null ||
+    value === '' ||
+    (Array.isArray(value) && value.length === 0);
+  if (empty) {
+    if (
+      field.required === true &&
+      !(field.generate_if_empty === true && ['secret', 'password'].includes(String(field.type)))
+    )
+      return 'Completa este campo obligatorio.';
+    return;
+  }
+  const validation = objectValue(field.validation) ?? {};
+  if (typeof value === 'string') {
+    if (field.required === true && !value.trim()) return 'Completa este campo obligatorio.';
+    if (typeof validation.minLength === 'number' && value.length < validation.minLength)
+      return `Introduce al menos ${validation.minLength} caracteres.`;
+    if (typeof validation.maxLength === 'number' && value.length > validation.maxLength)
+      return `Introduce como máximo ${validation.maxLength} caracteres.`;
+    if (typeof validation.pattern === 'string') {
+      try {
+        if (!new RegExp(validation.pattern).test(value))
+          return 'El formato no coincide con el publicado por IACP.';
+      } catch {
+        return 'No se pudo interpretar la validación publicada por IACP.';
+      }
+    }
+  }
+  if (
+    typeof value === 'number' &&
+    (!Number.isFinite(value) ||
+      (typeof field.min === 'number' && value < field.min) ||
+      (typeof field.max === 'number' && value > field.max))
+  )
+    return 'El número está fuera del intervalo publicado.';
+  if (
+    Array.isArray(value) &&
+    ((typeof field.minItems === 'number' && value.length < field.minItems) ||
+      (typeof field.maxItems === 'number' && value.length > field.maxItems))
+  )
+    return 'La cantidad de elementos está fuera del intervalo publicado.';
+  return;
+}
+
 export function redactRequestPayload(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactRequestPayload);
   if (!value || typeof value !== 'object') return value;

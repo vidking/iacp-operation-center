@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { ManagementRun } from './evidence';
+import { type ManagementRun } from './evidence-model';
 import { ApplicationRemovalPanel } from './application-removal';
 
 afterEach(cleanup);

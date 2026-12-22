@@ -1,10 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  DomainPublicationOverview,
-  issuerLabel,
-  presentDomainPublication,
-} from './domain-publication';
+import { DomainPublicationOverview } from './domain-publication';
+import { issuerLabel, presentDomainPublication } from './domain-publication-model';
 
 afterEach(cleanup);
 

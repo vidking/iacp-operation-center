@@ -19,6 +19,7 @@ export function resolveServiceContext(
   const byId = new Map<string, RelatedService>();
   for (const service of services) {
     if (service.instance_id !== instanceId || typeof service.service_id !== 'string') continue;
+    if (service.status === 'deleted' || service.normalized_status === 'deleted') continue;
     byId.set(service.service_id, service);
   }
   const related = [...byId.values()];

@@ -1,5 +1,5 @@
 import { formatRemoteDate } from '../format';
-import { records } from './evidence';
+import { records } from './evidence-model';
 
 export function RuntimeUsage({
   inventory,

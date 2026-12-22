@@ -6,7 +6,12 @@ import { AgentModelPicker } from '../agent-model-picker';
 import { useAgentModelDiscovery } from '../agent-model-discovery';
 import { formatRemoteDate, statusLabel } from '../format';
 import { useApplications, useInstanceMaintenance } from '../query';
-import { catalogFieldIsVisible, catalogFields, setPayloadPath } from '../provisioning/model';
+import {
+  catalogFieldError,
+  catalogFieldIsVisible,
+  catalogFields,
+  setPayloadPath,
+} from '../provisioning/model';
 
 const PublishedFieldGroup = lazy(() =>
   import('../provisioning/wizard').then((module) => ({ default: module.PublishedFieldGroup })),
@@ -244,16 +249,9 @@ export function InstanceReinstall({
   const availableModels = modelDiscovery.data?.verified
     ? modelDiscovery.data.models
     : [...new Set([...recommendedModels, ...providerModels])];
-  const requiredConfigurationValid = [...applicationFields, ...publicationFields].every((field) => {
-    if (field.required !== true || !catalogFieldIsVisible(field, applicationValues)) return true;
-    if (['secret', 'password'].includes(String(field.type)) && field.generate_if_empty === true)
-      return true;
-    const value = valueAtPath(applicationValues, field.path);
-    return (
-      typeof value === 'boolean' ||
-      (Array.isArray(value) ? value.length > 0 : String(value ?? '').trim().length > 0)
-    );
-  });
+  const requiredConfigurationValid = [...applicationFields, ...publicationFields].every(
+    (field) => !catalogFieldError(field, applicationValues),
+  );
   const selectedChannelValues = catalogOptions(
     valueAtPath(applicationValues, 'configuration.agent_bootstrap.channels'),
   );
