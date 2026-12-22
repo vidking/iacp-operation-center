@@ -1,5 +1,9 @@
 # RC28 · evidencias de sustitución
 
+- `live-catalog.png`: Chromium autenticado en el laboratorio ya actualizado al digest RC28; catálogo DEV del wizard mostrado en modo oscuro. Esta es una lectura LIVE, no un aprovisionamiento. No contiene credenciales.
+- `live-instance-catalog.png` y `live-service-catalog.png`: rutas de catálogo contextual abiertas desde una instancia y desde una aplicación LIVE. En ambas, Nextcloud, n8n, Hermes y OpenClaw aparecen publicados pero con la acción de selección marcada “No disponible”. Esto evidencia el estado entregado por el flujo actual; no demuestra por sí solo que el backend carezca de la capacidad.
+- El preflight de solo lectura del inventario mostró 10 servicios y 10 instancias; la última lectura de observabilidad mostró 0 operaciones activas y 8 jobs activos. Al existir jobs activos, no se inició una campaña mutativa ni se reutilizaron esos recursos. Los datos identificables se omiten de las capturas y de este informe.
+- Resultado: `LIVE_GUI_READ_PASS` para acceso, catálogo e inventario. `LIVE_GUI_MUTATION_PASS` y `PHYSICAL_PASS` quedan pendientes: no se aprovisionó, sustituyó ni eliminó ningún recurso. La certificación de IACP descrita en la reconciliación es evidencia del backend, no del consumidor.
 - `replacement-desktop-fixture.png`: Chromium 1440 × 900, datos de prueba aislados, seguimiento tras retirar el servicio anterior. IP de documentación 192.0.2.10.
 - `replacement-mobile-fixture.png`: Chromium 390 × 844, mismo recorrido aislado.
 - Las imágenes se inspeccionaron al terminar el ajuste de composición. La verificación de la retirada ocupa una tarjeta de ancho completo, el estado del producto seleccionado concuerda con ella y el enlace permite continuar al wizard. Las consultas de imagen del fixture no contienen catálogo de imágenes y por ello aparece la falta de evidencia.

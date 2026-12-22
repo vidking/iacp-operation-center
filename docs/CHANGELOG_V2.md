@@ -7,6 +7,7 @@
 - Recuperación de aprovisionamiento según la proyección pública de IACP, con seguimiento de reintentos y estados DNS/TLS.
 - Control de frecuencia por conexión y Retry-After HTTP 429; las mutaciones requieren una nueva acción explícita.
 - [Reconciliación DEV](integration/RC28_DEV_RECONCILIATION.md).
+- Publicación QA: `2.0.0-rc28-qa-c4afe38`, `scm.cyberfuel.com/cyberfuel/iacoc@sha256:f2ea9ef2e6b769b5f2d3ba29e88d6b25c897ac41de47cf4c5e3aa9730c4af38e`. Chromium en el laboratorio confirmó acceso al catálogo y lecturas LIVE. No hubo mutaciones: el preflight más reciente encontró ocho jobs activos.
 
 ## 2026-12-22 · RC27 QA · catálogo contextual, validación y seguridad
 

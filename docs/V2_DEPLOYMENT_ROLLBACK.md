@@ -1,6 +1,16 @@
 # Publicación y rollback de IACoC V2
 
-La candidata QA más reciente es **2.0.0-rc27-qa-63c3ed3**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+La candidata QA más reciente es **2.0.0-rc28-qa-c4afe38**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
+
+## RC28 QA · sustitución contextual y recuperación
+
+- Commit funcional `c4afe3872a465f5d10a3c9200c06613f6646ccd8`, rama `feat/iacoc-hpanel-visual-rebuild`, tag `2.0.0-rc28-qa-c4afe38`.
+- `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:f2ea9ef2e6b769b5f2d3ba29e88d6b25c897ac41de47cf4c5e3aa9730c4af38e`. Registry pull autenticado e inspección verificaron linux/amd64, versión RC28 y revisión del commit.
+- Laboratorio `http://localhost:5183` healthy con el digest; SQLite y keyring originales conservados. Chromium autenticado verificó inventario, wizard y rutas contextuales de instancia/servicio. El catálogo contextual LIVE mostró los cuatro productos sin selección disponible. No se ejecutaron mutaciones; preflight final encontró ocho jobs activos. Por ello no se declara `LIVE_GUI_MUTATION_PASS` ni `PHYSICAL_PASS`.
+- Validación: 160 pruebas de workspace, 131 escenarios Chromium acumulados (siete timeouts iniciales pasaron en repetición acotada; seis regresiones visuales/flujo pasaron tras el último ajuste), persistencia 59/59, lint, tipos, build, matriz y drift OpenAPI aprobados. Ver [detalle y evidencia](integration/RC28_DEV_RECONCILIATION.md).
+- Rollback manual empresarial a RC27: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:bbd2ccd7b2eb15b0298b85d3bfb86a8bad8d044f7a46c1d3a6330a21f9ce7f0a`; conservar variables, SQLite y keyring.
+- Rollback del laboratorio: `IACOC_CERT_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:bbd2ccd7b2eb15b0298b85d3bfb86a8bad8d044f7a46c1d3a6330a21f9ce7f0a docker compose -p iacoc-acceptance -f /tmp/iacoc-acceptance-rc28.compose.json up -d --no-deps --wait portal`. No ejecutar `down -v`. El Compose preserva loopback y ambos volúmenes externos.
+- [Evidencia Chromium](evidence/rc28/README.md) · [reconciliación DEV](integration/RC28_DEV_RECONCILIATION.md).
 
 ## RC27 QA · catálogo contextual y seguridad
 

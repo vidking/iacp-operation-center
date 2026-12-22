@@ -19,7 +19,11 @@ El informe `docs/release/INFORME_CERTIFICACION_RC.md` de IACP registra 8/8 gates
 
 ## Admisión
 
-Primer preflight Chromium autenticado: HTTP 200 para observabilidad, inventario y campañas; una operación activa, dos jobs activos, dos servicios y dos instancias. Segunda lectura: una operación activa, un job activo, tres servicios, cuatro instancias y cero campañas locales. No se ha establecido una ventana mutativa compatible; se mantienen las lecturas autorizadas y no se interfiere con esos recursos.
+El preflight Chromium autenticado más reciente devolvió HTTP 200 en observabilidad e inventario: 10 servicios, 10 instancias, 0 operaciones activas, 8 jobs activos y 0 campañas locales. Cero campañas locales no confirma que no haya coordinación externa; los ocho jobs activos impiden tratar la ventana como libre. No se aprovisionó ni se mutó ningún recurso.
+
+En las rutas contextuales de instancia y servicio, el catálogo DEV presentó Nextcloud, n8n, Hermes y OpenClaw como publicados pero “No disponible”. La captura general del wizard sí muestra los productos del catálogo, pero no constituye una solicitud de alta. La inspección del render confirma que la ruta `kind=service` no habilita `Configurar`/`Sustituir`; muestra el acceso “Abrir catálogo del VPS” a la instancia oficial asociada. En la ruta VPS, la instalación exige estado listo, imagen compatible, inventario relacionado consultado correctamente y vacío, además del contrato publicado. La sustitución exige, adicionalmente, capability `removeApplication`, permiso de ciclo de vida, policy administrada concedida e impacto disponible. Esta navegación deliberada reduce la ambigüedad entre `service_id` e `instance_id`, pero hace que la administración no se complete dentro de la misma ruta de aplicación.
+
+La evidencia LIVE de “No disponible” no incluye los valores redactados de policy ni los motivos de impacto que alimentaron esas condiciones. Por ello aún no se puede atribuir esa respuesta a permisos, estado, asociación o integración. No se atribuye la indisponibilidad a falta de contrato sin una respuesta que lo confirme. Siguiente paso: conservar únicamente `available`, `reason`, scopes/acciones y status de la respuesta de policy para cada ruta, sin identificadores ni secretos, y comparar esos valores con las condiciones anteriores.
 
 ## Validación QA
 
@@ -28,3 +32,12 @@ Primer preflight Chromium autenticado: HTTP 200 para observabilidad, inventario 
 - Persistencia: 59/59 mediante validate-persistence.sh con dos workers.
 - Drift efectivo DEV: OPENAPI_DRIFT_CLEAR. Compose empresarial validado con placeholders, revisión de diff y secretos sin coincidencias en cambios añadidos.
 - [Evidencias Chromium QA](../evidence/rc28/README.md).
+
+## Clasificación y límite actual
+
+| Hallazgo | Clasificación | Evidencia | Acción siguiente |
+| --- | --- | --- | --- |
+| Acciones no aparecen en la ruta de servicio | `FRONTEND_UX_GAP` (la pantalla desvía a la KVM; no es una ausencia de API demostrada) | El código de la ruta comprueba `!isService` para instalar/sustituir y ofrece enlace al catálogo del VPS asociado | Mantener relación oficial y evaluar abrir el catálogo del VPS en el mismo workspace contextual, sin asociar por nombre/IP |
+| Productos no disponibles en el catálogo contextual LIVE | **Causa del valor de policy no demostrada**; no clasificar como falta de contrato ni como permiso hasta ver la respuesta redactada | Capturas LIVE muestran “No disponible”; no se preservó policy/impact redactado correlacionado con el render | Registrar `available`, `reason`, scopes/acciones y status normalizado, sin nombres/UUID/token, y compararlo con las compuertas frontend |
+| Sin campaña de consumidor | `BLOCKED` por preflight operativo, fuera de mutaciones del portal | 8 jobs activos; 0 operaciones; 0 campañas locales | Repetir preflight y aplicar runbook cuando los jobs terminen y se confirme ventana compatible |
+| Comportamiento de sustitución y seguimiento | Preparado e integrado, pero no probado físicamente desde GUI | Tests Chromium aislados 131/131; no hay mutación LIVE | Certificar con un VPS desechable creado desde IACoC |
