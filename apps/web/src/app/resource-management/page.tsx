@@ -1535,9 +1535,7 @@ function ResourceWorkspace({
                                     Configurar
                                   </Link>
                                 ) : (
-                                  <span className="os-catalog-unavailable">
-                                    Consulta disponibilidad
-                                  </span>
+                                  <span className="os-catalog-unavailable">No disponible</span>
                                 )}
                               </li>
                             );

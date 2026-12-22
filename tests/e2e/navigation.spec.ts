@@ -2593,6 +2593,10 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
     /product=nextcloud/,
   );
   await software.getByRole('searchbox', { name: 'Buscar aplicación' }).clear();
+  const logo = software.locator('.os-available-applications .market-product-logo').first();
+  await expect(logo).toBeVisible();
+  await expect.poll(async () => (await logo.boundingBox())?.width ?? 0).toBeLessThanOrEqual(60);
+
   await expect(software).not.toContainText('INSTANCE_PROTECTED');
   await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
   await page.screenshot({
