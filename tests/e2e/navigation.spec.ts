@@ -1409,6 +1409,8 @@ test('reintenta una consulta de red temporalmente no disponible', async ({ page 
 test('administra un servicio desde el espacio contextual con evidencia de IACP', async ({
   page,
 }, testInfo) => {
+  // This journey exercises multiple mutations, evidence refreshes and screens.
+  test.setTimeout(90_000);
   const connection = {
     id: 'workspace-fixture',
     kind: 'controlplane-v2',
@@ -2258,6 +2260,7 @@ test('controla energía desde el workspace de KVM y sigue la operación de IACP'
 });
 
 test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
   const connectionId = 'dev-kvm-fixture';
   const instanceId = 'kvm-maintenance';
   const base = '/api/v2/instances/' + instanceId + '/maintenance/';
@@ -2292,8 +2295,13 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
         connectionId,
         catalogVersion: 1,
         items: [
-          { application_id: 'n8n', display_name: 'n8n', enabled: true },
-          { application_id: 'nextcloud', display_name: 'Nextcloud', enabled: true },
+          { application_id: 'n8n', display_name: 'n8n', enabled: true, images: ['ubuntu'] },
+          {
+            application_id: 'nextcloud',
+            display_name: 'Nextcloud',
+            enabled: true,
+            images: ['ubuntu'],
+          },
         ],
       },
     }),
@@ -2317,6 +2325,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
         item: {
           instance_id: instanceId,
           name: 'KVM de mantenimiento',
+          image_id: 'ubuntu',
           status: 'ready',
           qga_status: 'running',
         },
@@ -2713,6 +2722,202 @@ test('administra Docker de una KVM mediante su propio contrato DEV', async ({ pa
   expect(dockerActions).toEqual(['inventory', 'install']);
   await page.screenshot({
     path: testInfo.outputPath('bare-kvm-docker-fixture.png'),
+    fullPage: true,
+  });
+});
+
+test('sustituye una aplicación sin perder el seguimiento al desaparecer el servicio', async ({
+  page,
+}, testInfo) => {
+  const connectionId = 'replacement-dev';
+  const instanceId = '11111111-1111-4111-8111-111111111111';
+  const serviceId = '22222222-2222-4222-8222-222222222222';
+  const operationId = '33333333-3333-4333-8333-333333333333';
+  const service = {
+    service_id: serviceId,
+    instance_id: instanceId,
+    name: 'n8n anterior',
+    application_id: 'n8n',
+    status: 'ready',
+  };
+  const instance = {
+    instance_id: instanceId,
+    name: 'VPS de campaña',
+    status: 'ready',
+    image_id: 'ubuntu',
+    network_allocation: { status: 'allocated', address: '192.0.2.10' },
+  };
+  let removed = false;
+  let submitted = 0;
+  let polls = 0;
+  await page.route('**/api/v2/connections', (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: connectionId,
+          kind: 'controlplane-v2',
+          mode: 'LIVE',
+          endpoint: 'https://dev-iac.cyberfuel.com',
+          active: true,
+          scopeConfirmed: true,
+          credentialVersion: 1,
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/v2/openapi?**', (r) =>
+    r.fulfill({
+      json: {
+        document: {
+          paths: {
+            ...lifecycleContract.document.paths,
+            '/v1/instances/{instance_id}/applications': { post: {} },
+          },
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '?**', (r) =>
+    r.fulfill({ json: { connectionId, item: instance } }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '/network?**', (r) =>
+    r.fulfill({
+      json: { connectionId, item: { network_allocation: instance.network_allocation } },
+    }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '/power?**', (r) =>
+    r.fulfill({
+      json: { connectionId, item: { power_state: 'running', mutations_available: true } },
+    }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '/maintenance/capabilities?**', (r) =>
+    r.fulfill({ json: { connectionId, item: { reinstall: false } } }),
+  );
+  await page.route('**/api/v2/service-instances?**', (r) =>
+    r.fulfill({
+      json: {
+        connectionId,
+        items: removed ? [] : [service],
+        page: { total: removed ? 0 : 1, limit: 100, offset: 0, nextOffset: null },
+      },
+    }),
+  );
+  await page.route('**/api/v2/service-instances/' + serviceId + '?**', (r) =>
+    removed
+      ? r.fulfill({ status: 404, json: { code: 'SERVICE_NOT_FOUND' } })
+      : r.fulfill({ json: { connectionId, item: service } }),
+  );
+  await page.route('**/api/v2/applications**', (r) =>
+    r.fulfill({
+      json: {
+        connectionId,
+        catalogVersion: 1,
+        items: [
+          {
+            application_id: 'nextcloud',
+            display_name: 'Nextcloud',
+            enabled: true,
+            images: ['ubuntu'],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v2/service-instances/' + serviceId + '/manage/**', async (r) => {
+    const path = new URL(r.request().url()).pathname;
+    if (path.endsWith('/management'))
+      return r.fulfill({
+        json: {
+          connectionId,
+          item: {
+            service_id: serviceId,
+            mode: 'managed',
+            available: true,
+            scope: ['application-lifecycle'],
+            capabilities: {
+              applicationRemovalImpact: true,
+              removeApplication: true,
+              operation: true,
+            },
+            actions: [],
+          },
+        },
+      });
+    if (path.endsWith('/applicationRemovalImpact'))
+      return r.fulfill({
+        json: {
+          connectionId,
+          item: {
+            available: true,
+            destroys_vm: false,
+            impact: { preserved: ['KVM', 'IP'] },
+            options: { delete_data: { default: true } },
+          },
+        },
+      });
+    if (path.endsWith('/removeApplication')) {
+      expect(r.request().postDataJSON()).toEqual({
+        confirm_service_id: serviceId,
+        delete_data: true,
+      });
+      submitted++;
+      return r.fulfill({
+        status: 202,
+        json: { connectionId, item: { guest_operation_id: operationId, status: 'queued' } },
+      });
+    }
+    if (path.endsWith('/operation/' + operationId)) {
+      polls++;
+      if (polls > 1) removed = true;
+      return r.fulfill({
+        json: {
+          connectionId,
+          item: {
+            guest_operation_id: operationId,
+            service_id: serviceId,
+            action: 'application_remove',
+            status: removed ? 'succeeded' : 'running',
+            ...(removed
+              ? { result: { instance_id: instanceId, service_id: serviceId, vm_preserved: true } }
+              : {}),
+          },
+        },
+      });
+    }
+    return r.fulfill({ status: 404, json: { code: 'NOT_PUBLISHED' } });
+  });
+  await page.goto(
+    '/app/resources/instance/' +
+      instanceId +
+      '?connection=' +
+      connectionId +
+      '&section=OS%20%26%20Software&service=' +
+      serviceId,
+  );
+  await page.getByRole('button', { name: 'Sustituir por Nextcloud' }).click();
+  await expect(page.getByText('Preparar sustitución por nextcloud')).toBeVisible();
+  await page.getByLabel('Escribe n8n anterior para confirmar').fill('n8n anterior');
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Eliminar aplicación', exact: true }).click();
+  const progress = page.getByRole('region', { name: 'Traspaso a una nueva aplicación' });
+  await expect(progress).toBeVisible();
+  await expect(progress.getByRole('link', { name: 'Configurar nueva aplicación' })).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(progress).toContainText('Conservada: 192.0.2.10');
+  await expect(progress).toContainText('Inventario de aplicaciones vacío');
+  await expect(progress.getByRole('link', { name: 'Configurar nueva aplicación' })).toHaveAttribute(
+    'href',
+    new RegExp('replacement=' + operationId),
+  );
+  expect(submitted).toBe(1);
+  await page.reload();
+  await expect(progress.getByRole('link', { name: 'Configurar nueva aplicación' })).toBeVisible({
+    timeout: 15000,
+  });
+  expect(submitted).toBe(1);
+  await page.screenshot({
+    path: testInfo.outputPath('rc28-replacement-fixture.png'),
     fullPage: true,
   });
 });

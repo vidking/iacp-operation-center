@@ -3640,6 +3640,9 @@ body {
   gap: 12px;
   margin-bottom: 14px;
 }
+.os-software-options > .application-replacement-progress {
+  grid-column: 1 / -1;
+}
 .os-software-card,
 .os-operation-card {
   display: grid;

@@ -2211,6 +2211,7 @@ export async function serviceManagementRequest(
       throw new UpstreamResponseError(
         cause.status,
         typeof detail === 'string' && /^[A-Z][A-Z0-9_]{2,95}$/.test(detail) ? { detail } : null,
+        cause.retryAfter,
       );
     }
   };
@@ -2220,6 +2221,7 @@ export async function serviceManagementRequest(
   if (!bare && route === 'operation') {
     if (!operationId) throw new UpstreamResponseError(400, { detail: 'OPERATION_ID_REQUIRED' });
     let serviceRemoved = false;
+    let removalOnly = false;
     try {
       await getServiceResource(database, config, connectionId, 'service-instances', serviceId);
     } catch (cause) {
@@ -2230,11 +2232,23 @@ export async function serviceManagementRequest(
       const currentManagement = managementEvidence.parse(await send('management'));
       if (currentManagement.service_id !== serviceId)
         throw new UpstreamResponseError(502, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
-      if (currentManagement.mode !== 'managed' || !currentManagement.available)
+      const ownRemoval =
+        currentManagement.scope?.includes('application-lifecycle') &&
+        currentManagement.operations.some(
+          (op) =>
+            op.guest_operation_id === operationId &&
+            ['application_remove', 'remove_application'].includes(op.action),
+        );
+      removalOnly = !currentManagement.available;
+      if (currentManagement.mode !== 'managed' || (removalOnly && !ownRemoval))
         throw new UpstreamResponseError(409, { detail: 'MANAGEMENT_UNAVAILABLE' });
     }
     const item = guestOperation.parse(withoutRemoteSecrets(await send('operation'), [bearer]));
-    if (item.service_id !== serviceId || item.guest_operation_id !== operationId)
+    if (
+      item.service_id !== serviceId ||
+      item.guest_operation_id !== operationId ||
+      (removalOnly && !['application_remove', 'remove_application'].includes(item.action))
+    )
       throw new UpstreamResponseError(404, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
     return item;
   }

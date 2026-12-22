@@ -614,7 +614,7 @@
   "install_application_on_instance_v1_instances__instance_id__applications_post": {
     "endpoint": "POST /v1/instances/{instance_id}/applications",
     "state": "integrada",
-    "surface": "Catálogo contextual del VPS con búsqueda y selección; wizard según esquema compartido con reinstalación. Una aplicación de catálogo viva por KVM.",
+    "surface": "Catálogo contextual y wizard de instalación sobre VPS existente; verifica nueva identidad del servicio, VPS e IP asignada. Una aplicación de catálogo viva por KVM.",
     "gui": "Ruta de instalación contextual y campos dinámicos cubiertos por Playwright aislado; Chromium LIVE mutativo pendiente de KVM vacía elegible",
     "physical": "IACP identidad por aplicación DEV 959b149: 33/33 instalación, baja y sustitución conservando KVM/IP. Certificación del consumidor pendiente."
   },
@@ -628,7 +628,7 @@
   "remove_application_v1_service_instances__service_id__application_removal_post": {
     "endpoint": "POST /v1/service-instances/{service_id}/application/removal",
     "state": "integrada",
-    "surface": "Ciclo de vida de aplicación desde workspace contextual: impacto, elección de datos, confirmación, seguimiento y refresco de inventario",
+    "surface": "Sustitución desde Sistema operativo y software: impacto, elección de datos, confirmación, seguimiento persistente de la retirada y verificación del VPS e inventario antes de instalar",
     "gui": "Componente real cubierto por pruebas locales; no hay recurso desechable disponible para mutación GUI LIVE en RC26",
     "physical": "IACP identidad por aplicación DEV 959b149: 33/33 instalación, baja y sustitución conservando KVM/IP. Certificación del consumidor pendiente."
   },

@@ -327,6 +327,7 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let reinstallContract = false;
   let applicationLifecycleContract = false;
   let applicationRemoved = false;
+  let removalRunning = false;
   let applicationInstallRequests = 0;
   let releasePermitted = false;
   let releaseRequests = 0;
@@ -711,12 +712,25 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
       return Response.json({
         service_id: serviceId,
         mode: revoked ? 'self_managed' : 'managed',
-        available: !revoked,
-        unavailable_reason: revoked ? 'SERVICE_NOT_MANAGED' : null,
+        available: !revoked && !removalRunning,
+        unavailable_reason: revoked
+          ? 'SERVICE_NOT_MANAGED'
+          : removalRunning
+            ? 'GUEST_OPERATION_ACTIVE'
+            : null,
         actions: ['restart'],
         scope: effectiveScope,
         lifecycle_actions: applicationLifecycleContract ? ['application_remove'] : [],
-        operations: [],
+        operations: removalRunning
+          ? [
+              {
+                service_id: serviceId,
+                guest_operation_id: applicationRemovalOperationId,
+                action: 'application_remove',
+                status: 'running',
+              },
+            ]
+          : [],
       });
     if (path === '/v1/service-instances/' + serviceId + '/application/removal') {
       if (init?.method === 'GET')
@@ -750,7 +764,7 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         delete_data: false,
       });
       expect(new Headers(init?.headers).get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/i);
-      applicationRemoved = true;
+      removalRunning = true;
       return Response.json(
         { guest_operation_id: applicationRemovalOperationId, status: 'queued' },
         { status: 202 },
@@ -914,7 +928,7 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         service_id: serviceId,
         guest_operation_id: applicationRemovalOperationId,
         action: 'application_remove',
-        status: 'succeeded',
+        status: removalRunning ? 'running' : 'succeeded',
         result: { vm_preserved: true },
       });
     return Response.json({ detail: 'UNEXPECTED_TEST_PATH' }, { status: 404 });
@@ -1679,6 +1693,18 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
       status: 'queued',
     });
     expect(removalAccepted.body).not.toContain(bearer);
+    const activeRemovalRead = await app.inject({
+      url: root + 'operation/' + applicationRemovalOperationId + query,
+      headers: admin,
+    });
+    expect(activeRemovalRead.statusCode, activeRemovalRead.body).toBe(200);
+    expect(activeRemovalRead.json().item.status).toBe('running');
+    expect(
+      (await app.inject({ url: root + 'operation/' + operationId + query, headers: admin }))
+        .statusCode,
+    ).toBe(409);
+    removalRunning = false;
+    applicationRemoved = true;
     const removalTracking = await app.inject({
       url: root + 'operation/' + applicationRemovalOperationId + query,
       headers: admin,
@@ -1701,4 +1727,4 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     database.close();
     rmSync(directory, { recursive: true, force: true });
   }
-});
+}, 15000);

@@ -1409,3 +1409,110 @@ test('Nextcloud, n8n, OpenClaw, CRM modes and AI management use the shared catal
   await expect(page.getByRole('textbox', { name: 'API key' })).toHaveValue('');
   await screenshot(page, 'agent-management-model-discovery.png');
 });
+
+test('instala una aplicación en el VPS conservado y verifica la nueva identidad', async ({
+  page,
+}) => {
+  const instanceId = '11111111-1111-4111-8111-111111111111';
+  const serviceId = '44444444-4444-4444-8444-444444444444';
+  const replacementId = '33333333-3333-4333-8333-333333333333';
+  const allocation = { status: 'allocated', address: '192.0.2.10' };
+  let sent = 0;
+  await page.route('**/api/v2/openapi**', (route) =>
+    route.fulfill({
+      json: { document: { paths: { '/v1/instances/{instance_id}/applications': { post: {} } } } },
+    }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: {
+          instance_id: instanceId,
+          name: 'VPS conservado',
+          status: 'ready',
+          image_id: 'ubuntu-2404',
+          network_allocation: allocation,
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '/network?**', (route) =>
+    route.fulfill({
+      json: { connectionId: connection.id, item: { network_allocation: allocation } },
+    }),
+  );
+  await page.route('**/api/v2/service-instances?**', (route) =>
+    route.fulfill({
+      json: { connectionId: connection.id, items: [], page: { total: 0, nextOffset: null } },
+    }),
+  );
+  await page.route('**/api/v2/instances/' + instanceId + '/applications?**', (route) => {
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().postDataJSON()).toMatchObject({ application_id: 'nextcloud' });
+    sent++;
+    return route.fulfill({
+      status: 202,
+      json: {
+        connectionId: connection.id,
+        status: 202,
+        item: {
+          instance_id: instanceId,
+          service_id: serviceId,
+          job_id: 'job-fixture',
+          status: 'queued',
+          operation_id: null,
+        },
+      },
+    });
+  });
+  await page.route('**/api/v2/service-instances/' + serviceId + '?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: {
+          service_id: serviceId,
+          instance_id: instanceId,
+          application_id: 'nextcloud',
+          status: 'ready',
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v2/service-instances/' + serviceId + '/provisioning?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: { service_id: serviceId, state: 'completed', status: 'completed' },
+      },
+    }),
+  );
+  await page.goto(
+    '/app/provisioning?connection=' +
+      connection.id +
+      '&instance=' +
+      instanceId +
+      '&replacement=' +
+      replacementId +
+      '&product=nextcloud',
+  );
+  await page.getByTestId('product-card-nextcloud').click();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByTestId('wizard-application-stage')).toBeVisible();
+  await page.getByLabel('Administrator email').fill('qa@example.invalid');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const review = page.getByTestId('wizard-review-stage');
+  if (!(await review.count()))
+    await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
+  await expect(review).toBeVisible();
+  await expect(page.getByTestId('deploy-button')).toBeEnabled();
+  expect(sent).toBe(0);
+  await page.getByTestId('deploy-button').click();
+  await expect(page.getByText('Identidad confirmada')).toBeVisible();
+  await expect(page.getByText('Conservada', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Administrar aplicación' })).toHaveAttribute(
+    'href',
+    new RegExp(serviceId),
+  );
+  expect(sent).toBe(1);
+});

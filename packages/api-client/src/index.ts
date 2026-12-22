@@ -549,7 +549,13 @@ export class ApiError extends Error {
   readonly code: string;
   readonly correlationId: string | null;
 
-  constructor(status: number, code: string, message: string, correlationId: string | null = null) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    correlationId: string | null = null,
+    readonly retryAfterMs?: number,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
@@ -559,9 +565,22 @@ export class ApiError extends Error {
 }
 
 export class IacocApiClient implements BffContract {
+  private readonly connectionCooldown = new Map<string, number>();
   constructor(private readonly baseUrl = '') {}
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const connection = new URL(path, 'http://localhost').searchParams.get('connectionId');
+    const cooldown = connection ? (this.connectionCooldown.get(connection) ?? 0) : 0;
+    if (cooldown > Date.now())
+      throw new ApiError(
+        429,
+        'IACP_RATE_LIMIT',
+        'IACP limitó temporalmente las solicitudes. Espera antes de continuar.',
+        null,
+        cooldown - Date.now(),
+      );
+    if (connection && cooldown && cooldown <= Date.now())
+      this.connectionCooldown.delete(connection);
     const response = await fetch(this.baseUrl + path, {
       credentials: 'include',
       ...init,
@@ -574,12 +593,27 @@ export class IacocApiClient implements BffContract {
     const payload = (await response.json().catch(() => null)) as
       { code?: string; message?: string; correlationId?: string | null } | T | null;
     if (!response.ok) {
+      const retryHeader = response.headers.get('retry-after');
+      const retryAfterMs =
+        response.status === 429
+          ? Math.max(
+              1000,
+              retryHeader && /^\d{1,9}$/.test(retryHeader)
+                ? Number(retryHeader) * 1000
+                : retryHeader && Number.isFinite(Date.parse(retryHeader))
+                  ? Date.parse(retryHeader) - Date.now()
+                  : 10000,
+            )
+          : undefined;
+      if (connection && retryAfterMs !== undefined)
+        this.connectionCooldown.set(connection, Date.now() + retryAfterMs);
       const error = payload as { code?: string; message?: string; correlationId?: string | null };
       throw new ApiError(
         response.status,
         error?.code ?? 'HTTP_ERROR',
         error?.message ?? 'La solicitud no pudo completarse',
         error?.correlationId ?? response.headers.get('x-correlation-id'),
+        retryAfterMs,
       );
     }
     return payload as T;

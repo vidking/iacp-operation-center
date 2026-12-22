@@ -64,6 +64,13 @@ export function statusLabel(value: unknown): string {
     invalid: 'No válido',
     expired: 'Vencido',
     retired: 'Retirado',
+    quarantined: 'DNS en cuarentena',
+    removed: 'Retirado',
+    retained: 'IP retenida',
+    released: 'IP liberada',
+    withdraw_pending: 'Retirada DNS pendiente',
+    service_dns_withdraw_pending: 'Retirada DNS pendiente de reconciliación',
+    delivered: 'Entregada',
     staging_verified: 'TLS de staging verificado',
     'staging verified': 'TLS de staging verificado',
     tls_verified: 'TLS verificado',
@@ -88,4 +95,47 @@ export function statusLabel(value: unknown): string {
   return (
     labels[status] ?? status.replace(/[_-]+/g, ' ').replace(/^./, (letter) => letter.toUpperCase())
   );
+}
+
+/** The provisioning projection's public state can differ from a failed worker attempt. */
+export function serviceProvisioningState(item?: Record<string, unknown>): string {
+  const recovery = item?.recovery as Record<string, unknown> | undefined;
+  const state = String(item?.state ?? item?.status ?? 'unknown').toLowerCase();
+  return recovery?.automatic_retry_scheduled === true &&
+    ['failed', 'uncertain', 'blocked'].includes(state)
+    ? 'recovering'
+    : state;
+}
+
+export function serviceProvisioningInterval(item?: Record<string, unknown>): number | false {
+  const recovery = item?.recovery as Record<string, unknown> | undefined;
+  const state = serviceProvisioningState(item);
+  if (
+    [
+      'completed',
+      'succeeded',
+      'success',
+      'ready',
+      'delivered',
+      'failed',
+      'uncertain',
+      'cancelled',
+    ].includes(state)
+  )
+    return false;
+  if (
+    recovery?.automatic_retry_scheduled === true &&
+    typeof recovery.next_attempt_at === 'string'
+  ) {
+    const delay = Date.parse(recovery.next_attempt_at) - Date.now();
+    if (Number.isFinite(delay)) return Math.max(5000, Math.min(30000, delay));
+  }
+  return [
+    'waiting_subscription',
+    'waiting_api_key',
+    'external_dependency_review',
+    'recovery_required',
+  ].includes(state)
+    ? 15000
+    : 5000;
 }

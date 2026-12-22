@@ -1639,12 +1639,14 @@ export function ProvisioningPage({
   source = 'provisioning',
   presentationMode = 'customer',
   existingInstanceId,
+  replacementId,
   preferredConnectionId,
 }: {
   initialProduct?: string;
   source?: 'provisioning' | 'marketplace' | 'instances' | 'applications' | 'agents' | 'crm';
   presentationMode?: 'customer' | 'technical';
   existingInstanceId?: string;
+  replacementId?: string;
   preferredConnectionId?: string;
 }) {
   const session = useSession();
@@ -1677,6 +1679,7 @@ export function ProvisioningPage({
         source={source}
         presentationMode={presentationMode}
         existingInstanceId={existingInstanceId}
+        replacementId={replacementId}
         preferredConnectionId={preferredConnectionId}
       />
     </Suspense>

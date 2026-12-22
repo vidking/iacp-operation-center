@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { Activity, Boxes, ChevronDown, Server, ShieldCheck } from 'lucide-react';
-import { isProvisionableApplicationId } from '@iacoc/contracts';
+import { applicationProvisioningImages, isProvisionableApplicationId } from '@iacoc/contracts';
 import { ProductLogo } from '../provisioning/catalog-components';
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
@@ -29,6 +29,8 @@ import { DockerCatalogPanel, DockerRegistryPanel } from './docker-capabilities';
 import { ServiceOwnerOperations } from './service-owner-operations';
 import { ServiceDeliveryAction } from './service-delivery-action';
 import { ApplicationRemovalPanel } from './application-removal';
+import { ApplicationReplacementProgress } from './application-replacement';
+import { assignedInstanceAddress, useApplicationReplacement } from './replacement-state';
 import { Facts } from './evidence';
 import { records, type ManagementRun } from './evidence-model';
 import { type ResourceSection } from './sections';
@@ -216,6 +218,42 @@ export function ResourceManagementPage() {
     service,
   );
   const resolvedServiceId = kind === 'service' ? resourceId : (context.selected?.service_id ?? '');
+  const replacement = useApplicationReplacement(
+    connection,
+    kind === 'instance' ? resourceId : '',
+    activeConnection && session.data?.user?.role === 'Administrador'
+      ? String(session.data.user.id) + ':' + activeConnection.credentialVersion
+      : undefined,
+    relatedServices,
+  );
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (
+      kind === 'instance' &&
+      replacement.success &&
+      service === replacement.record?.serviceId &&
+      relatedServices.isSuccess &&
+      !context.services.some((item) => item.service_id === service)
+    )
+      void navigate({
+        to: '/app/resources/$kind/$resourceId',
+        params: { kind, resourceId },
+        search: { connection, section, dockerProject },
+        replace: true,
+      });
+  }, [
+    kind,
+    replacement.success,
+    replacement.record?.serviceId,
+    service,
+    relatedServices.isSuccess,
+    context.services,
+    navigate,
+    resourceId,
+    connection,
+    section,
+    dockerProject,
+  ]);
   return (
     <ResourceWorkspace
       key={JSON.stringify([kind, resourceId, connection, resolvedServiceId])}
@@ -225,6 +263,7 @@ export function ResourceManagementPage() {
       section={section}
       serviceContext={context}
       relatedServices={relatedServices}
+      replacement={replacement}
       dockerProject={dockerProject}
     />
   );
@@ -237,6 +276,7 @@ function ResourceWorkspace({
   section,
   serviceContext,
   relatedServices,
+  replacement,
   dockerProject,
 }: {
   kind: string;
@@ -245,6 +285,7 @@ function ResourceWorkspace({
   section: ResourceSection;
   serviceContext: ReturnType<typeof resolveServiceContext>;
   relatedServices: ReturnType<typeof useServiceInstancesForInstance>;
+  replacement: ReturnType<typeof useApplicationReplacement>;
   dockerProject?: string;
 }) {
   const activeNavGroup = resourceGroups.find(({ sections }) =>
@@ -286,6 +327,7 @@ function ResourceWorkspace({
     )?.post,
   );
   const [softwareSearch, setSoftwareSearch] = useState('');
+  const [replacementProduct, setReplacementProduct] = useState('');
   const [imageSearch, setImageSearch] = useState('');
   const agentCatalog = applications.data?.items.find(
     (item) => item.application_id === agentApplication,
@@ -761,16 +803,7 @@ function ResourceWorkspace({
     'image_id',
     'id',
   ]);
-  const allocation = networkItem?.network_allocation ?? instanceItem?.network_allocation;
-  const assignedAddress =
-    allocation &&
-    typeof allocation === 'object' &&
-    'status' in allocation &&
-    allocation.status === 'allocated' &&
-    'address' in allocation &&
-    typeof allocation.address === 'string'
-      ? allocation.address
-      : undefined;
+  const assignedAddress = assignedInstanceAddress(instanceItem, networkItem);
   const resourceError = isService ? service.error : instance.error;
   const publishedDomain = publication?.fqdn;
   const productNameById: Record<string, string> = {
@@ -918,6 +951,15 @@ function ResourceWorkspace({
                 reason="IACP no devolvió el inventario paginado de servicios. Las aplicaciones no se asociarán por nombre, IP ni dominio."
               />
             )}
+            {management.isError &&
+              management.error instanceof ApiError &&
+              management.error.status === 429 && (
+                <EvidenceState
+                  title="Consultas temporalmente limitadas"
+                  tone="warning"
+                  reason="IACP devolvió HTTP 429. Las acciones de administración esperan una nueva comprobación autorizada."
+                />
+              )}
             {!isService && serviceContext.selectionInvalid && (
               <EvidenceState
                 title="La selección de servicio ya no está asociada"
@@ -1436,13 +1478,18 @@ function ResourceWorkspace({
                           <Link
                             className="button button-small"
                             to="/app/resources/$kind/$resourceId"
-                            params={{ kind: 'service', resourceId: serviceId }}
+                            params={{
+                              kind: isService ? 'instance' : 'service',
+                              resourceId: isService ? instanceId : serviceId,
+                            }}
                             search={{
                               connection: connectionId,
-                              section: 'Resource Administration',
+                              section: isService ? 'OS & Software' : 'Resource Administration',
                             }}
                           >
-                            Administrar ciclo de vida de la aplicación
+                            {isService
+                              ? 'Abrir catálogo del VPS'
+                              : 'Administrar ciclo de vida de la aplicación'}
                           </Link>
                         ) : null}
                       </>
@@ -1500,7 +1547,12 @@ function ResourceWorkspace({
                               'name',
                               'application_id',
                             ]);
+                            const compatibleImage = applicationProvisioningImages(app).includes(
+                              String(instanceItem?.image_id ?? ''),
+                            );
                             const eligible =
+                              compatibleImage &&
+                              instanceItem?.status === 'ready' &&
                               !isService &&
                               relatedServices.isSuccess &&
                               relatedApplications.length === 0 &&
@@ -1508,7 +1560,8 @@ function ResourceWorkspace({
                               maintenanceConnectionAvailable &&
                               admin &&
                               installPublished &&
-                              app.enabled === true;
+                              app.enabled === true &&
+                              !replacement.record;
                             return (
                               <li key={product}>
                                 <ProductLogo productId={product} label={label} />
@@ -1516,7 +1569,9 @@ function ResourceWorkspace({
                                   <strong>{label}</strong>
                                   <small>
                                     {app.enabled === true
-                                      ? 'Publicado en el catálogo'
+                                      ? compatibleImage
+                                        ? 'Publicado en el catálogo'
+                                        : 'Compatibilidad con la imagen sin confirmar'
                                       : 'No disponible en IACP'}
                                   </small>
                                 </span>
@@ -1534,15 +1589,92 @@ function ResourceWorkspace({
                                   >
                                     Configurar
                                   </Link>
+                                ) : !isService &&
+                                  serviceId &&
+                                  serviceItem &&
+                                  admin &&
+                                  installPublished &&
+                                  app.enabled === true &&
+                                  compatibleImage &&
+                                  instanceItem?.status === 'ready' &&
+                                  maintenanceConnectionAvailable &&
+                                  capabilities.removeApplication &&
+                                  applicationLifecyclePermission &&
+                                  managementGranted &&
+                                  removalImpact.data?.item.available === true &&
+                                  !replacement.record ? (
+                                  <button
+                                    className="button button-small"
+                                    onClick={() => setReplacementProduct(product)}
+                                    aria-label={'Sustituir por ' + label}
+                                  >
+                                    Sustituir
+                                  </button>
                                 ) : (
-                                  <span className="os-catalog-unavailable">No disponible</span>
+                                  <span className="os-catalog-unavailable">
+                                    {replacement.record?.product === product
+                                      ? 'Sustitución seleccionada'
+                                      : 'No disponible'}
+                                  </span>
                                 )}
                               </li>
                             );
                           })}
                       </ul>
                     )}
+                    {replacementProduct && serviceItem && serviceId && !replacement.record && (
+                      <div>
+                        <h4>Preparar sustitución por {replacementProduct}</h4>
+                        <p>
+                          La nueva aplicación se configurará después de confirmar la retirada. Los
+                          datos de la aplicación anterior se conservarán o eliminarán según tu
+                          elección.
+                        </p>
+                        <button
+                          className="button button-small"
+                          onClick={() => setReplacementProduct('')}
+                        >
+                          Cancelar sustitución
+                        </button>
+                        <ApplicationRemovalPanel
+                          serviceId={serviceId}
+                          applicationName={remoteText(
+                            serviceItem,
+                            ['display_name', 'name', 'application_id'],
+                            'Aplicación',
+                          )}
+                          impact={removalImpact.isError ? undefined : removalImpact.data?.item}
+                          loading={removalImpact.isPending}
+                          failed={removalImpact.isError}
+                          supported={
+                            capabilities.removeApplication === true &&
+                            capabilities.operation === true
+                          }
+                          permissionGranted={managementGranted && applicationLifecyclePermission}
+                          isAdministrator={admin}
+                          busy={Boolean(busy || pending)}
+                          operation={removalOperation}
+                          run={(command, body) =>
+                            run(command, body, (operationId) =>
+                              replacement.start({
+                                connectionId,
+                                instanceId,
+                                serviceId,
+                                product: replacementProduct,
+                                operationId,
+                                address: assignedAddress,
+                              }),
+                            )
+                          }
+                        />
+                      </div>
+                    )}
                   </article>
+                  <ApplicationReplacementProgress
+                    tracking={replacement}
+                    productLabel={productNameById[replacement.record?.product ?? '']}
+                    canInstall={admin && installPublished && maintenanceConnectionAvailable}
+                  />
                 </section>
               </>
             )}

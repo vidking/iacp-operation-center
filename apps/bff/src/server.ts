@@ -601,6 +601,14 @@ function remoteError(reply: FastifyReply, request: FastifyRequest, cause: unknow
     return error(reply, 502, 'UPSTREAM_POLICY_REJECTED', cause.message, request);
   }
   if (isUpstreamResponseError(cause)) {
+    if (
+      cause.status === 429 &&
+      cause.retryAfter &&
+      /^\d{1,9}$|^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(
+        cause.retryAfter,
+      )
+    )
+      reply.header('retry-after', cause.retryAfter);
     const body = cause.body as { detail?: unknown; message?: unknown } | null;
     const redactDetail = (value: unknown): unknown => {
       if (Array.isArray(value)) return value.map(redactDetail);

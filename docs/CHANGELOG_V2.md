@@ -1,5 +1,13 @@
 # Changelog V2
 
+## 2026-12-22 · RC28 QA · sustitución contextual y recuperación
+
+- Seguimiento persistente de retirada de aplicación desde el catálogo del VPS; comprueba identidad, disponibilidad, inventario e IP antes de continuar al wizard.
+- Instalación de la nueva aplicación en el VPS existente, confirmación de su identidad por servicio y acceso según evidencia publicada.
+- Recuperación de aprovisionamiento según la proyección pública de IACP, con seguimiento de reintentos y estados DNS/TLS.
+- Control de frecuencia por conexión y Retry-After HTTP 429; las mutaciones requieren una nueva acción explícita.
+- [Reconciliación DEV](integration/RC28_DEV_RECONCILIATION.md).
+
 ## 2026-12-22 · RC27 QA · catálogo contextual, validación y seguridad
 
 - Catálogo de software dentro del VPS con búsqueda, selección contextual y acceso al ciclo de vida independiente de aplicaciones.

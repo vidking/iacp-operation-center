@@ -26,6 +26,8 @@ import {
   providerLogoAsset,
   providerMonogram,
 } from '../provider-presentation';
+import { formatRemoteDate, serviceProvisioningState } from '../format';
+import { assignedInstanceAddress } from '../resource-management/replacement-state';
 import { useAgentModelDiscovery } from '../agent-model-discovery';
 import {
   ApiError,
@@ -50,10 +52,12 @@ import {
   useOpenApiDocument,
   usePlans,
   useProvisioning,
-  useServiceInstances,
+  useServiceInstancesForInstance,
   useServiceProvisioning,
   useSession,
   useInstance,
+  useInstanceNetwork,
+  useServiceDetail,
   useLiveIacpEventSignals,
 } from '../query';
 import { EvidenceState, LoginRequired, PageFrame } from '../components';
@@ -101,6 +105,9 @@ type TrackingRecord = {
   idempotencyKey: string | null;
   acceptedAt: string;
   active?: boolean;
+  targetInstanceId?: string;
+  replacementId?: string;
+  originalAddress?: string;
 };
 
 const kvmNetworkProfiles = ['lab_dhcp', 'prod_static'];
@@ -187,8 +194,15 @@ function loadTrackingHistory(connectionId: string | null): TrackingRecord[] {
   }
 }
 
-function loadTracking(connectionId: string | null): TrackingRecord | null {
-  const records = loadTrackingHistory(connectionId);
+function loadTracking(
+  connectionId: string | null,
+  targetInstanceId?: string,
+  replacementId?: string,
+): TrackingRecord | null {
+  const records = loadTrackingHistory(connectionId).filter(
+    (record) =>
+      record.targetInstanceId === targetInstanceId && record.replacementId === replacementId,
+  );
   return (
     records.find((record) => record.active === true) ??
     (records.length && records.every((record) => record.active === undefined)
@@ -1368,19 +1382,28 @@ function ProvisioningExperience({
   operation,
   serviceProgress,
   isServiceProgressPending,
+  identityConfirmed,
+  addressMatch,
   onResume,
+  onRefresh,
   onNew,
 }: {
   tracking: TrackingRecord;
   operation?: Record<string, unknown>;
   serviceProgress?: Record<string, unknown>;
   isServiceProgressPending: boolean;
+  identityConfirmed?: boolean;
+  addressMatch?: boolean;
   onResume: (operationId: string) => void;
+  onRefresh: () => void;
   onNew: () => void;
 }) {
   const record = tracking.kind === 'service' ? serviceProgress : operation;
   const root = objectValue(record?.item) ?? objectValue(record) ?? {};
-  const status = remoteText(root, ['status', 'state', 'phase'], 'Awaiting published status');
+  const status =
+    tracking.kind === 'service'
+      ? serviceProvisioningState(root)
+      : remoteText(root, ['status', 'state', 'phase'], 'Awaiting published status');
   const normalized = String(status).toLowerCase();
   const stages: Record<string, string> = {
     queued: 'Solicitud en cola',
@@ -1389,8 +1412,31 @@ function ProvisioningExperience({
     running: 'Instalación en curso',
     installing: 'Instalando la aplicación',
     waiting_auth: 'Esperando autorización de tu cuenta',
-    ready: 'Ready',
+    ready: 'Lista',
+    awaiting_customer: 'Aplicación lista para entrega',
+    delivered: 'Entregada',
+    recovering: 'Recuperación automática en curso',
+    recovery: 'Recuperación en curso',
+    blocked: 'Instalación bloqueada; IACP puede reconciliarla',
+    waiting_tls: 'Esperando certificado TLS',
+    staging_tls_verified: 'TLS de staging verificado; esperando certificado público',
+    waiting_dns: 'Esperando validación DNS',
+    waiting_acme_capacity: 'Esperando capacidad de emisión ACME',
+    waiting_acme_shared_ledger: 'Esperando registro ACME',
+    waiting_external_dependency: 'Esperando dependencia externa',
+    external_dependency_review: 'Revisión de dependencia externa requerida',
+    recovery_required: 'Recuperación requiere atención',
+    waiting_subscription: 'Esperando autorización OAuth',
+    waiting_api_key: 'Esperando credencial del proveedor',
   };
+  const recovery = objectValue(root.recovery);
+  const publishedProgress = objectValue(root.progress);
+  const percent =
+    typeof publishedProgress?.percent === 'number' &&
+    publishedProgress.percent >= 0 &&
+    publishedProgress.percent <= 100
+      ? publishedProgress.percent
+      : undefined;
   const displayStatus = stages[normalized.replaceAll(' ', '_')] ?? statusText(status);
   const terminal = [
     'completed',
@@ -1400,8 +1446,17 @@ function ProvisioningExperience({
     'failed',
     'uncertain',
     'cancelled',
+    'awaiting_customer',
+    'delivered',
   ].includes(normalized);
-  const success = ['completed', 'succeeded', 'success', 'ready'].includes(normalized);
+  const success = [
+    'completed',
+    'succeeded',
+    'success',
+    'ready',
+    'awaiting_customer',
+    'delivered',
+  ].includes(normalized);
   const failed = ['failed', 'uncertain', 'cancelled'].includes(normalized);
   const timeline = actualTimeline(record);
   const facts = statusRecords(root);
@@ -1466,6 +1521,26 @@ function ProvisioningExperience({
               {displayStatus}
             </span>
           </div>
+          {percent !== undefined && (
+            <div className="provisioning-health-facts">
+              <label>
+                Progreso publicado <progress max={100} value={percent} /> {percent}%
+              </label>
+            </div>
+          )}
+          {recovery?.automatic_retry_scheduled === true && (
+            <p role="status">
+              IACP programó recuperación automática.{' '}
+              {typeof recovery.next_attempt_at === 'string'
+                ? 'Próximo intento: ' + formatRemoteDate(recovery.next_attempt_at)
+                : ''}{' '}
+              {typeof recovery.retry_count === 'number'
+                ? 'Intentos: ' +
+                  recovery.retry_count +
+                  (typeof recovery.retry_limit === 'number' ? ' / ' + recovery.retry_limit : '')
+                : ''}
+            </p>
+          )}
           <ol className="provisioning-timeline">
             {timeline.length ? (
               timeline.map((event, index) => {
@@ -1559,17 +1634,44 @@ function ProvisioningExperience({
               value={tracking.idempotencyKey ?? 'Managed by BFF'}
             />
           </details>
-          {success && tracking.resourceId && (
-            <Link
-              className="button button-primary"
-              to="/app/resources/$kind/$resourceId"
-              params={{ kind: tracking.kind, resourceId: tracking.resourceId }}
-              search={{ connection: tracking.connectionId, section: 'Overview' }}
-            >
-              {tracking.kind === 'instance' ? 'Administrar servidor' : 'Administrar aplicación'}
-            </Link>
+          {tracking.targetInstanceId && (
+            <div role="status">
+              <SummaryRow
+                label="VPS original"
+                value={identityConfirmed ? 'Identidad confirmada' : 'Esperando verificación'}
+              />
+              <SummaryRow
+                label="IP asignada"
+                value={
+                  addressMatch === true
+                    ? 'Conservada'
+                    : addressMatch === false
+                      ? 'Cambió respecto a la inicial'
+                      : 'Sin comparación publicada'
+                }
+              />
+            </div>
           )}
-          {externalUrl ? (
+          {(success ||
+            [
+              'waiting_subscription',
+              'waiting_api_key',
+              'recovery_required',
+              'external_dependency_review',
+            ].includes(normalized)) &&
+            tracking.resourceId &&
+            (!tracking.targetInstanceId || (identityConfirmed && addressMatch !== false)) && (
+              <Link
+                className="button button-primary"
+                to="/app/resources/$kind/$resourceId"
+                params={{ kind: tracking.kind, resourceId: tracking.resourceId }}
+                search={{ connection: tracking.connectionId, section: 'Overview' }}
+              >
+                {tracking.kind === 'instance' ? 'Administrar servidor' : 'Administrar aplicación'}
+              </Link>
+            )}
+          {externalUrl &&
+          (!tracking.targetInstanceId || (identityConfirmed && addressMatch !== false)) ? (
             <a
               className="button button-secondary"
               href={externalUrl}
@@ -1582,8 +1684,8 @@ function ProvisioningExperience({
           <button
             type="button"
             className="button button-secondary"
-            onClick={() => onResume(resumeId || tracking.operationId || '')}
-            disabled={!resumeId && !tracking.operationId}
+            onClick={onRefresh}
+            disabled={!tracking.resourceId && !tracking.operationId}
           >
             <RefreshCw size={14} /> Refresh status
           </button>
@@ -1635,6 +1737,7 @@ export function UnifiedProvisioningWizard({
   source = 'provisioning',
   presentationMode = 'customer',
   existingInstanceId,
+  replacementId,
   preferredConnectionId,
 }: {
   connections: Connection[];
@@ -1644,6 +1747,7 @@ export function UnifiedProvisioningWizard({
   source?: WizardSource;
   presentationMode?: PresentationMode;
   existingInstanceId?: string;
+  replacementId?: string;
   preferredConnectionId?: string;
 }) {
   const session = useSession();
@@ -1654,6 +1758,11 @@ export function UnifiedProvisioningWizard({
   );
   const applications = useApplications(connectionId, authenticated);
   const existingInstance = useInstance(
+    connectionId,
+    existingInstanceId ?? '',
+    authenticated && Boolean(existingInstanceId),
+  );
+  const existingNetwork = useInstanceNetwork(
     connectionId,
     existingInstanceId ?? '',
     authenticated && Boolean(existingInstanceId),
@@ -1691,7 +1800,9 @@ export function UnifiedProvisioningWizard({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState('');
-  const [tracking, setTracking] = useState<TrackingRecord | null>(() => loadTracking(connectionId));
+  const [tracking, setTracking] = useState<TrackingRecord | null>(() =>
+    loadTracking(connectionId, existingInstanceId, replacementId),
+  );
   const [trackingHistory, setTrackingHistory] = useState<TrackingRecord[]>(() =>
     loadTrackingHistory(connectionId),
   );
@@ -1934,7 +2045,7 @@ export function UnifiedProvisioningWizard({
 
   useEffect(() => {
     if (!connectionId) return;
-    setTracking(loadTracking(connectionId));
+    setTracking(loadTracking(connectionId, existingInstanceId, replacementId));
     setTrackingHistory(loadTrackingHistory(connectionId));
     setStep('product');
     setProductId(initialProduct);
@@ -1946,7 +2057,7 @@ export function UnifiedProvisioningWizard({
     setRootPassword('');
     setSshKey('');
     initializedCatalogFor.current = '';
-  }, [connectionId, initialProduct]);
+  }, [connectionId, initialProduct, existingInstanceId, replacementId]);
 
   useEffect(() => {
     if (!selectedApplication || initializedCatalogFor.current === productId) return;
@@ -2016,6 +2127,37 @@ export function UnifiedProvisioningWizard({
     tracking?.connectionId === connectionId && tracking.kind === 'service'
       ? tracking.resourceId
       : null;
+  const targetService = useServiceDetail(
+    tracking?.targetInstanceId ? connectionId : null,
+    serviceId ?? '',
+  );
+  const targetInstance = useInstance(
+    connectionId,
+    tracking?.targetInstanceId ?? '',
+    Boolean(tracking?.targetInstanceId),
+    true,
+  );
+  const targetNetwork = useInstanceNetwork(
+    connectionId,
+    tracking?.targetInstanceId ?? '',
+    Boolean(tracking?.targetInstanceId),
+  );
+  const observedAddress = assignedInstanceAddress(
+    targetInstance.isError ? undefined : targetInstance.data?.item,
+    targetNetwork.isError ? undefined : targetNetwork.data?.item,
+  );
+  const identityConfirmed = Boolean(
+    tracking?.targetInstanceId &&
+    !targetService.isError &&
+    targetService.data?.item.instance_id === tracking.targetInstanceId &&
+    !targetInstance.isError &&
+    String(targetInstance.data?.item.instance_id ?? targetInstance.data?.item.id ?? '') ===
+      tracking.targetInstanceId,
+  );
+  const addressMatch =
+    tracking?.originalAddress && observedAddress
+      ? tracking.originalAddress === observedAddress
+      : undefined;
   const operationQuery = useOperation(
     connectionId,
     operationId,
@@ -2026,29 +2168,33 @@ export function UnifiedProvisioningWizard({
     serviceId ?? '',
     authenticated && Boolean(serviceId),
   );
-  const serviceInstances = useServiceInstances(
+  const existingServices = useServiceInstancesForInstance(
     connectionId,
-    authenticated && tracking?.kind === 'service' && !tracking.resourceId,
+    existingInstanceId ?? '',
+    authenticated && Boolean(existingInstanceId) && !tracking,
   );
-
+  const existingInstallEligible =
+    existingInstanceConfirmed &&
+    existingInstanceItem?.status === 'ready' &&
+    existingServices.isSuccess &&
+    !existingServices.data?.some(
+      (item) => item.status !== 'deleted' && item.normalized_status !== 'deleted',
+    );
   useEffect(() => {
     if (!tracking || tracking.kind !== 'service' || tracking.resourceId) return;
-    const match = (serviceInstances.data?.items ?? []).find(
-      (item) =>
-        String(item.name ?? '') === tracking.name &&
-        String(item.application_id ?? '') === tracking.productId,
-    );
-    const id = match?.service_id ?? match?.id;
-    if (typeof id === 'string' && id)
-      setTracking((current) => (current ? { ...current, resourceId: id } : current));
-  }, [serviceInstances.data, tracking]);
+    const identity = findRemoteIdentifier(operationQuery.data?.item, ['service_id', 'serviceId']);
+    if (identity)
+      setTracking((current) => (current ? { ...current, resourceId: identity } : current));
+  }, [operationQuery.data, tracking]);
 
   const supportedProduct = Boolean(
     selectedProduct &&
     selectedProduct.enabled !== false &&
     (isKvm ||
       (isProvisionableApplicationId(productId) &&
-        (installingOnExistingInstance || supportedAppImages.length > 0))),
+        (installingOnExistingInstance
+          ? supportedAppImages.includes(String(existingInstanceItem?.image_id ?? ''))
+          : supportedAppImages.length > 0))),
   );
   const contractRecord = objectValue(contract.data?.document);
   const contractPaths = objectValue(contractRecord?.paths);
@@ -2100,7 +2246,9 @@ export function UnifiedProvisioningWizard({
     (!needsDomainInput ||
       Boolean(String(valueForPath(catalogValues, 'configuration.domain') ?? '').trim()));
   const validity: Partial<Record<StepId, boolean>> = {
-    product: supportedProduct && (!installingOnExistingInstance || applicationInstallPublished),
+    product:
+      supportedProduct &&
+      (!installingOnExistingInstance || (applicationInstallPublished && existingInstallEligible)),
     plan: Boolean(selectedPlan),
     image: availableImages.length <= 1 || Boolean(selectedImage),
     infrastructure: infrastructureValid,
@@ -2111,7 +2259,7 @@ export function UnifiedProvisioningWizard({
       ? Boolean(
           supportedProduct &&
           applicationInstallPublished &&
-          existingInstanceConfirmed &&
+          existingInstallEligible &&
           productFieldsValid &&
           domainFieldsValid,
         )
@@ -2134,7 +2282,7 @@ export function UnifiedProvisioningWizard({
     isDevConnection &&
     supportedProduct &&
     (installingOnExistingInstance
-      ? applicationInstallPublished && existingInstanceConfirmed
+      ? applicationInstallPublished && existingInstallEligible
       : selectedPlan && selectedImage && infrastructureValid) &&
     productFieldsValid &&
     domainFieldsValid &&
@@ -2187,7 +2335,7 @@ export function UnifiedProvisioningWizard({
     if (!selectedProduct || !connectionId) return null;
     if (!installingOnExistingInstance && (!selectedPlan || !selectedImage || !selectedProfile))
       return null;
-    if (installingOnExistingInstance && !existingInstanceConfirmed) return null;
+    if (installingOnExistingInstance && !existingInstallEligible) return null;
     const campaign = isDevConnection && campaignRunId ? { testCampaignRunId: campaignRunId } : {};
     if (isKvm) {
       return {
@@ -2421,6 +2569,16 @@ export function UnifiedProvisioningWizard({
         resourceId,
         idempotencyKey: generatedKey || null,
         acceptedAt: new Date().toISOString(),
+        ...(existingInstanceId
+          ? {
+              targetInstanceId: existingInstanceId,
+              replacementId,
+              originalAddress: assignedInstanceAddress(
+                existingInstanceItem,
+                existingNetwork.isError ? undefined : existingNetwork.data?.item,
+              ),
+            }
+          : {}),
       };
       setTracking(nextTracking);
       setStep('review');
@@ -2440,6 +2598,9 @@ export function UnifiedProvisioningWizard({
         queryClient.invalidateQueries({ queryKey: ['events', connectionId] }),
         queryClient.invalidateQueries({ queryKey: ['provisioning', connectionId] }),
         queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] }),
+        queryClient.invalidateQueries({
+          queryKey: ['service-instances-by-instance', connectionId],
+        }),
         queryClient.invalidateQueries({ queryKey: ['service-workers', connectionId] }),
       ]);
     } catch (cause) {
@@ -2521,7 +2682,9 @@ export function UnifiedProvisioningWizard({
   const filteredProfileLabel = remoteText(selectedProfile, ['label', 'profile_id'], 'Not selected');
   const selectedImageName = remoteText(selectedImage, ['tag', 'image_id'], 'Not selected');
   const selectedPlanName = remoteText(selectedPlan, ['plan_id'], 'Not selected');
-  const appProvisioningStatus = serviceProgressQuery.data?.item;
+  const appProvisioningStatus = serviceProgressQuery.isError
+    ? undefined
+    : serviceProgressQuery.data?.item;
   const visibleTracking = tracking?.connectionId === connectionId ? tracking : null;
 
   if (!authenticated && !session.isPending)
@@ -2557,7 +2720,14 @@ export function UnifiedProvisioningWizard({
           operation={operationQuery.data}
           serviceProgress={appProvisioningStatus}
           isServiceProgressPending={serviceProgressQuery.isPending}
+          identityConfirmed={identityConfirmed}
+          addressMatch={addressMatch}
           onResume={resumeOperation}
+          onRefresh={() => {
+            if (visibleTracking.kind === 'service' && visibleTracking.resourceId)
+              void serviceProgressQuery.refetch();
+            else if (visibleTracking.operationId) void operationQuery.refetch();
+          }}
           onNew={newDeployment}
         />
         <TrackedDeployments
@@ -2761,10 +2931,10 @@ export function UnifiedProvisioningWizard({
                   tone="warning"
                 />
               ) : null}
-              {installingOnExistingInstance && existingInstance.isError ? (
+              {installingOnExistingInstance && !existingInstallEligible ? (
                 <EvidenceState
                   title="No se pudo comprobar el VPS seleccionado"
-                  reason="IACP no confirmó esta instancia. El catálogo no permite enviar una instalación hasta validar el recurso."
+                  reason="Es necesario confirmar que la instancia está lista y no tiene aplicaciones asociadas. IACP decide la elegibilidad definitiva."
                   tone="error"
                 />
               ) : null}
@@ -2853,7 +3023,10 @@ export function UnifiedProvisioningWizard({
                         Boolean(plans.data && images.data && itemImages.length > 0)
                       : isProvisionableApplicationId(id) &&
                         item.enabled === true &&
-                        (installingOnExistingInstance || itemImages.length > 0);
+                        (installingOnExistingInstance
+                          ? itemImageIds.includes(String(existingInstanceItem?.image_id ?? '')) &&
+                            existingInstallEligible
+                          : itemImages.length > 0);
                     const reason =
                       item.enabled === false
                         ? 'Unavailable in IACP'

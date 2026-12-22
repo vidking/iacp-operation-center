@@ -11,6 +11,7 @@ export function ProvisioningRoutePage() {
       source={source}
       presentationMode={search.mode ?? 'customer'}
       existingInstanceId={search.instance}
+      replacementId={search.replacement}
       preferredConnectionId={search.connection}
     />
   );

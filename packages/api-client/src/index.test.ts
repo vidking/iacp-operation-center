@@ -354,3 +354,34 @@ describe('cliente BFF', () => {
     fetchMock.mockRestore();
   });
 });
+
+it('respeta Retry-After por conexión y no reenvía lecturas durante la espera', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+  const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ code: 'IACP_REJECTED' }), {
+        status: 429,
+        headers: { 'retry-after': '12' },
+      }),
+  );
+  const client = new IacocApiClient();
+  try {
+    await expect(client.plans('connection-test')).rejects.toMatchObject({
+      status: 429,
+      retryAfterMs: 12000,
+    });
+    await expect(client.images('connection-test')).rejects.toMatchObject({
+      status: 429,
+      code: 'IACP_RATE_LIMIT',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(client.plans('other-connection')).rejects.toMatchObject({ status: 429 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    now.mockReturnValue(13000);
+    await expect(client.plans('connection-test')).rejects.toMatchObject({ status: 429 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  } finally {
+    fetchMock.mockRestore();
+    now.mockRestore();
+  }
+});

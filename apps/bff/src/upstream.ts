@@ -16,7 +16,11 @@ export class UpstreamResponseError extends Error {
   readonly status: number;
   readonly body: unknown;
 
-  constructor(status: number, body: unknown) {
+  constructor(
+    status: number,
+    body: unknown,
+    readonly retryAfter: string | null = null,
+  ) {
     super('IACP respondió con HTTP ' + status);
     this.name = 'UpstreamResponseError';
     this.status = status;
@@ -143,7 +147,8 @@ async function requestIacp(
         if (response.ok) throw new UpstreamPolicyError('IACP no devolvió una respuesta JSON.');
       }
     }
-    if (!response.ok) throw new UpstreamResponseError(response.status, parsed);
+    if (!response.ok)
+      throw new UpstreamResponseError(response.status, parsed, response.headers.get('retry-after'));
     return { status: response.status, body: parsed };
   } catch (cause) {
     if (cause instanceof Error && cause.cause instanceof UpstreamPolicyError) throw cause.cause;

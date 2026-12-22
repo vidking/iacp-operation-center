@@ -89,6 +89,9 @@ const provisioningRoute = createRoute({
         ? search.source
         : ('provisioning' as const),
     mode: search.mode === 'technical' ? ('technical' as const) : ('customer' as const),
+    ...(typeof search.replacement === 'string' && /^[0-9a-f-]{36}$/i.test(search.replacement)
+      ? { replacement: search.replacement }
+      : {}),
     ...(typeof search.instance === 'string' && /^[0-9a-f-]{36}$/i.test(search.instance)
       ? { instance: search.instance }
       : {}),

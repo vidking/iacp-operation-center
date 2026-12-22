@@ -10,6 +10,7 @@ import {
 import { useEffect, useSyncExternalStore } from 'react';
 import { ApiError, apiClient, type ResourceQuery } from '@iacoc/api-client';
 import type { Connection } from '@iacoc/contracts';
+import { serviceProvisioningInterval } from './format';
 
 const connectionScopes = new Map<string, string>();
 const revokedConnections = new Set<string>();
@@ -63,7 +64,22 @@ function useRemoteQuery<TQueryFnData>(
   const connectionId = typeof options.queryKey[1] === 'string' ? options.queryKey[1] : null;
   useSyncExternalStore(subscribeRemoteAccess, remoteAccessSnapshot, remoteAccessSnapshot);
   const revoked = Boolean(connectionId && revokedConnections.has(connectionId));
-  const query = useQuery({ ...options, ...(revoked ? { enabled: false } : {}) });
+  const query = useQuery({
+    ...options,
+    retry: (count, error) => {
+      if (error instanceof ApiError && error.status === 429)
+        return count === 0 && (error.retryAfterMs ?? 10000) <= 30000;
+      if (typeof options.retry === 'function') return options.retry(count, error);
+      return options.retry === true || (typeof options.retry === 'number' && count < options.retry);
+    },
+    retryDelay: (count, error) => {
+      if (error instanceof ApiError && error.status === 429) return error.retryAfterMs ?? 10000;
+      return typeof options.retryDelay === 'function'
+        ? options.retryDelay(count, error)
+        : (options.retryDelay ?? Math.min(1000 * 2 ** count, 30000));
+    },
+    ...(revoked ? { enabled: false } : {}),
+  });
   useEffect(() => {
     if (
       connectionId &&
@@ -104,6 +120,7 @@ export function useLiveIacpEventSignals(connectionId: string | null, enabled: bo
     let cursor: string | undefined;
     let hasOpened = false;
     let recoveryQueue = Promise.resolve();
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const refreshResourceViews = () =>
       queryClient.invalidateQueries({
         predicate: (query) => query.queryKey.some((part) => part === connectionId),
@@ -143,8 +160,14 @@ export function useLiveIacpEventSignals(connectionId: string | null, enabled: bo
         });
         const onChange = () => {
           if (disposed) return;
-          void refreshResourceViews();
-          recoverFeed();
+          if (refreshTimer) return;
+          refreshTimer = setTimeout(() => {
+            refreshTimer = undefined;
+            if (!disposed) {
+              void refreshResourceViews();
+              recoverFeed();
+            }
+          }, 2000);
         };
         stream.addEventListener('operation', onChange);
         stream.addEventListener('service', onChange);
@@ -157,6 +180,7 @@ export function useLiveIacpEventSignals(connectionId: string | null, enabled: bo
     return () => {
       disposed = true;
       stream?.close();
+      if (refreshTimer) clearTimeout(refreshTimer);
     };
   }, [connectionId, enabled, queryClient]);
 }
@@ -577,19 +601,11 @@ export function useServiceProvisioning(
     staleTime: 2_000,
     refetchInterval: (query) => {
       const data = query.state.data as { item?: Record<string, unknown> } | undefined;
-      const status = String(data?.item?.status ?? data?.item?.state ?? '').toLowerCase();
-      if (query.state.error) return 15_000;
-      return [
-        'completed',
-        'succeeded',
-        'success',
-        'ready',
-        'failed',
-        'uncertain',
-        'cancelled',
-      ].includes(status)
-        ? false
-        : 5_000;
+      if (query.state.error)
+        return query.state.error instanceof ApiError && query.state.error.status === 429
+          ? Math.min(60000, Math.max(15000, query.state.error.retryAfterMs ?? 10000))
+          : 15000;
+      return serviceProvisioningInterval(data?.item);
     },
     refetchIntervalInBackground: false,
     retry: false,
@@ -779,6 +795,10 @@ export function useManagementRead(
     refetchInterval: (query) => {
       if (query.state.status === 'error') {
         const error = query.state.error;
+        if (error instanceof ApiError && error.status === 429)
+          return view === 'operation' || view === 'management'
+            ? Math.min(60000, Math.max(15000, error.retryAfterMs ?? 10000))
+            : false;
         return error instanceof ApiError && error.status < 500 ? false : 15000;
       }
       if (view === 'management')
