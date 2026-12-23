@@ -61,3 +61,14 @@ No hay certificación comercial mientras queden filas sin probar.
 RC32 añade `visual-audit.spec.ts`: todas las rutas y secciones en 1440, 1920, 768 y 390 px, en claro y
 oscuro, más los desplegables. Falla ante desbordamiento, contraste insuficiente, controles sin nombre,
 jerga visible o errores de la interfaz. Usa datos de prueba; no sustituye la certificación LIVE.
+
+## RC33: componentes heredados retirados
+
+| Componente | Decisión |
+| --- | --- |
+| Sección Infraestructura e identificadores técnicos | Eliminada; IP y sistema quedan en Resumen y Dirección IP |
+| Tarjetas «Conexión SSH» y «Acceso al invitado» | Eliminadas; el comando SSH sigue en el Resumen |
+| Bloque «Proveedor de IA» en Docker | Eliminado; vive en Configuración de la aplicación |
+| Capacidades, modalidad y esquema en Configuración | Eliminados |
+| Fases de aprovisionamiento | Sustituidas por cinco pasos comprensibles |
+| Identificador y fecha de operación | Eliminados de la interfaz; la auditoría del BFF no cambia |

@@ -1,5 +1,10 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC33-QA
+
+- Publicada: tag `2.0.0-rc33-qa-9aa4da5`, imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:e9ae2f9c1638ae56fac00dba0dd45a73fb2a33974c90b7516970483d288d4101`. Validación y persistencia en verde. Contrato DEV sin cambios (`482c7ef`).
+- Pendiente de la especificación RC33: rediseño de Inicio, inventario, asistente, sistema operativo, respaldos, monitorización, firewall y dominios; Docker Manager (contenedores expandibles y métricas); certificación LIVE completa; actualización de la Stack de laboratorio en Portainer.
+
 ## RC32-QA (2026-12-23)
 
 - Publicada: tag `2.0.0-rc32-qa-8638829`, imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:57acbf92c97fd5be1af06c88e8c554839d7a59e4b78251d1cd731c086ef4c87b`. Validación y persistencia en verde.

@@ -1,5 +1,11 @@
 # Changelog V2
 
+## 2.0.0-rc33-qa
+
+- Retirados: sección Infraestructura, tarjetas de conexión SSH y «Acceso al invitado», bloque de IA en Docker, capacidades y esquema en Configuración, fases e identificadores de operación.
+- Reconstruidos: Claves SSH, centro de cada aplicación, progreso de instalación y Variables y secretos.
+- Mensaje claro cuando falta elegir el servicio asociado; errores de Compose en español.
+
 ## 2.0.0-rc32-qa (2026-12-23)
 
 - Corregido: «Cambiar contraseña root» quedaba deshabilitado contra IACP `482c7ef`, que solo cambió descripciones. Las huellas de mantenimiento fijan ahora la forma y la seguridad de cada operación.
