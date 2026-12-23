@@ -1,5 +1,9 @@
 # Changelog V2
 
+## 2.0.0-rc39-qa (2026-12-23)
+
+- Firewall usa «cortafuegos» como hPanel y el aviso de disponibilidad deja de montarse sobre la tarjeta siguiente.
+
 ## 2.0.0-rc38-qa (2026-12-23)
 
 - Resumen del VPS con la disposición de hPanel: tarjeta de la aplicación con «Administrador de Docker» y «Abrir app», tarjeta del servidor con acceso SSH, dirección IP y restablecer contraseña, seis métricas con minigráfica de las últimas 24 horas, accesos a claves SSH, firewall y snapshots, y detalles del VPS y del plan.

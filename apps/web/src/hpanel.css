@@ -3597,3 +3597,11 @@ html[data-theme='graphite'] .portal-server-card h3 .hp-server-status[data-tone='
 html[data-theme='graphite'] .hp-access-bar a {
   color: #b3aaff;
 }
+/* El aviso no se monta sobre la tarjeta siguiente. */
+.portal-resource-page .evidence-state + * {
+  margin-top: 16px;
+}
+/* El buscador de imágenes ocupa su fila sin hueco. */
+.hp-image-picker > .schema-field {
+  margin-top: 0;
+}

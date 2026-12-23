@@ -133,10 +133,10 @@ export function InstanceFirewall({
       {state && !started && !state.enabled && state.rules.length === 0 && canChangeSettings && (
         <div className="hp-empty">
           <ShieldCheck size={40} aria-hidden="true" />
-          <strong>Crea un firewall para proteger tu VPS</strong>
+          <strong>Crea un cortafuegos para proteger tu VPS</strong>
           <p>Añade reglas para elegir qué tráfico puede llegar a tu servidor y después actívalo.</p>
           <button type="button" className="hp-primary" onClick={() => setStarted(true)}>
-            + Crear firewall
+            + Crear cortafuegos
           </button>
         </div>
       )}
