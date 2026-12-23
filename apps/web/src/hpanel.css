@@ -3579,8 +3579,11 @@ html:root[data-theme='light'] .credential-plan-grid .eyebrow {
   vertical-align: middle;
 }
 .portal-server-card h3 .hp-server-status[data-tone='ok'] {
-  background: color-mix(in srgb, #00b37a 18%, transparent);
-  color: #00b37a;
+  background: color-mix(in srgb, #00b37a 14%, transparent);
+  color: #05603f;
+}
+html[data-theme='graphite'] .portal-server-card h3 .hp-server-status[data-tone='ok'] {
+  color: #34d399;
 }
 .portal-overview-actions .resource-power-action[data-action='reboot']:not(:disabled),
 .portal-overview-actions .hp-power-toggle:not(:disabled) {
