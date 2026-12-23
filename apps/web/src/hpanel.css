@@ -3605,3 +3605,29 @@ html[data-theme='graphite'] .hp-access-bar a {
 .hp-image-picker > .schema-field {
   margin-top: 0;
 }
+
+.hp-reinstall-card {
+  margin-top: 16px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.hp-reinstall-card > .hp-reinstall-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.hp-reinstall-row > div {
+  flex: 1 1 280px;
+}
+
+.hp-reinstall-card > .hp-reinstall-row > .button {
+  flex: 0 0 auto;
+  width: auto;
+}

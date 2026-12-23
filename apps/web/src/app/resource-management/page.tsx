@@ -474,6 +474,7 @@ function ResourceWorkspace({
   const [softwareSearch, setSoftwareSearch] = useState('');
   const [replacementProduct, setReplacementProduct] = useState('');
   const [pickedImage, setPickedImage] = useState('');
+  const [reinstallOpen, setReinstallOpen] = useState(false);
   const agentCatalog = applications.data?.items.find(
     (item) => item.application_id === agentApplication,
   );
@@ -1775,14 +1776,6 @@ function ResourceWorkspace({
                   <SystemTabs
                     system={
                       <article className="portal-server-card os-operation-card">
-                        <div>
-                          <span className="eyebrow">SISTEMA OPERATIVO</span>
-                          <h3>Reinstalar sistema operativo</h3>
-                          <p>
-                            Reemplaza el disco de arranque y elimina los datos y snapshots
-                            administrados.
-                          </p>
-                        </div>
                         <ImageGrid
                           images={images.data?.items ?? []}
                           current={String(instanceItem?.image_id ?? '')}
@@ -1791,39 +1784,6 @@ function ResourceWorkspace({
                           failed={images.isError}
                           onSelect={setPickedImage}
                         />
-                        {maintenanceConnectionAvailable && maintenance.isPending ? (
-                          <p role="status">Comprobando compatibilidad y permisos…</p>
-                        ) : maintenance.isError ? (
-                          <p role="alert">No se pudo comprobar si puedes reinstalar este VPS.</p>
-                        ) : !maintenanceConnectionAvailable ? (
-                          <p>La reinstalación necesita una conexión validada.</p>
-                        ) : maintenanceCapabilities?.reinstall !== true ? (
-                          <p>La reinstalación no está disponible para este VPS.</p>
-                        ) : isService ? (
-                          <p>
-                            La reinstalación se administra desde el contexto del VPS. La operación
-                            del orquestador puede retirar una aplicación asociada si su impacto lo
-                            exige.
-                          </p>
-                        ) : (
-                          <InstanceReinstall
-                            connectionId={connectionId}
-                            instanceId={instanceId}
-                            instanceName={remoteText(instanceItem, ['name', 'display_name'], '')}
-                            displayName={serverName(instanceItem)}
-                            currentImageId={String(instanceItem?.image_id ?? '')}
-                            planId={String(instanceItem?.plan_id ?? '')}
-                            images={images.data?.items}
-                            capabilityAvailable={maintenanceCapabilities.reinstall === true}
-                            accessGranted={admin}
-                            targetReady={Boolean(
-                              maintenanceConnectionAvailable && instanceProvisioned,
-                            )}
-                            isService={false}
-                            selectedImageId={pickedImage}
-                            csrf={admin ? (csrf ?? undefined) : undefined}
-                          />
-                        )}
                       </article>
                     }
                     applications={
@@ -2052,6 +2012,72 @@ function ResourceWorkspace({
                     productLabel={productNameById[replacement.record?.product ?? '']}
                     canInstall={admin && installPublished && maintenanceConnectionAvailable}
                   />
+                </section>
+                <section className="os-operation-card hp-reinstall-card" aria-label="Reinstalar SO">
+                  {(reinstallOpen ||
+                    (pickedImage && pickedImage !== String(instanceItem?.image_id ?? ''))) &&
+                  maintenanceConnectionAvailable &&
+                  !maintenance.isPending &&
+                  !maintenance.isError &&
+                  maintenanceCapabilities?.reinstall === true &&
+                  !isService ? (
+                    <InstanceReinstall
+                      connectionId={connectionId}
+                      instanceId={instanceId}
+                      instanceName={remoteText(instanceItem, ['name', 'display_name'], '')}
+                      displayName={serverName(instanceItem)}
+                      currentImageId={String(instanceItem?.image_id ?? '')}
+                      planId={String(instanceItem?.plan_id ?? '')}
+                      images={images.data?.items}
+                      capabilityAvailable={maintenanceCapabilities.reinstall === true}
+                      accessGranted={admin}
+                      targetReady={Boolean(maintenanceConnectionAvailable && instanceProvisioned)}
+                      isService={false}
+                      selectedImageId={pickedImage}
+                      csrf={admin ? (csrf ?? undefined) : undefined}
+                    />
+                  ) : (
+                    <div className="hp-reinstall-row">
+                      <div>
+                        <h3>Reinstalar SO</h3>
+                        <p>
+                          Este proceso borrará permanentemente todos los datos de tu VPS. Haz un
+                          respaldo antes de continuar.
+                        </p>
+                        {maintenanceConnectionAvailable && maintenance.isPending ? (
+                          <p role="status">Comprobando compatibilidad y permisos…</p>
+                        ) : maintenance.isError ? (
+                          <p role="alert">No se pudo comprobar si puedes reinstalar este VPS.</p>
+                        ) : !maintenanceConnectionAvailable ? (
+                          <p>La reinstalación necesita una conexión validada.</p>
+                        ) : maintenanceCapabilities?.reinstall !== true ? (
+                          <p>La reinstalación no está disponible para este VPS.</p>
+                        ) : isService ? (
+                          <p>
+                            La reinstalación se administra desde el contexto del VPS. La operación
+                            del orquestador puede retirar una aplicación asociada si su impacto lo
+                            exige.
+                          </p>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        className="button button-secondary button-small"
+                        disabled={
+                          !(
+                            maintenanceConnectionAvailable &&
+                            !maintenance.isPending &&
+                            !maintenance.isError &&
+                            maintenanceCapabilities?.reinstall === true &&
+                            !isService
+                          )
+                        }
+                        onClick={() => setReinstallOpen(true)}
+                      >
+                        Reinstalar
+                      </button>
+                    </div>
+                  )}
                 </section>
               </>
             )}

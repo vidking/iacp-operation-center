@@ -1960,10 +1960,9 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await openContextNav(page);
   await resourceNav.getByRole('link', { name: 'Sistema operativo', exact: true }).click();
   const software = page.getByRole('region', { name: 'Operaciones de sistema y software' });
-  await expect(software).toContainText('La reinstalación no está disponible para este VPS.');
-  await expect(
-    software.getByRole('heading', { name: 'Reinstalar sistema operativo' }),
-  ).toBeVisible();
+  const reinstall = page.getByRole('region', { name: 'Reinstalar SO' });
+  await expect(reinstall).toContainText('La reinstalación no está disponible para este VPS.');
+  await expect(reinstall.getByRole('button', { name: 'Reinstalar' })).toBeDisabled();
   await expect(software.getByRole('textbox')).toHaveCount(0);
   await software.getByRole('tab', { name: 'Aplicaciones' }).click();
   await software.getByRole('searchbox', { name: 'Buscar aplicación' }).fill('nextcloud');
