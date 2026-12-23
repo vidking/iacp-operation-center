@@ -1577,3 +1577,90 @@ body {
   align-items: center;
   gap: 8px;
 }
+
+/* Sistema operativo y software: una sola tarjeta con pestañas. */
+.os-software-options {
+  display: block;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
+}
+.os-software-options .os-operation-card {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.hp-tabs {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.hp-tabs button {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 0 4px 12px;
+  background: none;
+  color: var(--muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+.hp-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+.hp-image-picker {
+  display: grid;
+  gap: 14px;
+  margin: 16px 0;
+}
+.hp-image-grid,
+.os-software-options .os-available-applications {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hp-image-grid button {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  justify-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px 12px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.hp-image-grid button:disabled {
+  cursor: default;
+}
+.hp-image-grid button[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.hp-image-grid em {
+  color: var(--success);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+.os-software-options .os-available-applications > li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px 12px;
+  text-align: center;
+}
+.os-software-options .os-available-applications > li > span:not(.os-catalog-unavailable) {
+  display: grid;
+}

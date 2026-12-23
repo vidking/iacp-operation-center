@@ -34,6 +34,7 @@ import { OpenClawAccessLink } from './openclaw-access-link';
 import { OpenClawGatewayToken } from './openclaw-gateway-token';
 import { InstancePolicyPanel } from './instance-policy';
 import { ApplicationWorkspace, ApplicationReleases } from './application-workspace';
+import { ImageGrid, SystemTabs } from './system-picker';
 import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
 import { ResourceLifecycle } from './resource-lifecycle';
@@ -366,7 +367,7 @@ function ResourceWorkspace({
   );
   const [softwareSearch, setSoftwareSearch] = useState('');
   const [replacementProduct, setReplacementProduct] = useState('');
-  const [imageSearch, setImageSearch] = useState('');
+  const [pickedImage, setPickedImage] = useState('');
   const agentCatalog = applications.data?.items.find(
     (item) => item.application_id === agentApplication,
   );
@@ -1539,85 +1540,6 @@ function ResourceWorkspace({
                 <div className="os-software-overview-grid">
                   <section
                     className="portal-server-card os-software-card"
-                    aria-label="Sistema operativo actual"
-                  >
-                    <span className="eyebrow">SISTEMA OPERATIVO</span>
-                    <h3>{imageLabel || 'Sistema operativo sin identificar'}</h3>
-                    <Facts
-                      values={[
-                        ['Distribución', publishedImage?.distribution],
-                        ['Versión', publishedImage?.version],
-                        ['Imagen publicada', publishedImage?.display_name],
-                        [
-                          'Estado del VPS',
-                          statusLabel(instanceItem?.normalized_status ?? instanceItem?.status),
-                        ],
-                      ]}
-                    />
-                    {!images.isError && (images.data?.items.length ?? 0) > 0 ? (
-                      <details className="os-image-catalog">
-                        <summary>
-                          Imágenes disponibles (
-                          {
-                            (images.data?.items ?? []).filter(
-                              (image) => image.enabled !== false && image.authorized !== false,
-                            ).length
-                          }
-                          )
-                        </summary>
-                        <label className="schema-field">
-                          Buscar imagen
-                          <input
-                            type="search"
-                            value={imageSearch}
-                            onChange={(event) => setImageSearch(event.target.value)}
-                            placeholder="Distribución o versión"
-                          />
-                        </label>
-                        <ul>
-                          {(images.data?.items ?? [])
-                            .filter(
-                              (image) => image.enabled !== false && image.authorized !== false,
-                            )
-                            .filter((image) =>
-                              [
-                                image.display_name,
-                                image.name,
-                                image.distribution,
-                                image.version,
-                                image.image_id,
-                              ].some((value) =>
-                                String(value ?? '')
-                                  .toLowerCase()
-                                  .includes(imageSearch.trim().toLowerCase()),
-                              ),
-                            )
-                            .map((image) => (
-                              <li key={String(image.image_id ?? image.id)}>
-                                <strong>
-                                  {remoteText(image, ['display_name', 'name', 'image_id'])}
-                                </strong>
-                                {typeof image.version === 'string' ? (
-                                  <span> · {image.version}</span>
-                                ) : null}
-                              </li>
-                            ))}
-                        </ul>
-                        <small>
-                          La compatibilidad se valida con IACP antes de una reinstalación.
-                        </small>
-                      </details>
-                    ) : images.isError ? (
-                      <p role="status">No se pudo consultar el catálogo de imágenes de IACP.</p>
-                    ) : (
-                      <p role="status">
-                        No hay imágenes disponibles publicadas para esta conexión.
-                      </p>
-                    )}
-                  </section>
-
-                  <section
-                    className="portal-server-card os-software-card"
                     aria-label="Aplicaciones instaladas"
                   >
                     <span className="eyebrow">SOFTWARE INSTALADO</span>
@@ -1675,283 +1597,324 @@ function ResourceWorkspace({
                       <p>IACP no publica aplicaciones instaladas en este VPS.</p>
                     )}
                   </section>
+
+                  <section
+                    className="portal-server-card os-software-card"
+                    aria-label="Sistema operativo actual"
+                  >
+                    <span className="eyebrow">SISTEMA OPERATIVO</span>
+                    <h3>{imageLabel || 'Sistema operativo sin identificar'}</h3>
+                    <Facts
+                      values={[
+                        ['Distribución', publishedImage?.distribution],
+                        ['Versión', publishedImage?.version],
+                        ['Imagen publicada', publishedImage?.display_name],
+                        [
+                          'Estado del VPS',
+                          statusLabel(instanceItem?.normalized_status ?? instanceItem?.status),
+                        ],
+                      ]}
+                    />
+                  </section>
                 </div>
 
                 <section
                   className="os-software-options"
                   aria-label="Operaciones de sistema y software"
                 >
-                  <article className="portal-server-card os-operation-card">
-                    <div>
-                      <span className="eyebrow">SISTEMA OPERATIVO</span>
-                      <h3>Reinstalar sistema operativo</h3>
-                      <p>
-                        Reemplaza el disco de arranque y elimina los datos y snapshots
-                        administrados.
-                      </p>
-                    </div>
-                    {maintenanceConnectionAvailable && maintenance.isPending ? (
-                      <p role="status">Verificando compatibilidad y permisos con IACP…</p>
-                    ) : maintenance.isError ? (
-                      <p role="alert">No se pudo verificar si IACP permite reinstalar este VPS.</p>
-                    ) : !maintenanceConnectionAvailable ? (
-                      <p>La reinstalación requiere una conexión IACP DEV validada.</p>
-                    ) : maintenanceCapabilities?.reinstall !== true ? (
-                      <p>
-                        IACP no publica una operación compatible de reinstalación para este VPS.
-                      </p>
-                    ) : isService ? (
-                      <p>
-                        La reinstalación se administra desde el contexto del VPS. La operación del
-                        orquestador puede retirar una aplicación asociada si su impacto lo exige.
-                      </p>
-                    ) : (
-                      <InstanceReinstall
-                        connectionId={connectionId}
-                        instanceId={instanceId}
-                        instanceName={remoteText(instanceItem, ['name', 'display_name'], '')}
-                        currentImageId={String(instanceItem?.image_id ?? '')}
-                        planId={String(instanceItem?.plan_id ?? '')}
-                        images={images.data?.items}
-                        capabilityAvailable={maintenanceCapabilities.reinstall === true}
-                        accessGranted={admin}
-                        targetReady={Boolean(maintenanceConnectionAvailable && instanceProvisioned)}
-                        isService={false}
-                        csrf={admin ? (csrf ?? undefined) : undefined}
-                      />
-                    )}
-                  </article>
-
-                  <article className="portal-server-card os-operation-card">
-                    <div>
-                      <span className="eyebrow">CATÁLOGO IACP</span>
-                      <h3>Instalar o cambiar aplicación</h3>
-                      <p>
-                        IACP puede instalar aplicaciones sobre una KVM existente sin crear otra
-                        instancia. La compatibilidad y los permisos se validan al enviar la
-                        solicitud.
-                      </p>
-                    </div>
-                    {isService || relatedApplications.length > 0 ? (
-                      <>
-                        <p role="status">
-                          IACP admite una aplicación de catálogo activa por VPS. Retira primero la
-                          aplicación mediante el flujo de eliminación que conserva el VPS y su IP.
-                        </p>
-                        {serviceId && serviceItem ? (
-                          <Link
-                            className="button button-small"
-                            to="/app/resources/$kind/$resourceId"
-                            params={{
-                              kind: isService ? 'instance' : 'service',
-                              resourceId: isService ? instanceId : serviceId,
-                            }}
-                            search={{
-                              connection: connectionId,
-                              section: isService ? 'OS & Software' : 'Resource Administration',
-                            }}
-                          >
-                            {isService
-                              ? 'Abrir catálogo del VPS'
-                              : 'Administrar ciclo de vida de la aplicación'}
-                          </Link>
+                  <SystemTabs
+                    system={
+                      <article className="portal-server-card os-operation-card">
+                        <div>
+                          <span className="eyebrow">SISTEMA OPERATIVO</span>
+                          <h3>Reinstalar sistema operativo</h3>
+                          <p>
+                            Reemplaza el disco de arranque y elimina los datos y snapshots
+                            administrados.
+                          </p>
+                        </div>
+                        <ImageGrid
+                          images={images.data?.items ?? []}
+                          current={String(instanceItem?.image_id ?? '')}
+                          selected={pickedImage}
+                          selectable={!isService && maintenanceCapabilities?.reinstall === true}
+                          failed={images.isError}
+                          onSelect={setPickedImage}
+                        />
+                        {maintenanceConnectionAvailable && maintenance.isPending ? (
+                          <p role="status">Verificando compatibilidad y permisos con IACP…</p>
+                        ) : maintenance.isError ? (
+                          <p role="alert">
+                            No se pudo verificar si IACP permite reinstalar este VPS.
+                          </p>
+                        ) : !maintenanceConnectionAvailable ? (
+                          <p>La reinstalación requiere una conexión IACP DEV validada.</p>
+                        ) : maintenanceCapabilities?.reinstall !== true ? (
+                          <p>
+                            IACP no publica una operación compatible de reinstalación para este VPS.
+                          </p>
+                        ) : isService ? (
+                          <p>
+                            La reinstalación se administra desde el contexto del VPS. La operación
+                            del orquestador puede retirar una aplicación asociada si su impacto lo
+                            exige.
+                          </p>
+                        ) : (
+                          <InstanceReinstall
+                            connectionId={connectionId}
+                            instanceId={instanceId}
+                            instanceName={remoteText(instanceItem, ['name', 'display_name'], '')}
+                            currentImageId={String(instanceItem?.image_id ?? '')}
+                            planId={String(instanceItem?.plan_id ?? '')}
+                            images={images.data?.items}
+                            capabilityAvailable={maintenanceCapabilities.reinstall === true}
+                            accessGranted={admin}
+                            targetReady={Boolean(
+                              maintenanceConnectionAvailable && instanceProvisioned,
+                            )}
+                            isService={false}
+                            selectedImageId={pickedImage}
+                            csrf={admin ? (csrf ?? undefined) : undefined}
+                          />
+                        )}
+                      </article>
+                    }
+                    applications={
+                      <article className="portal-server-card os-operation-card">
+                        <div>
+                          <span className="eyebrow">CATÁLOGO IACP</span>
+                          <h3>Instalar o cambiar aplicación</h3>
+                          <p>
+                            IACP puede instalar aplicaciones sobre una KVM existente sin crear otra
+                            instancia. La compatibilidad y los permisos se validan al enviar la
+                            solicitud.
+                          </p>
+                        </div>
+                        {isService || relatedApplications.length > 0 ? (
+                          <>
+                            <p role="status">
+                              IACP admite una aplicación de catálogo activa por VPS. Retira primero
+                              la aplicación mediante el flujo de eliminación que conserva el VPS y
+                              su IP.
+                            </p>
+                            {serviceId && serviceItem ? (
+                              <Link
+                                className="button button-small"
+                                to="/app/resources/$kind/$resourceId"
+                                params={{
+                                  kind: isService ? 'instance' : 'service',
+                                  resourceId: isService ? instanceId : serviceId,
+                                }}
+                                search={{
+                                  connection: connectionId,
+                                  section: isService ? 'OS & Software' : 'Resource Administration',
+                                }}
+                              >
+                                {isService
+                                  ? 'Abrir catálogo del VPS'
+                                  : 'Administrar ciclo de vida de la aplicación'}
+                              </Link>
+                            ) : null}
+                          </>
                         ) : null}
-                      </>
-                    ) : null}
-                    {relatedServices.isError && !isService && (
-                      <p role="alert">
-                        No se pudo confirmar el inventario de aplicaciones de este VPS.
-                      </p>
-                    )}
-                    {relatedServices.isPending && !isService && (
-                      <p role="status">Verificando aplicaciones asociadas…</p>
-                    )}
-                    {installationContract.isPending && (
-                      <p role="status">Consultando contrato de instalación…</p>
-                    )}
-                    {!installationContract.isPending && !installPublished && (
-                      <p role="status">
-                        La conexión no confirmó un contrato de instalación compatible.
-                      </p>
-                    )}
-                    <label className="schema-field">
-                      Buscar aplicación
-                      <input
-                        type="search"
-                        value={softwareSearch}
-                        onChange={(event) => setSoftwareSearch(event.target.value)}
-                        placeholder="Nombre o categoría"
-                      />
-                    </label>
-                    {applications.isPending ? (
-                      <p role="status">Consultando catálogo de IACP…</p>
-                    ) : applications.isError ? (
-                      <p role="alert">No se pudo consultar el catálogo de aplicaciones.</p>
-                    ) : (
-                      <ul className="os-installed-applications os-available-applications">
-                        {(applications.data?.items ?? [])
-                          .filter(
-                            (app) =>
-                              isProvisionableApplicationId(app.application_id) &&
-                              [
-                                app.display_name,
-                                app.application_id,
-                                app.category,
-                                app.description,
-                              ].some((value) =>
-                                String(value ?? '')
-                                  .toLowerCase()
-                                  .includes(softwareSearch.trim().toLowerCase()),
-                              ),
-                          )
-                          .map((app) => {
-                            const product = String(app.application_id);
-                            const label = remoteText(app, [
-                              'display_name',
-                              'name',
-                              'application_id',
-                            ]);
-                            const compatibleImage = applicationProvisioningImages(app).includes(
-                              String(instanceItem?.image_id ?? ''),
-                            );
-                            const eligible =
-                              compatibleImage &&
-                              instanceItem?.status === 'ready' &&
-                              !isService &&
-                              relatedServices.isSuccess &&
-                              relatedApplications.length === 0 &&
-                              instanceProvisioned &&
-                              maintenanceConnectionAvailable &&
-                              admin &&
-                              installPublished &&
-                              app.enabled === true &&
-                              !replacement.record;
-                            const unavailableReason = replacement.record
-                              ? replacement.record.product === product
-                                ? 'Sustitución seleccionada'
-                                : 'Hay una sustitución en curso'
-                              : app.enabled !== true
-                                ? 'Producto deshabilitado en el catálogo'
-                                : !compatibleImage
-                                  ? 'La imagen del VPS no figura entre las compatibles'
-                                  : !admin || !maintenanceConnectionAvailable
-                                    ? 'La sesión o conexión no permite solicitar el cambio'
-                                    : !installPublished
-                                      ? 'Contrato de instalación sin confirmar'
-                                      : !relatedServices.isSuccess ||
-                                          instanceItem?.status !== 'ready'
-                                        ? 'A la espera de confirmar el VPS y sus aplicaciones'
-                                        : isService
-                                          ? 'Abre el contexto del VPS para instalar o sustituir'
-                                          : relatedApplications.length > 0
-                                            ? 'La sustitución requiere autorización e impacto confirmado'
-                                            : 'IACP no confirmó el aprovisionamiento del VPS';
-                            return (
-                              <li key={product}>
-                                <ProductLogo productId={product} label={label} />
-                                <span>
-                                  <strong>{label}</strong>
-                                  <small>
-                                    {app.enabled === true
-                                      ? compatibleImage
-                                        ? 'Publicado en el catálogo'
-                                        : 'Compatibilidad con la imagen sin confirmar'
-                                      : 'No disponible en IACP'}
-                                  </small>
-                                </span>
-                                {eligible ? (
-                                  <Link
-                                    className="button button-small"
-                                    to="/app/provisioning"
-                                    search={{
-                                      connection: connectionId,
-                                      product,
-                                      source: 'instances',
-                                      mode: 'customer',
-                                      instance: instanceId,
-                                    }}
-                                  >
-                                    Configurar
-                                  </Link>
-                                ) : !isService &&
-                                  serviceId &&
-                                  serviceItem &&
+                        {relatedServices.isError && !isService && (
+                          <p role="alert">
+                            No se pudo confirmar el inventario de aplicaciones de este VPS.
+                          </p>
+                        )}
+                        {relatedServices.isPending && !isService && (
+                          <p role="status">Verificando aplicaciones asociadas…</p>
+                        )}
+                        {installationContract.isPending && (
+                          <p role="status">Consultando contrato de instalación…</p>
+                        )}
+                        {!installationContract.isPending && !installPublished && (
+                          <p role="status">
+                            La conexión no confirmó un contrato de instalación compatible.
+                          </p>
+                        )}
+                        <label className="schema-field">
+                          Buscar aplicación
+                          <input
+                            type="search"
+                            value={softwareSearch}
+                            onChange={(event) => setSoftwareSearch(event.target.value)}
+                            placeholder="Nombre o categoría"
+                          />
+                        </label>
+                        {applications.isPending ? (
+                          <p role="status">Consultando catálogo de IACP…</p>
+                        ) : applications.isError ? (
+                          <p role="alert">No se pudo consultar el catálogo de aplicaciones.</p>
+                        ) : (
+                          <ul className="os-installed-applications os-available-applications">
+                            {(applications.data?.items ?? [])
+                              .filter(
+                                (app) =>
+                                  isProvisionableApplicationId(app.application_id) &&
+                                  [
+                                    app.display_name,
+                                    app.application_id,
+                                    app.category,
+                                    app.description,
+                                  ].some((value) =>
+                                    String(value ?? '')
+                                      .toLowerCase()
+                                      .includes(softwareSearch.trim().toLowerCase()),
+                                  ),
+                              )
+                              .map((app) => {
+                                const product = String(app.application_id);
+                                const label = remoteText(app, [
+                                  'display_name',
+                                  'name',
+                                  'application_id',
+                                ]);
+                                const compatibleImage = applicationProvisioningImages(app).includes(
+                                  String(instanceItem?.image_id ?? ''),
+                                );
+                                const eligible =
+                                  compatibleImage &&
+                                  instanceItem?.status === 'ready' &&
+                                  !isService &&
+                                  relatedServices.isSuccess &&
+                                  relatedApplications.length === 0 &&
+                                  instanceProvisioned &&
+                                  maintenanceConnectionAvailable &&
                                   admin &&
                                   installPublished &&
                                   app.enabled === true &&
-                                  compatibleImage &&
-                                  instanceItem?.status === 'ready' &&
-                                  maintenanceConnectionAvailable &&
-                                  capabilities.removeApplication &&
-                                  applicationLifecyclePermission &&
-                                  managementGranted &&
-                                  removalImpact.data?.item.available === true &&
-                                  !replacement.record ? (
-                                  <button
-                                    className="button button-small"
-                                    onClick={() => setReplacementProduct(product)}
-                                    aria-label={'Sustituir por ' + label}
-                                  >
-                                    Sustituir
-                                  </button>
-                                ) : (
-                                  <span className="os-catalog-unavailable">
-                                    {unavailableReason}
-                                  </span>
-                                )}
-                              </li>
-                            );
-                          })}
-                      </ul>
-                    )}
-                    {replacementProduct && serviceItem && serviceId && !replacement.record && (
-                      <div>
-                        <h4>Preparar sustitución por {replacementProduct}</h4>
-                        <p>
-                          La nueva aplicación se configurará después de confirmar la retirada. Los
-                          datos de la aplicación anterior se conservarán o eliminarán según tu
-                          elección.
-                        </p>
-                        <button
-                          className="button button-small"
-                          onClick={() => setReplacementProduct('')}
-                        >
-                          Cancelar sustitución
-                        </button>
-                        <ApplicationRemovalPanel
-                          serviceId={serviceId}
-                          applicationName={remoteText(
-                            serviceItem,
-                            ['display_name', 'name', 'application_id'],
-                            'Aplicación',
-                          )}
-                          impact={removalImpact.isError ? undefined : removalImpact.data?.item}
-                          loading={removalImpact.isPending}
-                          failed={removalImpact.isError}
-                          supported={
-                            capabilities.removeApplication === true &&
-                            capabilities.operation === true
-                          }
-                          permissionGranted={managementGranted && applicationLifecyclePermission}
-                          isAdministrator={admin}
-                          busy={Boolean(busy || pending)}
-                          operation={removalOperation}
-                          run={(command, body) =>
-                            run(command, body, (operationId) =>
-                              replacement.start({
-                                connectionId,
-                                instanceId,
-                                serviceId,
-                                product: replacementProduct,
-                                operationId,
-                                address: assignedAddress,
-                              }),
-                            )
-                          }
-                        />
-                      </div>
-                    )}
-                  </article>
+                                  !replacement.record;
+                                const unavailableReason = replacement.record
+                                  ? replacement.record.product === product
+                                    ? 'Sustitución seleccionada'
+                                    : 'Hay una sustitución en curso'
+                                  : app.enabled !== true
+                                    ? 'Producto deshabilitado en el catálogo'
+                                    : !compatibleImage
+                                      ? 'La imagen del VPS no figura entre las compatibles'
+                                      : !admin || !maintenanceConnectionAvailable
+                                        ? 'La sesión o conexión no permite solicitar el cambio'
+                                        : !installPublished
+                                          ? 'Contrato de instalación sin confirmar'
+                                          : !relatedServices.isSuccess ||
+                                              instanceItem?.status !== 'ready'
+                                            ? 'A la espera de confirmar el VPS y sus aplicaciones'
+                                            : isService
+                                              ? 'Abre el contexto del VPS para instalar o sustituir'
+                                              : relatedApplications.length > 0
+                                                ? 'La sustitución requiere autorización e impacto confirmado'
+                                                : 'IACP no confirmó el aprovisionamiento del VPS';
+                                return (
+                                  <li key={product}>
+                                    <ProductLogo productId={product} label={label} />
+                                    <span>
+                                      <strong>{label}</strong>
+                                      <small>
+                                        {app.enabled === true
+                                          ? compatibleImage
+                                            ? 'Publicado en el catálogo'
+                                            : 'Compatibilidad con la imagen sin confirmar'
+                                          : 'No disponible en IACP'}
+                                      </small>
+                                    </span>
+                                    {eligible ? (
+                                      <Link
+                                        className="button button-small"
+                                        to="/app/provisioning"
+                                        search={{
+                                          connection: connectionId,
+                                          product,
+                                          source: 'instances',
+                                          mode: 'customer',
+                                          instance: instanceId,
+                                        }}
+                                      >
+                                        Configurar
+                                      </Link>
+                                    ) : !isService &&
+                                      serviceId &&
+                                      serviceItem &&
+                                      admin &&
+                                      installPublished &&
+                                      app.enabled === true &&
+                                      compatibleImage &&
+                                      instanceItem?.status === 'ready' &&
+                                      maintenanceConnectionAvailable &&
+                                      capabilities.removeApplication &&
+                                      applicationLifecyclePermission &&
+                                      managementGranted &&
+                                      removalImpact.data?.item.available === true &&
+                                      !replacement.record ? (
+                                      <button
+                                        className="button button-small"
+                                        onClick={() => setReplacementProduct(product)}
+                                        aria-label={'Sustituir por ' + label}
+                                      >
+                                        Sustituir
+                                      </button>
+                                    ) : (
+                                      <span className="os-catalog-unavailable">
+                                        {unavailableReason}
+                                      </span>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                          </ul>
+                        )}
+                        {replacementProduct && serviceItem && serviceId && !replacement.record && (
+                          <div>
+                            <h4>Preparar sustitución por {replacementProduct}</h4>
+                            <p>
+                              La nueva aplicación se configurará después de confirmar la retirada.
+                              Los datos de la aplicación anterior se conservarán o eliminarán según
+                              tu elección.
+                            </p>
+                            <button
+                              className="button button-small"
+                              onClick={() => setReplacementProduct('')}
+                            >
+                              Cancelar sustitución
+                            </button>
+                            <ApplicationRemovalPanel
+                              serviceId={serviceId}
+                              applicationName={remoteText(
+                                serviceItem,
+                                ['display_name', 'name', 'application_id'],
+                                'Aplicación',
+                              )}
+                              impact={removalImpact.isError ? undefined : removalImpact.data?.item}
+                              loading={removalImpact.isPending}
+                              failed={removalImpact.isError}
+                              supported={
+                                capabilities.removeApplication === true &&
+                                capabilities.operation === true
+                              }
+                              permissionGranted={
+                                managementGranted && applicationLifecyclePermission
+                              }
+                              isAdministrator={admin}
+                              busy={Boolean(busy || pending)}
+                              operation={removalOperation}
+                              run={(command, body) =>
+                                run(command, body, (operationId) =>
+                                  replacement.start({
+                                    connectionId,
+                                    instanceId,
+                                    serviceId,
+                                    product: replacementProduct,
+                                    operationId,
+                                    address: assignedAddress,
+                                  }),
+                                )
+                              }
+                            />
+                          </div>
+                        )}
+                      </article>
+                    }
+                  />
                   <ApplicationReplacementProgress
                     tracking={replacement}
                     productLabel={productNameById[replacement.record?.product ?? '']}

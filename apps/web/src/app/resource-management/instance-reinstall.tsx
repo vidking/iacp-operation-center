@@ -110,7 +110,9 @@ export function InstanceReinstall({
   targetReady,
   isService,
   csrf,
+  selectedImageId,
 }: {
+  selectedImageId?: string;
   connectionId: string;
   instanceId: string;
   instanceName?: string;
@@ -128,6 +130,9 @@ export function InstanceReinstall({
   const [sshPublicKey, setSshPublicKey] = useState('');
   const [rootPassword, setRootPassword] = useState('');
   const [imageId, setImageId] = useState('');
+  useEffect(() => {
+    if (selectedImageId !== undefined) setImageId(selectedImageId);
+  }, [selectedImageId]);
   const [retireApplication, setRetireApplication] = useState(false);
   const [applicationId, setApplicationId] = useState('');
   const [applicationValues, setApplicationValues] = useState<Record<string, unknown>>({});

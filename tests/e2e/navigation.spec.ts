@@ -2927,6 +2927,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
     software.getByRole('heading', { name: 'Reinstalar sistema operativo' }),
   ).toBeVisible();
   await expect(software.getByRole('textbox')).toHaveCount(0);
+  await software.getByRole('tab', { name: 'Aplicaciones' }).click();
   await software.getByRole('searchbox', { name: 'Buscar aplicación' }).fill('nextcloud');
   await expect(software.getByText('Nextcloud', { exact: true })).toBeVisible();
   await expect(software.getByText('n8n', { exact: true })).toHaveCount(0);
@@ -3227,6 +3228,7 @@ test('sustituye una aplicación sin perder el seguimiento al desaparecer el serv
       '&section=OS%20%26%20Software&service=' +
       serviceId,
   );
+  await page.getByRole('tab', { name: 'Aplicaciones' }).click();
   await page.getByRole('button', { name: 'Sustituir por Nextcloud' }).click();
   await expect(page.getByText('Preparar sustitución por nextcloud')).toBeVisible();
   await page.getByLabel('Escribe n8n anterior para confirmar').fill('n8n anterior');
