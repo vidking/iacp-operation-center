@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useParams, useSearch, Link } from '@tanstack/react-router';
 import { ArrowLeft, Box, Server } from 'lucide-react';
 import {
@@ -57,7 +58,8 @@ function ConsoleScreen({
           lifecycleStatus: item?.normalized_status ?? item?.status,
           power,
         });
-  return (
+  // En body: el contenedor animado del portal crea su propio contexto de apilamiento.
+  return createPortal(
     <section className="console-page" aria-label="Consola web">
       <header className="console-header">
         <Link
@@ -95,6 +97,7 @@ function ConsoleScreen({
         container={container}
         blockedReason={blockedReason}
       />
-    </section>
+    </section>,
+    document.body,
   );
 }
