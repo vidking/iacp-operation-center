@@ -174,6 +174,28 @@ export const applicationInstallRequest = z
   })
   .strict();
 
+/**
+ * En un VPS existente, n8n y Nextcloud con dominio usan el proxy compartido de la KVM. Con proxy propio
+ * (el valor por defecto del orquestador) chocan en 80/443 con las rutas Docker y con otras aplicaciones.
+ */
+export function withSharedEdge(
+  request: z.infer<typeof applicationInstallRequest>,
+  contract: unknown,
+): z.infer<typeof applicationInstallRequest> {
+  const schemas = (contract as { components?: { schemas?: Record<string, unknown> } })?.components
+    ?.schemas;
+  const published = JSON.stringify(schemas?.ApplicationConfiguration ?? '').includes('"edge_mode"');
+  const configuration = request.configuration ?? {};
+  if (
+    !published ||
+    !['n8n', 'nextcloud'].includes(request.application_id) ||
+    (configuration.access_mode ?? 'domain') !== 'domain' ||
+    configuration.edge_mode !== undefined
+  )
+    return request;
+  return { ...request, configuration: { ...configuration, edge_mode: 'shared' } };
+}
+
 export const applicationRemovalImpactEvidence = z
   .object({
     service_id: z.uuid(),

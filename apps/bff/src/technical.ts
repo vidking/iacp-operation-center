@@ -52,6 +52,7 @@ import {
   projectDefinitionEvidence,
   projectHistoryEvidence,
   applicationInstallRequest,
+  withSharedEdge,
   applicationRemovalImpactEvidence,
   applicationRemovalRequest,
   type ManagementRoute,
@@ -1516,7 +1517,7 @@ export async function installApplicationOnInstance(
     connection.endpoint,
     '/v1/instances/' + encodeURIComponent(instanceId) + '/applications',
     bearer,
-    { method: 'POST', body: request, idempotencyKey },
+    { method: 'POST', body: withSharedEdge(request, document), idempotencyKey },
   );
   const submittedSecrets = Object.values(request.secrets ?? {}).filter(
     (value): value is string => value.length > 0,
