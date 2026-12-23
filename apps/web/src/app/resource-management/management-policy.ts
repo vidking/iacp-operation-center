@@ -34,6 +34,8 @@ export function managementUnavailableMessage(reason: unknown, mode?: unknown): s
   switch (reason) {
     case 'SERVICE_OPERATION_ACTIVE':
       return 'Hay otra operación en curso. Podrás hacer cambios cuando termine.';
+    case 'INSTANCE_OPERATION_ACTIVE':
+      return 'Hay otra operación en curso. Podrás hacer cambios cuando termine.';
     case 'INSTANCE_NOT_RUNNING':
       return 'El VPS está apagado. Enciéndelo para usar estas acciones.';
     case 'SERVICE_MANAGEMENT_NOT_GRANTED':

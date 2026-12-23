@@ -328,6 +328,7 @@ export const environmentSecretRevealEvidence = z
 export const projectEvidence = z.object({
   service_id: z.uuid(),
   available: z.boolean(),
+  unavailable_reason: z.string().nullish(),
   projects: z.array(
     z.object({
       name: project,

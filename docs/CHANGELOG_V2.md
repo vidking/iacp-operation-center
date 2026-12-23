@@ -1,5 +1,10 @@
 # Changelog V2
 
+## 2.0.0-rc43-qa (2026-12-23)
+
+- Docker en un VPS apagado u ocupado explica el motivo publicado por IACP en lugar de un mensaje genérico.
+- Pruebas: cobertura contractual de todas las operaciones ofrecidas y aislamiento entre clientes de una misma conexión.
+
 ## 2.0.0-rc42-qa (2026-12-23)
 
 - El Administrador de Docker vuelve a estar disponible en un VPS sin aplicación, como en hPanel: la respuesta del BFF omitía la modalidad y la interfaz lo daba por no disponible.

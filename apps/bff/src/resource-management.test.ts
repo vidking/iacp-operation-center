@@ -368,6 +368,7 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let operationService = serviceId;
   let sent = 0;
   let bareDocker = false;
+  let bareStopped = false;
   let latestMaintenanceContract = false;
   let latestRootPasswordContract = false;
   let reinstallContract = false;
@@ -474,7 +475,12 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
       );
     }
     if (path === '/v1/instances/' + bareInstance + '/docker/projects')
-      return Response.json({ available: true, projects: [] });
+      return Response.json({
+        available: !bareStopped,
+        unavailable_reason: bareStopped ? 'INSTANCE_NOT_RUNNING' : null,
+        max_projects: 10,
+        projects: [],
+      });
     if (path === '/v1/instances/' + bareInstance + '/docker/operations') {
       expect(JSON.parse(String(init?.body))).toEqual({ action: 'install' });
       expect(new Headers(init?.headers).get('Idempotency-Key')).toBe(intent);
@@ -1258,6 +1264,11 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     expect(
       (await app.inject({ url: bareRoot + 'management' + query, headers: admin })).json().item,
     ).toMatchObject({ mode: 'managed', available: true, capabilities: { docker: true } });
+    bareStopped = true;
+    expect(
+      (await app.inject({ url: bareRoot + 'management' + query, headers: admin })).json().item,
+    ).toMatchObject({ available: false, unavailable_reason: 'INSTANCE_NOT_RUNNING' });
+    bareStopped = false;
     expect((await app.inject({ ...bareInstall, headers: operator })).statusCode).toBe(403);
     expect(
       (await app.inject({ ...bareInstall, headers: { ...admin, 'x-csrf-token': 'bad' } }))
