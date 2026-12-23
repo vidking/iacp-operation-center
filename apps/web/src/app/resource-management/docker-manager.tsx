@@ -425,6 +425,23 @@ const composeProblems: Record<string, string> = {
   COMPOSE_SERVICE_REQUIRED: 'El archivo necesita al menos un servicio.',
   COMPOSE_INVALID: 'El archivo Compose no es válido.',
   COMPOSE_YAML_INVALID: 'El YAML tiene un error de formato.',
+  COMPOSE_SYNTAX_INVALID: 'El YAML tiene un error de formato.',
+  COMPOSE_TOO_LARGE: 'El archivo supera el tamaño admitido.',
+  COMPOSE_PORT_RESERVED:
+    'Ese puerto está reservado para el servidor. Publica otro, por ejemplo 8080.',
+  COMPOSE_PORT_INVALID: 'Un puerto no es válido.',
+  COMPOSE_PORT_PUBLISHED_REQUIRED: 'Indica el puerto del servidor, por ejemplo "8080:80".',
+  COMPOSE_BIND_MOUNT_FORBIDDEN: 'No se permiten carpetas del servidor; usa un volumen con nombre.',
+  COMPOSE_VOLUME_NAME_REQUIRED: 'Los volúmenes necesitan un nombre.',
+  COMPOSE_IMAGE_REQUIRED: 'Cada servicio necesita una imagen.',
+  COMPOSE_SERVICES_REQUIRED: 'El archivo necesita al menos un servicio.',
+  COMPOSE_INTERPOLATION_UNSUPPORTED: 'No se admiten variables ${…}; escribe el valor.',
+  COMPOSE_VARIABLE_UNDEFINED: 'El archivo usa una variable sin definir.',
+  COMPOSE_ENVIRONMENT_PASSTHROUGH_UNSUPPORTED: 'Cada variable necesita un valor.',
+  COMPOSE_KEY_UNSUPPORTED: 'El archivo usa una opción que no está admitida.',
+  COMPOSE_LABEL_RESERVED: 'El archivo usa una etiqueta reservada.',
+  COMPOSE_DEPENDENCY_UNKNOWN: 'Un servicio depende de otro que no existe.',
+  COMPOSE_NETWORK_UNKNOWN: 'Un servicio usa una red que no está declarada.',
 };
 
 function composeProblem(validation: { code?: unknown; path?: unknown }) {

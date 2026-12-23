@@ -1,3 +1,4 @@
+import { switchTheme } from './theme';
 import { providerAvailabilityLabel, providerDisplayName } from './provider-presentation';
 import { AgentModelPicker } from './agent-model-picker';
 import { useAgentModelDiscovery } from './agent-model-discovery';
@@ -684,12 +685,17 @@ export function UsersPage() {
   const [newResourceGrants, setNewResourceGrants] = useState<ResourceGrant[]>([]);
   const csrfToken = session.data?.csrfToken;
   const isAdmin = session.data?.user?.role === 'Administrador';
-  const { register, handleSubmit, reset } = useForm<{
+  const { register, handleSubmit, reset, getValues, setValue } = useForm<{
     username: string;
     password: string;
     role: Role;
     tenant: string;
   }>({ defaultValues: { role: 'Lector', tenant: session.data?.user?.tenant ?? '' } });
+  // Al entrar directamente, la sesión llega después del primer render.
+  const ownTenant = session.data?.user?.tenant;
+  useEffect(() => {
+    if (ownTenant && !getValues('tenant')) setValue('tenant', ownTenant);
+  }, [getValues, ownTenant, setValue]);
 
   useEffect(() => {
     if (!users.data) return;
@@ -881,7 +887,7 @@ export function UsersPage() {
               onChange={setNewResourceGrants}
             />
             <button className="button button-primary" type="submit" disabled={busy}>
-              {busy ? 'Guardando...' : 'Crear identidad'}
+              {busy ? 'Guardando…' : 'Crear usuario'}
             </button>
           </form>
         </GlassSurface>
@@ -889,7 +895,11 @@ export function UsersPage() {
           <div className="panel-heading">
             <div>
               <span className="eyebrow">CONTROL DE ACCESO</span>
-              <h3>{users.data?.length ?? 0} identidades locales</h3>
+              <h3>
+                {users.data?.length === 1
+                  ? '1 usuario local'
+                  : `${users.data?.length ?? 0} usuarios locales`}
+              </h3>
             </div>
             <MonitorCog size={20} />
           </div>
@@ -1201,7 +1211,13 @@ export function SettingsPage() {
           </div>
           <label className="setting-control">
             Tema visual
-            <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
+            <select
+              value={theme}
+              onChange={(event) => {
+                const next = event.target.value as Theme;
+                switchTheme(next, event.currentTarget, () => setTheme(next));
+              }}
+            >
               <option value="graphite">Oscuro</option>
               <option value="light">Claro</option>
             </select>

@@ -4,6 +4,10 @@
 
 - «Reinstalar SO» es una tarjeta aparte bajo el selector de sistema operativo, como en hPanel.
 - Dominios se lista en una tabla con buscador, como en hPanel.
+- Cambio de tema con selector claro/oscuro y apertura en círculo, como en hPanel.
+- Corregidos los enlaces del menú que podían quedar apagados (animación de entrada retirada).
+- «Usuarios»: la organización aparece rellena al entrar directamente y el botón usa el estilo actual.
+- Los rechazos de Compose se explican en español.
 - Docker en un VPS apagado u ocupado explica el motivo publicado por IACP en lugar de un mensaje genérico.
 - Pruebas: cobertura contractual de todas las operaciones ofrecidas y aislamiento entre clientes de una misma conexión.
 

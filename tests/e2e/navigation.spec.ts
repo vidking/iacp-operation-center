@@ -119,8 +119,21 @@ test('abre command palette y cambia tema con teclado y menú', async ({ page }) 
   await page.getByRole('button', { name: /Conexiones/ }).click();
   await expect(page).toHaveURL(/\/app\/connectors$/);
   await page.locator('.profile-menu summary').click();
-  await page.getByRole('button', { name: /modo (claro|oscuro)/i }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', /light|graphite/);
+  const root = page.locator('html');
+  const theme = page.getByRole('group', { name: 'Tema' });
+  for (const [label, value] of [
+    ['Oscuro', 'graphite'],
+    ['Claro', 'light'],
+  ] as const) {
+    await theme.getByRole('button', { name: label }).click();
+    await expect(root).toHaveAttribute('data-theme', value);
+    await expect(theme.getByRole('button', { name: label })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // El efecto termina y devuelve las transiciones normales.
+    await expect(root).not.toHaveAttribute('data-theme-switch');
+  }
 });
 
 test('captura el shell responsive con datos de prueba identificados', async ({
@@ -381,7 +394,7 @@ test('presenta el resumen del VPS con aplicaciones y acciones en contexto', asyn
       fullPage: true,
     });
     await page.locator('.profile-menu summary').click();
-    await page.getByRole('button', { name: /modo (claro|oscuro)/i }).click();
+    await page.getByRole('button', { name: 'Oscuro', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'graphite');
     await page.locator('.profile-menu summary').click();
     await page.screenshot({

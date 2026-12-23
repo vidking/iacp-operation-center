@@ -6,7 +6,8 @@ const [step, ...args] = process.argv.slice(2);
 const steps = {};
 
 steps.provision = async ({ page, main, connectionId }) => {
-  if (state.instanceId) throw new Error('Ya hay un recurso de campaña; elimínalo antes.');
+  if (state.instanceId || state.name)
+    throw new Error('Ya hay un recurso de campaña; elimínalo antes.');
   const name = args[0] ?? 'iacoc-rc43-kvm';
   await page.goto(
     `${base}/app/provisioning?connection=${connectionId}&product=kvm&source=instances&mode=customer`,
@@ -41,21 +42,32 @@ steps.provision = async ({ page, main, connectionId }) => {
     .getByRole('button', { name: /Desplegar|Crear VPS|Crear servidor/ })
     .last()
     .click();
-  const body = await (await done).json();
-  const instanceId = body.item?.instance_id ?? body.instance_id;
-  if (!instanceId) throw new Error('El alta no devolvió instance_id.');
-  save({ instanceId, name });
+  const response = await done;
+  if (response.status() !== 202) throw new Error('Alta rechazada: ' + response.status());
+  // La respuesta describe la operación; el recurso se identifica en el inventario por su nombre.
+  save({ name });
 };
 
-steps.wait = async ({ instance, until }) => {
-  const item = await until(instance, (i) => i?.status === 'ready', 60);
+steps.wait = async ({ read, connectionId, instance, until }) => {
+  if (!state.name) throw new Error('No hay recurso de campaña.');
+  const found = await until(
+    async () =>
+      (await read(`/api/v2/instances?connectionId=${connectionId}`)).body?.items?.find(
+        (i) => [i.name, i.hostname].includes(state.name) && i.status !== 'deleted',
+      ),
+    Boolean,
+    10,
+  );
+  if (!found) throw new Error('El recurso no aparece en el inventario.');
+  save({ instanceId: found.instance_id });
+  const item = await until(instance, (i) => i?.status === 'ready', 45);
   console.log('estado', item?.status, item?.power_state, 'vmid', item?.vmid);
   save({ vmid: item?.vmid });
 };
 
 /** keys add|remove: la clave pública se lee de state/key.pub; el acceso SSH se prueba desde fuera. */
 steps.keys = async ({ page, main, open, shot, read, connectionId }) => {
-  await open('SSH Keys');
+  await open('SSH Access');
   if (args[0] === 'remove') {
     await main
       .getByRole('button', { name: /^Retirar clave/ })
@@ -83,37 +95,55 @@ steps.dockerInstall = async ({ main, open, text, shot, until }) => {
   await shot('docker-installed');
 };
 
-steps.project = async ({ page, main, open, text, shot }) => {
+const compose = (tag) =>
+  `services:\n  web:\n    image: nginx:${tag}\n    ports:\n      - "8088:80"\n    environment:\n      SALUDO: hola\n`;
+
+const manage = async ({ main, open, page }) => {
   await open('Docker Manager');
+  await main
+    .getByRole('row', { name: /qaweb/ })
+    .getByRole('button', { name: 'Administrar' })
+    .click({ timeout: 60_000 });
+  await page.waitForTimeout(5000);
+};
+
+const implement = async ({ page, main }) => {
+  const settled = (path) =>
+    page.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url().includes(`/manage/${path}`),
+      { timeout: 60_000 },
+    );
+  const checked = settled('validateProject');
+  await main.getByRole('button', { name: 'Validar Compose', exact: true }).first().click();
+  if (!(await checked).ok()) throw new Error('Compose rechazado.');
+  await main
+    .getByRole('button', { name: /^(Implementar|Crear proyecto|Crear)$/ })
+    .last()
+    .click({ timeout: 30_000 });
+  await page.waitForTimeout(4000);
+};
+
+steps.project = async (s) => {
+  const { main, open, text, shot, until } = s;
+  await open('Docker Manager');
+  await main.locator('summary', { hasText: 'Componer' }).click();
   await main.getByRole('button', { name: 'Crear proyecto Compose' }).click();
-  const editor = page.getByRole('region', { name: 'Crear proyecto Compose' });
+  const editor = main.getByRole('region', { name: 'Crear proyecto Compose' });
   await editor.getByLabel('Nombre del proyecto').fill('qaweb');
   await editor.getByRole('button', { name: 'Editor .yaml' }).click();
-  await editor
-    .locator('textarea, [contenteditable="true"]')
-    .first()
-    .fill(
-      'services:\n  web:\n    image: nginx:1.27-alpine\n    ports: ["8080:80"]\n    environment:\n      SALUDO: hola\n',
-    );
-  await editor.getByRole('button', { name: /Validar/ }).click();
-  await page.waitForTimeout(12_000);
-  await editor
-    .getByRole('button', { name: /Implementar|Crear/ })
-    .last()
-    .click();
-  await page.waitForTimeout(60_000);
-  await open('Docker Manager');
+  await editor.locator('textarea, [contenteditable="true"]').first().fill(compose('1.27-alpine'));
+  await implement(s);
+  const done = await until(text, (t) => /qaweb/.test(t) && /ejecuci|running/i.test(t), 12, 5000);
   await shot('docker-project');
-  console.log((await text()).slice(-700));
+  console.log(
+    done.slice(done.indexOf('Proyectos de Docker'), done.indexOf('Proyectos de Docker') + 400),
+  );
 };
 
 /** routes add|publish|check|remove para el proyecto qaweb. */
-steps.routes = async ({ page, main, open, shot }) => {
-  await open('Docker Manager');
-  await main
-    .getByRole('button', { name: /Administrar/ })
-    .first()
-    .click();
+steps.routes = async (s) => {
+  const { page, main, shot } = s;
+  await manage(s);
   await main.getByRole('tab', { name: 'Dominios' }).click();
   const panel = page.getByRole('region', { name: 'Dominios del proyecto' });
   await page.waitForTimeout(8000);
@@ -210,8 +240,14 @@ steps.isolation = async ({ page, connectionId }) => {
     await page.goto(`${base}/app/users`);
     await page.getByLabel('Usuario').fill(user);
     await page.getByLabel('Contraseña inicial').fill(password);
-    await page.getByRole('button', { name: 'Crear identidad' }).click();
-    await page.waitForTimeout(5000);
+    await page.getByLabel('Organización').fill('rc30-lab');
+    // Lectura de la conexión, sin ninguna instancia asignada.
+    await page.getByRole('checkbox', { name: 'Leer' }).first().check();
+    const created = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url().endsWith('/api/v2/users'),
+    );
+    await page.getByRole('button', { name: /Crear (identidad|usuario)/ }).click();
+    if (!(await created).ok()) throw new Error('No se creó el cliente.');
     save({ clientCreated: true });
   }
   const other = await session(user, password);
@@ -258,6 +294,34 @@ steps.isolation = async ({ page, connectionId }) => {
   console.log('inventario del cliente', mine.status, mine.body?.items?.length ?? 0);
   console.log('sin acceso denegado:', open);
   await other.browser.close();
+};
+
+/** Detalle del proyecto: lista los controles disponibles y guarda la captura. */
+steps.detail = async (s) => {
+  const { main, shot, text, page } = s;
+  await manage(s);
+  if (args[0]) await main.getByRole('tab', { name: args[0] }).click();
+  await page.waitForTimeout(12_000);
+  await shot(`detail-${args[0] ?? 'main'}`);
+  console.log((await text()).slice(0, 900));
+  console.log((await main.getByRole('button').allInnerTexts()).filter(Boolean).join(' | '));
+  console.log((await main.getByRole('tab').allInnerTexts()).join(' | '));
+};
+
+/** Terminal del contenedor del proyecto qaweb: ejecuta una orden y lee la salida. */
+steps.terminal = async ({ page, main, open, until }) => {
+  await open('Docker Manager');
+  await main.getByRole('row', { name: /qaweb/ }).getByText('Terminal').first().click();
+  await page.waitForTimeout(3000);
+  const view = page.context().pages().at(-1);
+  const screen = () => view.locator('.xterm-rows').innerText();
+  await view.locator('.xterm-rows').waitFor({ timeout: 40_000 });
+  await view.waitForTimeout(4000);
+  await view.locator('.console-terminal-host').click();
+  await view.keyboard.type('echo QA-$((40+2)); nginx -v; echo $SALUDO\n');
+  const out = await until(screen, (t) => /QA-42/.test(t), 20, 1000);
+  console.log(out.replace(/\u00a0/g, ' ').split('\n').filter((l) => l.trim()).slice(-5).join('\n'));
+  await view.screenshot({ path: '/workspace/state/terminal.png' });
 };
 
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));

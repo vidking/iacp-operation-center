@@ -24,6 +24,7 @@ import { GlassSurface } from '@iacoc/ui';
 import { apiClient } from '@iacoc/api-client';
 import { useQueryClient } from '@tanstack/react-query';
 import { accountNavigation, portalNavigation } from './navigation';
+import { switchTheme } from './theme';
 import { clearSessionScopedQueryState, useSession, useSettings } from './query';
 
 export function AppShell() {
@@ -176,9 +177,9 @@ function ProfileMenu() {
     window.localStorage.setItem('iacoc-v2-theme', theme);
   }, [theme]);
 
-  async function toggleTheme() {
-    const next = theme === 'graphite' ? 'light' : 'graphite';
-    setTheme(next);
+  async function chooseTheme(next: 'light' | 'graphite', origin: Element) {
+    if (next === theme) return;
+    switchTheme(next, origin, () => setTheme(next));
     if (data?.csrfToken) {
       try {
         await apiClient.updateSettings({ theme: next }, data.csrfToken);
@@ -213,10 +214,28 @@ function ProfileMenu() {
             {label}
           </Link>
         ))}
-        <button className="popover-action" onClick={() => void toggleTheme()}>
-          {theme === 'graphite' ? <Sun size={15} /> : <Moon size={15} />}
-          {theme === 'graphite' ? 'Activar modo claro' : 'Activar modo oscuro'}
-        </button>
+        <div className="hp-theme-row" role="group" aria-label="Tema">
+          <span>Tema</span>
+          <span className="hp-theme-switch">
+            {(
+              [
+                ['light', 'Claro', Sun],
+                ['graphite', 'Oscuro', Moon],
+              ] as const
+            ).map(([value, label, Icon]) => (
+              <button
+                key={value}
+                type="button"
+                aria-label={label}
+                title={label}
+                aria-pressed={theme === value}
+                onClick={(event) => void chooseTheme(value, event.currentTarget)}
+              >
+                <Icon size={15} aria-hidden="true" />
+              </button>
+            ))}
+          </span>
+        </div>
         {data?.authenticated ? (
           <button className="popover-action" onClick={logout}>
             <LogOut size={15} />
