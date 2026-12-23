@@ -87,6 +87,12 @@ const rc26Published = JSON.parse(
     'utf8',
   ),
 );
+const currentPublished = JSON.parse(
+  readFileSync(
+    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-22_RC30.json', import.meta.url),
+    'utf8',
+  ),
+);
 
 it('ancla la instalación, el impacto y la baja de aplicación al OpenAPI efectivo de DEV', () => {
   expect(
@@ -137,9 +143,10 @@ it('verifica Docker para KVM y la extensión compatible de Docker para servicios
   );
   for (const [name, expected] of Object.entries(instanceDockerFingerprints)) {
     const [method, template] = managementRoutes[name as keyof typeof instanceDockerFingerprints];
+    const document = name === 'revealProjectVariable' ? currentPublished : barePublished;
     expect(
       operationFingerprint(
-        barePublished,
+        document,
         method,
         template.replace('/service-instances/{service_id}', '/instances/{instance_id}'),
       ),
@@ -150,13 +157,15 @@ it('verifica Docker para KVM y la extensión compatible de Docker para servicios
 it('detecta cambios de contrato en operaciones y en sus schemas referenciados', () => {
   for (const [key, [method, path]] of Object.entries(managementRoutes)) {
     const document =
-      key === 'revealEnvironmentSecret'
-        ? secretRevealPublished
-        : key === 'applicationRemovalImpact' || key === 'removeApplication'
-          ? applicationLifecyclePublished
-          : key === 'releases' || key === 'releaseChange'
-            ? rc19Published
-            : published;
+      key === 'revealProjectVariable'
+        ? currentPublished
+        : key === 'revealEnvironmentSecret'
+          ? secretRevealPublished
+          : key === 'applicationRemovalImpact' || key === 'removeApplication'
+            ? applicationLifecyclePublished
+            : key === 'releases' || key === 'releaseChange'
+              ? rc19Published
+              : published;
     expect(operationFingerprint(document, method, path)).toBe(
       managementFingerprints[key as keyof typeof managementRoutes],
     );
@@ -171,6 +180,23 @@ it('detecta cambios de contrato en operaciones y en sus schemas referenciados', 
   );
 });
 
+it('ignora cambios documentales en huellas y conserva límites estructurales de consola', () => {
+  const path = '/v1/instances/{instance_id}/console-sessions';
+  const fingerprint = (document: unknown) =>
+    operationFingerprint(document, 'POST', path, { ignoreDocumentation: true });
+  const original = fingerprint(currentPublished);
+  expect(original).toBe(instanceMaintenanceFingerprints.createConsoleSessionCompatibility);
+  const documented = structuredClone(currentPublished);
+  documented.paths[path].post.description = 'Texto editorial actualizado';
+  documented.components.schemas.ConsoleSessionRequest.properties.return_to_host.description =
+    'Descripción de ayuda revisada';
+  expect(fingerprint(documented)).toBe(original);
+
+  const incompatible = structuredClone(currentPublished);
+  incompatible.components.schemas.ConsoleSessionRequest.properties.ttl_seconds.minimum = 61;
+  expect(fingerprint(incompatible)).not.toBe(original);
+});
+
 it('comprueba las operaciones de métricas, snapshots y claves SSH publicadas en DEV', () => {
   for (const name of Object.keys(
     instanceMaintenanceRoutes,
@@ -179,18 +205,19 @@ it('comprueba las operaciones de métricas, snapshots y claves SSH publicadas en
     const document =
       name === 'reinstallImpact' ||
       name === 'consoleSessions' ||
-      name === 'createConsoleSession' ||
       name === 'consoleSession' ||
       name === 'closeConsoleSession' ||
       name === 'setRootPassword' ||
       name === 'reinstall' ||
       name === 'reinstallOperation'
         ? rc26Published
-        : name === 'policy'
-          ? rc18Published
-          : name === 'firewall' || name.includes('Firewall')
-            ? maintenancePublished
-            : published;
+        : name === 'createConsoleSession' || name === 'getRootPassword'
+          ? currentPublished
+          : name === 'policy'
+            ? rc18Published
+            : name === 'firewall' || name.includes('Firewall')
+              ? maintenancePublished
+              : published;
     expect(operationFingerprint(document, method, path)).toBe(
       instanceMaintenanceFingerprints[name],
     );
@@ -324,6 +351,7 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
   let sent = 0;
   let bareDocker = false;
   let latestMaintenanceContract = false;
+  let latestRootPasswordContract = false;
   let reinstallContract = false;
   let applicationLifecycleContract = false;
   let applicationRemoved = false;
@@ -387,17 +415,19 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     if (path === '/openapi.json') {
       if (!maintenanceDrift)
         return Response.json(
-          applicationLifecycleContract
-            ? applicationLifecyclePublished
-            : secretRevealContract
-              ? secretRevealPublished
-              : bareDocker
-                ? barePublished
-                : reinstallContract
-                  ? rc26Published
-                  : latestMaintenanceContract
-                    ? rc19Published
-                    : published,
+          latestRootPasswordContract
+            ? currentPublished
+            : applicationLifecycleContract
+              ? applicationLifecyclePublished
+              : secretRevealContract
+                ? secretRevealPublished
+                : bareDocker
+                  ? barePublished
+                  : reinstallContract
+                    ? rc26Published
+                    : latestMaintenanceContract
+                      ? rc19Published
+                      : published,
         );
       const modified = structuredClone(maintenancePublished);
       delete modified.paths[instanceMaintenanceRoutes.metrics[1]];
@@ -445,6 +475,16 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         result: { status: 'done', token: bearer },
       });
     const resource = '/v1/instances/' + serviceId;
+    if (path === resource + '/root-password') {
+      expect(init?.method).toBe('GET');
+      return Response.json({
+        instance_id: serviceId,
+        user: 'root',
+        root_password: 'fixture-recoverable-root-password',
+        root_password_known: true,
+        updated_at: timestamp,
+      });
+    }
     if (path === resource + '/reinstall-impact')
       return Response.json({
         operation: 'reinstall',
@@ -1262,6 +1302,23 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
       ).json().item.keys,
     ).toEqual([]);
     const firewallUrl = '/api/v2/instances/' + serviceId + '/maintenance/firewall' + query;
+    latestRootPasswordContract = true;
+    const rootPasswordUrl = '/api/v2/instances/' + serviceId + '/maintenance/root-password' + query;
+    expect((await app.inject({ url: rootPasswordUrl, headers: operator })).statusCode).toBe(403);
+    const rootPasswordRead = await app.inject({ url: rootPasswordUrl, headers: admin });
+    expect(rootPasswordRead.statusCode).toBe(200);
+    expect(rootPasswordRead.headers['cache-control']).toBe('no-store');
+    expect(rootPasswordRead.json().item.root_password).toBe('fixture-recoverable-root-password');
+    const readAudit = database
+      .prepare(
+        "SELECT action, resource FROM audit_events WHERE action='instance-root-password-read'",
+      )
+      .get() as { action: string; resource: string };
+    expect(readAudit).toEqual({
+      action: 'instance-root-password-read',
+      resource: 'instance:' + serviceId,
+    });
+    expect(JSON.stringify(readAudit)).not.toContain('fixture-recoverable-root-password');
     latestMaintenanceContract = true;
     const releaseRequest = {
       ...command,

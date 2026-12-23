@@ -16,6 +16,7 @@ import {
   dockerAction,
   environmentChange,
   environmentSecretRevealRequest,
+  projectVariableRevealRequest,
   projectChange,
   projectNameSchema,
   projectVariableChange,
@@ -135,6 +136,9 @@ import {
   closeInstanceConsoleSession,
   setInstanceRootPassword,
   serviceManagementRequest,
+  revealDockerProjectVariable,
+  requestOpenClawAccessLink,
+  retrieveOpenClawAccessLink,
   revealServiceEnvironmentSecret,
   getInstance,
   getOperation,
@@ -756,8 +760,9 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
           live.bearer,
         );
         if (
-          operationFingerprint(document, 'POST', '/v1/instances/{instance_id}/console-sessions') !==
-          instanceMaintenanceFingerprints.createConsoleSession
+          operationFingerprint(document, 'POST', '/v1/instances/{instance_id}/console-sessions', {
+            ignoreDocumentation: true,
+          }) !== instanceMaintenanceFingerprints.createConsoleSessionCompatibility
         ) {
           rejectUpgrade(rawSocket, 409);
           return;
@@ -1804,6 +1809,112 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     }
   });
 
+  app.post('/api/v2/service-instances/:serviceId/access-link', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const params = domainServiceParamsSchema.safeParse(request.params);
+    const connectionId = connectionIdFromQuery(request);
+    const key = z.uuid().safeParse(request.headers['idempotency-key']);
+    if (!params.success || !connectionId || !key.success)
+      return error(reply, 400, 'INVALID_REQUEST', 'La solicitud de acceso no es válida.', request);
+    if (
+      !(await requireConnectionAccess(appRequest, reply, database, connectionId, true)) ||
+      !(await requireServiceAccess(appRequest, reply, connectionId, params.data.serviceId))
+    )
+      return;
+    try {
+      const item = await requestOpenClawAccessLink(
+        database,
+        config,
+        connectionId,
+        params.data.serviceId,
+        key.data,
+      );
+      database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'openclaw-access-link-request',
+          'service:' + params.data.serviceId,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      return reply.header('cache-control', 'no-store').code(202).send({ connectionId, item });
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.get(
+    '/api/v2/service-instances/:serviceId/access-link/:guestOperationId',
+    async (request, reply) => {
+      const appRequest = request as AppRequest;
+      await requireSession(appRequest, reply, database);
+      if (reply.sent) return;
+      await requireAdministrator(appRequest, reply, database);
+      if (reply.sent) return;
+      const params = z
+        .object({ serviceId: z.uuid(), guestOperationId: z.uuid() })
+        .safeParse(request.params);
+      const connectionId = connectionIdFromQuery(request);
+      if (!params.success || !connectionId)
+        return error(
+          reply,
+          400,
+          'INVALID_REQUEST',
+          'El acceso o la conexión no son válidos.',
+          request,
+        );
+      if (
+        !(await requireConnectionAccess(appRequest, reply, database, connectionId, true)) ||
+        !(await requireServiceAccess(appRequest, reply, connectionId, params.data.serviceId))
+      )
+        return;
+      try {
+        const item = await retrieveOpenClawAccessLink(
+          database,
+          config,
+          connectionId,
+          params.data.serviceId,
+          params.data.guestOperationId,
+        );
+        database
+          .prepare(
+            'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .run(
+            randomUUID(),
+            appRequest.sessionUser?.id ?? null,
+            'openclaw-access-link-retrieve',
+            'service:' + params.data.serviceId,
+            correlationId(request),
+            new Date().toISOString(),
+          );
+        return reply
+          .header('cache-control', 'no-store, max-age=0')
+          .header('pragma', 'no-cache')
+          .header('expires', '0')
+          .send({ connectionId, item });
+      } catch (cause) {
+        return remoteError(reply, request, cause);
+      }
+    },
+  );
+
   app.post('/api/v2/instances/:instanceId/applications', async (request, reply) => {
     const appRequest = request as AppRequest;
     await requireSession(appRequest, reply, database);
@@ -2108,12 +2219,13 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     'reinstallImpact',
     'reinstallOperation',
     'sshKeys',
+    'rootPassword',
     'firewall',
   ] as const) {
     app.get(
       maintenancePath +
         '/' +
-        view +
+        (view === 'rootPassword' ? 'root-password' : view) +
         (view === 'snapshotOperation' || view === 'reinstallOperation' ? '/:operationId' : ''),
       async (request, reply) => {
         const appRequest = request as AppRequest;
@@ -2136,7 +2248,20 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
           );
         const { instanceId, operationId } = params.data;
         const { connectionId, timeframe } = query.data;
-        if (!(await requireResourceAccess(appRequest, reply, database, connectionId, instanceId)))
+        if (view === 'rootPassword') {
+          await requireAdministrator(appRequest, reply, database);
+          if (reply.sent) return;
+        }
+        if (
+          !(await requireResourceAccess(
+            appRequest,
+            reply,
+            database,
+            connectionId,
+            instanceId,
+            view === 'rootPassword',
+          ))
+        )
           return;
         try {
           const item = await requestInstanceMaintenance(
@@ -2144,9 +2269,22 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
             config,
             connectionId,
             instanceId,
-            view,
+            view === 'rootPassword' ? 'getRootPassword' : view,
             { operationId, timeframe },
           );
+          if (view === 'rootPassword')
+            database
+              .prepare(
+                'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+              )
+              .run(
+                randomUUID(),
+                appRequest.sessionUser?.id ?? null,
+                'instance-root-password-read',
+                'instance:' + instanceId,
+                correlationId(request),
+                new Date().toISOString(),
+              );
           return reply.header('cache-control', 'no-store').send({ connectionId, item });
         } catch (cause) {
           return remoteError(reply, request, cause);
@@ -2635,6 +2773,85 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       }
     },
   );
+
+  for (const target of ['service', 'instance'] as const) {
+    const resourcePath =
+      '/api/v2/' +
+      (target === 'service' ? 'service-instances' : 'instances') +
+      '/:serviceId/manage/revealProjectVariable';
+    app.post(resourcePath, async (request, reply) => {
+      const appRequest = request as AppRequest;
+      await requireSession(appRequest, reply, database);
+      if (reply.sent) return;
+      if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+        return error(
+          reply,
+          403,
+          'CSRF_REJECTED',
+          'La protección CSRF rechazó la solicitud.',
+          request,
+        );
+      await requireAdministrator(appRequest, reply, database);
+      if (reply.sent) return;
+      const params = domainServiceParamsSchema.safeParse(request.params);
+      const command = projectVariableRevealRequest.safeParse(request.body);
+      const connectionId = connectionIdFromQuery(request);
+      if (!params.success || !command.success || !connectionId)
+        return error(
+          reply,
+          400,
+          'INVALID_REQUEST',
+          'Indica un proyecto y una variable válidos.',
+          request,
+        );
+      if (target === 'instance') {
+        if (
+          !(await requireResourceAccess(
+            appRequest,
+            reply,
+            database,
+            connectionId,
+            params.data.serviceId,
+            true,
+          ))
+        )
+          return;
+      } else if (
+        !(await requireConnectionAccess(appRequest, reply, database, connectionId, true)) ||
+        !(await requireServiceAccess(appRequest, reply, connectionId, params.data.serviceId))
+      )
+        return;
+      try {
+        const item = await revealDockerProjectVariable(
+          database,
+          config,
+          connectionId,
+          params.data.serviceId,
+          command.data,
+          target,
+        );
+        database
+          .prepare(
+            'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+          )
+          .run(
+            randomUUID(),
+            appRequest.sessionUser?.id ?? null,
+            'docker-project-variable-reveal',
+            target + ':' + params.data.serviceId + '/project:' + command.data.project,
+            correlationId(request),
+            new Date().toISOString(),
+          );
+        return reply
+          .header('cache-control', 'no-store, max-age=0')
+          .header('pragma', 'no-cache')
+          .header('expires', '0')
+          .send({ connectionId, item });
+      } catch (cause) {
+        return remoteError(reply, request, cause);
+      }
+    });
+  }
 
   app.get('/api/v2/service-jobs/:jobId', async (request, reply) => {
     const appRequest = request as AppRequest;

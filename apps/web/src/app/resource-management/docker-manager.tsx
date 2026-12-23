@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
+import { apiClient } from '@iacoc/api-client';
 import { statusLabel } from '../format';
 import { useManagementRead } from '../query';
 import { EnvironmentPanel } from './environment';
@@ -46,6 +47,8 @@ export function DockerPanel({
     resourceId: string;
     target: 'instance' | 'service';
     canApply: boolean;
+    canReveal?: boolean;
+    csrf?: string;
   };
   inventory?: Record<string, unknown>;
   inventoryPending: boolean;
@@ -212,48 +215,44 @@ export function DockerPanel({
 
   return (
     <>
-      <header className="docker-page-heading">
-        <div>
-          <p>Proyectos y contenedores publicados por IACP para este servidor.</p>
-        </div>
-        <div className="docker-heading-actions">
-          <button
-            className="button button-small"
-            disabled={!enabled}
-            onClick={() => void run('docker', { action: 'inventory' })}
-          >
-            Actualizar inventario
-          </button>
-          {canInstall && (
-            <button
-              className="button button-small"
-              disabled={!enabled}
-              onClick={() => {
-                if (window.confirm('¿Solicitar la instalación de Docker en este servidor Ubuntu?'))
-                  void run('docker', { action: 'install' });
-              }}
-            >
-              Instalar Docker
-            </button>
-          )}
-        </div>
-      </header>
       <section className="docker-projects-card" aria-labelledby="docker-projects-title">
         <header className="docker-card-heading">
           <div>
             <h3 id="docker-projects-title">Proyectos de Docker</h3>
-            <p>Consulta los servicios activos y administra la configuración de cada proyecto.</p>
           </div>
-          {canCreate && (
-            <details className="docker-compose-menu">
-              <summary className="button button-primary button-small">Componer⌄</summary>
-              <div>
-                <button type="button" onClick={() => setShowCreate((open) => !open)}>
-                  Crear proyecto Compose
-                </button>
-              </div>
-            </details>
-          )}
+          <div className="docker-heading-actions">
+            <button
+              className="button button-small"
+              disabled={!enabled}
+              onClick={() => void run('docker', { action: 'inventory' })}
+            >
+              Actualizar inventario
+            </button>
+            {canInstall && (
+              <button
+                className="button button-small"
+                disabled={!enabled}
+                onClick={() => {
+                  if (
+                    window.confirm('¿Solicitar la instalación de Docker en este servidor Ubuntu?')
+                  )
+                    void run('docker', { action: 'install' });
+                }}
+              >
+                Instalar Docker
+              </button>
+            )}
+            {canCreate && (
+              <details className="docker-compose-menu">
+                <summary className="button button-primary button-small">Componer⌄</summary>
+                <div>
+                  <button type="button" onClick={() => setShowCreate((open) => !open)}>
+                    Crear proyecto Compose
+                  </button>
+                </div>
+              </details>
+            )}
+          </div>
         </header>
         {showCreate && canCreate && (
           <ProjectForm
@@ -375,32 +374,34 @@ export function DockerPanel({
             </table>
           </div>
         )}
+        {inventory && (
+          <section className="docker-inventory-footnote" aria-label="Inventario de Docker">
+            <span className="docker-inventory-count">
+              {containers.length} {containers.length === 1 ? 'contenedor' : 'contenedores'}
+            </span>
+            {(['images', 'networks', 'volumes'] as const).map(
+              (kind) =>
+                Array.isArray(inventory[kind]) && (
+                  <details key={kind} className="resource-editor">
+                    <summary>
+                      {{ images: 'Imágenes', networks: 'Redes', volumes: 'Volúmenes' }[kind]} (
+                      {records(inventory[kind]).length})
+                    </summary>
+                    <ul>
+                      {records(inventory[kind]).map((entry, index) => (
+                        <li key={index}>
+                          {remoteText(entry, ['name', 'repository'])} ·{' '}
+                          {remoteText(entry, ['tag', 'driver'])}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ),
+            )}
+            <RuntimeUsage inventory={inventory} observedAt={observedAt} />
+          </section>
+        )}
       </section>
-      {inventory && (
-        <section className="docker-inventory-footnote" aria-label="Inventario de Docker">
-          <span>{containers.length} contenedores</span>
-          {(['images', 'networks', 'volumes'] as const).map(
-            (kind) =>
-              Array.isArray(inventory[kind]) && (
-                <details key={kind} className="resource-editor">
-                  <summary>
-                    {{ images: 'Imágenes', networks: 'Redes', volumes: 'Volúmenes' }[kind]} (
-                    {records(inventory[kind]).length})
-                  </summary>
-                  <ul>
-                    {records(inventory[kind]).map((entry, index) => (
-                      <li key={index}>
-                        {remoteText(entry, ['name', 'repository'])} ·{' '}
-                        {remoteText(entry, ['tag', 'driver'])}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              ),
-          )}
-          <RuntimeUsage inventory={inventory} observedAt={observedAt} />
-        </section>
-      )}
     </>
   );
 }
@@ -468,7 +469,12 @@ function ProjectInventoryRows({
           </button>
         </td>
         <td>
-          <span className="docker-project-state">{status}</span>
+          <span
+            className="docker-project-state"
+            data-running={/^(ejecutando|en ejecución|running)$/iu.test(String(status))}
+          >
+            {status}
+          </span>
         </td>
         <td>
           {accessUrl ? (
@@ -1085,13 +1091,15 @@ function ProjectWorkspace({
         <h4>Entorno del proyecto</h4>
         <p>
           Las variables se consultan y guardan por el contrato de entorno de proyectos de IACP; los
-          valores protegidos no se vuelven a revelar.
+          valores protegidos solo se muestran mediante una solicitud individual autorizada.
         </p>
         {scope ? (
           <ProjectVariables
             name={projectName}
             scope={scope}
             enabled={enabled && scope.canApply}
+            canRevealSecrets={scope.canReveal === true}
+            csrf={scope.csrf}
             run={run}
             operation={result}
           />
@@ -1420,12 +1428,16 @@ function ProjectVariables({
   enabled,
   run,
   operation,
+  canRevealSecrets,
+  csrf,
 }: {
   name: string;
   scope: NonNullable<Parameters<typeof DockerPanel>[0]['projectScope']>;
   enabled: boolean;
   run: ManagementRun;
   operation?: Record<string, unknown>;
+  canRevealSecrets?: boolean;
+  csrf?: string;
 }) {
   const query = useManagementRead(
     scope.connectionId,
@@ -1450,6 +1462,25 @@ function ProjectVariables({
           run={run}
           operation={operation}
           enabled={enabled && scope.canApply && !query.isFetching}
+          revealContractPublished={scope.canReveal === true}
+          revealScopeGranted={scope.canReveal === true}
+          canRevealSecrets={canRevealSecrets === true}
+          revealSecret={
+            scope.canReveal && csrf
+              ? async (variableName, signal) => {
+                  const { item } = await apiClient.revealDockerProjectVariable(
+                    scope.connectionId,
+                    scope.resourceId,
+                    scope.target,
+                    name,
+                    variableName,
+                    csrf,
+                    signal,
+                  );
+                  return item.value;
+                }
+              : undefined
+          }
         />
       )}
     </details>

@@ -5,6 +5,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { router } from './router';
 import './app.css';
 import './portal.css';
+import './hpanel.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {

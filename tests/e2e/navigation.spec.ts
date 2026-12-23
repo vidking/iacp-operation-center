@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const session = {
   authenticated: true,
@@ -21,6 +21,12 @@ const lifecycleContract = {
     },
   },
 };
+
+/** En móvil el menú contextual se pliega tras cada elección. */
+async function openContextNav(page: Page) {
+  const toggle = page.getByRole('button', { name: 'Mostrar navegación del VPS' });
+  if (await toggle.isVisible()) await toggle.click();
+}
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/api/v2/session', (route) => route.fulfill({ json: session }));
@@ -178,6 +184,205 @@ test('captura el shell responsive con datos de prueba identificados', async ({
     path: testInfo.outputPath('portal-home-populated-fixture.png'),
     fullPage: true,
   });
+});
+
+test('presenta el resumen del VPS con aplicaciones y acciones en contexto', async ({
+  page,
+}, testInfo) => {
+  const connectionId = 'resource-summary-fixture-connection';
+  const instanceId = 'resource-summary-fixture-vps';
+  const serviceId = 'resource-summary-fixture-service';
+  const connection = {
+    id: connectionId,
+    name: 'Laboratorio de interfaz',
+    endpoint: 'https://dev.fixture.invalid',
+    kind: 'controlplane-v2',
+    status: 'active-partial',
+    scopeConfirmed: true,
+    mode: 'LIVE',
+    active: true,
+    tenantId: 'fixture-tenant',
+    tenantPublished: true,
+    credentialVersion: 1,
+  };
+  const instance = {
+    instance_id: instanceId,
+    name: 'qa-kvm-referencia',
+    status: 'ready',
+    power_state: 'running',
+    vmid: 42002,
+    plan_id: 'kvm-2',
+    image_id: 'ubuntu-2404',
+    image: 'Ubuntu 24.04',
+    spec: { vcpus: 2, memory_mb: 4096, disk_gb: 100 },
+    network_allocation: { status: 'allocated', address: '192.0.2.42' },
+    access: { username: 'root', ssh_authenticated: true },
+  };
+  const application = {
+    service_id: serviceId,
+    instance_id: instanceId,
+    application_id: 'n8n',
+    display_name: 'Automatización',
+    name: 'Automatización',
+    status: 'ready',
+    normalized_status: 'ready',
+    container_count: 1,
+    publication: { fqdn: 'automation.fixture.invalid' },
+    access_url: 'https://automation.fixture.invalid',
+  };
+
+  await page.route('**/api/v2/**', (route) =>
+    route.fulfill({
+      json: { item: {}, items: [], page: { total: 0, limit: 100, offset: 0, nextOffset: null } },
+    }),
+  );
+  await page.route('**/api/v2/session', (route) => route.fulfill({ json: session }));
+  await page.route('**/api/v2/settings**', (route) =>
+    route.fulfill({ json: { theme: 'light', fontScale: 'normal' } }),
+  );
+  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
+  await page.route('**/api/v2/instances/resource-summary-fixture-vps?**', (route) =>
+    route.fulfill({ json: { item: instance } }),
+  );
+  await page.route('**/api/v2/instances/resource-summary-fixture-vps/power?**', (route) =>
+    route.fulfill({ json: { item: { power_state: 'running', mutations_available: true } } }),
+  );
+  await page.route('**/api/v2/instances/resource-summary-fixture-vps/network?**', (route) =>
+    route.fulfill({
+      json: {
+        item: {
+          status: 'published',
+          remote_status: 'observed',
+          observed_ipv4: ['192.0.2.42'],
+          observed_at: '2026-12-22T18:00:00Z',
+        },
+      },
+    }),
+  );
+  await page.route(
+    '**/api/v2/instances/resource-summary-fixture-vps/maintenance/capabilities?**',
+    (route) => route.fulfill({ json: { item: { metrics: true } } }),
+  );
+  await page.route(
+    '**/api/v2/instances/resource-summary-fixture-vps/maintenance/metrics?**',
+    (route) =>
+      route.fulfill({
+        json: {
+          item: {
+            current: {
+              cpu_percent: 12,
+              memory_used_bytes: 1073741824,
+              memory_total_bytes: 4294967296,
+              root_filesystem_used_bytes: 21474836480,
+              root_filesystem_size_bytes: 107374182400,
+              network_in_bytes: 12_000_000_000,
+              network_out_bytes: 8_000_000_000,
+            },
+          },
+        },
+      }),
+  );
+  await page.route('**/api/v2/service-instances?**', (route) =>
+    route.fulfill({
+      json: { items: [application], page: { total: 1, limit: 100, offset: 0, nextOffset: null } },
+    }),
+  );
+  await page.route('**/api/v2/service-instances/resource-summary-fixture-service?**', (route) =>
+    route.fulfill({ json: { item: application } }),
+  );
+  await page.route(
+    '**/api/v2/service-instances/resource-summary-fixture-service/provisioning?**',
+    (route) => route.fulfill({ json: { item: {} } }),
+  );
+  await page.route(
+    '**/api/v2/service-instances/resource-summary-fixture-service/manage/management?**',
+    (route) =>
+      route.fulfill({
+        json: {
+          item: {
+            mode: 'managed',
+            available: true,
+            scope: ['console-vps'],
+            capabilities: {},
+            actions: [],
+          },
+        },
+      }),
+  );
+  await page.route('**/api/v2/openapi?**', (route) =>
+    route.fulfill({
+      json: {
+        document: {
+          paths: {
+            '/v1/instances/{instance_id}': { delete: {} },
+            '/v1/instances/{instance_id}/power/start': { post: {} },
+            '/v1/instances/{instance_id}/power/shutdown': { post: {} },
+            '/v1/instances/{instance_id}/power/reboot': { post: {} },
+            '/v1/instances/{instance_id}/console-sessions': { post: {} },
+          },
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v2/plans?**', (route) =>
+    route.fulfill({ json: { items: [{ plan_id: 'kvm-2', name: 'KVM 2', vcpus: 2 }] } }),
+  );
+  await page.route('**/api/v2/images?**', (route) =>
+    route.fulfill({ json: { items: [{ image_id: 'ubuntu-2404', display_name: 'Ubuntu 24.04' }] } }),
+  );
+  await page.addInitScript(() => window.localStorage.setItem('iacoc-v2-theme', 'light'));
+
+  await page.goto(
+    `/app/resources/instance/${instanceId}?connection=${connectionId}&section=Overview`,
+  );
+  await expect(page.getByRole('navigation', { name: 'Navegación del VPS' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Resumen', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mis aplicaciones' })).toBeVisible();
+  await expect(page.getByText('Automatización', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Abrir app/ })).toHaveAttribute(
+    'href',
+    'https://automation.fixture.invalid',
+  );
+  await expect(page.getByRole('region', { name: 'Servidor', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Más acciones de energía' }).click();
+  await expect(page.getByRole('button', { name: 'Apagar' })).toBeVisible();
+  const startAction = page.getByRole('button', { name: 'Encender' });
+  await expect(startAction).toBeDisabled();
+  await expect(startAction).toHaveCSS('opacity', '0.76');
+  const disabledActionBackground = await startAction.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  const metricSurfaceBackground = await page
+    .locator('.portal-usage-grid > div')
+    .first()
+    .evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(disabledActionBackground).toBe(metricSurfaceBackground);
+  const columns = await page
+    .locator('.portal-resource-app-grid')
+    .evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
+  expect(columns).toBe(testInfo.project.name === 'mobile' ? 1 : 2);
+  const appGridWidth = await page
+    .locator('.portal-resource-app-grid')
+    .evaluate((element) => element.getBoundingClientRect().width);
+  const applicationSectionWidth = await page
+    .locator('.portal-resource-apps')
+    .evaluate((element) => element.getBoundingClientRect().width);
+  expect(appGridWidth / applicationSectionWidth).toBeGreaterThan(0.95);
+
+  if (testInfo.project.name === 'desktop') {
+    await page.screenshot({
+      path: testInfo.outputPath('vps-summary-light-fixture.png'),
+      fullPage: true,
+    });
+    await page.locator('.profile-menu summary').click();
+    await page.getByRole('button', { name: /modo (claro|oscuro)/i }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'graphite');
+    await page.locator('.profile-menu summary').click();
+    await page.screenshot({
+      path: testInfo.outputPath('vps-summary-dark-fixture.png'),
+      fullPage: true,
+    });
+  }
 });
 
 test('abre el ciclo de vida de una instancia con IP y acceso publicados', async ({
@@ -1419,9 +1624,11 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     active: true,
     status: 'active-partial',
     name: 'DEV fixture',
+    endpoint: 'https://dev.fixture.invalid',
   };
   const service = {
     service_id: 'qa-resource',
+    instance_id: 'qa-resource-instance',
     name: 'Automation Lab',
     application_id: 'n8n',
     status: 'ready',
@@ -1469,8 +1676,80 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     return route.fulfill({ status: 400, json: { code: 'INSTANCE_ID_REQUIRED' } });
   });
   await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
+  await page.route('**/api/v2/instances/qa-resource-instance?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: {
+          instance_id: 'qa-resource-instance',
+          name: 'qa-automation-vps',
+          status: 'ready',
+          normalized_status: 'ready',
+          vmid: 42003,
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v2/instances/qa-resource-instance/power?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: { power_state: 'running', mutations_available: true },
+      },
+    }),
+  );
+  await page.route('**/api/v2/instances/qa-resource-instance/network?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: { status: 'published', observed_ipv4: ['192.0.2.43'] },
+      },
+    }),
+  );
+  await page.route(
+    '**/api/v2/instances/qa-resource-instance/maintenance/capabilities?**',
+    (route) => route.fulfill({ json: { connectionId: connection.id, item: { metrics: false } } }),
+  );
+  await page.route('**/api/v2/plans?**', (route) =>
+    route.fulfill({
+      json: { items: [], page: { total: 0, limit: 100, offset: 0, nextOffset: null } },
+    }),
+  );
+  await page.route('**/api/v2/images?**', (route) =>
+    route.fulfill({
+      json: { items: [], page: { total: 0, limit: 100, offset: 0, nextOffset: null } },
+    }),
+  );
+  await page.route('**/api/v2/service-instances?**', (route) =>
+    route.fulfill({
+      json: { items: [service], page: { total: 1, limit: 100, offset: 0, nextOffset: null } },
+    }),
+  );
+  await page.route('**/api/v2/openapi?**', (route) =>
+    route.fulfill({
+      json: {
+        document: {
+          paths: {
+            '/v1/instances/{instance_id}': { delete: {} },
+            '/v1/instances/{instance_id}/power/start': { post: {} },
+            '/v1/instances/{instance_id}/power/shutdown': { post: {} },
+            '/v1/instances/{instance_id}/power/reboot': { post: {} },
+            '/v1/instances/{instance_id}/console-sessions': { post: {} },
+          },
+        },
+      },
+    }),
+  );
   await page.route('**/api/v2/service-instances/qa-resource?**', (route) =>
     route.fulfill({ json: { connectionId: connection.id, item: service } }),
+  );
+  await page.route('**/api/v2/service-instances/qa-resource/delegations?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: { delegations: [], capabilities: {} },
+      },
+    }),
   );
   await page.route('**/api/v2/service-instances/qa-resource/manage/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -1670,22 +1949,47 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
 
   await page.goto('/app/resources/service/qa-resource?connection=' + connection.id);
   await expect(page.getByRole('heading', { name: 'Automation Lab', level: 1 })).toBeVisible();
-  await expect(page.getByText('IACP administra las operaciones publicadas')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mis aplicaciones' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reiniciar' })).toBeEnabled();
   expect(emptyInstanceMaintenanceRequests).toBe(0);
   await page.screenshot({
     path: testInfo.outputPath('resource-overview-fixture.png'),
   });
   const nav = page.getByRole('navigation', { name: 'Navegación del VPS' });
+  const mobileNavToggle = nav.getByRole('button', { name: /navegación del VPS/i });
+  if (await mobileNavToggle.isVisible()) {
+    await mobileNavToggle.click();
+    await expect(mobileNavToggle).toHaveAttribute('aria-expanded', 'true');
+  }
+  const openMobileNav = async () => {
+    if (
+      (await mobileNavToggle.isVisible()) &&
+      (await mobileNavToggle.getAttribute('aria-expanded')) !== 'true'
+    ) {
+      await mobileNavToggle.click();
+    }
+  };
+  const clickNavLink = async (name: string) => {
+    await openMobileNav();
+    await nav.getByRole('link', { name, exact: true }).click();
+  };
   const expandGroup = async (title: string) => {
+    await openMobileNav();
     const group = nav.locator('details').filter({ hasText: title });
     if (!(await group.evaluate((node) => (node as HTMLDetailsElement).open))) {
       await group.locator('summary').click();
     }
   };
   await expandGroup('Administrador de Docker');
-  await nav.getByRole('link', { name: 'Proyectos Docker' }).click();
+  await clickNavLink('Proyectos');
+  await expect(page.getByRole('link', { name: 'Consola web' })).toBeVisible();
+  if (await mobileNavToggle.isVisible())
+    await expect(mobileNavToggle).toHaveAttribute('aria-expanded', 'false');
   const projectsTable = page.getByRole('table', { name: 'Proyectos de Docker' });
   await expect(projectsTable.getByText('1 contenedor', { exact: false })).toBeVisible();
+  const dockerInventory = page.getByRole('region', { name: 'Inventario de Docker' });
+  await expect(dockerInventory.getByText('1 contenedor', { exact: true })).toBeVisible();
+  await expect(dockerInventory).not.toContainText('1 contenedores');
   await page.screenshot({
     path: testInfo.outputPath('docker-manager-fixture.png'),
   });
@@ -1850,7 +2154,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.getByRole('button', { name: 'Actualizar inventario' }).click();
   await expect(projectsTable.getByText('1 contenedor', { exact: false })).toBeVisible();
   await expandGroup('Sistema operativo y software');
-  await nav.getByRole('link', { name: 'Variables y secretos' }).click();
+  await clickNavLink('Variables y secretos');
   await expect(page.getByText('APP_TOKEN')).toBeVisible();
   await page.getByRole('button', { name: 'N8N_LOG_LEVEL' }).click();
   await expect(page.getByRole('option', { name: 'debug' })).toBeAttached();
@@ -1871,20 +2175,20 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
         'Application Settings': 'Configuración de la aplicación',
         'Domains & TLS': 'Dominios y TLS',
         Logs: 'Registros',
-        Monitoring: 'Monitorización',
-        Security: 'Seguridad',
-        Activity: 'Actividad',
+        Monitoring: 'Uso del servidor',
+        Security: 'Firewall',
+        Activity: 'Últimas acciones',
       }[section] ?? section;
     const group =
       section === 'Application Settings' || section === 'Logs'
         ? 'Sistema operativo y software'
         : section === 'Domains & TLS' || section === 'Security'
-          ? 'Seguridad y dominios'
+          ? 'Seguridad'
           : section === 'Monitoring' || section === 'Activity'
-            ? 'Protección y monitorización'
+            ? 'Respaldos y monitorización'
             : undefined;
     if (group) await expandGroup(group);
-    await nav.getByRole('link', { name: label }).click();
+    await clickNavLink(label);
     const expectedHeading = section === 'Application Settings' ? 'Administración de n8n' : label;
     await expect(page.getByRole('heading', { name: expectedHeading, exact: true })).toBeVisible();
     if (section === 'Application Settings') {
@@ -1933,14 +2237,14 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
       fullPage: true,
     });
   }
-  await expandGroup('Seguridad y dominios');
-  await nav.getByRole('link', { name: 'Seguridad' }).click();
+  await expandGroup('Seguridad');
+  await nav.getByRole('link', { name: 'Firewall' }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Traspasar administración al propietario' }).click();
   await expect(
     page.getByText('IACP confirmó el traspaso a administración del propietario.'),
   ).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Proyectos Docker' })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'Proyectos', exact: true })).toHaveCount(0);
   await page.goto(
     '/app/resources/service/qa-resource?connection=' + connection.id + '&section=Docker%20Manager',
   );
@@ -2099,6 +2403,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(page.getByRole('heading', { name: 'KVM Context Lab', level: 1 })).toBeVisible();
   const resourceNav = page.getByRole('navigation', { name: 'Navegación del VPS' });
   const expandResourceGroup = async (title: string) => {
+    await openContextNav(page);
     const group = resourceNav.locator('details').filter({ hasText: title });
     if (!(await group.evaluate((node) => (node as HTMLDetailsElement).open))) {
       await group.locator('summary').click();
@@ -2111,11 +2416,12 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
 
   await expandResourceGroup('Sistema operativo y software');
   await expect(page.getByRole('link', { name: 'Configuración de la aplicación' })).toBeVisible();
-  await expandResourceGroup('Seguridad y dominios');
+  await expandResourceGroup('Seguridad');
   await expect(page.getByRole('link', { name: 'Dominios y TLS' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Proyectos Docker' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Proyectos', exact: true })).toHaveCount(0);
 
   await expandResourceGroup('Ajustes');
+  await openContextNav(page);
   await page.getByRole('link', { name: 'Infraestructura', exact: true }).click();
   const facts = page.locator('.resource-facts').first();
   await expect(facts).toContainText('Ubuntu 24.04 LTS');
@@ -2124,6 +2430,8 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(facts).toContainText('8192');
   await expect(facts).toContainText('100');
 
+  await expandResourceGroup('Seguridad');
+  await openContextNav(page);
   await page.getByRole('link', { name: 'Dominios y TLS', exact: true }).click();
   await expect(page.getByLabel('Estado de la publicación')).toContainText(
     'hermes-context.example.test',
@@ -2131,6 +2439,8 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(page.getByLabel('Estado de la publicación')).toContainText('TLS');
   await expect(page.getByText(/no acredita acceso seguro listo/i)).toBeVisible();
 
+  await expandResourceGroup('Sistema operativo y software');
+  await openContextNav(page);
   await page.getByRole('link', { name: 'Configuración de la aplicación', exact: true }).click();
   const agentPanel = page.getByRole('region', { name: 'Agente de IA' });
   await expect(agentPanel).toContainText('En recuperación');
@@ -2142,7 +2452,8 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(page.getByText(/Este recurso es autoadministrado/i)).toBeVisible();
 
   await expandResourceGroup('Ajustes');
-  await page.getByRole('link', { name: 'Acceso SSH', exact: true }).click();
+  await openContextNav(page);
+  await page.getByRole('link', { name: 'Claves SSH', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Claves SSH de root' })).toBeVisible();
   await expect(page.getByText(/La gestión de claves SSH no está autorizada/i)).toBeVisible();
   await page.getByText('Detalles técnicos').click();
@@ -2162,7 +2473,13 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await page.route('**/api/v2/operations/fixture-destroy?**', (route) =>
     route.fulfill({ json: { connectionId, item: { status: 'succeeded' } } }),
   );
+  await openContextNav(page);
+  await page
+    .getByRole('navigation', { name: 'Navegación del VPS' })
+    .getByRole('link', { name: 'Resumen', exact: true })
+    .click();
   const instanceActions = page.getByRole('region', { name: 'Acciones principales del VPS' });
+  await instanceActions.getByRole('button', { name: 'Más acciones de energía' }).click();
   await expect(
     instanceActions.getByRole('button', { name: 'Encender', exact: true }),
   ).toBeEnabled();
@@ -2175,6 +2492,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   );
   const applicationActions = page.getByRole('region', { name: 'Acciones principales del VPS' });
   await expect(applicationActions).toContainText('KVM Context Lab');
+  await applicationActions.getByRole('button', { name: 'Más acciones de energía' }).click();
   const remove = applicationActions.getByRole('button', { name: 'Eliminar VPS', exact: true });
   await expect(remove).toBeEnabled();
   await remove.click();
@@ -2246,6 +2564,7 @@ test('controla energía desde el workspace de KVM y sigue la operación de IACP'
   await page.route('**/api/v2/openapi?**', (route) => route.fulfill({ json: lifecycleContract }));
   await page.goto('/app/resources/instance/' + instanceId + '?connection=' + connection.id);
   const power = page.getByRole('region', { name: 'Acciones principales del VPS' });
+  await power.getByRole('button', { name: 'Más acciones de energía' }).click();
   await expect(power.getByRole('button', { name: 'Apagar' })).toBeDisabled();
   page.once('dialog', (dialog) => dialog.accept());
   await power.getByRole('button', { name: 'Encender' }).click();
@@ -2491,10 +2810,12 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   const resourceNav = page.getByRole('navigation', { name: 'Navegación del VPS' });
   await expect(resourceNav.locator('details[open]')).toHaveCount(1);
   await expect(resourceNav.locator('details[open] summary')).toContainText(
-    'Protección y monitorización',
+    'Respaldos y monitorización',
   );
+  await openContextNav(page);
   await resourceNav.getByRole('link', { name: 'Resumen' }).click();
   await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible();
+  await openContextNav(page);
   await expect(resourceNav.getByRole('link', { name: 'Resumen' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -2509,6 +2830,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   const serverRegion = page.getByRole('region', { name: 'Servidor', exact: true });
   await expect(serverRegion).toBeVisible();
   const serverInfo = serverRegion.getByRole('region', { name: 'Información del servidor' });
+  await serverRegion.getByText('Más información del servidor').click();
   await expect(serverInfo.locator('.resource-facts')).toBeVisible();
   const topActions = page.getByRole('region', { name: 'Acciones principales del VPS' });
   await expect(topActions.getByRole('button', { name: 'Terminal' })).toBeDisabled();
@@ -2525,21 +2847,29 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'light'));
   await page.screenshot({ path: testInfo.outputPath('rc22-vps-overview-light-fixture.png') });
   await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
-  await resourceNav.getByRole('link', { name: 'Monitorización' }).click();
+  await openContextNav(page);
+  await resourceNav
+    .locator('details')
+    .filter({ hasText: 'Respaldos y monitorización' })
+    .locator('summary')
+    .click();
+  await openContextNav(page);
+  await resourceNav.getByRole('link', { name: 'Uso del servidor' }).click();
   await expect(resourceNav.locator('details[open] summary')).toContainText(
-    'Protección y monitorización',
+    'Respaldos y monitorización',
   );
   await expect(metrics.getByLabel('Intervalo')).toBeVisible();
 
-  await metrics.getByLabel('Intervalo').selectOption('day');
+  await metrics.getByRole('button', { name: 'Últimas 24 horas' }).click();
   await expect(
     metrics.getByText('IACP no publicó muestras históricas', { exact: false }),
   ).toBeVisible();
-  await metrics.getByLabel('Intervalo').selectOption('month');
+  await metrics.getByRole('button', { name: 'Mes pasado' }).click();
   await expect(metrics.getByRole('alert')).toHaveText('METRICS_HYPERVISOR_UNAVAILABLE');
   await expect(metrics.getByText('80 GB')).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'Snapshots' }).click();
+  await openContextNav(page);
+  await page.getByRole('link', { name: 'Snapshots y respaldos' }).click();
   const snapshots = page.getByRole('region', { name: 'Snapshots de la KVM' });
   await expect(snapshots).toBeVisible();
   await snapshots.getByLabel('Descripción').fill(snapshot.description);
@@ -2557,15 +2887,18 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   page.once('dialog', (dialog) => dialog.accept());
   await snapshots.getByRole('button', { name: 'Eliminar snapshot' }).click();
   await expect(snapshots.getByText('IACP no reporta snapshots', { exact: false })).toBeVisible();
-  await page.getByRole('link', { name: 'Backups', exact: true }).click();
+  await openContextNav(page);
+  await page.getByRole('link', { name: 'Snapshots y respaldos' }).click();
   await expect(page.getByRole('region', { name: 'Copias de seguridad' })).toContainText(
     'Fuera del alcance actual',
   );
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     .toBe(true);
+  await openContextNav(page);
   await resourceNav.locator('details').filter({ hasText: 'Ajustes' }).locator('summary').click();
-  await page.getByRole('link', { name: 'Acceso SSH' }).click();
+  await openContextNav(page);
+  await page.getByRole('link', { name: 'Claves SSH' }).click();
   const sshKeys = page.getByRole('region', { name: 'Claves SSH de root' });
   await expect(page.getByRole('region', { name: 'Acceso al invitado' })).toContainText(
     'Última comprobación de QEMU Guest Agent',
@@ -2580,14 +2913,14 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   page.once('dialog', (dialog) => dialog.accept());
   await sshKeys.getByRole('button', { name: 'Retirar clave' }).click();
   await expect(sshKeys.getByText('IACP no reporta claves autorizadas.')).toBeVisible();
+  await openContextNav(page);
   await resourceNav
     .locator('details')
     .filter({ has: page.locator('summary').filter({ hasText: 'Sistema operativo y software' }) })
     .locator('summary')
     .click();
-  await resourceNav
-    .getByRole('link', { name: 'Sistema operativo y software', exact: true })
-    .click();
+  await openContextNav(page);
+  await resourceNav.getByRole('link', { name: 'Sistema operativo', exact: true }).click();
   const software = page.getByRole('region', { name: 'Operaciones de sistema y software' });
   await expect(software).toContainText('IACP no publica una operación compatible de reinstalación');
   await expect(

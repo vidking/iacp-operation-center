@@ -27,6 +27,7 @@ export const instanceMaintenanceRoutes = {
   createConsoleSession: ['POST', base + '/console-sessions'],
   consoleSession: ['GET', base + '/console-sessions/{session_id}'],
   closeConsoleSession: ['DELETE', base + '/console-sessions/{session_id}'],
+  getRootPassword: ['GET', base + '/root-password'],
   setRootPassword: ['PUT', base + '/root-password'],
 } as const;
 
@@ -84,6 +85,18 @@ export const rootPasswordEvidence = z.object({
   ssh_permit_root_login: z.string().nullable(),
   root_locked: z.boolean().nullable(),
 });
+export const rootPasswordReadEvidence = z
+  .object({
+    instance_id: z.string().min(1),
+    user: z.literal('root'),
+    root_password: z.string().min(1).nullable(),
+    root_password_known: z.boolean(),
+    updated_at: z.string().nullable(),
+  })
+  .strict()
+  .refine((value) => value.root_password_known === (value.root_password !== null), {
+    message: 'La evidencia de custodia de la contraseña root es inconsistente.',
+  });
 export const instancePolicy = z.object({
   instance_id: z.uuid(),
   provisioning_status: z.string(),

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiClient } from '@iacoc/api-client';
-import { Power, PowerOff, RefreshCw, Trash2 } from 'lucide-react';
+import { Power, PowerOff, RefreshCw, ChevronDown, Trash2 } from 'lucide-react';
 import { DetailModal } from '../components';
 import { InstanceConsole } from './instance-console';
 import { statusLabel } from '../format';
@@ -9,7 +9,6 @@ import { findRemoteIdentifier, remoteText } from '../provisioning/model';
 import {
   useInstance,
   useInstancePower,
-  useManagementRead,
   useOpenApiDocument,
   useOperation,
   useServiceInstancesForInstance,
@@ -52,26 +51,13 @@ export function InstancePowerActions({
   const power = useInstancePower(connectionId, instanceId, connectionAllowed);
   const contract = useOpenApiDocument(connectionId, connectionAllowed);
   const related = useServiceInstancesForInstance(connectionId, instanceId, connectionAllowed);
-  // The console contract authorizes the host via its active application, when present.
-  const consoleServices = (related.isError ? [] : (related.data ?? [])).filter(
-    (item) => !['deleted', 'cancelled'].includes(String(item.status ?? '').toLowerCase()),
-  );
-  const consoleServiceId =
-    consoleServices.length === 1 && typeof consoleServices[0]?.service_id === 'string'
-      ? consoleServices[0].service_id
-      : '';
-  const consolePolicy = useManagementRead(
-    connectionId,
-    consoleServiceId,
-    'management',
-    connectionAllowed && Boolean(csrf && consoleServiceId),
-  );
   const [operationId, setOperationId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pendingAction, setPendingAction] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [confirmName, setConfirmName] = useState('');
   const [uncertain, setUncertain] = useState(false);
   const operation = useOperation(connectionId, operationId, Boolean(operationId));
@@ -173,7 +159,6 @@ export function InstancePowerActions({
       : undefined;
   let terminalReason = permissionReason ?? contractReason;
   if (!terminalReason) {
-    const policy = consolePolicy.isError ? undefined : consolePolicy.data?.item;
     if (!consolePublished)
       terminalReason = 'IACP no publica sesiones de consola compatibles para esta conexión.';
     else if (!lifecycleReady)
@@ -183,16 +168,6 @@ export function InstancePowerActions({
     else if (power.isError) terminalReason = 'No se pudo verificar el estado del VPS.';
     else if (powerState !== 'running')
       terminalReason = 'Enciende el VPS antes de abrir la consola web.';
-    else if (related.isPending || (consoleServiceId && consolePolicy.isPending))
-      terminalReason = 'Consultando el alcance de consola del VPS.';
-    else if (related.isError || consoleServices.length > 1 || (consoleServices.length && !policy))
-      terminalReason = 'No se pudo verificar qué servicio autoriza la consola del VPS.';
-    else if (policy && policy.mode !== 'managed')
-      terminalReason = 'IACP no concede administración del VPS mediante este servicio.';
-    else if (policy && !Array.isArray(policy.scope))
-      terminalReason = 'IACP no publicó el alcance efectivo de la consola del VPS.';
-    else if (Array.isArray(policy?.scope) && !policy.scope.includes('console-vps'))
-      terminalReason = 'El alcance concedido a este servicio no incluye la consola del VPS.';
   }
 
   async function requestPower(action: (typeof powerActions)[number]) {
@@ -323,7 +298,18 @@ export function InstancePowerActions({
                 : 'Estado de energía sin verificar'}
           </span>
         </div>
-        <div className="resource-action-buttons">
+        <div className="resource-action-buttons" data-menu-open={menuOpen}>
+          {className === 'portal-overview-actions' && (
+            <button
+              type="button"
+              className="button button-small hp-power-toggle"
+              aria-label="Más acciones de energía"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <ChevronDown size={15} aria-hidden="true" />
+            </button>
+          )}
           {powerActions.map((action) => {
             const Icon = action.icon;
             const unavailableReason =
@@ -345,6 +331,7 @@ export function InstancePowerActions({
             return (
               <span
                 className="resource-power-action"
+                data-action={action.name}
                 key={action.name}
                 tabIndex={reason ? 0 : -1}
                 role={reason ? 'group' : undefined}

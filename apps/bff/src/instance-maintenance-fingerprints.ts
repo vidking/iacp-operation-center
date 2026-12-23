@@ -19,8 +19,11 @@ export const instanceMaintenanceFingerprints = {
   reinstallOperation: '1c1cbffe812a649cea08482fe83b9c0ed4162e78501a5c50cceefb361598655a',
   consoleSessions: 'f0b8d465ce5c36404db48e0d86a74e08384ef945298b22ca24d97c2aa4da09d7',
   createConsoleSession: '18ba1ac611177d03f3dd55275337d7e7fb0710aa5d544de1aa1b67f6eabcccea',
+  createConsoleSessionCompatibility:
+    '767836234437796d5abb9e88e2ca771f8694f5c7de2683c6377d8ebe5ddd0472',
   consoleSession: 'ef4ec7f530cc9e0c7c2a3dc06967631b843ec5c4bac6f7b0c4ba06a62b85f991',
   closeConsoleSession: '1bac20db94495cde5b5673f35869a5d6fa0ee05c2d2b95ececbdeeb8b6f90b8b',
+  getRootPassword: 'b80eac6dcc58255a6ba571c9bc753b7ac59cc2db7a9323fbbe7d22131f5ba51a',
   setRootPassword: '2d8245f316365556fd06dc50b9d505f082274825c13fde20a28a4c314967a891',
 } as const;
 

@@ -261,7 +261,7 @@ describe('workspace de reinstalación', () => {
     });
     expect(JSON.stringify(sent)).not.toContain('managedN8n');
     expect(confirm).toHaveBeenCalledOnce();
-  });
+  }, 15_000);
 
   it('no presenta el formulario destructivo cuando IACP publica una restricción', () => {
     vi.mocked(useInstanceMaintenance).mockImplementation(

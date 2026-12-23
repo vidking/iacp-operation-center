@@ -518,10 +518,11 @@ export function EnvironmentPanel({
                     </td>
                     <td>
                       <div className="managed-row-actions">
-                        {!projectName &&
-                          sensitive &&
+                        {sensitive &&
                           item?.sensitive === true &&
                           !change &&
+                          revealContractPublished &&
+                          revealScopeGranted &&
                           canRevealSecrets &&
                           revealSecret && (
                             <button

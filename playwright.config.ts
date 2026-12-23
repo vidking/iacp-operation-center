@@ -16,8 +16,11 @@ export default defineConfig({
     },
   },
   webServer: {
+    // validate.sh ya compila la web; IACOC_E2E_REUSE_BUILD=1 evita reconstruirla.
     command:
-      'npm run build --workspace @iacoc/web && npm run preview --workspace @iacoc/web -- --host 0.0.0.0 --port 5174',
+      process.env.IACOC_E2E_REUSE_BUILD === '1'
+        ? 'npm run preview --workspace @iacoc/web -- --host 0.0.0.0 --port 5174'
+        : 'npm run build --workspace @iacoc/web && npm run preview --workspace @iacoc/web -- --host 0.0.0.0 --port 5174',
     url: 'http://127.0.0.1:5174',
     reuseExistingServer: false,
     timeout: 120_000,
@@ -70,6 +73,11 @@ export default defineConfig({
     {
       name: 'campaigns',
       testMatch: /test-campaigns\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+    },
+    {
+      name: 'websocket-transport',
+      testMatch: /vite-websocket-transport\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
     },
   ],

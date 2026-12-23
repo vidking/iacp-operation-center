@@ -194,6 +194,8 @@ it('ignora una revelación que llega después de revocar la autorización', asyn
     },
     run,
     enabled: false,
+    revealContractPublished: true,
+    revealScopeGranted: true,
     revealSecret,
   };
   const { rerender } = render(<EnvironmentPanel {...props} canRevealSecrets />);

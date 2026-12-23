@@ -183,8 +183,8 @@ function ProfileMenu() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [theme, setTheme] = useState<'light' | 'graphite'>(() => {
-    if (typeof window === 'undefined') return 'graphite';
-    return (window.localStorage.getItem('iacoc-v2-theme') as 'light' | 'graphite') ?? 'graphite';
+    if (typeof window === 'undefined') return 'light';
+    return (window.localStorage.getItem('iacoc-v2-theme') as 'light' | 'graphite') ?? 'light';
   });
 
   useEffect(() => {

@@ -480,6 +480,22 @@ export interface paths {
     patch: operations['updateInstanceDockerEnvironment'];
     trace?: never;
   };
+  '/v1/instances/{instance_id}/docker/projects/{name}/environment/{variable}/reveal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['revealInstanceDockerVariable'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/instances/{instance_id}/docker/projects/validate': {
     parameters: {
       query?: never;
@@ -727,7 +743,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    get: operations['getInstanceRootPassword'];
     put: operations['setInstanceRootPassword'];
     post?: never;
     delete?: never;
@@ -1024,6 +1040,38 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/v1/service-instances/{service_id}/access-link': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations['create_access_link_v1_service_instances__service_id__access_link_post'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/access-link/{guest_operation_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['read_access_link_v1_service_instances__service_id__access_link__guest_operation_id__get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/v1/service-instances/{service_id}/application/removal': {
     parameters: {
       query?: never;
@@ -1198,6 +1246,22 @@ export interface paths {
     options?: never;
     head?: never;
     patch: operations['docker_project_environment_v1_service_instances__service_id__docker_projects__name__environment_patch'];
+    trace?: never;
+  };
+  '/v1/service-instances/{service_id}/docker/projects/{name}/environment/{variable}/reveal': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations['docker_project_reveal_v1_service_instances__service_id__docker_projects__name__environment__variable__reveal_get'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/v1/service-instances/{service_id}/docker/projects/validate': {
@@ -4543,6 +4607,37 @@ export interface operations {
       };
     };
   };
+  revealInstanceDockerVariable: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+        name: string;
+        variable: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   validateInstanceDockerProject: {
     parameters: {
       query?: never;
@@ -5217,6 +5312,35 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['MaintenanceError'];
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  getInstanceRootPassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        instance_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
         };
       };
       422: {
@@ -5924,6 +6048,67 @@ export interface operations {
       };
     };
   };
+  create_access_link_v1_service_instances__service_id__access_link_post: {
+    parameters: {
+      query?: never;
+      header?: {
+        'idempotency-key'?: string | null;
+      };
+      path: {
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  read_access_link_v1_service_instances__service_id__access_link__guest_operation_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        guest_operation_id: string;
+        service_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
   application_removal_impact_v1_service_instances__service_id__application_removal_get: {
     parameters: {
       query?: never;
@@ -6426,6 +6611,37 @@ export interface operations {
     };
     responses: {
       202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': unknown;
+        };
+      };
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  docker_project_reveal_v1_service_instances__service_id__docker_projects__name__environment__variable__reveal_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        name: string;
+        service_id: string;
+        variable: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
         headers: {
           [name: string]: unknown;
         };

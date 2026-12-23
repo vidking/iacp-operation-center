@@ -43,3 +43,41 @@ it('envía y limpia la contraseña de root generada después de confirmación ex
     change.mockRestore();
   }
 });
+
+it('consulta la última contraseña recuperable y permite mostrarla u ocultarla', async () => {
+  const read = vi.spyOn(apiClient, 'getInstanceRootPassword').mockResolvedValue({
+    connectionId: 'dev',
+    item: {
+      instance_id: 'fixture-vps',
+      user: 'root',
+      root_password: 'fixture-recoverable-root-password',
+      root_password_known: true,
+      updated_at: '2026-12-22T12:00:00Z',
+    },
+  });
+  const view = render(
+    <InstanceRootPassword
+      connectionId="dev"
+      instanceId="fixture-vps"
+      instanceName="VPS de prueba"
+      csrf="fixture-csrf"
+      canReadStoredPassword
+    />,
+  );
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar última contraseña' }));
+    await waitFor(() => expect(read).toHaveBeenCalledWith('dev', 'fixture-vps'));
+    const stored = await screen.findByLabelText<HTMLInputElement>(
+      'Última contraseña guardada por IACP',
+    );
+    expect(stored.value).toBe('fixture-recoverable-root-password');
+    expect(stored.type).toBe('password');
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar contraseña guardada' }));
+    expect(stored.type).toBe('text');
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar contraseña guardada' }));
+    expect(stored.type).toBe('password');
+  } finally {
+    view.unmount();
+    read.mockRestore();
+  }
+});

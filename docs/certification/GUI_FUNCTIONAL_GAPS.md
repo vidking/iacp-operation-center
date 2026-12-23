@@ -13,4 +13,13 @@
 | P1 | Lifecycle y limpieza | Seguir desde GUI una creación, sustitución, reinicio y eliminación, incluido el caso de respuesta incierta | IACoC |
 | P2 | Backups y entorno efectivo | Preservar estados de disponibilidad y esperar capacidades publicadas compatibles | IACP / IACoC |
 
+## Actualización RC30
+
+- `BLOCKED`: login GUI local. `/api/v2/session` da `authenticated=false`; la consulta anónima del API devuelve el 401 esperado. SQLite conserva un administrador local, un tenant y la conexión DEV activa. Una entrada sensible sin nombre en `.secrets.txt` quedó expuesta accidentalmente en una salida de diagnóstico; no se vuelve a usar ni copiar. El propietario debe sustituirla localmente por credenciales frescas del usuario local existente. No se modificó la cuenta ni se pidió el secreto por chat.
+- `BLOCKED`: preflight/campaña LIVE del consumidor, porque sin sesión no se pueden leer campaigns/jobs/capabilities mediante la GUI. No hay mutaciones de campaña reclamadas.
+- `LIVE_NOT_VERIFIED`: consola VPS, credenciales iniciales, variables, Docker/Compose/logs, operación de producto, lifecycle, snapshots y firewall desde IACoC. API/runtime y certificaciones de Claude son evidencia backend separada.
+- `CONTRACT_GAP`: recuperación/rotación duradera del Gateway Token y pairing administrativo OpenClaw. Ver [requerimiento IACP-GW-01](../integration/IACP_CONTRACT_GAPS.md).
+- `DOC_CONTRADICTION`: informe IACP §5 y §9 declara reconciliación resuelta/12-12, mientras §7 aún enumera el caso como no cubierto. Se registra para Claude; no se editó el repositorio de IACP.
+- Detalle: [RC30_LIVE_AUDIT.md](RC30_LIVE_AUDIT.md).
+
 Los estados y criterios específicos por producto se mantienen en la [matriz comercial](PRODUCT_CERTIFICATION_MATRIX.md). Las ampliaciones para el Control Plane se registran en [brechas contractuales](../integration/IACP_CONTRACT_GAPS.md).

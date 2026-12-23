@@ -221,7 +221,7 @@ export function getSettings(database: Database, userId: string): Settings {
       }
     | undefined;
   return {
-    theme: row?.theme ?? 'graphite',
+    theme: row?.theme ?? 'light',
     fontScale: row?.font_scale ?? 'normal',
     density: row?.density ?? 'comfortable',
     reducedMotion: row?.reduced_motion === 1,

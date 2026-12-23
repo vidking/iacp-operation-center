@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
 import { Check, Copy, Eye, EyeOff, KeyRound, RefreshCw } from 'lucide-react';
 
@@ -21,11 +21,13 @@ export function InstanceRootPassword({
   instanceId,
   instanceName,
   csrf,
+  canReadStoredPassword = false,
 }: {
   connectionId: string;
   instanceId: string;
   instanceName: string;
   csrf?: string;
+  canReadStoredPassword?: boolean;
 }) {
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
@@ -33,6 +35,9 @@ export function InstanceRootPassword({
   const [saved, setSaved] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [storedPassword, setStoredPassword] = useState<string>();
+  const [storedPasswordVisible, setStoredPasswordVisible] = useState(false);
+  const [readingStoredPassword, setReadingStoredPassword] = useState(false);
   const valid =
     password.length >= 12 &&
     password.length <= 256 &&
@@ -40,11 +45,49 @@ export function InstanceRootPassword({
     // eslint-disable-next-line no-control-regex -- IACP rejects ASCII control characters in root passwords.
     !/[\u0000-\u001f\u007f]/u.test(password);
 
+  useEffect(() => {
+    if (!storedPassword) return;
+    const timer = window.setTimeout(() => {
+      setStoredPassword(undefined);
+      setStoredPasswordVisible(false);
+    }, 30_000);
+    return () => window.clearTimeout(timer);
+  }, [storedPassword]);
+
+  async function readStoredPassword() {
+    if (!csrf || !canReadStoredPassword || readingStoredPassword) return;
+    setReadingStoredPassword(true);
+    setStoredPassword(undefined);
+    setStoredPasswordVisible(false);
+    setError('');
+    setMessage('');
+    try {
+      const response = await apiClient.getInstanceRootPassword(connectionId, instanceId);
+      const item = response.item;
+      if (item.instance_id !== instanceId || item.user !== 'root')
+        throw new Error('La respuesta de IACP no corresponde a este VPS.');
+      if (!item.root_password_known || !item.root_password) {
+        setMessage(
+          'IACP no conserva la contraseña actual. Puede cambiarse dentro del VPS sin que IACP conozca el nuevo valor.',
+        );
+        return;
+      }
+      setStoredPassword(item.root_password);
+      setMessage(
+        'Última contraseña aplicada por IACP. Un cambio hecho dentro del VPS puede no estar reflejado aquí.',
+      );
+    } catch (cause) {
+      setError(passwordError(cause));
+    } finally {
+      setReadingStoredPassword(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!csrf || !valid || busy || saved) return;
     const confirmed = window.confirm(
-      `¿Cambiar la contraseña de root del VPS ${instanceName}? IACP no la guardará ni podrá recuperarla. Este cambio no habilita ni deshabilita el acceso SSH por contraseña.`,
+      `¿Cambiar la contraseña de root del VPS ${instanceName}? IACP puede conservar y permitir consultar la última contraseña aplicada; un cambio manual dentro del VPS puede no aparecer aquí. Este cambio no habilita ni deshabilita SSH por contraseña.`,
     );
     if (!confirmed) return;
     setBusy(true);
@@ -59,6 +102,8 @@ export function InstanceRootPassword({
       );
       if (response.item.instance_id !== instanceId || response.item.changed !== true)
         throw new Error('La respuesta de IACP no confirma qué VPS fue actualizado.');
+      setStoredPassword(undefined);
+      setStoredPasswordVisible(false);
       setSaved(true);
       const auth = response.item.ssh_password_authentication;
       setMessage(
@@ -78,7 +123,21 @@ export function InstanceRootPassword({
   async function copyPassword() {
     try {
       await navigator.clipboard.writeText(password);
-      setMessage('Contraseña copiada. Guárdala en tu gestor seguro; IACP no puede recuperarla.');
+      setMessage(
+        'Contraseña copiada. Guárdala en tu gestor seguro; la consulta posterior depende de lo que IACP conserve.',
+      );
+    } catch {
+      setError(
+        'El navegador no permitió copiarla. Puedes mostrarla y guardarla en tu gestor seguro.',
+      );
+    }
+  }
+
+  async function copyStoredPassword() {
+    if (!storedPassword) return;
+    try {
+      await navigator.clipboard.writeText(storedPassword);
+      setMessage('Última contraseña copiada. Guárdala en tu gestor seguro.');
     } catch {
       setError(
         'El navegador no permitió copiarla. Puedes mostrarla y guardarla en tu gestor seguro.',
@@ -94,7 +153,10 @@ export function InstanceRootPassword({
         </div>
         <div>
           <h3 id="root-password-title">Contraseña de root</h3>
-          <p>Cambio directo por IACP. La contraseña no se almacena ni se devuelve.</p>
+          <p>
+            Cambio directo por IACP. Puedes consultar la última contraseña aplicada si el contrato
+            la conserva; cambios manuales dentro del VPS pueden no aparecer aquí.
+          </p>
         </div>
       </div>
       <form onSubmit={(event) => void submit(event)}>
@@ -125,6 +187,50 @@ export function InstanceRootPassword({
           12–256 caracteres; no puede contener dos puntos ni caracteres de control. IACP aplica su
           política efectiva.
         </small>
+        {canReadStoredPassword && csrf && (
+          <div className="root-password-stored">
+            <strong>Contraseña más reciente guardada por IACP</strong>
+            {storedPassword ? (
+              <div className="root-password-input-row">
+                <input
+                  aria-label="Última contraseña guardada por IACP"
+                  type={storedPasswordVisible ? 'text' : 'password'}
+                  value={storedPassword}
+                  readOnly
+                  autoComplete="off"
+                />
+                <button
+                  className="button button-small button-tertiary"
+                  type="button"
+                  onClick={() => setStoredPasswordVisible((current) => !current)}
+                  aria-label={
+                    storedPasswordVisible
+                      ? 'Ocultar contraseña guardada'
+                      : 'Mostrar contraseña guardada'
+                  }
+                >
+                  {storedPasswordVisible ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
+                <button
+                  className="button button-small button-tertiary"
+                  type="button"
+                  onClick={() => void copyStoredPassword()}
+                >
+                  <Copy size={14} /> Copiar
+                </button>
+              </div>
+            ) : (
+              <button
+                className="button button-small button-tertiary"
+                type="button"
+                onClick={() => void readStoredPassword()}
+                disabled={readingStoredPassword}
+              >
+                {readingStoredPassword ? 'Consultando…' : 'Consultar última contraseña'}
+              </button>
+            )}
+          </div>
+        )}
         <div className="root-password-actions">
           {!saved ? (
             <>

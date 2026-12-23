@@ -231,6 +231,14 @@ export type RootPasswordEvidence = {
   root_locked: boolean | null;
 };
 
+export type RootPasswordRead = {
+  instance_id: string;
+  user: 'root';
+  root_password: string | null;
+  root_password_known: boolean;
+  updated_at: string | null;
+};
+
 export type BffWorkersEnvelope = {
   connectionId: string;
   available: boolean;
@@ -829,6 +837,90 @@ export class IacocApiClient implements BffContract {
         headers: { 'x-csrf-token': csrfToken },
         body: JSON.stringify({ root_password: rootPassword }),
         cache: 'no-store',
+      },
+    );
+  }
+
+  getInstanceRootPassword(connectionId: string, instanceId: string, signal?: AbortSignal) {
+    return this.request<BffResourceItem<RootPasswordRead>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/root-password',
+        connectionId,
+      ),
+      { signal, cache: 'no-store' },
+    );
+  }
+
+  requestOpenClawAccessLink(
+    connectionId: string,
+    serviceId: string,
+    csrfToken: string,
+    idempotencyKey: string,
+  ) {
+    return this.request<{
+      connectionId: string;
+      item: { guest_operation_id: string; status: 'queued' | 'running' | 'succeeded' | 'failed' };
+    }>(
+      this.resourcePath(
+        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/access-link',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'x-csrf-token': csrfToken, 'idempotency-key': idempotencyKey },
+      },
+    );
+  }
+
+  retrieveOpenClawAccessLink(
+    connectionId: string,
+    serviceId: string,
+    guestOperationId: string,
+    signal?: AbortSignal,
+  ) {
+    return this.request<{
+      connectionId: string;
+      item: { service_id: string; url: string; expires_at: string; single_use: true };
+    }>(
+      this.resourcePath(
+        '/api/v2/service-instances/' +
+          encodeURIComponent(serviceId) +
+          '/access-link/' +
+          encodeURIComponent(guestOperationId),
+        connectionId,
+      ),
+      { signal, cache: 'no-store' },
+    );
+  }
+
+  revealDockerProjectVariable(
+    connectionId: string,
+    resourceId: string,
+    target: 'service' | 'instance',
+    project: string,
+    name: string,
+    csrfToken: string,
+    signal?: AbortSignal,
+  ) {
+    return this.request<{
+      connectionId: string;
+      item: { project: string; name: string; sensitive: true; value: string };
+    }>(
+      this.resourcePath(
+        '/api/v2/' +
+          (target === 'service' ? 'service-instances' : 'instances') +
+          '/' +
+          encodeURIComponent(resourceId) +
+          '/manage/revealProjectVariable',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ project, name }),
+        signal,
       },
     );
   }

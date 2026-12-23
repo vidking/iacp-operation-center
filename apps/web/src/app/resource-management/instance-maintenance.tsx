@@ -41,32 +41,55 @@ function MetricChart({
   const values = series.map((sample) => sample[field]);
   const published = values.filter((value): value is number => typeof value === 'number');
   const max = field === 'cpu_percent' ? 100 : Math.max(1, ...published);
+  // Los huecos cortan la línea: una muestra ausente no se interpola.
+  const step = values.length > 1 ? 1000 / (values.length - 1) : 0;
+  const segments: [number, number][][] = [[]];
+  values.forEach((value, index) => {
+    if (typeof value !== 'number') segments.push([]);
+    else
+      segments.at(-1)!.push([index * step, 200 - (Math.min(max, Math.max(0, value)) / max) * 200]);
+  });
   return (
-    <figure className="instance-metrics-chart">
-      <figcaption>{label}</figcaption>
+    <details className="instance-metrics-chart hp-card" open>
+      <summary>{label}</summary>
       {published.length === 0 ? (
         <p>Sin muestras para esta métrica.</p>
       ) : (
-        <>
+        <figure>
           <small>Escala 0 – {format(max)}</small>
-          <div className="instance-metrics-bars" aria-hidden="true">
-            {values.map((value, index) => (
-              <span
-                key={String(series[index]?.time) + index}
-                data-missing={typeof value !== 'number'}
-                title={formatRemoteDate(series[index]?.time) + ' · ' + format(value)}
-                style={{
-                  height:
-                    typeof value === 'number' ? `${Math.min(100, (value / max) * 100)}%` : '100%',
-                }}
-              />
+          <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+            {[0, 50, 100, 150, 200].map((y) => (
+              <line key={y} x1="0" x2="1000" y1={y} y2={y} />
             ))}
-          </div>
-        </>
+            {segments
+              .filter((segment) => segment.length)
+              .map((segment) => {
+                const line = segment.map(([x, y]) => `${x},${y}`).join(' ');
+                return (
+                  <g key={line}>
+                    <polygon points={`${segment[0]![0]},200 ${line} ${segment.at(-1)![0]},200`} />
+                    <polyline points={line} />
+                  </g>
+                );
+              })}
+          </svg>
+          <figcaption>
+            <span>{formatRemoteDate(series[0]?.time)}</span>
+            <span>{formatRemoteDate(series.at(-1)?.time)}</span>
+          </figcaption>
+        </figure>
       )}
-    </figure>
+    </details>
   );
 }
+
+const periods = [
+  ['hour', 'Última hora'],
+  ['day', 'Últimas 24 horas'],
+  ['week', 'La semana pasada'],
+  ['month', 'Mes pasado'],
+  ['year', 'Último año'],
+] as const;
 
 export function InstanceMetrics({ connectionId, instanceId }: Scope) {
   const [period, setPeriod] = useState('hour');
@@ -87,18 +110,19 @@ export function InstanceMetrics({ connectionId, instanceId }: Scope) {
   const late = Boolean(item && now - metrics.dataUpdatedAt > 120_000);
   return (
     <section aria-label="Métricas de la KVM">
-      <h3>Métricas de la KVM</h3>
       <div className="resource-actions">
-        <label>
-          Intervalo{' '}
-          <select value={period} onChange={(event) => setPeriod(event.target.value)}>
-            <option value="hour">Hora</option>
-            <option value="day">Día</option>
-            <option value="week">Semana</option>
-            <option value="month">Mes</option>
-            <option value="year">Año</option>
-          </select>
-        </label>
+        <div className="hp-chips" role="group" aria-label="Intervalo">
+          {periods.map(([value, text]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={period === value}
+              onClick={() => setPeriod(value)}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
         <button
           className="button button-small"
           disabled={metrics.isFetching}
@@ -301,7 +325,7 @@ export function InstanceSnapshots({ connectionId, instanceId, csrf }: Scope & { 
 
   return (
     <section aria-label="Snapshots de la KVM">
-      <h3>Snapshots de la KVM</h3>
+      <h3>Snapshot</h3>
       {listing.isPending && <p role="status">Consultando snapshots…</p>}
       {listing.isError && (
         <p role="alert">
@@ -329,36 +353,53 @@ export function InstanceSnapshots({ connectionId, instanceId, csrf }: Scope & { 
             de la KVM y se elimina con ella.
           </p>
           {snapshots.length === 0 && <p>IACP no reporta snapshots para esta instancia.</p>}
-          <ul className="resource-activity">
-            {snapshots.map((snapshot) => (
-              <li key={String(snapshot.name)}>
-                <strong>{String(snapshot.name)}</strong> · {formatRemoteDate(snapshot.created_at)} ·{' '}
-                {String(snapshot.description ?? '')}
-                {csrf && capabilities?.operation === true && (
-                  <div className="resource-actions">
-                    {capabilities?.restore === true && (
-                      <button
-                        className="button button-small"
-                        disabled={busy || pending || listing.isFetching}
-                        onClick={() => void submit('restore', String(snapshot.name))}
-                      >
-                        Restaurar
-                      </button>
-                    )}
-                    {capabilities?.delete === true && (
-                      <button
-                        className="button button-small button-danger"
-                        disabled={busy || pending || listing.isFetching}
-                        onClick={() => void submit('delete', String(snapshot.name))}
-                      >
-                        Eliminar snapshot
-                      </button>
-                    )}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+          {snapshots.length > 0 && (
+            <div className="hp-table-wrap">
+              <table className="hp-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Snapshot</th>
+                    <th scope="col">Fecha de creación</th>
+                    <th scope="col">Descripción</th>
+                    <th scope="col" aria-label="Acciones" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {snapshots.map((snapshot) => (
+                    <tr key={String(snapshot.name)}>
+                      <td>{String(snapshot.name)}</td>
+                      <td>{formatRemoteDate(snapshot.created_at)}</td>
+                      <td>{String(snapshot.description ?? '')}</td>
+                      <td>
+                        {csrf && capabilities?.operation === true && (
+                          <div className="resource-actions">
+                            {capabilities?.restore === true && (
+                              <button
+                                className="hp-outline"
+                                disabled={busy || pending || listing.isFetching}
+                                onClick={() => void submit('restore', String(snapshot.name))}
+                              >
+                                Restaurar
+                              </button>
+                            )}
+                            {capabilities?.delete === true && (
+                              <button
+                                className="hp-outline hp-danger"
+                                disabled={busy || pending || listing.isFetching}
+                                onClick={() => void submit('delete', String(snapshot.name))}
+                              >
+                                Eliminar snapshot
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {csrf && capabilities?.operation === true && capabilities?.create === true && (
             <div className="resource-actions">
               <label>

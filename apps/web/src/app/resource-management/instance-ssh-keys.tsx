@@ -1,3 +1,4 @@
+import { KeyRound } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiClient } from '@iacoc/api-client';
@@ -100,7 +101,16 @@ export function InstanceSshKeys({
       </button>
       {data && (
         <>
-          {records(data.keys).length === 0 && <p>IACP no reporta claves autorizadas.</p>}
+          {records(data.keys).length === 0 && (
+            <div className="hp-empty">
+              <span className="hp-empty-icon">
+                <KeyRound size={28} aria-hidden="true" />
+              </span>
+              <strong>Configura el acceso seguro a tu VPS</strong>
+              <span>Añade una clave SSH para entrar sin contraseña.</span>
+              <p>IACP no reporta claves autorizadas.</p>
+            </div>
+          )}
           <ul className="resource-activity">
             {records(data.keys).map((key) => (
               <li key={String(key.key_id)}>

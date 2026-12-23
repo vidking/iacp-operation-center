@@ -1,5 +1,20 @@
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { Activity, Boxes, ChevronDown, Server, ShieldCheck } from 'lucide-react';
+import {
+  ArrowUpRight,
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  Globe,
+  History,
+  LayoutDashboard,
+  Monitor,
+  MoreVertical,
+  Server,
+  Settings,
+  ShieldCheck,
+  SquareTerminal,
+  Wrench,
+} from 'lucide-react';
 import { applicationProvisioningImages, isProvisionableApplicationId } from '@iacoc/contracts';
 import { ProductLogo } from '../provisioning/catalog-components';
 import { useQueryClient } from '@tanstack/react-query';
@@ -15,6 +30,8 @@ import { RuntimeUsage } from './runtime-usage';
 import { InstanceMetrics, InstanceSnapshots } from './instance-maintenance';
 import { InstanceSshKeys } from './instance-ssh-keys';
 import { InstanceRootPassword } from './instance-root-password';
+import { OpenClawAccessLink } from './openclaw-access-link';
+import { OpenClawGatewayToken } from './openclaw-gateway-token';
 import { InstancePolicyPanel } from './instance-policy';
 import { ApplicationWorkspace, ApplicationReleases } from './application-workspace';
 import { InstanceFirewall } from './instance-firewall';
@@ -32,6 +49,7 @@ import { ApplicationRemovalPanel } from './application-removal';
 import { ApplicationReplacementProgress } from './application-replacement';
 import { assignedInstanceAddress, useApplicationReplacement } from './replacement-state';
 import { Facts } from './evidence';
+import { CopyValue, IpAddressTable, LatestActions, VpsSettingsList } from './hpanel-views';
 import { records, type ManagementRun } from './evidence-model';
 import { type ResourceSection } from './sections';
 import { ManagementAvailabilityNotice } from './management-availability';
@@ -63,20 +81,26 @@ const AgentManagementPanel = lazy(() =>
 );
 
 const resourceGroups = [
-  { title: 'Resumen', icon: Activity, sections: ['Overview'] },
+  { title: 'Resumen', icon: LayoutDashboard, sections: ['Overview'] },
   {
     title: 'Administrador de Docker',
-    icon: Boxes,
+    icon: Wrench,
     sections: ['Docker Manager', 'Docker Credentials', 'Docker Catalog'],
   },
   {
     title: 'Ajustes',
-    icon: Server,
-    sections: ['Infrastructure', 'SSH Access', 'Resource Administration'],
+    icon: Settings,
+    sections: [
+      'Main Settings',
+      'IP Address',
+      'SSH Access',
+      'Infrastructure',
+      'Resource Administration',
+    ],
   },
   {
     title: 'Sistema operativo y software',
-    icon: Boxes,
+    icon: Monitor,
     sections: [
       'OS & Software',
       'Application Settings',
@@ -86,11 +110,11 @@ const resourceGroups = [
     ],
   },
   {
-    title: 'Protección y monitorización',
-    icon: Activity,
-    sections: ['Monitoring', 'Backups & Snapshots', 'Backups', 'Activity'],
+    title: 'Respaldos y monitorización',
+    icon: History,
+    sections: ['Backups & Snapshots', 'Monitoring', 'Activity'],
   },
-  { title: 'Seguridad y dominios', icon: ShieldCheck, sections: ['Security', 'Domains & TLS'] },
+  { title: 'Seguridad', icon: ShieldCheck, sections: ['Security', 'Domains & TLS'] },
 ] as const satisfies readonly {
   title: string;
   icon: typeof Server;
@@ -99,21 +123,24 @@ const resourceGroups = [
 
 const resourceLabels: Partial<Record<ResourceSection, string>> = {
   Overview: 'Resumen',
+  'Main Settings': 'Ajustes principales',
+  'IP Address': 'Dirección IP',
   Infrastructure: 'Infraestructura',
   'Resource Administration': 'Administración del recurso',
-  'OS & Software': 'Sistema operativo y software',
-  'SSH Access': 'Acceso SSH',
-  'Docker Manager': 'Proyectos Docker',
-  'Docker Credentials': 'Credenciales de registro',
-  'Docker Catalog': 'Catálogo del VPS',
+  'OS & Software': 'Sistema operativo',
+  'SSH Access': 'Claves SSH',
+  'Docker Manager': 'Proyectos',
+  'Docker Credentials': 'Credenciales',
+  'Docker Catalog': 'Catálogo',
   'Application Settings': 'Configuración de la aplicación',
   'Environment Variables': 'Variables y secretos',
+  Terminal: 'Consola web',
   Logs: 'Registros',
-  Monitoring: 'Monitorización',
-  'Backups & Snapshots': 'Snapshots',
-  Backups: 'Backups',
-  Activity: 'Actividad',
-  Security: 'Seguridad',
+  Monitoring: 'Uso del servidor',
+  'Backups & Snapshots': 'Snapshots y respaldos',
+  Backups: 'Respaldos',
+  Activity: 'Últimas acciones',
+  Security: 'Firewall',
   'Domains & TLS': 'Dominios y TLS',
 };
 
@@ -156,30 +183,42 @@ function UsageCards({ current }: { current?: Record<string, unknown> }) {
   const hasNetworkCounters =
     typeof current?.network_in_bytes === 'number' || typeof current?.network_out_bytes === 'number';
   const usage = [
-    { label: 'CPU', text: cpu === undefined ? undefined : cpu + ' %', percent: cpu },
+    {
+      label: 'CPU',
+      title: 'Uso de CPU',
+      period: 'Lectura actual',
+      text: cpu === undefined ? undefined : cpu + ' %',
+      percent: cpu,
+    },
     {
       label: 'Memoria',
+      title: 'Uso de memoria',
+      period: 'Lectura actual',
       text: memoryUsed && memoryTotal ? `${memoryUsed} / ${memoryTotal}` : memoryUsed,
       percent: ratio(current?.memory_used_bytes, current?.memory_total_bytes),
     },
     {
       label: 'Disco',
+      title: 'Uso del disco',
+      period: 'Uso actual',
       text: diskUsed && diskTotal ? diskUsed + ' / ' + diskTotal : diskUsed,
       percent: ratio(current?.root_filesystem_used_bytes, current?.root_filesystem_size_bytes),
     },
     {
       label: 'Red',
+      title: 'Ancho de banda',
+      period: 'Acumulado',
       text: hasNetworkCounters ? `↓ ${rx ?? '—'} · ↑ ${tx ?? '—'}` : undefined,
       detail: hasNetworkCounters ? 'Transferencia acumulada reportada' : undefined,
     },
   ];
   return (
     <div className="portal-usage-grid">
-      {usage.map(({ label, text, percent, detail }) => (
+      {usage.map(({ label, title, period, text, percent, detail }) => (
         <div key={label} data-metric={label.toLowerCase()}>
-          <span>{label}</span>
+          <span>{title}</span>
           <strong>{text ?? 'Sin datos'}</strong>
-          {detail && <small>{detail}</small>}
+          <small>{detail ?? period}</small>
           {percent !== undefined && (
             <meter
               min={0}
@@ -294,12 +333,11 @@ function ResourceWorkspace({
   const [expandedResourceGroups, setExpandedResourceGroups] = useState<string[]>(() =>
     activeNavGroup ? [activeNavGroup.title] : [],
   );
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   useEffect(() => {
     const title = activeNavGroup?.title;
     if (!title) return;
-    setExpandedResourceGroups((current) =>
-      current.includes(title) ? current : [...current, title],
-    );
+    setExpandedResourceGroups((current) => (current.includes(title) ? current : [title]));
   }, [activeNavGroup?.title]);
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
@@ -389,7 +427,7 @@ function ResourceWorkspace({
   const maintenanceCapabilities = maintenance.isError ? undefined : maintenance.data?.item;
   const showPolicy =
     maintenanceCapabilities?.policy === true &&
-    ['Overview', 'OS & Software', 'SSH Access', 'Security'].includes(section);
+    ['Overview', 'OS & Software', 'SSH Access', 'Security', 'Main Settings'].includes(section);
   const instancePolicy = useInstanceMaintenance(connectionId, instanceId, 'policy', showPolicy);
   const showSnapshots =
     maintenanceConnectionAvailable &&
@@ -508,7 +546,8 @@ function ResourceWorkspace({
       managementTarget === 'service' &&
       hasManagedCapability(policy, 'environment', 'environment-management') &&
       capabilities.environment &&
-      section === 'Environment Variables',
+      (section === 'Environment Variables' ||
+        (section === 'Overview' && serviceItem?.application_id === 'openclaw')),
     ),
     undefined,
     managementTarget,
@@ -867,94 +906,140 @@ function ResourceWorkspace({
                 </Link>
               </span>
             </div>
-            {resourceGroups.map(({ title: group, icon: Icon, sections }) => {
-              const visible = sections.filter((name) => {
-                switch (name) {
-                  case 'Backups & Snapshots':
-                    return showSnapshots;
-                  case 'Docker Manager':
-                    return dockerCapabilityVisible;
-                  case 'Docker Credentials':
-                  case 'Docker Catalog':
-                    return dockerAvailable;
-                  case 'Application Settings':
-                    return Boolean(serviceId && serviceItem);
-                  case 'Logs':
-                    return logsCapabilityVisible;
-                  case 'Environment Variables':
-                    return environmentCapabilityVisible;
-                  case 'Domains & TLS':
-                    return Boolean(serviceId && serviceItem);
-                  default:
-                    return true;
-                }
-              });
-              if (!visible.length) return null;
-              if (group === 'Resumen') {
-                return (
-                  <Link
-                    key={group}
-                    to="/app/resources/$kind/$resourceId"
-                    params={{ kind, resourceId: id }}
-                    search={{
-                      connection: connectionId,
-                      section: 'Overview',
-                      service: serviceId || undefined,
-                    }}
-                    aria-current={section === 'Overview' ? 'page' : undefined}
-                  >
-                    <Icon size={17} aria-hidden="true" /> Resumen
-                  </Link>
-                );
+            <button
+              className="resource-mobile-context-toggle"
+              type="button"
+              aria-controls="resource-context-links"
+              aria-expanded={mobileNavigationOpen}
+              aria-label={
+                mobileNavigationOpen ? 'Ocultar navegación del VPS' : 'Mostrar navegación del VPS'
               }
-              const expanded = expandedResourceGroups.includes(group);
-              return (
-                <details
-                  key={group}
-                  open={expanded}
-                  onToggle={(event) => {
-                    const isOpen = event.currentTarget.open;
-                    setExpandedResourceGroups((current) => {
-                      const alreadyOpen = current.includes(group);
-                      if (isOpen && !alreadyOpen) return [...current, group];
-                      if (!isOpen && alreadyOpen) return current.filter((item) => item !== group);
-                      return current;
-                    });
-                  }}
-                >
-                  <summary>
-                    <Icon size={17} />
-                    <span>{group}</span>
-                    <ChevronDown size={15} />
-                  </summary>
-                  {visible.map((name) => (
+              onClick={() => setMobileNavigationOpen((open) => !open)}
+            >
+              <span>
+                Sección actual <strong>{resourceLabels[section] ?? section}</strong>
+              </span>
+              <ChevronDown size={17} aria-hidden="true" />
+            </button>
+            <div
+              className="resource-context-links"
+              id="resource-context-links"
+              data-mobile-open={mobileNavigationOpen}
+            >
+              {resourceGroups.map(({ title: group, icon: Icon, sections }) => {
+                const visible = sections.filter((name) => {
+                  switch (name) {
+                    case 'Backups & Snapshots':
+                      return showSnapshots;
+                    case 'Docker Manager':
+                      return dockerCapabilityVisible;
+                    case 'Docker Credentials':
+                    case 'Docker Catalog':
+                      return dockerAvailable;
+                    case 'Application Settings':
+                      return Boolean(serviceId && serviceItem);
+                    case 'Logs':
+                      return logsCapabilityVisible;
+                    case 'Environment Variables':
+                      return environmentCapabilityVisible;
+                    case 'Domains & TLS':
+                      return Boolean(serviceId && serviceItem);
+                    default:
+                      return true;
+                  }
+                });
+                if (!visible.length) return null;
+                if (group === 'Resumen') {
+                  return (
                     <Link
-                      key={name}
+                      key={group}
                       to="/app/resources/$kind/$resourceId"
                       params={{ kind, resourceId: id }}
                       search={{
                         connection: connectionId,
-                        section: name,
+                        section: 'Overview',
                         service: serviceId || undefined,
                       }}
-                      aria-current={section === name ? 'page' : undefined}
+                      aria-current={section === 'Overview' ? 'page' : undefined}
+                      onClick={() => setMobileNavigationOpen(false)}
                     >
-                      {resourceLabels[name] ?? name}
+                      <Icon size={17} aria-hidden="true" /> Resumen
                     </Link>
-                  ))}
-                </details>
-              );
-            })}
+                  );
+                }
+                const expanded = expandedResourceGroups.includes(group);
+                return (
+                  <details
+                    key={group}
+                    open={expanded}
+                    onToggle={(event) => {
+                      const isOpen = event.currentTarget.open;
+                      setExpandedResourceGroups((current) => {
+                        const alreadyOpen = current.includes(group);
+                        if (isOpen && !alreadyOpen) return [group];
+                        if (!isOpen && alreadyOpen) return current.filter((item) => item !== group);
+                        return current;
+                      });
+                    }}
+                  >
+                    <summary>
+                      <Icon size={17} />
+                      <span>{group}</span>
+                      <ChevronDown size={15} />
+                    </summary>
+                    {visible.map((name) => (
+                      <Link
+                        key={name}
+                        to="/app/resources/$kind/$resourceId"
+                        params={{ kind, resourceId: id }}
+                        search={{
+                          connection: connectionId,
+                          section: name,
+                          service: serviceId || undefined,
+                        }}
+                        aria-current={section === name ? 'page' : undefined}
+                        onClick={() => setMobileNavigationOpen(false)}
+                      >
+                        {resourceLabels[name] ?? name}
+                      </Link>
+                    ))}
+                  </details>
+                );
+              })}
+              <a href="https://dev-iac.cyberfuel.com/docs" target="_blank" rel="noreferrer">
+                <SquareTerminal size={17} aria-hidden="true" /> API
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </a>
+              <Link to="/app/domains">
+                <Globe size={17} aria-hidden="true" /> Administrador de DNS
+              </Link>
+            </div>
           </nav>
           <section className="resource-workspace-panel">
-            <h2>
-              {section === 'Docker Manager'
-                ? 'Administrador de Docker'
-                : section === 'Application Settings' && productName
-                  ? `Administración de ${productName}`
-                  : (resourceLabels[section] ?? section)}
-            </h2>
-            {instanceId && (
+            <div className="hp-page-heading">
+              <h2>
+                {section === 'Docker Manager'
+                  ? 'Administrador de Docker'
+                  : section === 'Application Settings' && productName
+                    ? `Administración de ${productName}`
+                    : (resourceLabels[section] ?? section)}
+              </h2>
+              {instanceId && section !== 'Overview' && section !== 'Terminal' && (
+                <Link
+                  className="hp-console-button"
+                  to="/app/resources/$kind/$resourceId"
+                  params={{ kind, resourceId: id }}
+                  search={{
+                    connection: connectionId,
+                    section: 'Terminal',
+                    service: serviceId || undefined,
+                  }}
+                >
+                  Consola web <ArrowUpRight size={14} aria-hidden="true" />
+                </Link>
+              )}
+            </div>
+            {instanceId && section === 'Terminal' && (
               <InstancePowerActions
                 key={`resource-actions:${connectionId}:${instanceId}`}
                 connectionId={connectionId}
@@ -1054,78 +1139,152 @@ function ResourceWorkspace({
                           Abrir OpenClaw
                         </a>
                       )}
-                      <p>
-                        El token del Gateway es distinto de la contraseña web. IACP lo entrega en el
-                        recibo inicial. El contrato actual no permite volver a consultarlo ni
-                        rotarlo desde el portal.
-                      </p>
+                      <OpenClawGatewayToken
+                        key={`openclaw-token:${connectionId}:${serviceId}:${admin}:${hasScope('environment-secret-reveal')}`}
+                        connectionId={connectionId}
+                        serviceId={serviceId}
+                        csrf={admin ? (csrf ?? undefined) : undefined}
+                        environment={environment.isError ? undefined : environment.data?.item}
+                        loading={environment.isPending}
+                        failed={environment.isError}
+                        canReveal={Boolean(
+                          admin &&
+                          csrf &&
+                          managedMode &&
+                          capabilities.revealEnvironmentSecret === true &&
+                          effectiveScope?.includes('environment-secret-reveal'),
+                        )}
+                        onManage={() =>
+                          void navigate({
+                            to: '/app/resources/$kind/$resourceId',
+                            params: { kind, resourceId: id },
+                            search: {
+                              connection: connectionId,
+                              section: 'Environment Variables',
+                              service: serviceId,
+                            },
+                          })
+                        }
+                      />
+                      <OpenClawAccessLink
+                        key={`openclaw-access:${connectionId}:${serviceId}`}
+                        connectionId={connectionId}
+                        serviceId={serviceId}
+                        csrf={admin ? (csrf ?? undefined) : undefined}
+                      />
                     </section>
                   )}
-                <div className="portal-resource-apps">
-                  <h3>Mis aplicaciones</h3>
-                  {relatedApplications.map((app) => {
-                    const product = remoteText(app, ['application_id']);
-                    const label = remoteText(app, ['display_name', 'name', 'application_id']);
-                    const serviceId = app.service_id;
-                    if (typeof serviceId !== 'string') return null;
-                    const state = terminalServiceState(app);
-                    const openUrl = state
-                      ? undefined
-                      : ((serviceId === serviceItem?.service_id ? appUrl : undefined) ??
-                        publishedHttps([app.access_url, app.application_url, app.public_url]));
-                    const docsUrl = publishedHttps([app.documentation_url]);
-                    return (
-                      <article key={serviceId}>
-                        <ProductLogo productId={product} label={label} />
-                        <span>
-                          <strong>{label}</strong>
-                          {typeof app.container_count === 'number' && (
-                            <small>{app.container_count} contenedores</small>
-                          )}
-                          <small className="portal-app-status">
-                            {statusLabel(
-                              state ??
-                                app.application_status ??
-                                app.normalized_status ??
-                                app.status,
+                <section className="portal-resource-apps" aria-label="Aplicaciones de este VPS">
+                  <header className="portal-section-heading">
+                    <h3>Mis aplicaciones</h3>
+                    <Link
+                      to={
+                        isService &&
+                        ['hermes', 'hermes-agent', 'openclaw'].includes(
+                          String(serviceItem?.application_id ?? ''),
+                        )
+                          ? '/app/agents'
+                          : '/app/applications'
+                      }
+                    >
+                      Ver todo <ChevronRight size={16} aria-hidden="true" />
+                    </Link>
+                  </header>
+                  <div className="portal-resource-app-grid">
+                    {relatedApplications.map((app) => {
+                      const product = remoteText(app, ['application_id']);
+                      const label = remoteText(app, ['display_name', 'name', 'application_id']);
+                      const serviceId = app.service_id;
+                      if (typeof serviceId !== 'string') return null;
+                      const state = terminalServiceState(app);
+                      const openUrl = state
+                        ? undefined
+                        : ((serviceId === serviceItem?.service_id ? appUrl : undefined) ??
+                          publishedHttps([app.access_url, app.application_url, app.public_url]));
+                      const docsUrl = publishedHttps([app.documentation_url]);
+                      return (
+                        <article className="portal-app-card" key={serviceId}>
+                          <ProductLogo productId={product} label={label} />
+                          <span className="portal-app-card-info">
+                            <strong>{label}</strong>
+                            <span>
+                              {typeof app.container_count === 'number' && (
+                                <small>
+                                  {app.container_count}{' '}
+                                  {app.container_count === 1 ? 'contenedor' : 'contenedores'}
+                                </small>
+                              )}
+                              <small className="portal-app-status portal-app-state">
+                                {statusLabel(
+                                  state ??
+                                    app.application_status ??
+                                    app.normalized_status ??
+                                    app.status,
+                                )}
+                              </small>
+                            </span>
+                          </span>
+                          <div className="portal-app-card-actions">
+                            {openUrl && (
+                              <a
+                                className="hp-primary"
+                                href={openUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Abrir app <ArrowUpRight size={14} aria-hidden="true" />
+                              </a>
                             )}
-                          </small>
-                        </span>
-                        {
-                          <Link
-                            to="/app/resources/$kind/$resourceId"
-                            params={{ kind: 'service', resourceId: serviceId }}
-                            search={{ connection: connectionId, section: 'Application Settings' }}
-                          >
-                            Administrar
-                          </Link>
-                        }
-                        {openUrl && (
-                          <a href={openUrl} target="_blank" rel="noreferrer">
-                            Abrir aplicación
-                          </a>
-                        )}
-                        {docsUrl && (
-                          <a href={docsUrl} target="_blank" rel="noreferrer">
-                            Documentación
-                          </a>
-                        )}
-                      </article>
-                    );
-                  })}
-                  <Link
-                    className="portal-application-add"
-                    to="/app/resources/$kind/$resourceId"
-                    params={{ kind, resourceId: id }}
-                    search={{
-                      connection: connectionId,
-                      section: 'Docker Catalog',
-                      service: serviceId || undefined,
-                    }}
-                  >
-                    + Aplicaciones para este VPS
-                  </Link>
-                </div>
+                            <details className="hp-menu">
+                              <summary aria-label={`Más opciones de ${label}`}>
+                                <MoreVertical size={16} aria-hidden="true" />
+                              </summary>
+                              <div>
+                                <Link
+                                  to="/app/resources/$kind/$resourceId"
+                                  params={{ kind: 'service', resourceId: serviceId }}
+                                  search={{
+                                    connection: connectionId,
+                                    section: 'Application Settings',
+                                  }}
+                                >
+                                  Administrar
+                                </Link>
+                              </div>
+                            </details>
+                          </div>
+                          <div className="hp-app-links">
+                            <Link
+                              to="/app/resources/$kind/$resourceId"
+                              params={{ kind: 'service', resourceId: serviceId }}
+                              search={{ connection: connectionId, section: 'Terminal' }}
+                            >
+                              Terminal de apps <ArrowUpRight size={13} aria-hidden="true" />
+                            </Link>
+                            {docsUrl && (
+                              <a href={docsUrl} target="_blank" rel="noreferrer">
+                                Documentación <ArrowUpRight size={13} aria-hidden="true" />
+                              </a>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                    <Link
+                      className="portal-application-add"
+                      to="/app/resources/$kind/$resourceId"
+                      params={{ kind, resourceId: id }}
+                      search={{
+                        connection: connectionId,
+                        section: 'Docker Catalog',
+                        service: serviceId || undefined,
+                      }}
+                    >
+                      <span aria-hidden="true">+</span>
+                      <strong>Aplicaciones</strong>
+                    </Link>
+                  </div>
+                </section>
                 <section className="portal-server-card" aria-label="Servidor">
                   <header>
                     <div>
@@ -1146,6 +1305,22 @@ function ResourceWorkspace({
                         </small>
                       </span>
                     </div>
+                    {instanceId && (
+                      <InstancePowerActions
+                        key={`overview-actions:${connectionId}:${instanceId}`}
+                        connectionId={connectionId}
+                        instanceId={instanceId}
+                        instanceName={remoteText(instanceItem, [
+                          'name',
+                          'display_name',
+                          'instance_name',
+                        ])}
+                        instanceStatus={instanceItem?.normalized_status ?? instanceItem?.status}
+                        csrf={admin ? (csrf ?? undefined) : undefined}
+                        connectionAllowed={Boolean(maintenanceConnectionAvailable)}
+                        className="portal-overview-actions"
+                      />
+                    )}
                   </header>
                   <UsageCards
                     current={
@@ -1155,107 +1330,179 @@ function ResourceWorkspace({
                             Record<string, unknown> | undefined)
                     }
                   />
-                  <section
-                    className="portal-server-info"
-                    aria-labelledby="portal-server-info-title"
-                  >
-                    <div className="portal-section-heading">
-                      <h3 id="portal-server-info-title">Información del servidor</h3>
-                      <Link
-                        to="/app/resources/$kind/$resourceId"
-                        params={{ kind, resourceId: id }}
-                        search={{ connection: connectionId, section: 'Infrastructure' }}
-                      >
-                        Ver infraestructura
-                      </Link>
-                    </div>
-                    <Facts
-                      values={[
-                        ['Ambiente', instanceItem?.environment],
-                        ['Usuario SSH', username],
-                        ['IP asignada por IACP', assignedAddress],
-                        ['IP observada por IACP', observedAddresses.join(', ') || undefined],
-                        ['Sistema operativo', imageLabel],
-                        ['Plan', planLabel || undefined],
-                        [
-                          'Última respuesta de QEMU Guest Agent',
-                          instancePolicy.isError
-                            ? undefined
-                            : formatRemoteDate(instancePolicy.data?.item.guest_agent_seen_at),
-                        ],
-                        [
-                          'Recursos asignados',
+                  <div className="hp-summary-columns">
+                    <dl>
+                      <div>
+                        <dt>IP</dt>
+                        <dd>
+                          <CopyValue
+                            value={observedAddresses[0] ?? assignedAddress}
+                            label="la IP del servidor"
+                          />
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Nombre de usuario SSH</dt>
+                        <dd>
+                          <CopyValue
+                            value={typeof username === 'string' ? username : undefined}
+                            label="el usuario SSH"
+                          />
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Contraseña root</dt>
+                        <dd>
+                          <Link
+                            to="/app/resources/$kind/$resourceId"
+                            params={{ kind, resourceId: id }}
+                            search={{
+                              connection: connectionId,
+                              section: 'Main Settings',
+                              service: serviceId || undefined,
+                            }}
+                          >
+                            Cambiar
+                          </Link>
+                        </dd>
+                      </div>
+                    </dl>
+                    <dl>
+                      <div>
+                        <dt>Plan actual</dt>
+                        <dd>{planLabel || 'Sin evidencia'}</dd>
+                      </div>
+                      <div>
+                        <dt>Sistema operativo</dt>
+                        <dd>
+                          {imageLabel || 'Sin evidencia'}
+                          <Link
+                            to="/app/resources/$kind/$resourceId"
+                            params={{ kind, resourceId: id }}
+                            search={{
+                              connection: connectionId,
+                              section: 'OS & Software',
+                              service: serviceId || undefined,
+                            }}
+                          >
+                            Cambiar
+                          </Link>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Snapshots</dt>
+                        <dd>
+                          <Link
+                            to="/app/resources/$kind/$resourceId"
+                            params={{ kind, resourceId: id }}
+                            search={{
+                              connection: connectionId,
+                              section: 'Backups & Snapshots',
+                              service: serviceId || undefined,
+                            }}
+                          >
+                            Administrar
+                          </Link>
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                  <details className="portal-server-info">
+                    <summary>Más información del servidor</summary>
+                    <section aria-labelledby="portal-server-info-title">
+                      <div className="portal-section-heading">
+                        <h3 id="portal-server-info-title">Información del servidor</h3>
+                        <Link
+                          to="/app/resources/$kind/$resourceId"
+                          params={{ kind, resourceId: id }}
+                          search={{
+                            connection: connectionId,
+                            section: 'Infrastructure',
+                            service: serviceId || undefined,
+                          }}
+                        >
+                          Ver infraestructura
+                        </Link>
+                      </div>
+                      <Facts
+                        values={[
+                          ['Ambiente', instanceItem?.environment],
+                          ['Usuario SSH', username],
+                          ['IP asignada por IACP', assignedAddress],
+                          ['IP observada por IACP', observedAddresses.join(', ') || undefined],
+                          ['Sistema operativo', imageLabel],
+                          ['Plan', planLabel || undefined],
                           [
-                            publishedResourceValue(instanceItem, publishedPlan, 'vcpus') ===
-                            undefined
+                            'Última respuesta de QEMU Guest Agent',
+                            instancePolicy.isError
                               ? undefined
-                              : `${publishedResourceValue(instanceItem, publishedPlan, 'vcpus')} vCPU`,
-                            publishedResourceValue(instanceItem, publishedPlan, 'memory_mb') ===
-                            undefined
-                              ? undefined
-                              : `${publishedResourceValue(instanceItem, publishedPlan, 'memory_mb')} MB RAM`,
-                            publishedResourceValue(instanceItem, publishedPlan, 'disk_gb') ===
-                            undefined
-                              ? undefined
-                              : `${publishedResourceValue(instanceItem, publishedPlan, 'disk_gb')} GB SSD`,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ') || undefined,
-                        ],
-                        [
-                          'Modalidad de administración',
-                          policy?.mode === 'managed'
-                            ? 'Administrada'
-                            : policy?.mode === 'self_managed'
-                              ? 'Autoadministrada'
+                              : formatRemoteDate(instancePolicy.data?.item.guest_agent_seen_at),
+                          ],
+                          [
+                            'Recursos asignados',
+                            [
+                              publishedResourceValue(instanceItem, publishedPlan, 'vcpus') ===
+                              undefined
+                                ? undefined
+                                : `${publishedResourceValue(instanceItem, publishedPlan, 'vcpus')} vCPU`,
+                              publishedResourceValue(instanceItem, publishedPlan, 'memory_mb') ===
+                              undefined
+                                ? undefined
+                                : `${publishedResourceValue(instanceItem, publishedPlan, 'memory_mb')} MB RAM`,
+                              publishedResourceValue(instanceItem, publishedPlan, 'disk_gb') ===
+                              undefined
+                                ? undefined
+                                : `${publishedResourceValue(instanceItem, publishedPlan, 'disk_gb')} GB SSD`,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ') || undefined,
+                          ],
+                          [
+                            'Modalidad de administración',
+                            policy?.mode === 'managed'
+                              ? 'Administrada'
+                              : policy?.mode === 'self_managed'
+                                ? 'Autoadministrada'
+                                : undefined,
+                          ],
+                          ['Dominio', publishedDomain ?? resource.domain],
+                          [
+                            'Estado DNS',
+                            typeof publication?.dns_status === 'string'
+                              ? statusLabel(publication.dns_status)
                               : undefined,
-                        ],
-                        ['Dominio', publishedDomain ?? resource.domain],
-                        [
-                          'Estado DNS',
-                          typeof publication?.dns_status === 'string'
-                            ? statusLabel(publication.dns_status)
-                            : undefined,
-                        ],
-                        [
-                          'HTTPS',
-                          typeof publication?.tls_status === 'string'
-                            ? statusLabel(publication.tls_status)
-                            : undefined,
-                        ],
-                        [
-                          'Estado del servicio',
-                          isService &&
-                          (serviceItem?.normalized_status !== undefined ||
-                            serviceItem?.status !== undefined)
-                            ? statusLabel(serviceItem.normalized_status ?? serviceItem.status)
-                            : undefined,
-                        ],
-                        [
-                          'Estado de la aplicación',
-                          typeof publication?.application_status === 'string'
-                            ? statusLabel(publication.application_status)
-                            : undefined,
-                        ],
-                        [
-                          'Estado de la infraestructura',
-                          instanceItem?.status !== undefined
-                            ? statusLabel(instanceItem.status)
-                            : undefined,
-                        ],
-                      ]}
-                    />
-                  </section>
+                          ],
+                          [
+                            'HTTPS',
+                            typeof publication?.tls_status === 'string'
+                              ? statusLabel(publication.tls_status)
+                              : undefined,
+                          ],
+                          [
+                            'Estado del servicio',
+                            isService &&
+                            (serviceItem?.normalized_status !== undefined ||
+                              serviceItem?.status !== undefined)
+                              ? statusLabel(serviceItem.normalized_status ?? serviceItem.status)
+                              : undefined,
+                          ],
+                          [
+                            'Estado de la aplicación',
+                            typeof publication?.application_status === 'string'
+                              ? statusLabel(publication.application_status)
+                              : undefined,
+                          ],
+                          [
+                            'Estado de la infraestructura',
+                            instanceItem?.status !== undefined
+                              ? statusLabel(instanceItem.status)
+                              : undefined,
+                          ],
+                        ]}
+                      />
+                    </section>
+                  </details>
                 </section>
-                {policy?.mode === 'managed' && (
-                  <p>IACP administra las operaciones publicadas para esta aplicación.</p>
-                )}
-                {policy?.mode === 'self_managed' && (
-                  <p>
-                    El propietario administra la aplicación, sus archivos y contenedores. IACP
-                    conserva la información de infraestructura publicada.
-                  </p>
-                )}
                 {isService && management.isError && (
                   <Availability
                     reason={
@@ -1265,44 +1512,17 @@ function ResourceWorkspace({
                     }
                   />
                 )}
-                <div className="resource-actions">
-                  {appUrl && (
-                    <a
-                      className="button button-small"
-                      href={appUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Abrir aplicación
-                    </a>
-                  )}
-                  {(isService
-                    ? [
-                        ...(dockerCapabilityVisible ? ['Docker Manager'] : []),
-                        'Domains & TLS',
-                        ...(logsCapabilityVisible ? ['Logs'] : []),
-                        'Resource Administration',
-                        'Activity',
-                      ]
-                    : ['Infrastructure', 'Monitoring', 'Resource Administration', 'Activity']
-                  ).map((view) => (
-                    <Link
-                      key={view}
-                      className="button button-small"
-                      to="/app/resources/$kind/$resourceId"
-                      params={{ kind, resourceId: id }}
-                      search={{
-                        connection: connectionId,
-                        section: view as ResourceSection,
-                        service: serviceId || undefined,
-                      }}
-                    >
-                      Ir a {resourceLabels[view as ResourceSection] ?? view}
-                    </Link>
-                  ))}
-                </div>
                 <details className="portal-resource-help">
-                  <summary>Ayuda y recursos</summary>
+                  <summary>
+                    <span className="hp-row-icon">
+                      <BookOpen size={18} aria-hidden="true" />
+                    </span>
+                    <span className="hp-row-text">
+                      <strong>Ayuda y recursos</strong>
+                      <small>Explora las guías de tu VPS.</small>
+                    </span>
+                    <ChevronDown size={18} aria-hidden="true" />
+                  </summary>
                   <p>
                     Consulta las guías y el contrato de los servicios que administra este portal.
                   </p>
@@ -1779,6 +1999,34 @@ function ResourceWorkspace({
             )}
             {section === 'Docker Credentials' && <DockerRegistryPanel />}
             {section === 'Docker Catalog' && <DockerCatalogPanel />}
+            {section === 'Main Settings' && (
+              <>
+                {maintenanceConnectionAvailable &&
+                  maintenanceCapabilities?.rootPassword === true && (
+                    <InstanceRootPassword
+                      connectionId={connectionId}
+                      instanceId={instanceId}
+                      instanceName={remoteText(instanceItem, ['name', 'display_name'], 'VPS')}
+                      csrf={admin ? (csrf ?? undefined) : undefined}
+                      canReadStoredPassword={maintenanceCapabilities?.rootPasswordRead === true}
+                    />
+                  )}
+                {maintenanceConnectionAvailable && maintenance.isPending && (
+                  <p role="status">Verificando el contrato de acceso con IACP…</p>
+                )}
+                {!maintenance.isPending && maintenanceCapabilities?.rootPassword !== true && (
+                  <Availability reason="IACP no publica el cambio de contraseña root para este VPS." />
+                )}
+                <VpsSettingsList hostname={remoteText(instanceItem, ['name'], '') || undefined} />
+              </>
+            )}
+            {section === 'IP Address' && (
+              <IpAddressTable
+                assigned={assignedAddress}
+                observed={observedAddresses}
+                hostname={typeof publishedDomain === 'string' ? publishedDomain : undefined}
+              />
+            )}
             {section === 'Infrastructure' && (
               <Facts
                 values={[
@@ -1874,16 +2122,6 @@ function ResourceWorkspace({
               )}
             {section === 'SSH Access' &&
               maintenanceConnectionAvailable &&
-              maintenanceCapabilities?.rootPassword === true && (
-                <InstanceRootPassword
-                  connectionId={connectionId}
-                  instanceId={instanceId}
-                  instanceName={remoteText(instanceItem, ['name', 'display_name'], 'VPS')}
-                  csrf={admin ? (csrf ?? undefined) : undefined}
-                />
-              )}
-            {section === 'SSH Access' &&
-              maintenanceConnectionAvailable &&
               maintenance.isPending && (
                 <p role="status">Verificando el contrato de acceso SSH con IACP…</p>
               )}
@@ -1957,6 +2195,13 @@ function ResourceWorkspace({
                           resourceId: managementResourceId,
                           target: managementTarget,
                           canApply: capabilities.applyProjectVariables === true,
+                          canReveal:
+                            admin &&
+                            Boolean(csrf) &&
+                            capabilities.revealProjectVariable === true &&
+                            (!serviceId ||
+                              effectiveScope?.includes('environment-secret-reveal') === true),
+                          csrf: admin ? (csrf ?? undefined) : undefined,
                         }
                       : undefined
                   }
@@ -2484,24 +2729,10 @@ function ResourceWorkspace({
                 />
               ))}
             {section === 'Activity' && (
-              <ul className="resource-activity">
-                {records(policy?.operations).map((item) => (
-                  <li key={String(item.guest_operation_id)}>
-                    <strong>{String(item.action)}</strong> · {statusLabel(item.status)} ·{' '}
-                    {formatRemoteDate(item.created_at)}
-                    {managed &&
-                      capabilities.operation &&
-                      typeof item.guest_operation_id === 'string' && (
-                        <button
-                          className="button button-small"
-                          onClick={() => setOperationId(String(item.guest_operation_id))}
-                        >
-                          Consultar resultado
-                        </button>
-                      )}
-                  </li>
-                ))}
-              </ul>
+              <LatestActions
+                operations={records(policy?.operations)}
+                onInspect={managed && capabilities.operation ? setOperationId : undefined}
+              />
             )}
             {section === 'Monitoring' &&
               instanceId &&
@@ -2642,27 +2873,15 @@ function ResourceWorkspace({
                 csrf={admin ? (csrf ?? undefined) : undefined}
               />
             )}
-            {section === 'Backups' && (
+            {(section === 'Backups' || section === 'Backups & Snapshots') && (
               <section className="portal-resource-help" aria-label="Copias de seguridad">
-                <h3>Copias de seguridad</h3>
+                <h3>Respaldos automáticos</h3>
                 <Facts
                   values={[
                     ['Copias externas', 'Fuera del alcance actual'],
                     ['Protección disponible', 'Snapshots administrados por IACP'],
                   ]}
                 />
-                <Link
-                  className="button button-small"
-                  to="/app/resources/$kind/$resourceId"
-                  params={{ kind, resourceId: id }}
-                  search={{
-                    connection: connectionId,
-                    section: 'Backups & Snapshots',
-                    service: serviceId || undefined,
-                  }}
-                >
-                  Consultar snapshots del VPS
-                </Link>
               </section>
             )}
             {['Monitoring', 'Backups & Snapshots'].includes(section) &&

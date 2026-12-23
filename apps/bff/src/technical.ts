@@ -12,6 +12,7 @@ import {
   consoleSessionListEvidence,
   consoleSessionRequest,
   rootPasswordEvidence,
+  rootPasswordReadEvidence,
   rootPasswordRequest,
   snapshotInventory,
   snapshotOperation,
@@ -39,6 +40,10 @@ import {
   environmentChange,
   environmentSecretRevealEvidence,
   environmentSecretRevealRequest,
+  openClawAccessLinkEvidence,
+  openClawAccessLinkRequestEvidence,
+  projectVariableRevealEvidence,
+  projectVariableRevealRequest,
   applicationInstallRequest,
   applicationRemovalImpactEvidence,
   applicationRemovalRequest,
@@ -52,6 +57,7 @@ import {
   applicationDeliveryReceiptFingerprint,
   serviceDockerWithInstallFingerprint,
 } from './resource-management-fingerprints';
+import { ownerFeatureFingerprints } from './owner-feature-fingerprints';
 import { randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import {
   domainAttachedSchema,
@@ -2172,6 +2178,7 @@ export async function serviceManagementRequest(
       .replace('{guest_operation_id}', encodeURIComponent(operationId ?? ''))
       .replace('{name}', encodeURIComponent(String(projectName ?? inputBody?.name ?? '')))
       .replace('{domain_id}', encodeURIComponent(String(inputBody?.domainId ?? '')))
+      .replace('{variable}', encodeURIComponent(String(inputBody?.variable ?? '')))
       .replace('{application_id}', encodeURIComponent(applicationId ?? ''));
     try {
       return (
@@ -2461,6 +2468,192 @@ export async function serviceManagementRequest(
   return withoutRemoteSecrets(item);
 }
 
+export async function revealDockerProjectVariable(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  resourceId: string,
+  rawInput: unknown,
+  target: 'service' | 'instance' = 'service',
+) {
+  const input = projectVariableRevealRequest.safeParse(rawInput);
+  if (!input.success)
+    throw new UpstreamResponseError(400, { detail: 'PROJECT_VARIABLE_REVEAL_REQUEST_INVALID' });
+
+  const registered = projectVariableEvidence.safeParse(
+    await serviceManagementRequest(
+      database,
+      config,
+      connectionId,
+      resourceId,
+      'projectVariables',
+      undefined,
+      undefined,
+      target,
+      input.data.project,
+    ),
+  );
+  if (!registered.success || registered.data.name !== input.data.project)
+    throw new UpstreamResponseError(502, { detail: 'PROJECT_VARIABLES_INVALID_EVIDENCE' });
+  const variable = registered.data.variables.find((item) => item.name === input.data.name);
+  if (!variable) throw new UpstreamResponseError(404, { detail: 'ENVIRONMENT_VARIABLE_NOT_FOUND' });
+  if (variable.sensitive !== true)
+    throw new UpstreamResponseError(409, { detail: 'PROJECT_VARIABLE_NOT_SENSITIVE' });
+
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const isInstance = target === 'instance';
+  const template = isInstance
+    ? '/v1/instances/{instance_id}/docker/projects/{name}/environment/{variable}/reveal'
+    : '/v1/service-instances/{service_id}/docker/projects/{name}/environment/{variable}/reveal';
+  const expected = isInstance
+    ? ownerFeatureFingerprints.instanceDockerProjectReveal
+    : ownerFeatureFingerprints.serviceDockerProjectReveal;
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  if (operationFingerprint(document, 'GET', template) !== expected)
+    throw new UpstreamResponseError(409, {
+      detail: 'PROJECT_VARIABLE_REVEAL_CONTRACT_UNAVAILABLE',
+    });
+
+  const path = template
+    .replace('{instance_id}', encodeURIComponent(resourceId))
+    .replace('{service_id}', encodeURIComponent(resourceId))
+    .replace('{name}', encodeURIComponent(input.data.project))
+    .replace('{variable}', encodeURIComponent(input.data.name));
+  const response = await requestIacpJson(config, connection.endpoint, path, bearer, {
+    method: 'GET',
+    timeoutMs: 15_000,
+  });
+  const evidence = projectVariableRevealEvidence.safeParse(response.body);
+  if (
+    !evidence.success ||
+    evidence.data.project !== input.data.project ||
+    evidence.data.name !== input.data.name ||
+    evidence.data.sensitive !== true
+  )
+    throw new UpstreamResponseError(502, { detail: 'PROJECT_VARIABLE_REVEAL_INVALID_EVIDENCE' });
+  return evidence.data;
+}
+
+async function openClawOwnerContext(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+) {
+  const service = recordValue(
+    await getServiceResource(database, config, connectionId, 'service-instances', serviceId),
+  );
+  if (service?.service_id !== serviceId || service.application_id !== 'openclaw')
+    throw new UpstreamResponseError(409, { detail: 'OPENCLAW_ACCESS_LINK_UNSUPPORTED' });
+  const policy = managementEvidence.parse(
+    await serviceManagementRequest(database, config, connectionId, serviceId, 'management'),
+  );
+  if (
+    policy.service_id !== serviceId ||
+    policy.mode !== 'managed' ||
+    !policy.scope?.includes('environment-secret-reveal')
+  )
+    throw new UpstreamResponseError(403, { detail: 'OPENCLAW_ACCESS_LINK_NOT_AUTHORIZED' });
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  return { connection, bearer };
+}
+
+export async function requestOpenClawAccessLink(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  idempotencyKey: string,
+) {
+  if (!z.uuid().safeParse(idempotencyKey).success)
+    throw new UpstreamResponseError(400, { detail: 'OPENCLAW_ACCESS_LINK_KEY_INVALID' });
+  const { connection, bearer } = await openClawOwnerContext(
+    database,
+    config,
+    connectionId,
+    serviceId,
+  );
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  const template = '/v1/service-instances/{service_id}/access-link';
+  if (
+    operationFingerprint(document, 'POST', template) !==
+    ownerFeatureFingerprints.openClawAccessLinkCreate
+  )
+    throw new UpstreamResponseError(409, { detail: 'OPENCLAW_ACCESS_LINK_CONTRACT_UNAVAILABLE' });
+  const response = await requestIacpJson(
+    config,
+    connection.endpoint,
+    template.replace('{service_id}', encodeURIComponent(serviceId)),
+    bearer,
+    { method: 'POST', idempotencyKey, timeoutMs: 30_000 },
+  );
+  const item = openClawAccessLinkRequestEvidence.safeParse(response.body);
+  if (!item.success)
+    throw new UpstreamResponseError(502, { detail: 'OPENCLAW_ACCESS_LINK_INVALID_EVIDENCE' });
+  return item.data;
+}
+
+export async function retrieveOpenClawAccessLink(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+  guestOperationId: string,
+) {
+  if (!z.uuid().safeParse(guestOperationId).success)
+    throw new UpstreamResponseError(400, { detail: 'OPENCLAW_ACCESS_LINK_OPERATION_INVALID' });
+  const { connection, bearer } = await openClawOwnerContext(
+    database,
+    config,
+    connectionId,
+    serviceId,
+  );
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  const template = '/v1/service-instances/{service_id}/access-link/{guest_operation_id}';
+  if (
+    operationFingerprint(document, 'GET', template) !==
+    ownerFeatureFingerprints.openClawAccessLinkRetrieve
+  )
+    throw new UpstreamResponseError(409, { detail: 'OPENCLAW_ACCESS_LINK_CONTRACT_UNAVAILABLE' });
+  const path = template
+    .replace('{service_id}', encodeURIComponent(serviceId))
+    .replace('{guest_operation_id}', encodeURIComponent(guestOperationId));
+  const response = await requestIacpJson(config, connection.endpoint, path, bearer, {
+    method: 'GET',
+    timeoutMs: 15_000,
+  });
+  const item = openClawAccessLinkEvidence.safeParse(response.body);
+  let url: URL | undefined;
+  let bootstrapToken = '';
+  let fragmentParameterCount = 0;
+  if (item.success) {
+    try {
+      url = new URL(item.data.url);
+      const fragment = new URLSearchParams(url.hash.slice(1));
+      bootstrapToken = fragment.get('bootstrapToken') ?? '';
+      fragmentParameterCount = [...fragment.keys()].length;
+    } catch {
+      url = undefined;
+    }
+  }
+  if (
+    !item.success ||
+    item.data.service_id !== serviceId ||
+    !url ||
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.pathname !== '/' ||
+    fragmentParameterCount !== 1 ||
+    !bootstrapToken ||
+    !Number.isFinite(Date.parse(item.data.expires_at)) ||
+    Date.parse(item.data.expires_at) <= Date.now()
+  )
+    throw new UpstreamResponseError(502, { detail: 'OPENCLAW_ACCESS_LINK_INVALID_EVIDENCE' });
+  return item.data;
+}
+
 /**
  * Reveals one already-registered service secret only after the effective IACP
  * policy and the exact DEV contract both publish the dedicated reveal scope.
@@ -2591,6 +2784,7 @@ export async function requestInstanceMaintenance(
         supported('consoleSession') &&
         supported('closeConsoleSession'),
       rootPassword: supported('setRootPassword'),
+      rootPasswordRead: supported('getRootPassword'),
       ...firewallCapabilities(),
     };
   }
@@ -2690,6 +2884,12 @@ export async function requestInstanceMaintenance(
   const applicationSecrets = Object.values(
     recordValue(options.reinstallApplication)?.secrets ?? {},
   ).filter((value): value is string => typeof value === 'string' && value.length > 0);
+  if (route === 'getRootPassword') {
+    const parsed = rootPasswordReadEvidence.safeParse(body);
+    if (!parsed.success || parsed.data.instance_id !== instanceId)
+      throw new UpstreamResponseError(502, { detail: 'ROOT_PASSWORD_READ_INVALID_EVIDENCE' });
+    return parsed.data;
+  }
   const sanitized = withoutRemoteSecrets(body, [
     bearer,
     ...applicationSecrets,
@@ -2793,7 +2993,6 @@ function operationPublished(
 
 const consoleSessionOperationFingerprints = {
   list: instanceMaintenanceFingerprints.consoleSessions,
-  create: instanceMaintenanceFingerprints.createConsoleSession,
   get: instanceMaintenanceFingerprints.consoleSession,
   close: instanceMaintenanceFingerprints.closeConsoleSession,
   rootPassword: instanceMaintenanceFingerprints.setRootPassword,
@@ -2814,13 +3013,12 @@ export async function createInstanceConsoleSession(
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   assertInstanceOwnerConnection(connection);
   const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  // IACP's prose may clarify its own permission check. Keep the request/response/security shape pinned;
+  // IACP remains authoritative for this resource and must authorize every session.
   if (
-    !operationPublished(
-      document,
-      'POST',
-      '/v1/instances/{instance_id}/console-sessions',
-      consoleSessionOperationFingerprints.create,
-    )
+    operationFingerprint(document, 'POST', '/v1/instances/{instance_id}/console-sessions', {
+      ignoreDocumentation: true,
+    }) !== instanceMaintenanceFingerprints.createConsoleSessionCompatibility
   )
     throw new UpstreamResponseError(409, { detail: 'CONSOLE_CONTRACT_UNAVAILABLE' });
   const path = '/v1/instances/' + encodeURIComponent(instanceId) + '/console-sessions';

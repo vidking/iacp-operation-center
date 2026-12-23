@@ -367,6 +367,9 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/service-instances\/[^/]+\/(management|environment|docker\/projects)$/,
     /^\/v1\/service-instances\/[^/]+\/application\/removal$/,
     /^\/v1\/service-instances\/[^/]+\/environment\/[A-Za-z_][A-Za-z0-9_]{0,127}\/reveal$/,
+    /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}\/environment\/[A-Za-z_][A-Za-z0-9_]{0,127}\/reveal$/,
+    /^\/v1\/instances\/[^/]+\/root-password$/,
+    /^\/v1\/service-instances\/[0-9a-f-]{36}\/access-link\/[0-9a-f-]{36}$/i,
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/releases$/i,
     /^\/v1\/guest-operations\/[^/]+$/,
     '/v1/domains/availability',
@@ -396,6 +399,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
   POST: [
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/delegations$/i,
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/delegations\/[0-9a-f-]{36}\/reconcile$/i,
+    /^\/v1\/service-instances\/[0-9a-f-]{36}\/access-link$/i,
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/release-operations$/i,
     '/v1/agent-providers/models',
     /^\/v1\/instances\/[^/]+\/docker\/(operations|projects(?:\/validate)?)$/,

@@ -190,10 +190,7 @@ describe('BFF V2', () => {
     const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
     const openapi = JSON.parse(
       readFileSync(
-        new URL(
-          '../../../docs/audits/IACP_DEV_OPENAPI_2026-12-18_RC26_2b0b6e7.json',
-          import.meta.url,
-        ),
+        new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-22_RC30.json', import.meta.url),
         'utf8',
       ),
     ) as unknown;
@@ -286,6 +283,29 @@ describe('BFF V2', () => {
         });
       });
       expect(denied).toBe(403);
+
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(Date.parse(expiresAt) + 1));
+      try {
+        const expired = await new Promise<number | undefined>((resolve, reject) => {
+          const socket = new WebSocket(stream, {
+            headers: { cookie: cookies, origin: 'http://localhost:5174' },
+            handshakeTimeout: 3_000,
+          });
+          socket.once('unexpected-response', (_request, reply) => {
+            reply.resume();
+            resolve(reply.statusCode);
+          });
+          socket.once('error', reject);
+          socket.once('open', () => {
+            socket.close();
+            reject(new Error('Un ticket vencido recibió acceso al stream'));
+          });
+        });
+        expect(expired).toBe(410);
+      } finally {
+        vi.useRealTimers();
+      }
     } finally {
       await app.close();
       database.close();

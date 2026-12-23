@@ -22,4 +22,17 @@ Corte RC29 · DEV `959b149`. La columna QA identifica el nivel de prueba y los c
 | Operaciones, recuperación y eliminación | Seguimiento, preflight, idempotencia, cierre y limpieza por IACP | Chromium interceptado y arnés LIVE; comprobar recursos, reservas y operaciones al cierre | BLOCKED_ADMISSION | BLOCKED_ADMISSION | BLOCKED_ADMISSION | BLOCKED_ADMISSION | BLOCKED_ADMISSION |
 | Seguridad: sesiones, usuarios, roles, tenants y conectores | BFF local, SQLite, CSRF, RBAC, grants y keyring | BFF/persistencia; validación LIVE por dos identidades controladas | NOT_CERTIFIED | NOT_CERTIFIED | NOT_CERTIFIED | NOT_CERTIFIED | NOT_CERTIFIED |
 
-Lecturas LIVE del corte: login empresarial vía Chromium, inventario DEV, tres operaciones activas, cero jobs activos, siete servicios y siete instancias visibles en ese conector. Política de un OpenClaw Managed sin `console-vps`, tres registros de entorno y dos enmascarados. Se bloquearon mutaciones y acceso a secretos en el navegador. La lectura posterior a las bajas observó cero operaciones y cero jobs activos, con dos servicios visibles. Esa observación no acredita una ventana confirmada. Las credenciales empresariales devolvieron HTTP 401 al intentar iniciar sesión en el laboratorio. Estas lecturas no certifican un recorrido comercial. El alcance de QA detallado y las correcciones se mantienen en la [auditoría de suites](TEST_COVERAGE_AUDIT.md) y el [backlog](GUI_FUNCTIONAL_GAPS.md).
+## Actualización RC30 · auditoría sin campaña
+
+- Runtime IACP DEV `959b149`, 107 rutas/129 operaciones, hash `90b3a86b65a4ecf4c2eda35561b32e1`; Forgejo `feat/plataforma-integral-dev` en `ab18a3c`. Las nuevas pruebas de reconciliación y las certificaciones de backend no cambian el estado LIVE de IACoC.
+- El lab responde 200 en health. `/api/v2/session` responde 200 `authenticated=false`; un endpoint protegido responde 401 anónimo. SQLite tiene un administrador local y un tenant; el conector DEV está activo y cifra su Bearer con keyring montado. No se hizo login con el valor local que quedó expuesto durante inspección, ni se restauró ni modificó cuenta/connector.
+- Sin autenticación local no fue posible ejecutar el preflight de campaña ni revisar capabilities por GUI. Mutaciones y certificación física de IACoC quedan `BLOCKED`, sin afirmar que la ventana DEV esté libre. No hay datos de recursos de campaña para este corte.
+- IACP reporta reconciliación física de entorno 12/12, 619 s, con un solo efecto; IACoC tiene cobertura QA para `result.reconciled` y espera una nueva revisión. `LIVE_GUI_PASS` para ese recorrido sigue pendiente.
+- OpenClaw: el recibo inicial está integrado para QA; recuperación/rotación del Gateway Token y pairing administrativo no están en el OpenAPI efectivo. El permiso de revelación de variable no sustituye esos contratos.
+- La iteración visual del 22-dic añade QA Chromium local del resumen VPS y Docker y repite el flujo contextual completo (1/1 desktop); lint y tipos pasan en Docker. No cambia ningún estado `LIVE_*` de la tabla, porque la sesión del laboratorio no estaba autenticada y los datos son fixtures.
+- [Auditoría RC30 y siguientes pasos](RC30_LIVE_AUDIT.md). Las validaciones de fixtures siguen en [auditoría de suites](TEST_COVERAGE_AUDIT.md); no equivalen a certificación comercial.
+
+## Actualización RC30 · validación local del 22 de diciembre de 2026
+
+Transporte WebSocket y composición del workspace VPS: `QA_PASS` (`V2_VALIDATION_PASS`, `V2_PERSISTENCE_PASS`). En la imagen de producción local solo se comprobó el rechazo de upgrades no autorizados. Ningún estado `LIVE` ni `PHYSICAL` de las tablas cambia.
+

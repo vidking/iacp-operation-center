@@ -11,6 +11,10 @@ export const managementRoutes = {
   revokeManagement: ['DELETE', servicePath + '/management'],
   projects: ['GET', servicePath + '/docker/projects'],
   projectVariables: ['GET', servicePath + '/docker/projects/{name}'],
+  revealProjectVariable: [
+    'GET',
+    servicePath + '/docker/projects/{name}/environment/{variable}/reveal',
+  ],
   applyProjectVariables: ['PATCH', servicePath + '/docker/projects/{name}/environment'],
   environment: ['GET', servicePath + '/environment'],
   revealEnvironmentSecret: ['GET', servicePath + '/environment/{name}/reveal'],
@@ -267,6 +271,30 @@ export const projectVariableEvidence = z.object({
   variables: z.array(variable),
 });
 
+export const projectVariableRevealRequest = z
+  .object({ project: projectNameSchema, name: variableName })
+  .strict();
+export const projectVariableRevealEvidence = z
+  .object({
+    project: projectNameSchema,
+    name: variableName,
+    sensitive: z.boolean(),
+    value: z.string().max(8192),
+  })
+  .strict();
+
+export const openClawAccessLinkRequestEvidence = z
+  .object({ guest_operation_id: z.uuid(), status: operationStatus })
+  .strict();
+export const openClawAccessLinkEvidence = z
+  .object({
+    service_id: z.uuid(),
+    url: z.string().url().max(4096),
+    expires_at: z.string().datetime({ offset: true }),
+    single_use: z.literal(true),
+  })
+  .strict();
+
 export const environmentEvidence = z.object({
   service_id: z.uuid(),
   available: z.boolean(),
@@ -305,12 +333,20 @@ function record(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-export function operationFingerprint(document: unknown, method: string, path: string) {
+export function operationFingerprint(
+  document: unknown,
+  method: string,
+  path: string,
+  options: { ignoreDocumentation?: boolean } = {},
+) {
   const root = record(document);
   const item = record(record(root?.paths)?.[path]);
   const operation = record(item?.[method.toLowerCase()]);
   if (!operation) return null;
   const seen = new Set<string>();
+  const documentationKeys = options.ignoreDocumentation
+    ? new Set(['description', 'summary', 'title', 'externalDocs', 'example', 'examples'])
+    : new Set<string>();
   function canonical(value: unknown): unknown {
     if (Array.isArray(value)) return value.map(canonical);
     const object = record(value);
@@ -328,6 +364,7 @@ export function operationFingerprint(document: unknown, method: string, path: st
     }
     return Object.fromEntries(
       Object.keys(object)
+        .filter((key) => !documentationKeys.has(key))
         .sort()
         .map((key) => [key, canonical(object[key])]),
     );

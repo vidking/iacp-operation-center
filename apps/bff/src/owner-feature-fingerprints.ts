@@ -1,0 +1,6 @@
+export const ownerFeatureFingerprints = {
+  openClawAccessLinkCreate: '4502c53c7df124bb782b4a976acead9288672435b6b0c3cc0fa353ee1038885c',
+  openClawAccessLinkRetrieve: '1bab43f3ca552eb32841d25e4e70e23b54fc5ffec498c119cafef6454c90261c',
+  instanceDockerProjectReveal: '585051f655f2880e7c4d82f5c44e9ad88e14140502f4cf073306057fbfc46902',
+  serviceDockerProjectReveal: '2f3c82147a6f2e23748da3fc67f173ea9de3be26d6ac79a7b658f83a963977db',
+} as const;
