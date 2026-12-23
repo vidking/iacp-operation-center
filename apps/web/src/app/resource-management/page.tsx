@@ -32,8 +32,8 @@ import { InstanceMetrics, InstanceSnapshots } from './instance-maintenance';
 import { InstanceSshKeys } from './instance-ssh-keys';
 import { InstanceRootPassword } from './instance-root-password';
 import { OpenClawAccessLink } from './openclaw-access-link';
+import { InstallProgress } from './install-progress';
 import { OpenClawGatewayToken } from './openclaw-gateway-token';
-import { InstancePolicyPanel } from './instance-policy';
 import { ApplicationWorkspace, ApplicationReleases } from './application-workspace';
 import { ImageGrid, SystemTabs } from './system-picker';
 import { InstanceFirewall } from './instance-firewall';
@@ -93,7 +93,7 @@ const resourceGroups = [
   {
     title: 'Ajustes',
     icon: Settings,
-    sections: ['Main Settings', 'IP Address', 'SSH Access', 'Infrastructure'],
+    sections: ['Main Settings', 'IP Address', 'SSH Access'],
   },
   {
     title: 'Sistema operativo y software',
@@ -132,7 +132,6 @@ const resourceLabels: Partial<Record<ResourceSection, string>> = {
   Overview: 'Resumen',
   'Main Settings': 'Ajustes principales',
   'IP Address': 'Dirección IP',
-  Infrastructure: 'Infraestructura',
   'Resource Administration': 'Administración del recurso',
   'OS & Software': 'Sistema operativo',
   'SSH Access': 'Claves SSH',
@@ -241,8 +240,13 @@ function UsageCards({ current }: { current?: Record<string, unknown> }) {
 }
 
 type Command = Parameters<typeof apiClient.managementCommand>[2];
-function Availability({ reason }: { reason: string }) {
-  return <ManagementAvailabilityNotice reason={reason} title="Capacidad no disponible" />;
+function Availability({ reason, choose }: { reason: string; choose?: boolean }) {
+  return (
+    <ManagementAvailabilityNotice
+      reason={choose ? 'Elige el servicio asociado en el selector de arriba.' : reason}
+      title={choose ? 'Selecciona un servicio' : 'No disponible'}
+    />
+  );
 }
 
 export function ResourceManagementPage() {
@@ -383,17 +387,6 @@ function ResourceWorkspace({
     Boolean(serviceItem && ['Overview', 'Application Settings'].includes(section)),
   );
   const provisioningTrace = serviceProvisioning.data?.item;
-  const traceError =
-    provisioningTrace?.error && typeof provisioningTrace.error === 'object'
-      ? (provisioningTrace.error as Record<string, unknown>)
-      : undefined;
-  const provisioningErrorCode = [
-    traceError?.code,
-    provisioningTrace?.error_code,
-    provisioningTrace?.failure_code,
-  ].find(
-    (value): value is string => typeof value === 'string' && /^[A-Z][A-Z0-9_]{2,100}$/u.test(value),
-  );
   const publication = serviceItem?.publication as Record<string, unknown> | undefined;
   const embeddedJobs = records(serviceItem?.jobs);
   const latestEmbeddedJob =
@@ -759,19 +752,7 @@ function ResourceWorkspace({
       ]);
   const access = instanceItem?.access as Record<string, unknown> | undefined;
   const observedAddresses = observedIpv4Addresses(networkItem);
-  const address = observedAddresses[0];
   const username = access?.username;
-  const port = Number(instanceItem?.ssh_port ?? access?.ssh_port);
-  const sshCommand =
-    typeof username === 'string' &&
-    /^[a-z_][a-z0-9_-]{0,31}$/i.test(username) &&
-    typeof address === 'string' &&
-    /^[a-z0-9:.][a-z0-9.:-]{0,252}$/i.test(address) &&
-    Number.isInteger(port) &&
-    port > 0 &&
-    port <= 65535
-      ? `ssh -p ${port} ${username}@${address}`
-      : null;
   const result = operationItem?.result as Record<string, unknown> | undefined;
   const inventory =
     dockerAvailable && !inventoryEvidence.isError
@@ -1418,7 +1399,7 @@ function ResourceWorkspace({
                           params={{ kind, resourceId: id }}
                           search={{
                             connection: connectionId,
-                            section: 'Infrastructure',
+                            section: 'IP Address',
                             service: serviceId || undefined,
                           }}
                         >
@@ -1963,90 +1944,6 @@ function ResourceWorkspace({
                 hostname={typeof publishedDomain === 'string' ? publishedDomain : undefined}
               />
             )}
-            {section === 'Infrastructure' && (
-              <Facts
-                values={[
-                  ['Sistema operativo', imageLabel],
-                  ['IP asignada', assignedAddress],
-                  ['IP detectada', observedAddresses.join(', ') || undefined],
-                  ['vCPU', publishedResourceValue(instanceItem, publishedPlan, 'vcpus')],
-                  ['RAM (MB)', publishedResourceValue(instanceItem, publishedPlan, 'memory_mb')],
-                  ['Disco (GB)', publishedResourceValue(instanceItem, publishedPlan, 'disk_gb')],
-                  ['Estado de red', networkItem?.status],
-                  ['Procedencia de red', networkItem?.source],
-                  ['Última observación de red', formatRemoteDate(networkItem?.observed_at)],
-                  ['Usuario SSH', username],
-                  [
-                    'Modalidad',
-                    policy?.mode === 'managed'
-                      ? 'Administrada'
-                      : policy?.mode === 'self_managed'
-                        ? 'Autoadministrada'
-                        : undefined,
-                  ],
-                ]}
-              />
-            )}
-            {section === 'Infrastructure' && (
-              <details className="resource-technical-details">
-                <summary>Identificadores técnicos</summary>
-                <Facts
-                  values={[
-                    ['Instancia', instanceId],
-                    ['VMID', instanceItem?.vmid],
-                    ['ID de imagen', instanceItem?.image_id],
-                  ]}
-                />
-              </details>
-            )}
-            {section === 'SSH Access' && (
-              <section aria-label="Conexión SSH" className="portal-ssh-access">
-                <h3>Conexión SSH</h3>
-                <Facts
-                  values={[
-                    ['IP observada', address],
-                    ['IP asignada', assignedAddress],
-                    ['Usuario', username],
-                    [
-                      'Puerto',
-                      Number.isInteger(port) && port >= 1 && port <= 65535 ? port : undefined,
-                    ],
-                    ['Observación de red', formatRemoteDate(networkItem?.observed_at)],
-                  ]}
-                />
-                {sshCommand ? (
-                  <div className="portal-ssh-connect">
-                    <code>{sshCommand}</code>
-                    <button
-                      className="button button-small"
-                      type="button"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(sshCommand).then(
-                          () => setNotice('Comando SSH copiado.'),
-                          () => setNotice('Selecciona el comando para copiarlo.'),
-                        );
-                      }}
-                    >
-                      Copiar comando SSH
-                    </button>
-                  </div>
-                ) : (
-                  <p role="status">
-                    {network.isPending
-                      ? 'Consultando la red…'
-                      : 'El comando SSH aparecerá cuando haya IP, usuario y puerto.'}
-                  </p>
-                )}
-              </section>
-            )}
-            {['SSH Access', 'Security'].includes(section) && showPolicy && (
-              <InstancePolicyPanel
-                purpose="guest"
-                evidence={!instancePolicy.isError ? instancePolicy.data?.item : undefined}
-                pending={instancePolicy.isPending}
-                failed={instancePolicy.isError}
-              />
-            )}
             {section === 'SSH Access' &&
               maintenanceConnectionAvailable &&
               maintenanceCapabilities?.sshKeys === true && (
@@ -2236,32 +2133,13 @@ function ResourceWorkspace({
                 />
               ) : (
                 <Availability
+                  choose={serviceContext.selectionRequired}
                   reason={String(
                     policy?.unavailable_reason ??
                       'Requiere una aplicación administrada compatible con Docker.',
                   )}
                 />
               ))}
-            {section === 'Docker Manager' &&
-              !dockerProject &&
-              (agentApplication === 'hermes' || agentApplication === 'openclaw') && (
-                <section className="portal-resource-help">
-                  <h3>Proveedor de IA</h3>
-                  <p>Consulta el proveedor, modelo y autenticación del agente asociado.</p>
-                  <Link
-                    className="button button-small"
-                    to="/app/resources/$kind/$resourceId"
-                    params={{ kind, resourceId: id }}
-                    search={{
-                      connection: connectionId,
-                      section: 'Application Settings',
-                      service: serviceId,
-                    }}
-                  >
-                    Gestionar proveedor
-                  </Link>
-                </section>
-              )}
             {section === 'Environment Variables' &&
               (environmentCapabilityVisible ? (
                 environment.isPending ? (
@@ -2313,6 +2191,7 @@ function ResourceWorkspace({
                 )
               ) : (
                 <Availability
+                  choose={serviceContext.selectionRequired}
                   reason={String(
                     policy?.unavailable_reason ??
                       'Las variables no están disponibles para este recurso.',
@@ -2326,36 +2205,12 @@ function ResourceWorkspace({
                     <p role="status">Consultando el estado de la instalación…</p>
                   )}
                   {!serviceProvisioning.isError && serviceProvisioning.data?.item && (
-                    <Facts
-                      values={[
-                        [
-                          'Estado de instalación',
-                          statusLabel(
-                            serviceProvisioning.data.item.status ??
-                              serviceProvisioning.data.item.state,
-                          ),
-                        ],
-                        ['Fase', serviceProvisioning.data.item.phase],
-                        [
-                          'Salud funcional',
-                          serviceProvisioning.data.item.functional_status ??
-                            serviceProvisioning.data.item.agent_health,
-                        ],
-                      ]}
+                    <InstallProgress
+                      status={
+                        serviceProvisioning.data.item.status ?? serviceProvisioning.data.item.state
+                      }
+                      phase={serviceProvisioning.data.item.phase}
                     />
-                  )}
-                  {provisioningErrorCode && (
-                    <EvidenceState
-                      title="La aplicación está bloqueada"
-                      tone="warning"
-                      reason="El servidor puede estar listo mientras la aplicación sigue detenida."
-                    />
-                  )}
-                  {provisioningErrorCode && (
-                    <details>
-                      <summary>Detalle técnico</summary>
-                      <code>{provisioningErrorCode}</code>
-                    </details>
                   )}
                   {serviceProvisioning.isError && (
                     <EvidenceState
@@ -2468,66 +2323,12 @@ function ResourceWorkspace({
                       />
                     </Suspense>
                   )}
-                  {managedMode &&
-                    capabilities.application &&
-                    applicationSchema.data?.item &&
-                    !applicationSchema.isError && (
-                      <section aria-label="Configuración">
-                        <h3>
-                          Configuración de {String(applicationSchema.data.item.application_id)}
-                        </h3>
-                        <Facts
-                          values={[
-                            ['Versión del esquema', applicationSchema.data.item.schema_version],
-                            [
-                              'Servicios recreados',
-                              Array.isArray(applicationSchema.data.item.recreated_services)
-                                ? applicationSchema.data.item.recreated_services.join(', ')
-                                : undefined,
-                            ],
-                          ]}
-                        />
-                        <ul>
-                          {records(applicationSchema.data.item.fields).map((field) => (
-                            <li key={String(field.name)}>
-                              <strong>{String(field.name)}</strong> · {String(field.description)}
-                            </li>
-                          ))}
-                        </ul>
-                        <Link
-                          to="/app/resources/$kind/$resourceId"
-                          params={{ kind, resourceId: id }}
-                          search={{
-                            connection: connectionId,
-                            section: 'Environment Variables',
-                            service: serviceId || undefined,
-                          }}
-                        >
-                          Administrar variables
-                        </Link>
-                      </section>
-                    )}
                   {managedMode && capabilities.application && (
                     <ApplicationActions
                       section={section}
                       actions={actions}
                       run={run}
                       enabled={canRequest}
-                    />
-                  )}
-                  {section === 'Application Settings' && operationItem?.action === 'status' && (
-                    <Facts
-                      values={[
-                        ['Aplicación', result?.application_id ?? resource.application_id],
-                        ['Estado', result?.application_status ?? result?.status],
-                        ['Docker', result?.docker_available],
-                        [
-                          'Contenedores',
-                          records(result?.containers)
-                            .map((item) => remoteText(item, ['state', 'status']))
-                            .join(', '),
-                        ],
-                      ]}
                     />
                   )}
                   {management.isPending && <p role="status">Comprobando permisos…</p>}
@@ -2654,6 +2455,7 @@ function ResourceWorkspace({
                 </>
               ) : (
                 <Availability
+                  choose={serviceContext.selectionRequired}
                   reason={String(
                     policy?.unavailable_reason ??
                       'Los registros requieren permiso de administración.',
@@ -2862,13 +2664,6 @@ function ResourceWorkspace({
                   </p>
                 )}
                 {operationItem?.error ? <p>{String(operationItem.error)}</p> : null}
-                <details className="resource-technical-details">
-                  <summary>Identificador y fecha</summary>
-                  <small>
-                    {operationId} ·{' '}
-                    {formatRemoteDate(operationItem?.finished_at ?? operationItem?.created_at)}
-                  </small>
-                </details>
                 {operationStatus === 'succeeded' && (
                   <button
                     className="button button-small"

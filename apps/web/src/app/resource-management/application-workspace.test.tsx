@@ -14,10 +14,10 @@ vi.mock('@tanstack/react-router', () => ({
 afterEach(cleanup);
 
 it.each([
-  ['hermes', 'Centro de Hermes Agent', 'Proveedor'],
-  ['openclaw', 'Centro de OpenClaw', 'Gateway'],
-  ['n8n', 'Centro de n8n', 'Editor web'],
-  ['nextcloud', 'Centro de Nextcloud', 'Almacenamiento'],
+  ['hermes', 'Hermes Agent', 'Proveedor'],
+  ['openclaw', 'OpenClaw', 'Gateway'],
+  ['n8n', 'n8n', 'Editor web'],
+  ['nextcloud', 'Nextcloud', 'Almacenamiento'],
 ])(
   'monta el centro especializado de %s con evidencia de producto',
   (application, heading, fact) => {
@@ -40,9 +40,7 @@ it.each([
     );
     expect(screen.getByRole('heading', { name: heading })).toBeVisible();
     expect(screen.getByText(fact)).toBeVisible();
-    expect(
-      screen.getByText('No hay transiciones de versión disponibles para este recurso.'),
-    ).toBeVisible();
+    expect(screen.queryByText('Administración del producto')).toBeNull();
   },
 );
 
@@ -137,12 +135,6 @@ it('explica una restricción de ownership aunque el contrato Docker y entorno es
   expect(screen.getByRole('status')).toHaveTextContent(
     'Tú administras este servidor: Docker, variables y registros se gestionan desde dentro.',
   );
-  expect(
-    screen.getAllByText('Restringido por la modalidad autoadministrada del recurso.'),
-  ).toHaveLength(4);
-  expect(
-    screen.queryByText('La capacidad de entorno no está publicada para este recurso.'),
-  ).toBeNull();
   expect(screen.queryByRole('link', { name: 'Contenedores' })).toBeNull();
 });
 
@@ -171,7 +163,5 @@ it('mantiene los accesos a capacidades Managed publicados durante una pausa oper
   expect(screen.getByRole('link', { name: 'Registros de la aplicación' })).toBeVisible();
   expect(screen.getByRole('status')).toHaveTextContent(/otra operación/);
   expect(screen.queryByText('Administración no concedida')).toBeNull();
-  expect(screen.getByText('SERVICE_OPERATION_ACTIVE').closest('details')).not.toHaveAttribute(
-    'open',
-  );
+  expect(screen.queryByText('SERVICE_OPERATION_ACTIVE')).toBeNull();
 });

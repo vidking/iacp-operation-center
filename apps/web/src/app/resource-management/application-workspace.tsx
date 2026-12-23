@@ -111,15 +111,6 @@ export function ApplicationWorkspace({
         : policy?.available === false
           ? managementUnavailableMessage(policy.unavailable_reason, policy.mode)
           : undefined;
-  const contractCapabilities = policy?.capabilities as Record<string, unknown> | undefined;
-  function unavailableDetail(capability: string) {
-    if (ownershipRestricted) return 'Restringido por la modalidad autoadministrada del recurso.';
-    if (contractCapabilities?.[capability] === false)
-      return 'Esta conexión no admite esta función.';
-    if (managementMessage) return managementMessage;
-    return 'La acción no está disponible para este recurso.';
-  }
-
   const availableChannels = records(catalog?.channels).filter((item) => item.enabled === true);
   const productFacts: [string, unknown][] =
     productId === 'hermes'
@@ -177,7 +168,6 @@ export function ApplicationWorkspace({
     ['Domains & TLS', product.domain, links.domains],
     ['Docker Manager', 'Contenedores', links.docker],
     ['Logs', 'Registros de la aplicación', links.logs],
-    ['Resource Administration', 'Administración del recurso', true],
   ];
   return (
     <section className="portal-server-card application-workspace" aria-label={product.center}>
@@ -186,114 +176,18 @@ export function ApplicationWorkspace({
           <ProductLogo productId={productId} label={product.name} />
           <div>
             <h3>{product.name}</h3>
-            <small>{product.area}</small>
+            <small>{product.summary}</small>
           </div>
         </div>
+        {ownershipRestricted && <span className="state-chip state-neutral">Autoadministrada</span>}
         {url && (
           <a className="button button-small" href={url} target="_blank" rel="noreferrer">
             {product.access}
           </a>
         )}
       </header>
-      <div className="application-admin-center">
-        <div className="application-admin-heading">
-          <div>
-            <span className="eyebrow">Administración del producto</span>
-            <h4>{product.center}</h4>
-            <p>{product.summary}</p>
-          </div>
-          <span className="state-chip state-neutral">
-            {ownershipRestricted
-              ? 'Autoadministrada'
-              : policy?.mode === 'managed'
-                ? 'Administrada'
-                : 'Modalidad por confirmar'}
-          </span>
-        </div>
-        {managementMessage && <p role="status">{managementMessage}</p>}
-        {typeof policy?.available === 'boolean' &&
-          policy.available === false &&
-          typeof policy.unavailable_reason === 'string' &&
-          /^[A-Z][A-Z0-9_]+$/.test(policy.unavailable_reason) && (
-            <details className="resource-diagnostic-details">
-              <summary>Detalles de la operación</summary>
-              <code>{policy.unavailable_reason}</code>
-            </details>
-          )}
-        <Facts
-          values={[
-            ['Infraestructura', statusLabel(service.infrastructure_status)],
-            ...productFacts,
-          ]}
-        />
-        <div className="application-admin-capabilities" aria-label="Capacidades del producto">
-          {[
-            {
-              name: product.settings,
-              available: links.environment,
-              paused: links.environment && policy?.available === false,
-              detail: links.environment
-                ? ((policy?.available === false ? managementMessage : undefined) ??
-                  'Puedes consultar esta configuración.')
-                : unavailableDetail('environment'),
-            },
-            {
-              name: 'Compose y contenedores',
-              available: links.docker,
-              paused: links.docker && policy?.available === false,
-              detail: links.docker
-                ? ((policy?.available === false ? managementMessage : undefined) ??
-                  'El administrador de Docker está disponible.')
-                : unavailableDetail('docker'),
-            },
-            {
-              name: 'Registros',
-              available: links.logs,
-              paused: links.logs && policy?.available === false,
-              detail: links.logs
-                ? ((policy?.available === false ? managementMessage : undefined) ??
-                  'Puedes consultar los registros.')
-                : unavailableDetail('application'),
-            },
-            {
-              name: product.domain,
-              available: links.domains,
-              detail: links.domains
-                ? 'Estado del dominio y del certificado.'
-                : 'La publicación de dominio no está disponible para este servicio.',
-            },
-            {
-              name: 'Versiones y releases',
-              available: links.releases,
-              paused: links.releases && policy?.available === false,
-              detail: links.releases
-                ? 'Actualizaciones disponibles.'
-                : ownershipRestricted
-                  ? unavailableDetail('releases')
-                  : 'No hay transiciones de versión disponibles para este recurso.',
-            },
-          ].map((capability) => (
-            <div
-              key={capability.name}
-              className={
-                capability.available
-                  ? capability.paused
-                    ? 'application-capability is-paused'
-                    : 'application-capability is-ready'
-                  : 'application-capability'
-              }
-            >
-              <span aria-hidden="true">
-                {capability.available ? (capability.paused ? '!' : '✓') : '—'}
-              </span>
-              <div>
-                <strong>{capability.name}</strong>
-                <small>{capability.detail}</small>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      {managementMessage && <p role="status">{managementMessage}</p>}
+      <Facts values={productFacts} />
       <div className="portal-server-actions">
         {quickLinks
           .filter(([, , available]) => available)

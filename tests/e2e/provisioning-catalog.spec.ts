@@ -1298,6 +1298,7 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
 test('Nextcloud, n8n, OpenClaw, AI management use the shared catalog experience', async ({
   page,
 }) => {
+  test.slow(); // Recorre varios productos y captura cada paso en varios tamaños.
   const managementKey = 'fixture-agent-management-secret';
   let reauthenticationPayload: Record<string, unknown> | null = null;
   await page.route('**/api/v2/agent-providers/models', (route) => {

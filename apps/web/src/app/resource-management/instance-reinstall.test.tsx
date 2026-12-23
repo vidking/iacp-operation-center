@@ -180,88 +180,93 @@ describe('workspace de reinstalación', () => {
     expect(confirm).toHaveBeenCalledOnce();
   });
 
-  it('permite encadenar configuración publicada y exige retirar la app viva explícitamente', async () => {
-    vi.mocked(useApplications).mockReturnValue({
-      data: { items: [managedN8n] },
-      isError: false,
-      isPending: false,
-    } as never);
-    vi.mocked(useInstanceMaintenance).mockImplementation(
-      (_connection, _instance, view) =>
-        ({
-          data:
-            view === 'reinstallImpact'
-              ? {
-                  item: {
-                    ...impact,
-                    confirmation: {
-                      ...impact.confirmation,
-                      fields: ['confirm_name', 'retire_application'],
+  it(
+    'permite encadenar configuración publicada y exige retirar la app viva explícitamente',
+    { timeout: 15_000 },
+    async () => {
+      vi.mocked(useApplications).mockReturnValue({
+        data: { items: [managedN8n] },
+        isError: false,
+        isPending: false,
+      } as never);
+      vi.mocked(useInstanceMaintenance).mockImplementation(
+        (_connection, _instance, view) =>
+          ({
+            data:
+              view === 'reinstallImpact'
+                ? {
+                    item: {
+                      ...impact,
+                      confirmation: {
+                        ...impact.confirmation,
+                        fields: ['confirm_name', 'retire_application'],
+                      },
+                      applications: [{ service_id: serviceId, application_id: 'n8n' }],
                     },
-                    applications: [{ service_id: serviceId, application_id: 'n8n' }],
-                  },
-                }
-              : undefined,
-          isError: false,
-          isPending: false,
-          refetch: vi.fn(),
-        }) as never,
-    );
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const reinstall = vi.spyOn(apiClient, 'reinstallInstance').mockResolvedValue({
-      connectionId: 'dev-connection',
-      item: {
-        action: 'reinstall',
-        status: 'queued',
-        snapshot_operation_id: operationId,
-        snapshot_name: 'iacp_20261218100000',
-        error: null,
-        created_at: '2026-12-18T10:00:00Z',
-        finished_at: null,
-      },
-    });
-    show();
-    expect(screen.getByText(/Aplicación asociada: n8n/)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Reinstalar y borrar datos' })).toBeDisabled();
-    fireEvent.click(
-      screen.getByLabelText(/Confirmo retirar la aplicación actual y sus volúmenes/u),
-    );
-    fireEvent.change(screen.getByLabelText('Nombre exacto para confirmar'), {
-      target: { value: 'qa-vps' },
-    });
-    fireEvent.change(screen.getByLabelText(/Llave pública SSH/u), {
-      target: { value: sshKey },
-    });
-    fireEvent.change(screen.getByLabelText('Aplicación'), { target: { value: 'n8n' } });
-    fireEvent.change(
-      await screen.findByLabelText('Correo del propietario', { exact: false }, { timeout: 5000 }),
-      { target: { value: 'qa@example.invalid' } },
-    );
-    fireEvent.change(
-      await screen.findByLabelText(/Contraseña de aplicación/u, {}, { timeout: 5000 }),
-      {
-        target: { value: 'temporary-test-only-password' },
-      },
-    );
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Reinstalar y borrar datos' })).toBeEnabled(),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Reinstalar y borrar datos' }));
-    await waitFor(() => expect(reinstall).toHaveBeenCalledOnce());
-    const sent = reinstall.mock.calls[0]?.[2];
-    expect(sent).toMatchObject({
-      confirmName: 'qa-vps',
-      sshPublicKey: sshKey,
-      retireApplication: true,
-      application: {
-        application_id: 'n8n',
-        configuration: { owner_email: 'qa@example.invalid' },
-        secrets: { owner_password: 'temporary-test-only-password' },
-      },
-    });
-    expect(JSON.stringify(sent)).not.toContain('managedN8n');
-    expect(confirm).toHaveBeenCalledOnce();
-  }, 15_000);
+                  }
+                : undefined,
+            isError: false,
+            isPending: false,
+            refetch: vi.fn(),
+          }) as never,
+      );
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const reinstall = vi.spyOn(apiClient, 'reinstallInstance').mockResolvedValue({
+        connectionId: 'dev-connection',
+        item: {
+          action: 'reinstall',
+          status: 'queued',
+          snapshot_operation_id: operationId,
+          snapshot_name: 'iacp_20261218100000',
+          error: null,
+          created_at: '2026-12-18T10:00:00Z',
+          finished_at: null,
+        },
+      });
+      show();
+      expect(screen.getByText(/Aplicación asociada: n8n/)).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Reinstalar y borrar datos' })).toBeDisabled();
+      fireEvent.click(
+        screen.getByLabelText(/Confirmo retirar la aplicación actual y sus volúmenes/u),
+      );
+      fireEvent.change(screen.getByLabelText('Nombre exacto para confirmar'), {
+        target: { value: 'qa-vps' },
+      });
+      fireEvent.change(screen.getByLabelText(/Llave pública SSH/u), {
+        target: { value: sshKey },
+      });
+      fireEvent.change(screen.getByLabelText('Aplicación'), { target: { value: 'n8n' } });
+      fireEvent.change(
+        await screen.findByLabelText('Correo del propietario', { exact: false }, { timeout: 5000 }),
+        { target: { value: 'qa@example.invalid' } },
+      );
+      fireEvent.change(
+        await screen.findByLabelText(/Contraseña de aplicación/u, {}, { timeout: 5000 }),
+        {
+          target: { value: 'temporary-test-only-password' },
+        },
+      );
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Reinstalar y borrar datos' })).toBeEnabled(),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Reinstalar y borrar datos' }));
+      await waitFor(() => expect(reinstall).toHaveBeenCalledOnce());
+      const sent = reinstall.mock.calls[0]?.[2];
+      expect(sent).toMatchObject({
+        confirmName: 'qa-vps',
+        sshPublicKey: sshKey,
+        retireApplication: true,
+        application: {
+          application_id: 'n8n',
+          configuration: { owner_email: 'qa@example.invalid' },
+          secrets: { owner_password: 'temporary-test-only-password' },
+        },
+      });
+      expect(JSON.stringify(sent)).not.toContain('managedN8n');
+      expect(confirm).toHaveBeenCalledOnce();
+    },
+    15_000,
+  );
 
   it('no presenta el formulario destructivo cuando IACP publica una restricción', () => {
     vi.mocked(useInstanceMaintenance).mockImplementation(

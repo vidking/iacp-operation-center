@@ -1100,7 +1100,9 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await expect(page.getByLabel('Compose YAML')).toContainText('512m');
   await page.getByLabel('Compose YAML').fill('services: {}');
   await page.getByRole('button', { name: 'Validar Compose', exact: true }).click();
-  await expect(page.getByText('COMPOSE_SERVICE_REQUIRED · services')).toBeVisible();
+  await expect(
+    page.getByText('El archivo necesita al menos un servicio. (services)'),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Implementar', exact: true })).toBeDisabled();
   await page.screenshot({
     path: testInfo.outputPath('rc22-compose-yaml-dark-fixture.png'),
@@ -1139,8 +1141,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await environment.getByLabel('Nombre', { exact: true }).fill('QA_TEMP_TOKEN');
   await environment.getByRole('button', { name: 'Agregar al borrador' }).click();
   await environment.getByLabel('Valor de QA_TEMP_TOKEN').fill('fixture-environment-value');
-  await environment.getByText('Vista de texto del borrador', { exact: true }).click();
-  await expect(environment.locator('pre')).toHaveText('# Actualizar secreto QA_TEMP_TOKEN');
+  await expect(environment).toContainText('1 cambio sin guardar');
   await expect(environment.getByLabel('Valor de QA_TEMP_TOKEN')).toHaveAttribute(
     'type',
     'password',
@@ -1229,7 +1230,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     const expectedHeading = section === 'Application Settings' ? 'Administración de n8n' : label;
     await expect(page.getByRole('heading', { name: expectedHeading, exact: true })).toBeVisible();
     if (section === 'Application Settings') {
-      await expect(page.getByRole('heading', { name: 'Centro de n8n' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Centro de n8n' })).toBeVisible();
     }
     if (section === 'Domains & TLS') {
       await expect(page.getByRole('heading', { name: 'Certificado TLS observado' })).toBeVisible();
@@ -1244,10 +1245,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
       await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
       page.once('dialog', (dialog) => dialog.accept());
       await page.getByRole('button', { name: 'Activar alias', exact: true }).click();
-      const operationId = page.getByText('fixture-domain-operation', { exact: false });
-      await expect(operationId).toBeHidden();
-      await page.getByText('Identificador y fecha', { exact: true }).click();
-      await expect(operationId).toBeVisible();
+      await expect(page.getByText('fixture-domain-operation', { exact: false })).toHaveCount(0);
     }
     if (section === 'Logs') {
       const viewer = page.getByRole('region', { name: 'Visor de registros' });
@@ -1283,7 +1281,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.goto(
     '/app/resources/service/qa-resource?connection=' + connection.id + '&section=Docker%20Manager',
   );
-  await expect(page.getByText('Capacidad no disponible')).toBeVisible();
+  await expect(page.getByText('No disponible', { exact: true }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Consultar inventario Docker' })).toHaveCount(0);
 });
 
@@ -1457,13 +1455,9 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
 
   await expandResourceGroup('Ajustes');
   await openContextNav(page);
-  await page.getByRole('link', { name: 'Infraestructura', exact: true }).click();
-  const facts = page.locator('.resource-facts').first();
-  await expect(facts).toContainText('Ubuntu 24.04 LTS');
-  await expect(facts).toContainText('192.0.2.44');
-  await expect(facts).toContainText('vCPU');
-  await expect(facts).toContainText('8192');
-  await expect(facts).toContainText('100');
+  await expect(page.getByRole('link', { name: 'Infraestructura', exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Dirección IP', exact: true }).click();
+  await expect(page.getByText('192.0.2.44').first()).toBeVisible();
 
   await expandResourceGroup('Seguridad');
   await openContextNav(page);
@@ -1481,9 +1475,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(agentPanel).toContainText('En recuperación');
   await expect(agentPanel.getByText('Funcionando', { exact: true })).toHaveCount(2);
   await expect(agentPanel.getByText('recovery', { exact: true })).toHaveCount(0);
-  await expect(
-    page.locator('.resource-facts').filter({ hasText: 'Infraestructura' }).first(),
-  ).toBeVisible();
+  await expect(page.getByText('Identificadores técnicos')).toHaveCount(0);
   await expect(
     page.getByText(
       /Tú administras este servidor: Docker, variables y registros se gestionan desde dentro\./i,
@@ -1939,9 +1931,8 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await openContextNav(page);
   await page.getByRole('link', { name: 'Claves SSH' }).click();
   const sshKeys = page.getByRole('region', { name: 'Claves SSH de root' });
-  await expect(page.getByRole('region', { name: 'Acceso al invitado' })).toContainText(
-    'Última comprobación del agente del servidor',
-  );
+  await expect(page.getByRole('region', { name: 'Acceso al invitado' })).toHaveCount(0);
+  await sshKeys.getByRole('button', { name: 'Agregar clave SSH' }).click();
   await sshKeys
     .getByLabel('Clave pública SSH', { exact: true })
     .fill('ssh-ed25519 ' + 'A'.repeat(55));
@@ -2408,7 +2399,7 @@ test('abre la consola con un clic desde cada acceso y conecta sola', async ({ pa
   // Un enlace al apartado antiguo también abre directamente la terminal.
   await page.goto(`${resource}&section=Terminal`);
   await expect(page.getByRole('status')).toHaveText('Conectado');
-  await expect(page.getByText(/Capacidad no disponible/)).toHaveCount(0);
+  await expect(page.getByText(/Capacidad no disponible|No disponible en este/)).toHaveCount(0);
   const box = await page.locator('.console-terminal-host').boundingBox();
   const viewport = page.viewportSize()!;
   expect(box!.width).toBeGreaterThan(viewport.width - 60);

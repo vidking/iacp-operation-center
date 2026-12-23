@@ -372,8 +372,6 @@ export function EnvironmentPanel({
               <tr>
                 <th>Nombre</th>
                 <th>Valor</th>
-                <th>Tipo</th>
-                <th>Estado</th>
                 <th>Acciones</th>
               </tr>
             </thead>
@@ -406,6 +404,22 @@ export function EnvironmentPanel({
                       {typeof field?.adapter === 'string' && (
                         <small>Credencial nativa de la aplicación</small>
                       )}
+                      <span className="env-state">
+                        {sensitive ? 'Secreto' : 'Variable'} ·{' '}
+                        {protectedVariable
+                          ? 'Protegida'
+                          : change?.action === 'generate'
+                            ? 'Generación pendiente'
+                            : change?.action === 'remove'
+                              ? 'Eliminación pendiente'
+                              : change
+                                ? 'En borrador'
+                                : item
+                                  ? sensitive && !canRevealSecrets
+                                    ? 'Secreto protegido'
+                                    : 'Configuración administrada'
+                                  : 'Disponible en la receta'}
+                      </span>
                     </th>
                     <td>
                       {change?.action === 'set' ? (
@@ -471,35 +485,19 @@ export function EnvironmentPanel({
                         shown ? (
                           <code className="managed-env-revealed-secret">{revealed?.value}</code>
                         ) : (
-                          '••••••••'
+                          <code className="env-field">••••••••</code>
                         )
                       ) : typeof item?.value === 'string' ? (
                         item.value === '' ? (
-                          'Valor vacío'
+                          <code className="env-field env-field-empty">Valor vacío</code>
                         ) : (
-                          item.value
+                          <code className="env-field">{item.value}</code>
                         )
                       ) : item ? (
                         'Valor no observable'
                       ) : (
                         'Sin valor administrado'
                       )}
-                    </td>
-                    <td>{sensitive ? 'Secreto' : 'Variable'}</td>
-                    <td>
-                      {protectedVariable
-                        ? 'Protegida'
-                        : change?.action === 'generate'
-                          ? 'Generación pendiente'
-                          : change?.action === 'remove'
-                            ? 'Eliminación pendiente'
-                            : change
-                              ? 'En borrador'
-                              : item
-                                ? sensitive && !canRevealSecrets
-                                  ? 'Secreto protegido'
-                                  : 'Configuración administrada'
-                                : 'Disponible en la receta'}
                     </td>
                     <td>
                       <div className="managed-row-actions">
@@ -524,9 +522,13 @@ export function EnvironmentPanel({
                               {revealingName === name ? (
                                 'Consultando…'
                               ) : shown ? (
-                                <EyeOff size={15} />
+                                <>
+                                  <EyeOff size={15} aria-hidden="true" /> Ocultar
+                                </>
                               ) : (
-                                <Eye size={15} />
+                                <>
+                                  <Eye size={15} aria-hidden="true" /> Mostrar
+                                </>
                               )}
                             </button>
                           )}
@@ -537,7 +539,7 @@ export function EnvironmentPanel({
                             aria-label={'Copiar ' + name}
                             onClick={() => void copy(shown ? revealed!.value : String(item?.value))}
                           >
-                            <Copy size={15} />
+                            <Copy size={15} aria-hidden="true" /> Copiar
                           </button>
                         )}
                         {!protectedVariable && !change && (
@@ -616,22 +618,14 @@ export function EnvironmentPanel({
       )}
       {entries.length > 0 && (
         <footer className="managed-env-footer">
-          <details>
-            <summary>Vista de texto del borrador</summary>
-            <pre>
-              {entries
-                .map(([name, change]) =>
-                  change.action === 'remove'
-                    ? '# Eliminar ' + name
-                    : change.action === 'generate'
-                      ? '# Generar o rotar ' + name
-                      : change.sensitive
-                        ? '# Actualizar secreto ' + name
-                        : name + '=' + JSON.stringify(change.value),
-                )
-                .join('\n')}
-            </pre>
-          </details>
+          <p>
+            {entries.length === 1
+              ? '1 cambio sin guardar'
+              : `${entries.length} cambios sin guardar`}
+            {nativeChange
+              ? '. Se actualizan las credenciales en la aplicación.'
+              : '. Al guardar se recrean los servicios afectados.'}
+          </p>
           <div className="managed-row-actions">
             <button type="button" className="button button-small" onClick={discard}>
               Descartar borrador

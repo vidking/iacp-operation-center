@@ -411,6 +411,19 @@ export function DockerPanel({
   );
 }
 
+const composeProblems: Record<string, string> = {
+  COMPOSE_SERVICE_REQUIRED: 'El archivo necesita al menos un servicio.',
+  COMPOSE_INVALID: 'El archivo Compose no es válido.',
+  COMPOSE_YAML_INVALID: 'El YAML tiene un error de formato.',
+};
+
+function composeProblem(validation: { code?: unknown; path?: unknown }) {
+  const code = typeof validation.code === 'string' ? validation.code : '';
+  if (!code) return 'No se confirmó la validación.';
+  const path = typeof validation.path === 'string' ? ` (${validation.path})` : '';
+  return (composeProblems[code] ?? `Revisa el archivo: ${code}`) + path;
+}
+
 function ProjectInventoryRows({
   consoleTarget,
   project,
@@ -1116,9 +1129,7 @@ function ProjectWorkspace({
               )}
               {validation?.valid === false && (
                 <span className="form-error" role="alert">
-                  {[validation.code, validation.path]
-                    .filter((part) => typeof part === 'string')
-                    .join(' · ') || 'No se confirmó la validación.'}
+                  {composeProblem(validation)}
                 </span>
               )}
               {applied ? (
@@ -1672,9 +1683,7 @@ function ProjectForm({
       {compose.length > 16384 && <p role="alert">Máximo 16 384 caracteres.</p>}
       {currentValidation?.valid === false && (
         <p className="form-error" role="alert">
-          {[currentValidation.code, currentValidation.path]
-            .filter((part) => typeof part === 'string')
-            .join(' · ') || 'No se confirmó la validación.'}
+          {composeProblem(currentValidation)}
         </p>
       )}
       <div className="resource-actions">

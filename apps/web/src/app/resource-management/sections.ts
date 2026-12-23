@@ -2,7 +2,6 @@ export const resourceSections = [
   'Overview',
   'Main Settings',
   'IP Address',
-  'Infrastructure',
   'Resource Administration',
   'OS & Software',
   'Docker Manager',

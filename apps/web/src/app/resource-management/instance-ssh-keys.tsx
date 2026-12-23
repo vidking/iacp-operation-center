@@ -1,9 +1,11 @@
-import { KeyRound } from 'lucide-react';
+import { KeyRound, Plus, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiClient } from '@iacoc/api-client';
 import { useInstanceMaintenance } from '../query';
 import { records } from './evidence-model';
+
+const publicKeyPattern = /^(ssh|ecdsa|sk)-\S+\s+\S+/;
 
 export function InstanceSshKeys({
   connectionId,
@@ -19,6 +21,7 @@ export function InstanceSshKeys({
   const [publicKey, setPublicKey] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const submitting = useRef(false);
   const data = listing.isError ? undefined : listing.data?.item;
   const capabilities = data?.capabilities as Record<string, unknown> | undefined;
@@ -48,6 +51,7 @@ export function InstanceSshKeys({
         response,
       );
       setPublicKey('');
+      setAdding(false);
     } catch (cause) {
       setError(
         cause instanceof ApiError ? cause.code : 'Consulta las claves antes de repetir la acción.',
@@ -59,9 +63,67 @@ export function InstanceSshKeys({
     }
   }
 
+  const keys = data ? records(data.keys) : [];
+  const canAdd = Boolean(csrf && capabilities?.add === true);
+  const canRemove = Boolean(csrf && capabilities?.remove === true);
+  const invalid = publicKey !== '' && !publicKeyPattern.test(publicKey.trim());
+
   return (
-    <section aria-label="Claves SSH de root">
-      <h3>Claves SSH de root</h3>
+    <section className="ssh-keys-page" aria-label="Claves SSH de root">
+      <header className="ssh-keys-header">
+        <p>Entra a tu servidor como root sin contraseña. Solo se guarda la clave pública.</p>
+        {canAdd && (
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={busy || listing.isFetching}
+            aria-expanded={adding}
+            onClick={() => setAdding((value) => !value)}
+          >
+            <Plus size={16} aria-hidden="true" /> Agregar clave SSH
+          </button>
+        )}
+      </header>
+      {adding && canAdd && (
+        <form
+          className="ssh-key-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!invalid) void change();
+          }}
+        >
+          <label>
+            Clave pública SSH
+            <textarea
+              rows={4}
+              value={publicKey}
+              onChange={(event) => setPublicKey(event.target.value.replace(/[\r\n]+/g, ''))}
+              placeholder="ssh-ed25519 AAAA… usuario@equipo"
+              minLength={40}
+              maxLength={2000}
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={invalid}
+              required
+            />
+          </label>
+          {invalid && (
+            <p role="alert">Pega la clave pública completa (empieza por ssh- o ecdsa-).</p>
+          )}
+          <div className="ssh-key-form-actions">
+            <button type="button" className="button" onClick={() => setAdding(false)}>
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="button button-primary"
+              disabled={busy || listing.isFetching || invalid}
+            >
+              Autorizar clave
+            </button>
+          </div>
+        </form>
+      )}
       {listing.isPending && <p role="status">Consultando claves autorizadas…</p>}
       {listing.isError && (
         <div role="alert" className="ssh-keys-denied">
@@ -91,73 +153,62 @@ export function InstanceSshKeys({
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      <button
-        className="button button-small"
-        disabled={busy || listing.isFetching}
-        onClick={() => void listing.refetch()}
-      >
-        Actualizar claves
-      </button>
-      {data && (
-        <>
-          {records(data.keys).length === 0 && (
-            <div className="hp-empty">
-              <span className="hp-empty-icon">
-                <KeyRound size={28} aria-hidden="true" />
-              </span>
-              <strong>Configura el acceso seguro a tu VPS</strong>
-              <span>Añade una clave SSH para entrar sin contraseña.</span>
-              <p>No hay claves autorizadas.</p>
-            </div>
-          )}
-          <ul className="resource-activity">
-            {records(data.keys).map((key) => (
-              <li key={String(key.key_id)}>
-                <strong>{String(key.fingerprint)}</strong> · {String(key.type)}{' '}
-                {key.comment ? '· ' + String(key.comment) : ''}
-                {key.restricted === true && ' · Acceso restringido'}
-                {csrf && capabilities?.remove === true && (
-                  <div className="resource-actions">
-                    <button
-                      className="button button-small button-danger"
-                      disabled={busy || listing.isFetching}
-                      onClick={() => void change(String(key.key_id), String(key.fingerprint))}
-                    >
-                      Retirar clave
-                    </button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-          {csrf && capabilities?.add === true && (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                void change();
-              }}
-            >
-              <label className="compose-editor">
-                Clave pública SSH
-                <input
-                  value={publicKey}
-                  onChange={(event) => setPublicKey(event.target.value)}
-                  minLength={40}
-                  maxLength={2000}
-                  autoComplete="off"
-                  required
-                />
-              </label>
-              <button
-                className="button button-small"
-                type="submit"
-                disabled={busy || listing.isFetching}
-              >
-                Autorizar clave
-              </button>
-            </form>
-          )}
-        </>
+      {listing.isError && (
+        <button type="button" className="button" onClick={() => void listing.refetch()}>
+          Reintentar
+        </button>
+      )}
+      {data && keys.length === 0 && (
+        <div className="hp-empty">
+          <span className="hp-empty-icon">
+            <KeyRound size={28} aria-hidden="true" />
+          </span>
+          <strong>No hay claves autorizadas.</strong>
+          <span>Añade una clave SSH para entrar sin contraseña.</span>
+        </div>
+      )}
+      {keys.length > 0 && (
+        <div className="resource-table-scroll">
+          <table className="resource-table" aria-label="Claves autorizadas">
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Tipo</th>
+                <th>Huella</th>
+                <th>
+                  <span className="sr-only">Acciones</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {keys.map((key) => (
+                <tr key={String(key.key_id)}>
+                  <td>
+                    {key.comment ? String(key.comment) : 'Sin nombre'}
+                    {key.restricted === true && <small>Acceso restringido</small>}
+                  </td>
+                  <td>{String(key.type)}</td>
+                  <td>
+                    <code>{String(key.fingerprint)}</code>
+                  </td>
+                  <td>
+                    {canRemove && key.restricted !== true && (
+                      <button
+                        type="button"
+                        className="button button-small button-danger"
+                        aria-label={'Retirar clave ' + String(key.fingerprint)}
+                        disabled={busy || listing.isFetching}
+                        onClick={() => void change(String(key.key_id), String(key.fingerprint))}
+                      >
+                        <Trash2 size={14} aria-hidden="true" /> Retirar
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

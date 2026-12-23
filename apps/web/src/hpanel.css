@@ -2222,3 +2222,147 @@ html:root[data-theme='light'] .credential-plan-grid .eyebrow {
   margin: 0 auto;
   padding: 24px 20px 48px;
 }
+
+/* RC33: claves SSH, progreso de instalación y variables. */
+.ssh-keys-page {
+  display: grid;
+  gap: 16px;
+}
+.ssh-keys-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ssh-keys-header p {
+  margin: 0;
+  color: var(--muted-strong);
+}
+.ssh-key-form {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.ssh-key-form label {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+.ssh-key-form textarea {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font-family: ui-monospace, monospace;
+  resize: vertical;
+}
+.ssh-key-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ssh-keys-page td code {
+  overflow-wrap: anywhere;
+}
+.install-progress {
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.install-progress > p {
+  margin: 0 0 14px;
+  font-weight: 700;
+}
+.install-progress ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.install-progress li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-strong);
+}
+.install-progress li span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 12px;
+}
+.install-progress li[data-state='current'] {
+  color: var(--text);
+  font-weight: 700;
+}
+.install-progress li[data-state='current'] span {
+  border-color: var(--accent, #6d3df5);
+}
+.install-progress li[data-state='done'] span {
+  color: var(--success);
+  border-color: var(--success);
+}
+.install-progress-failed {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--danger);
+  border-radius: 12px;
+  color: var(--danger);
+}
+.install-progress-failed span {
+  display: grid;
+  color: var(--text);
+}
+.managed-env-table td,
+.managed-env-table th {
+  vertical-align: middle;
+  padding: 14px 12px;
+}
+.managed-env-table th {
+  width: 30%;
+  text-align: left;
+}
+.env-state {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-strong);
+}
+.env-field {
+  display: block;
+  min-height: 40px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  overflow-wrap: anywhere;
+}
+.env-field-empty {
+  color: var(--muted-strong);
+}
+.managed-env-table .managed-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.managed-env-table .managed-row-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+}
