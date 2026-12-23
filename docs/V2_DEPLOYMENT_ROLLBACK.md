@@ -358,3 +358,14 @@ durante esta validación.
 
 No hay rollback de runtime que ejecutar mientras no exista un despliegue
 aislado. Ninguna Stack productiva se modificó en esta misión.
+
+
+## RC34-QA desplegada (2026-12-23)
+
+- Commit funcional `5b705d7`, tag `2.0.0-rc34-qa-5b705d7`.
+- Imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:44eeb0e89b9996af4794a31bc75dbf509cea2bbd688b3d27bfc8a2edb099abce` (linux/amd64).
+- Desplegada en el laboratorio local y en el Stack `iac-oc` (Portainer, id 33, endpoint 3). Solo cambiaron `IACOC_IMAGE` e `IACOC_IMAGE_DIGEST`; contenedor sano y `/health/ready` 200.
+- Retorno del Stack: RC32 `sha256:57acbf92c97fd5be1af06c88e8c554839d7a59e4b78251d1cd731c086ef4c87b` (era la que corría).
+- Validación oficial: 101 escenarios; persistencia en verde; auditoría visual 8/8 sin hallazgos.
+- Sin verificar: comparación en el portal real con sesión iniciada, certificación LIVE y de credenciales. No certificada comercialmente.
+- No se sincronizó el espejo público de GitHub.

@@ -488,3 +488,14 @@ La certificación física de KVM, n8n, Nextcloud, Hermes y OpenClaw sigue pendie
 - La GUI empresarial respondió HTTP 200 en la página pública y en `/login`, con el formulario visible; la sesión no estaba autenticada. El host CUA/X11 no estuvo disponible. No se usaron las credenciales que el handoff clasifica como comprometidas ni se cambió SQLite, keyring, conector, IACP o Portainer.
 - Suite Chromium de navegación de escritorio repetida completa tras estos cambios: **24/24 PASS**. Hay avisos de `ECONNREFUSED` de lecturas auxiliares de fixtures hacia el BFF apagado, sin fallos E2E; no son evidencia de conexión LIVE.
 - Al comprobar el estado de `.secrets.txt` sin leer valores, el modo era 600 y la última modificación seguía siendo 2026-12-11; contiene líneas sin etiqueta. El formateo del diagnóstico expuso parcialmente una entrada sensible. No se usó para iniciar sesión. Tratar el archivo como comprometido y no inspeccionarlo/reutilizarlo; se requiere una credencial local renovada y etiquetada por el procedimiento autorizado antes del login del laboratorio.
+
+
+## RC34-QA desplegada (2026-12-23)
+
+- Commit funcional `5b705d7`, tag `2.0.0-rc34-qa-5b705d7`.
+- Imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:44eeb0e89b9996af4794a31bc75dbf509cea2bbd688b3d27bfc8a2edb099abce` (linux/amd64).
+- Desplegada en el laboratorio local y en el Stack `iac-oc` (Portainer, id 33, endpoint 3). Solo cambiaron `IACOC_IMAGE` e `IACOC_IMAGE_DIGEST`; contenedor sano y `/health/ready` 200.
+- Retorno del Stack: RC32 `sha256:57acbf92c97fd5be1af06c88e8c554839d7a59e4b78251d1cd731c086ef4c87b` (era la que corría).
+- Validación oficial: 101 escenarios; persistencia en verde; auditoría visual 8/8 sin hallazgos.
+- Sin verificar: comparación en el portal real con sesión iniciada, certificación LIVE y de credenciales. No certificada comercialmente.
+- No se sincronizó el espejo público de GitHub.
