@@ -3216,3 +3216,63 @@ html:root[data-theme='light'] .credential-plan-grid .eyebrow {
     flex-basis: 100%;
   }
 }
+/* Dominios de un proyecto Docker */
+.docker-routes {
+  display: grid;
+  gap: 14px;
+}
+.hp-route-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.hp-route-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted-strong);
+}
+.hp-route-form input:not([type='checkbox']),
+.hp-route-form select {
+  min-height: 36px;
+}
+.hp-route-form .hp-route-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+}
+.docker-routes code {
+  display: block;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.console-graphic {
+  flex: 1;
+  min-height: 0;
+  background: #000;
+  overflow: hidden;
+}
+.hp-settings .hp-rows > li {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+.hp-settings .hp-rows > li:last-child {
+  border-bottom: 0;
+}
+.hp-add-domain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 10px;
+  margin-block: 10px;
+}
+.hp-add-domain input {
+  flex: 1;
+  min-width: 220px;
+  min-height: 38px;
+}

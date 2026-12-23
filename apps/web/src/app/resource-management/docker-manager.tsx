@@ -20,6 +20,7 @@ import { ComposeServiceEditor } from './compose-service-editor';
 import { remoteText } from '../provisioning/model';
 import { records, type ManagementRun } from './evidence-model';
 import { ProjectHistory } from './project-history';
+import { DockerRoutes } from './docker-routes';
 import { ConsoleLink } from './console-link';
 
 const ComposeYamlEditor = lazy(() => import('./compose-yaml-editor'));
@@ -821,7 +822,9 @@ function ProjectWorkspace({
   canRemove: boolean;
   onBack: () => void;
 }) {
-  const [tab, setTab] = useState<'visual' | 'yaml' | 'logs'>(initialContainer ? 'logs' : 'visual');
+  const [tab, setTab] = useState<'visual' | 'yaml' | 'logs' | 'domains'>(
+    initialContainer ? 'logs' : 'visual',
+  );
   const [draft, setDraft] = useState('');
   const [validated, setValidated] = useState<string>();
   const [validationAttempted, setValidationAttempted] = useState(false);
@@ -1037,7 +1040,25 @@ function ProjectWorkspace({
         >
           Registros
         </button>
+        {scope?.csrf && project && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'domains'}
+            onClick={() => setTab('domains')}
+          >
+            Dominios
+          </button>
+        )}
       </div>
+      {tab === 'domains' && scope?.csrf && project && (
+        <DockerRoutes
+          project={projectName}
+          services={parsed.services.map((service) => service.name)}
+          scope={{ ...scope, csrf: scope.csrf }}
+          enabled={enabled && canUpdate}
+        />
+      )}
       {composePending && (
         <p className="docker-workspace-message" role="status">
           Consultando el archivo Compose…
@@ -1086,7 +1107,7 @@ function ProjectWorkspace({
           }}
         />
       )}
-      {tab !== 'logs' && (
+      {tab !== 'logs' && tab !== 'domains' && (
         <div className="docker-workspace-editor">
           {tab === 'visual' ? (
             <VisualComposeEditor
@@ -1183,7 +1204,11 @@ function ProjectWorkspace({
           </div>
         </div>
       )}
-      <details className="docker-environment-workspace" open hidden={tab === 'logs'}>
+      <details
+        className="docker-environment-workspace"
+        open
+        hidden={tab === 'logs' || tab === 'domains'}
+      >
         <summary>
           <h4>Entorno</h4>
           <ChevronDown size={18} aria-hidden="true" />
@@ -1600,8 +1625,13 @@ function ProjectForm({
   const [fileError, setFileError] = useState('');
   const [validated, setValidated] = useState<{ name: string; compose: string }>();
   const [attempted, setAttempted] = useState(false);
+  const [url, setUrl] = useState('');
+  const source = url.trim();
+  // La definición es el archivo editado o, si se indica, la URL desde la que se importa.
+  const definition = source ? { source_url: source } : { compose };
+  const draftKey = source || compose;
   const parsed = useMemo(() => parseComposeServices(compose), [compose]);
-  const validatedDraft = validated?.name === name && validated.compose === compose;
+  const validatedDraft = validated?.name === name && validated.compose === draftKey;
   const currentValidation = attempted && validation?.project === name ? validation : undefined;
 
   function change(value: string) {
@@ -1626,6 +1656,20 @@ function ProjectForm({
           maxLength={31}
           onChange={(event) => {
             setName(event.target.value);
+            setValidated(undefined);
+            setAttempted(false);
+          }}
+        />
+      </label>
+      <label>
+        Importar desde URL (opcional)
+        <input
+          type="url"
+          value={url}
+          disabled={!enabled}
+          placeholder="https://github.com/usuario/repositorio"
+          onChange={(event) => {
+            setUrl(event.target.value);
             setValidated(undefined);
             setAttempted(false);
           }}
@@ -1715,13 +1759,16 @@ function ProjectForm({
           disabled={
             !enabled ||
             !/^[a-z][a-z0-9-]{0,30}$/.test(name) ||
-            Boolean(parsed.error) ||
-            compose.length > 16384
+            (source
+              ? !source.startsWith('https://')
+              : Boolean(parsed.error) || compose.length > 16384)
           }
           onClick={async () => {
             setAttempted(true);
             setValidated(
-              (await run('validateProject', { name, compose })) ? { name, compose } : undefined,
+              (await run('validateProject', { name, ...definition }))
+                ? { name, compose: draftKey }
+                : undefined,
             );
           }}
         >
@@ -1732,7 +1779,7 @@ function ProjectForm({
           className="button button-primary button-small"
           disabled={!enabled || !validatedDraft}
           onClick={async () => {
-            if (await run('createProject', { name, compose })) onCancel();
+            if (await run('createProject', { name, ...definition })) onCancel();
           }}
         >
           Crear proyecto

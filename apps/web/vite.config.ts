@@ -21,7 +21,10 @@ export default defineConfig({
     allowedHosts: ['localhost', '127.0.0.1', 'web'],
     proxy: createBffProxy(),
   },
+  optimizeDeps: { esbuildOptions: { target: 'es2022' } },
   build: {
+    // noVNC usa await en el nivel superior.
+    target: 'es2022',
     outDir: '../../.artifacts/v2-web',
     emptyOutDir: true,
     rollupOptions: {

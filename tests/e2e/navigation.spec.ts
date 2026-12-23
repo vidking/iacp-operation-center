@@ -67,7 +67,9 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
-test('cambia de sección al primer clic aunque el upstream sea lento', async ({ page }) => {
+test('cambia de sección al primer clic aunque el upstream sea lento @latencia', async ({
+  page,
+}) => {
   await page.goto('/app/overview');
   await expect(page.getByRole('heading', { name: /^¡Buen/ })).toBeVisible();
   if (await page.getByRole('button', { name: 'Abrir navegación' }).isVisible()) {

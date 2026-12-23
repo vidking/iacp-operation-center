@@ -304,6 +304,7 @@ describe('cliente BFF', () => {
         access_mode: 'domain' as const,
         admin_user: 'admin',
         agent_mode: 'connected' as const,
+        edge_mode: 'dedicated' as const,
         owner_email: 'owner@example.test',
       },
       secrets: { owner_password: 'fixture-only-secret' },

@@ -7,6 +7,7 @@ import {
   snapshotChange,
   sshKeyChange,
 } from './instance-maintenance';
+import { dockerRouteInput } from './docker-routes';
 import { z } from 'zod';
 import {
   applicationAction,
@@ -18,7 +19,7 @@ import {
   environmentSecretRevealRequest,
   projectVariableRevealRequest,
   projectDefinitionRequest,
-  projectChange,
+  projectImport,
   projectNameSchema,
   projectVariableChange,
   projectUpdate,
@@ -139,6 +140,7 @@ import {
   serviceManagementRequest,
   revealDockerProjectVariable,
   readDockerProjectDefinition,
+  dockerProjectRoutes,
   requestOpenClawAccessLink,
   retrieveOpenClawAccessLink,
   revealServiceEnvironmentSecret,
@@ -208,6 +210,7 @@ type PendingConsoleTicket = {
   credentialVersion: number;
   ticket: string;
   expiresAt: number;
+  kind: string;
 };
 
 function rawCookieValue(header: string | undefined, name: string): string | null {
@@ -957,6 +960,20 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
             }
             if (control.type === 'ready') {
               if (control.protocol === 'rfb' || Object.hasOwn(control, 'vnc_password')) {
+                // La contraseña VNC es de un solo uso y solo sirve para esta sesión gráfica.
+                const password = control.vnc_password;
+                if (
+                  pendingTicket.kind === 'recovery' &&
+                  control.protocol === 'rfb' &&
+                  typeof password === 'string' &&
+                  password.length > 0 &&
+                  password.length <= 64
+                ) {
+                  browser.send(
+                    JSON.stringify({ type: 'ready', protocol: 'rfb', vnc_password: password }),
+                  );
+                  return;
+                }
                 browser.send(
                   JSON.stringify({ type: 'error', code: 'CONSOLE_PROTOCOL_UNSUPPORTED' }),
                 );
@@ -2181,6 +2198,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         credentialVersion: connection.credentialVersion,
         ticket,
         expiresAt,
+        kind: item.kind,
       });
       const expirationTimer = setTimeout(
         () => {
@@ -2720,6 +2738,67 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       );
     }
 
+    app.post(managementPath + '/dockerRoutes', async (request, reply) => {
+      const appRequest = request as AppRequest;
+      await requireSession(appRequest, reply, database);
+      if (reply.sent) return;
+      if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+        return error(
+          reply,
+          403,
+          'CSRF_REJECTED',
+          'La protección CSRF rechazó la solicitud.',
+          request,
+        );
+      await requireAdministrator(appRequest, reply, database);
+      if (reply.sent) return;
+      const connectionId = connectionIdFromQuery(request);
+      const params = domainServiceParamsSchema.safeParse(request.params);
+      const command = dockerRouteInput.safeParse(request.body);
+      const key = z.uuid().safeParse(request.headers['idempotency-key']);
+      const mutation = command.success && !['list', 'check'].includes(command.data.action);
+      if (!connectionId || !params.success || !command.success || (mutation && !key.success))
+        return error(reply, 400, 'INVALID_REQUEST', 'La acción no cumple el contrato.', request);
+      const { serviceId } = params.data;
+      if (target === 'instance') {
+        if (
+          !(await requireResourceAccess(appRequest, reply, database, connectionId, serviceId, true))
+        )
+          return;
+      } else if (
+        !(await requireConnectionAccess(appRequest, reply, database, connectionId, true)) ||
+        !(await requireServiceAccess(appRequest, reply, connectionId, serviceId))
+      )
+        return;
+      try {
+        const item = await dockerProjectRoutes(
+          database,
+          config,
+          connectionId,
+          serviceId,
+          command.data,
+          key.success ? key.data : undefined,
+          target,
+        );
+        if (mutation)
+          database
+            .prepare(
+              'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            )
+            .run(
+              randomUUID(),
+              appRequest.sessionUser?.id ?? null,
+              'docker-route-' + command.data.action,
+              target + ':' + serviceId + '/project:' + command.data.project,
+              correlationId(request),
+              new Date().toISOString(),
+            );
+        return reply.header('cache-control', 'no-store').send({ connectionId, item });
+      } catch (cause) {
+        return remoteError(reply, request, cause);
+      }
+    });
+
     for (const [route, schema] of [
       ['application', applicationAction],
       ['releaseChange', releaseChange],
@@ -2727,8 +2806,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       ['validateEnvironment', environmentChange],
       ['applyEnvironment', environmentChange],
       ['applyProjectVariables', projectVariableChange],
-      ['validateProject', projectChange],
-      ['createProject', projectChange],
+      ['validateProject', projectImport],
+      ['createProject', projectImport],
       ['updateProject', projectUpdate],
       ['removeProject', projectRemove],
       ['removeApplication', applicationRemovalRequest],

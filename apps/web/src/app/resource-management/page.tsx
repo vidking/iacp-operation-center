@@ -1926,7 +1926,9 @@ function ResourceWorkspace({
                 <VpsSettingsList hostname={instanceItem ? serverName(instanceItem) : undefined} />
               </>
             )}
-            {section === 'Emergency Mode' && <EmergencyMode />}
+            {section === 'Emergency Mode' && (
+              <EmergencyMode connectionId={connectionId} instanceId={instanceId || undefined} />
+            )}
             {section === 'Post-install Scripts' && <PostInstallScripts />}
             {section === 'Docker Credentials' && <DockerCredentials />}
             {section === 'Licenses' && <Licenses />}

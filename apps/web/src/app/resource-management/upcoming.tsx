@@ -95,7 +95,7 @@ const settings = [
 
 export function VpsSettingsList({ hostname }: { hostname?: string }) {
   return (
-    <section className="hp-card" aria-labelledby="hp-vps-settings">
+    <section className="hp-card hp-settings" aria-labelledby="hp-vps-settings">
       <header className="hp-card-header">
         <h3 id="hp-vps-settings">Ajustes de VPS</h3>
       </header>
@@ -121,22 +121,44 @@ export function VpsSettingsList({ hostname }: { hostname?: string }) {
   );
 }
 
-export function EmergencyMode() {
+export function EmergencyMode({
+  instanceId,
+  connectionId,
+}: {
+  instanceId?: string;
+  connectionId: string;
+}) {
   return (
     <section className="hp-card" aria-label="Modo de emergencia">
       <ul className="hp-rows">
+        {instanceId && (
+          <li>
+            <span className="hp-row-icon">
+              <SquareTerminal size={18} aria-hidden="true" />
+            </span>
+            <span className="hp-row-text">
+              <strong>Consola de emergencia</strong>
+              <small>Accede a la pantalla de tu VPS aunque SSH no responda.</small>
+            </span>
+            <Link
+              className="hp-outline"
+              to="/app/console/$instanceId"
+              params={{ instanceId }}
+              search={{ connection: connectionId, mode: 'recovery' }}
+            >
+              Abrir
+            </Link>
+          </li>
+        )}
         <li>
           <span className="hp-row-icon">
             <Siren size={18} aria-hidden="true" />
           </span>
           <span className="hp-row-text">
             <strong>
-              Modo de emergencia <span className="hp-pill">Próximamente</span>
+              Sistema de rescate <span className="hp-pill">Próximamente</span>
             </strong>
-            <small>
-              Arranca un sistema de rescate para solucionar problemas de inicio o recuperar tus
-              datos.
-            </small>
+            <small>Arranca un sistema temporal para reparar el inicio o recuperar tus datos.</small>
           </span>
           <UpcomingAction>Activar</UpcomingAction>
         </li>
@@ -211,10 +233,12 @@ export function DnsManager({
         <header className="hp-card-header">
           <h3 id="hp-add-domain">Añadir dominio</h3>
         </header>
-        <p>Los dominios se añaden desde la aplicación que los usa.</p>
-        <Link className="hp-deploy-button" to="/app/domains">
-          Ver mis dominios
-        </Link>
+        <p>Añade un dominio para administrar sus registros DNS.</p>
+        <div className="hp-add-domain">
+          <input aria-label="Dominio" placeholder="midominio.com" />
+          <UpcomingAction className="hp-deploy-button">Añadir</UpcomingAction>
+        </div>
+        <Link to="/app/domains">Ver los dominios de mis aplicaciones</Link>
       </section>
       <section className="hp-card hp-table-card" aria-label="Dominios de este VPS">
         <div className="hp-table-wrap">

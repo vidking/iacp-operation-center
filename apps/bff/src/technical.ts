@@ -61,6 +61,14 @@ import {
   serviceDockerWithInstallFingerprint,
 } from './resource-management-fingerprints';
 import { ownerFeatureFingerprints } from './owner-feature-fingerprints';
+import { projectImportFingerprints } from './resource-management-fingerprints';
+import {
+  dockerRouteAccepted,
+  dockerRouteEvidence,
+  dockerRouteFingerprints,
+  dockerRouteInput,
+  dockerRouteListing,
+} from './docker-routes';
 import { randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import {
   domainAttachedSchema,
@@ -2172,6 +2180,9 @@ export async function serviceManagementRequest(
   const supported = (name: ManagementRoute) => {
     const { method, template } = routeTemplate(name);
     const fingerprint = operationFingerprint(document, method, template);
+    const imports: Partial<Record<ManagementRoute, string>> =
+      projectImportFingerprints[bare ? 'instance' : 'service'];
+    if (fingerprint !== null && fingerprint === imports[name]) return true;
     if (bare && name !== 'operation') {
       return (
         Object.hasOwn(instanceDockerFingerprints, name) &&
@@ -2552,6 +2563,104 @@ export async function revealDockerProjectVariable(
     evidence.data.sensitive !== true
   )
     throw new UpstreamResponseError(502, { detail: 'PROJECT_VARIABLE_REVEAL_INVALID_EVIDENCE' });
+  return evidence.data;
+}
+
+/** Dominios publicados de un proyecto. El servidor de IACP decide admisión, DNS y certificado. */
+export async function dockerProjectRoutes(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  resourceId: string,
+  rawInput: unknown,
+  key: string | undefined,
+  target: 'service' | 'instance' = 'service',
+) {
+  const parsed = dockerRouteInput.safeParse(rawInput);
+  if (!parsed.success)
+    throw new UpstreamResponseError(400, { detail: 'DOCKER_ROUTE_REQUEST_INVALID' });
+  const input = parsed.data;
+  if (input.action === 'create' && input.domain !== undefined && input.subdomain !== undefined)
+    throw new UpstreamResponseError(400, { detail: 'DOCKER_ROUTE_REQUEST_INVALID' });
+  const mutation = !['list', 'check'].includes(input.action);
+  if (mutation && !key)
+    throw new UpstreamResponseError(400, { detail: 'DOCKER_ROUTE_REQUEST_INVALID' });
+
+  // El proyecto debe estar registrado para este recurso exacto.
+  await serviceManagementRequest(
+    database,
+    config,
+    connectionId,
+    resourceId,
+    'projectVariables',
+    undefined,
+    undefined,
+    target,
+    input.project,
+  );
+
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const operation = input.action === 'check' ? 'read' : input.action;
+  const method = { list: 'GET', read: 'GET', create: 'POST', publish: 'POST', remove: 'DELETE' }[
+    operation
+  ] as 'GET' | 'POST' | 'DELETE';
+  const template =
+    (target === 'instance' ? '/v1/instances/{instance_id}' : '/v1/service-instances/{service_id}') +
+    '/docker/projects/{name}/routes' +
+    (operation === 'read' || operation === 'remove'
+      ? '/{route_id}'
+      : operation === 'publish'
+        ? '/{route_id}/publish'
+        : '');
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  if (
+    operationFingerprint(document, method, template) !== dockerRouteFingerprints[target][operation]
+  )
+    throw new UpstreamResponseError(409, { detail: 'DOCKER_ROUTE_CONTRACT_UNAVAILABLE' });
+
+  const path = template
+    .replace('{instance_id}', encodeURIComponent(resourceId))
+    .replace('{service_id}', encodeURIComponent(resourceId))
+    .replace('{name}', encodeURIComponent(input.project))
+    .replace('{route_id}', encodeURIComponent('route' in input ? input.route : ''));
+  let body: unknown;
+  try {
+    ({ body } = await requestIacpJson(config, connection.endpoint, path, bearer, {
+      method,
+      timeoutMs: 20_000,
+      ...(mutation ? { idempotencyKey: key } : {}),
+      ...(input.action === 'create'
+        ? {
+            body: {
+              service: input.service,
+              port: input.port,
+              https: input.https,
+              ...(input.domain ? { domain: input.domain } : {}),
+              ...(input.subdomain ? { subdomain: input.subdomain } : {}),
+            },
+          }
+        : {}),
+    }));
+  } catch (cause) {
+    if (!(cause instanceof UpstreamResponseError)) throw cause;
+    const detail = recordValue(cause.body)?.detail;
+    throw new UpstreamResponseError(
+      cause.status,
+      typeof detail === 'string' && /^[A-Z][A-Z0-9_]{2,95}$/.test(detail) ? { detail } : null,
+      cause.retryAfter,
+    );
+  }
+  const evidence =
+    input.action === 'list'
+      ? dockerRouteListing.safeParse(body)
+      : input.action === 'check'
+        ? dockerRouteEvidence.safeParse(body)
+        : dockerRouteAccepted.safeParse(body);
+  if (!evidence.success)
+    throw new UpstreamResponseError(502, { detail: 'DOCKER_ROUTE_INVALID_EVIDENCE' });
+  const data = evidence.data as { project?: string; route?: unknown };
+  if (input.action === 'list' && data.project !== input.project)
+    throw new UpstreamResponseError(502, { detail: 'DOCKER_ROUTE_INVALID_EVIDENCE' });
   return evidence.data;
 }
 
@@ -3100,8 +3209,6 @@ export async function createInstanceConsoleSession(
   const parsedInput = consoleSessionRequest.safeParse(input);
   if (!parsedInput.success)
     throw new UpstreamResponseError(400, { detail: 'CONSOLE_REQUEST_INVALID' });
-  if (parsedInput.data.kind === 'recovery')
-    throw new UpstreamResponseError(409, { detail: 'CONSOLE_RECOVERY_UI_UNAVAILABLE' });
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   assertInstanceOwnerConnection(connection);
   const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);

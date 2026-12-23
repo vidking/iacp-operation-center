@@ -74,6 +74,7 @@ const consoleRoute = createRoute({
     /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(search.container)
       ? { container: search.container }
       : {}),
+    ...(search.mode === 'recovery' ? { mode: 'recovery' as const } : {}),
   }),
   component: lazyRouteComponent(
     () => import('./app/resource-management/console-page'),

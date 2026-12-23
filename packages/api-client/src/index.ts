@@ -925,6 +925,32 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  dockerProjectRoutes<T>(
+    connectionId: string,
+    resourceId: string,
+    target: 'service' | 'instance',
+    input: Record<string, unknown>,
+    csrfToken: string,
+    key?: string,
+  ) {
+    return this.request<{ connectionId: string; item: T }>(
+      this.resourcePath(
+        '/api/v2/' +
+          (target === 'service' ? 'service-instances' : 'instances') +
+          '/' +
+          encodeURIComponent(resourceId) +
+          '/manage/dockerRoutes',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'x-csrf-token': csrfToken, ...(key ? { 'idempotency-key': key } : {}) },
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
   dockerProjectDefinition<T = { project: string; revision: number; compose: string }>(
     connectionId: string,
     resourceId: string,

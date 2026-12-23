@@ -10,15 +10,21 @@ import {
 } from '../query';
 import { consoleUnavailableReason } from './console-eligibility';
 import { ConsoleTerminal } from './instance-console';
+import { RecoveryConsole } from './recovery-console';
 import { isAuthorizedLiveControlPlaneConnection } from './live-connection';
 import { serverName } from '../naming';
 
 export function ConsolePage() {
   const { instanceId } = useParams({ from: '/app/console/$instanceId' });
-  const { connection: connectionId, container } = useSearch({ from: '/app/console/$instanceId' });
+  const {
+    connection: connectionId,
+    container,
+    mode,
+  } = useSearch({ from: '/app/console/$instanceId' });
   return (
     <ConsoleScreen
-      key={`${connectionId}:${instanceId}:${container ?? ''}`}
+      key={`${connectionId}:${instanceId}:${container ?? ''}:${mode ?? ''}`}
+      recovery={mode === 'recovery'}
       connectionId={connectionId}
       instanceId={instanceId}
       container={container}
@@ -30,10 +36,12 @@ function ConsoleScreen({
   connectionId,
   instanceId,
   container,
+  recovery,
 }: {
   connectionId: string;
   instanceId: string;
   container?: string;
+  recovery?: boolean;
 }) {
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
@@ -76,7 +84,13 @@ function ConsoleScreen({
           ) : (
             <Server size={18} aria-hidden="true" />
           )}
-          <h1>{container ? 'Terminal del contenedor' : 'Terminal del VPS'}</h1>
+          <h1>
+            {recovery
+              ? 'Consola de emergencia'
+              : container
+                ? 'Terminal del contenedor'
+                : 'Terminal del VPS'}
+          </h1>
           <span>
             {container ? (
               <>
@@ -84,19 +98,29 @@ function ConsoleScreen({
               </>
             ) : (
               <>
-                Host <strong>{name}</strong> · sesión temporal de root
+                Host <strong>{name}</strong>
+                {recovery ? ' · pantalla gráfica temporal' : ' · sesión temporal de root'}
               </>
             )}
           </span>
         </div>
       </header>
-      <ConsoleTerminal
-        connectionId={connectionId}
-        instanceId={instanceId}
-        csrf={csrf}
-        container={container}
-        blockedReason={blockedReason}
-      />
+      {recovery ? (
+        <RecoveryConsole
+          connectionId={connectionId}
+          instanceId={instanceId}
+          csrf={csrf}
+          blockedReason={blockedReason}
+        />
+      ) : (
+        <ConsoleTerminal
+          connectionId={connectionId}
+          instanceId={instanceId}
+          csrf={csrf}
+          container={container}
+          blockedReason={blockedReason}
+        />
+      )}
     </section>,
     document.body,
   );

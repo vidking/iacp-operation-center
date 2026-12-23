@@ -204,7 +204,8 @@ export async function connectIacpConsoleStream(
     handshakeTimeout: Math.min(config.timeoutMs, 15_000),
     perMessageDeflate: false,
     rejectUnauthorized: true,
-    maxPayload: 64 * 1024,
+    // La consola gráfica envía cuadros mayores que la salida de una terminal.
+    maxPayload: 4 * 1024 * 1024,
   });
   return { socket, destroy: () => agent.destroy() };
 }
@@ -354,6 +355,7 @@ export const documentedIacpPaths = [
 
 const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> = {
   GET: [
+    /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}\/routes(?:\/[0-9a-f-]{36})?$/i,
     ...documentedIacpPaths,
     '/v1/workers',
     '/v1/application-schemas',
@@ -398,6 +400,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}\/environment$/,
   ],
   POST: [
+    /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}\/routes(?:\/[0-9a-f-]{36}\/publish)?$/i,
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/delegations$/i,
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/delegations\/[0-9a-f-]{36}\/reconcile$/i,
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/access-link$/i,
@@ -425,6 +428,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/test-campaigns\/[0-9]{1,14}\/(heartbeat|finish)$/,
   ],
   DELETE: [
+    /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}\/routes\/[0-9a-f-]{36}$/i,
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/delegations\/[0-9a-f-]{36}$/i,
     /^\/v1\/instances\/[^/]+\/ssh-keys\/[0-9a-f]{64}$/,
     /^\/v1\/instances\/[^/]+\/console-sessions\/[0-9a-f-]{36}$/i,

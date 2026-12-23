@@ -46,3 +46,17 @@ export const instanceDockerFingerprints = {
 
 export const serviceDockerWithInstallFingerprint =
   '6d3829d028cc9b2bc8bcd66ba00fcc841a8aaebc1a6b7ed64356a97e775c1ce0';
+
+/** Contrato 607bc22: DockerProjectRequest admite `source_url`. Las huellas previas siguen válidas. */
+export const projectImportFingerprints = {
+  service: {
+    validateProject: 'be27e461d4e934fef829cfa52011625d9d567d9b73993c60cea29e9ffe172c98',
+    createProject: '5bdb5b856b2bde07e266714695aca518f81d4a513a253364645f2ef6ee372d26',
+    updateProject: '10cb10b261bd38e6c53bd917996f9c11ceabffbce360d6f1dba2b209ff1a7a07',
+  },
+  instance: {
+    validateProject: '5b89863b70582bde9193b24b6a44853413a50bdf2dedc48e3f15a42798cd6132',
+    createProject: '6a7953e732c4417e7995a3b1c391548b7c8cdad8ebcdbb7c54f4ef07cb0f4611',
+    updateProject: '77edae2f335c3ce00754849094b05d9513e82f44734b01ea475087e13e3887ff',
+  },
+} as const;

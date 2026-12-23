@@ -130,6 +130,17 @@ export const projectChange = z
   })
   .strict();
 
+/** Crear o validar admite el Compose o una URL https desde la que IACP lo importa. */
+export const projectImport = z.union([
+  projectChange,
+  z
+    .object({
+      name: projectNameSchema,
+      source_url: z.string().url().max(2000).startsWith('https://'),
+    })
+    .strict(),
+]);
+
 export const projectUpdate = projectChange.extend({
   expected_revision: z.number().int().nonnegative(),
 });

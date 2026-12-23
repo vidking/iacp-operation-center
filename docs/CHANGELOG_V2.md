@@ -1,5 +1,15 @@
 # Changelog V2
 
+## 2.0.0-rc35-qa (2026-12-23)
+
+- **Corrige una regresión de RC34 frente a DEV:** validar, crear y actualizar proyectos Docker quedaba bloqueado como contrato incompatible al cambiar `DockerProjectRequest` en IACP `607bc22`. Se aceptan la huella nueva y la anterior.
+- Dominios y TLS por proyecto Docker: listar, añadir, publicar, comprobar y retirar.
+- Importar un proyecto desde URL o GitHub.
+- Consola de emergencia gráfica (`recovery`) con noVNC, desde «Modo de emergencia». La compilación pasa a ES2022.
+- Ajustes de VPS como lista con divisores y campo para añadir dominio.
+- Prueba de latencia separada y en serie dentro de la validación.
+- `scripts/release.sh` y `scripts/deploy-stack.py`: entrega por digest con escaneo, comprobación de salud y vuelta atrás.
+
 ## 2.0.0-rc34-qa (2026-12-23)
 
 - Administrador de Docker según hPanel: tabla ordenable de proyectos, tarjetas de contenedor, editor con Implementar y Cancelar, y «+ Contenedor». Las variables de entorno están dentro del proyecto.
