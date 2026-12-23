@@ -2,6 +2,7 @@
 
 ## RC32-QA (2026-12-23)
 
+- Publicada: tag `2.0.0-rc32-qa-8638829`, imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:57acbf92c97fd5be1af06c88e8c554839d7a59e4b78251d1cd731c086ef4c87b`. Validación y persistencia en verde.
 - Contrato: IACP DEV `482c7ef`, 138 operaciones, sin cambios de forma respecto a `387d3f2`. Línea base en `docs/audits/IACP_DEV_OPENAPI_2026-12-22_482c7ef.json`.
 - Paridad y cobertura: `docs/certification/HPANEL_PARITY_MATRIX.md`.
 - Pendiente: certificación LIVE de Nextcloud, Hermes, OpenClaw, entrega de n8n, restauración de Compose y reinstalación; pantalla de consola de emergencia (`recovery`).
