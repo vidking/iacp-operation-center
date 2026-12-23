@@ -1,5 +1,11 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC42-QA (2026-12-23)
+
+- Publicada y desplegada: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:0f2f64bcff137e90482b89b9dbb09eb205705b68ba925186738ddbfaa365c83d`. Rollback a RC41: `sha256:dec949ba5b8017673a7953f621161340a96bc83446d273fd152cb0fa17b2f60d`.
+- Corrige el Administrador de Docker en VPS sin aplicación (faltaba `mode` en la respuesta del BFF).
+- Pendiente LIVE cuando IACP libere DEV: inventario y proyecto en un VPS sin aplicación, y publicación de un dominio.
+
 ## RC41-QA (2026-12-23)
 
 - LIVE desde la GUI de RC40 en DEV `849f408`, kvm-4 propia ya eliminada: n8n (instalación, credenciales, entrega `delivered`), proyecto Compose sobre el servicio (validar, crear, cambiar a nginx 1.28 verificado en el contenedor, historial, restaurar a 1.27), «Últimas acciones», eliminar aplicación y eliminar VPS: PASS.
