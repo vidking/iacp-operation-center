@@ -22,7 +22,7 @@ export function RuntimeUsage({
       ) : (
         <>
           <p>
-            Observado {formatRemoteDate(observedAt)}
+            Actualizado {formatRemoteDate(observedAt)}
             {age > 15 * 60 * 1000 ? ' · observación desactualizada' : ''}
           </p>
           <div

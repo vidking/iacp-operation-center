@@ -1576,8 +1576,8 @@ export function ConnectorsPage() {
 
   return (
     <PageFrame
-      eyebrow="ADMINISTRATION"
-      title="Connectors"
+      eyebrow=""
+      title="Conexiones"
       description="Conexiones del portal, validadas y protegidas."
     >
       {!session.data?.authenticated && !session.isPending ? (
@@ -1677,7 +1677,6 @@ export function ConnectorsPage() {
           <GlassSurface className="connector-list">
             <div className="panel-heading">
               <div>
-                <span className="eyebrow">FUENTES REGISTRADAS</span>
                 <h3>{connections.data?.length ?? 0} conexiones</h3>
               </div>
             </div>
@@ -1770,7 +1769,7 @@ export function ConnectorsPage() {
               <section className="detail-callout" aria-label="Recursos disponibles">
                 <strong>Recursos disponibles al activar</strong>
                 <p>
-                  Ambientes:{' '}
+                  Entornos:{' '}
                   {discoveredEnvironments.isError
                     ? 'Consulta rechazada por la fuente'
                     : discoveredEnvironments.data?.environments

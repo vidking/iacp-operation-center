@@ -190,7 +190,7 @@ export function VpsListPage() {
                   {planTitle(item.plan_id)} · {imageName(item.image_id)}
                 </small>
               </span>
-              <span className="hp-row-meta">{publicAddress(item) ?? 'Sin IP publicada'}</span>
+              <span className="hp-row-meta">{publicAddress(item) ?? 'Sin IP'}</span>
               <span className="hp-chip" data-tone={tone(statusOf(item))}>
                 {statusLabel(statusOf(item))}
               </span>
@@ -253,7 +253,7 @@ export function AppsPage({ agentOnly = false }: { agentOnly?: boolean }) {
               <ProductLogo productId={String(item.application_id)} label={name} />
               <span className="hp-row-main">
                 <strong>{name}</strong>
-                <small>{domain ?? 'Sin dominio publicado'}</small>
+                <small>{domain ?? 'Sin dominio'}</small>
               </span>
               <span className="hp-row-meta" />
               <span className="hp-chip" data-tone={tone(statusOf(item))}>

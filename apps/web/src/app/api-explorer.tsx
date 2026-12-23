@@ -260,14 +260,14 @@ export function ApiExplorerPage() {
           </button>
           {document ? (
             <span className="live-caption">
-              {String(apiInfo.version ?? 'versión no publicada')} · {operations.length} operaciones
+              {String(apiInfo.version ?? 'versión sin indicar')} · {operations.length} operaciones
             </span>
           ) : null}
         </div>
         {!activeConnections.length ? (
           <EvidenceState
             title="Sin conexión activa"
-            reason="Activa una conexión validada en Connectors."
+            reason="Activa una conexión validada en Conexiones."
           />
         ) : null}
         {specification.isError ? (

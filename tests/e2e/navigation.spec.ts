@@ -482,7 +482,7 @@ test('muestra una sola confirmación y no reinicia el alcance pendiente', async 
   await expect(page.getByText('Alcance confirmado. La conexión quedó activa')).toBeVisible();
   expect(activationBody).toEqual({ action: 'activate', confirmSingleTenant: true });
   const discovery = page.getByRole('region', { name: 'Recursos disponibles' });
-  await expect(discovery.getByText('Ambientes: lab')).toBeVisible();
+  await expect(discovery.getByText('Entornos: lab')).toBeVisible();
   await expect(discovery.getByText('Planes disponibles: 1')).toBeVisible();
 });
 
@@ -1481,7 +1481,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await page.getByRole('link', { name: 'Configuración de la aplicación', exact: true }).click();
   const agentPanel = page.getByRole('region', { name: 'Agente de IA' });
   await expect(agentPanel).toContainText('En recuperación');
-  await expect(agentPanel.getByText('Lista', { exact: true })).toHaveCount(2);
+  await expect(agentPanel.getByText('Funcionando', { exact: true })).toHaveCount(2);
   await expect(agentPanel.getByText('recovery', { exact: true })).toHaveCount(0);
   await expect(
     page.locator('.resource-facts').filter({ hasText: 'Infraestructura' }).first(),
@@ -1872,7 +1872,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await serverRegion.getByText('Más información del servidor').click();
   await expect(serverInfo.locator('.resource-facts')).toBeVisible();
   const topActions = page.getByRole('region', { name: 'Acciones principales del VPS' });
-  await expect(topActions.getByRole('button', { name: 'Terminal' })).toBeDisabled();
+  await expect(topActions.getByRole('button', { name: 'Consola web' })).toBeDisabled();
   await expect(topActions).toContainText('La consola no está disponible para esta conexión.');
   const viewportWidth = page.viewportSize()?.width ?? 0;
   if (viewportWidth >= 1060) {
@@ -2393,7 +2393,7 @@ test('abre la consola con un clic desde cada acceso y conecta sola', async ({ pa
   );
   const resource = `/app/resources/instance/console-vps?connection=${connectionId}`;
   const entries = [
-    ['Overview', () => page.getByRole('link', { name: 'Terminal', exact: true })],
+    ['Overview', () => page.locator('a.resource-terminal-link')],
     ['Security', () => page.getByRole('link', { name: 'Consola web' })],
   ] as const;
   for (const [section, entry] of entries) {

@@ -366,7 +366,7 @@ export function InstancePowerActions({
           >
             {terminalReason ? (
               <button type="button" className="button button-small" disabled>
-                <TerminalSquare size={15} aria-hidden="true" /> Terminal
+                <TerminalSquare size={15} aria-hidden="true" /> Consola web
               </button>
             ) : (
               <ConsoleLink
@@ -374,7 +374,7 @@ export function InstancePowerActions({
                 instanceId={instanceId}
                 className="button button-small resource-terminal-link"
               >
-                <TerminalSquare size={15} aria-hidden="true" /> Terminal
+                <TerminalSquare size={15} aria-hidden="true" /> Consola web
               </ConsoleLink>
             )}
             {terminalReason && (

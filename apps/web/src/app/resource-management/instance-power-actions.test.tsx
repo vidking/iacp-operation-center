@@ -88,7 +88,7 @@ describe('acciones principales del VPS', () => {
     expect(screen.getByRole('button', { name: 'Encender' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Apagar' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Reiniciar' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Terminal' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Consola web' })).toBeDisabled();
     const terminal = screen.getByRole('group', { name: 'Terminal no disponible' });
     expect(terminal).toHaveAttribute(
       'title',
@@ -124,7 +124,7 @@ describe('acciones principales del VPS', () => {
     } as never);
 
     show({ instanceStatus: 'ready' });
-    expect(screen.getByRole('link', { name: 'Terminal' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Consola web' })).toHaveAttribute(
       'href',
       '/app/console/vps-123',
     );

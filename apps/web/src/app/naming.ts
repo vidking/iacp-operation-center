@@ -11,7 +11,7 @@ export function serverName(item: Item, instanceId?: string): string {
 export function planTitle(planId: unknown): string {
   const id = String(planId ?? '');
   const match = /^kvm-(\d+)$/i.exec(id);
-  return match ? `KVM ${match[1]}` : id || 'Plan no publicado';
+  return match ? `KVM ${match[1]}` : id || 'Plan sin asignar';
 }
 
 const products: Record<string, string> = {

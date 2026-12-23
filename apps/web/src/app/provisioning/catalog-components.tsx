@@ -75,34 +75,17 @@ export function ProductCard({
   selected,
   supported,
   reason,
-  planCount,
-  imageCount,
-  compatiblePlans,
-  compatibleImages,
   onSelect,
 }: {
   product: Record<string, unknown>;
   selected: boolean;
   supported: boolean;
   reason: string;
-  planCount: number;
-  imageCount: number;
-  compatiblePlans: string[];
-  compatibleImages: string[];
   onSelect: () => void;
 }) {
   const id = String(product.application_id ?? '');
   const name = remoteText(product, ['display_name', 'label', 'name', 'application_id']);
   const description = remoteText(product, ['description'], 'Sin descripción.');
-  const capabilities = [product.capabilities, product.components, product.features]
-    .flatMap((value) => (Array.isArray(value) ? value : []))
-    .map((value) => {
-      if (typeof value === 'string') return value;
-      if (!value || typeof value !== 'object') return '';
-      const item = value as Record<string, unknown>;
-      return String(item.label ?? item.name ?? item.capability ?? '');
-    })
-    .filter(Boolean);
   const status = product.enabled === false ? 'No disponible' : supported ? 'Disponible' : reason;
   return (
     <button
@@ -120,34 +103,9 @@ export function ProductCard({
       </span>
       <span className="market-card-title">{name}</span>
       <span className="market-card-description">{description}</span>
-      <span className="market-feature-list">
-        {id === 'kvm' ? (
-          <>
-            <span>{planCount} planes disponibles</span>
-            <span>{imageCount} imágenes compatibles</span>
-          </>
-        ) : (
-          <>
-            {product.version ? <span>Versión {String(product.version)}</span> : null}
-            {capabilities.slice(0, 2).map((feature) => (
-              <span key={feature}>{feature}</span>
-            ))}
-            <span>{planCount} planes compatibles</span>
-            <span>{imageCount} imágenes compatibles</span>
-          </>
-        )}
-      </span>
-      {compatiblePlans.length || compatibleImages.length ? (
-        <span className="market-compatibility-details">
-          {compatiblePlans.slice(0, 2).map((plan) => (
-            <small key={`plan-${plan}`}>Plan: {plan}</small>
-          ))}
-          {compatibleImages.slice(0, 2).map((image) => (
-            <small key={`image-${image}`}>Sistema operativo: {image}</small>
-          ))}
-          {compatiblePlans.length > 2 || compatibleImages.length > 2 ? (
-            <small>Más opciones en el configurador</small>
-          ) : null}
+      {id !== 'kvm' && product.version ? (
+        <span className="market-feature-list">
+          <span>Versión {String(product.version)}</span>
         </span>
       ) : null}
       <span className="market-card-action">

@@ -1301,7 +1301,7 @@ function ResourceWorkspace({
                         <small>
                           {planLabel}
                           {typeof instanceItem?.status === 'string' && (
-                            <> · Infraestructura {statusLabel(instanceItem.status).toLowerCase()}</>
+                            <> · {statusLabel(instanceItem.status)}</>
                           )}
                         </small>
                       </span>

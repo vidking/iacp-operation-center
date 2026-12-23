@@ -2876,14 +2876,9 @@ export function UnifiedProvisioningWizard({
                   {filteredProducts.map((item) => {
                     const id = String(item.application_id ?? '');
                     const isKvmItem = id === 'kvm';
-                    const itemPlanIds = stringOptions(item.plans);
                     const itemImageIds = isKvmItem
                       ? (images.data?.items ?? []).map((image) => String(image.image_id ?? ''))
                       : applicationProvisioningImages(item);
-                    const itemPlans = availablePlans.filter(
-                      (plan) =>
-                        !itemPlanIds.length || itemPlanIds.includes(String(plan.plan_id ?? '')),
-                    );
                     const itemImages = (images.data?.items ?? []).filter(
                       (image) =>
                         itemImageIds.includes(String(image.image_id ?? '')) &&
@@ -2908,14 +2903,6 @@ export function UnifiedProvisioningWizard({
                         selected={productId === id}
                         supported={supported}
                         reason={reason}
-                        planCount={itemPlans.length}
-                        imageCount={itemImages.length}
-                        compatiblePlans={itemPlans
-                          .map((plan) => String(plan.plan_id ?? ''))
-                          .filter(Boolean)}
-                        compatibleImages={itemImages.map((image) =>
-                          remoteText(image, ['tag', 'image_id']),
-                        )}
                         onSelect={() => {
                           if (supported) chooseProduct(id);
                           else chooseProduct(id, '', 'product');

@@ -18,7 +18,7 @@ export function formatRemoteDate(value: unknown): string {
 export function statusLabel(value: unknown): string {
   const status = String(value ?? 'unknown').toLowerCase();
   const labels: Record<string, string> = {
-    ready: 'Lista',
+    ready: 'Funcionando',
     configured: 'Configurada',
     not_reported: 'Sin datos',
     not_configured: 'Sin configurar',

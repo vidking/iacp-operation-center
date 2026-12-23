@@ -532,7 +532,7 @@ export function InstanceReinstall({
             </ul>
           </div>
           <p>
-            <strong>Dominio:</strong> {text(impactDomain?.fqdn) ?? 'Sin dominio publicado'} ·{' '}
+            <strong>Dominio:</strong> {text(impactDomain?.fqdn) ?? 'Sin dominio'} ·{' '}
             {text(impactDomain?.effect) ?? 'Sin efecto'}
           </p>
           <p>
