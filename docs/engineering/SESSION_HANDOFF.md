@@ -1,5 +1,12 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC41-QA (2026-12-23)
+
+- LIVE desde la GUI de RC40 en DEV `849f408`, kvm-4 propia ya eliminada: n8n (instalación, credenciales, entrega `delivered`), proyecto Compose sobre el servicio (validar, crear, cambiar a nginx 1.28 verificado en el contenedor, historial, restaurar a 1.27), «Últimas acciones», eliminar aplicación y eliminar VPS: PASS.
+- Dominios: la publicación responde 409 cuando la aplicación administrada ocupa 80/443 y el portal lo explica. No se pudo probar una publicación correcta.
+- Brecha principal: un VPS sin aplicación muestra el Administrador de Docker como no disponible, aunque el contrato publica `/v1/instances/{instance_id}/docker/*` (proyectos, operaciones, rutas). IACoC solo implementa la variante de servicio. Es el siguiente trabajo y desbloquea dominios.
+- Sin probar: Nextcloud, Hermes, OpenClaw.
+
 ## RC40-QA (2026-12-23)
 
 - Publicada y desplegada: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:17bee6ca88364d360b05cb018209704dfd963ada978df5bff6c690f73103b7b7`. Rollback a RC39: `sha256:9d4c8b0ecd6c485b18de8fd61bc9d6dc29f7b49666269070312c1bb5368454dd`.

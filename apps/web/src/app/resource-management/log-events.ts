@@ -4,7 +4,9 @@ const iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)(?=\s|$
 
 /** `iacp-agent-<uuid>-caddy-1` se presenta como `caddy-1`. */
 export function shortContainerName(name: string): string {
-  return name.replace(/^(?:iacp-[a-z]+-)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-/i, '');
+  return name
+    .replace(/^(?:iacp-[a-z]+-)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-/i, '')
+    .replace(/^iacp-custom-/, '');
 }
 
 /** Los proyectos administrados se llaman como su UUID; se muestran como `n8n-4b6f`. */

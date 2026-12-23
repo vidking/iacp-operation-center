@@ -1,5 +1,10 @@
 # Changelog V2
 
+## 2.0.0-rc41-qa (2026-12-23)
+
+- Los contenedores de proyectos propios se muestran sin el prefijo interno (`qaweb-web-1`).
+- LIVE con RC40: entrega y credenciales de n8n, proyecto Compose (crear, cambiar imagen, historial y restaurar), «Últimas acciones», eliminar la aplicación y eliminar el VPS.
+
 ## 2.0.0-rc40-qa (2026-12-23)
 
 - «Últimas acciones» de un VPS muestra las solicitudes registradas del servidor (`/v1/audit/requests`): snapshots, cortafuegos, reinstalación, energía y eliminación. Un 202 aparece como «Aceptada».
