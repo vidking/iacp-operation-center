@@ -1132,7 +1132,7 @@ function ResourceWorkspace({
             )}
             {section === 'Overview' && (
               <>
-                {deliveryAction}
+                {serviceItem?.status === 'awaiting_customer' && deliveryAction}
                 {serviceItem?.application_id === 'openclaw' &&
                   serviceItem.status !== 'awaiting_customer' && (
                     <section className="detail-section">
@@ -1217,7 +1217,23 @@ function ResourceWorkspace({
                                   {app.container_count === 1 ? 'contenedor' : 'contenedores'}
                                 </small>
                               )}
-                              <small className="portal-app-status portal-app-state">
+                              <small
+                                className="portal-app-status portal-app-state"
+                                data-tone={
+                                  /^(ready|running|delivered|active)$/.test(
+                                    String(
+                                      state ??
+                                        app.application_status ??
+                                        app.normalized_status ??
+                                        app.status,
+                                    ),
+                                  )
+                                    ? 'ok'
+                                    : state
+                                      ? 'bad'
+                                      : 'pending'
+                                }
+                              >
                                 {statusLabel(
                                   state ??
                                     app.application_status ??
@@ -1515,6 +1531,7 @@ function ResourceWorkspace({
                     }
                   />
                 )}
+                {serviceItem?.status !== 'awaiting_customer' && deliveryAction}
                 <details className="portal-resource-help">
                   <summary>
                     <span className="hp-row-icon">

@@ -1664,3 +1664,114 @@ body {
 .os-software-options .os-available-applications > li > span:not(.os-catalog-unavailable) {
   display: grid;
 }
+
+/* ---- Tipografía, paleta y movimiento de la referencia hPanel ---- */
+:root,
+:root[data-theme='light'],
+:root[data-theme='graphite'] {
+  font-family: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+}
+:root body,
+:root button,
+:root input,
+:root select,
+:root textarea {
+  font-family: 'DM Sans Variable', ui-sans-serif, system-ui, sans-serif;
+}
+:root[data-theme='graphite'] {
+  --bg: #101011;
+  --bg-raised: #18181a;
+  --surface: #18181a;
+  --surface-strong: #303031;
+  --surface-soft: #222224;
+  --text: #f4f4f5;
+  --muted: #a1a1a6;
+  --muted-strong: #d4d4d8;
+  --accent: #8c85ff;
+  --accent-strong: #a9a3ff;
+  --success: #3cce81;
+  --line: #2c2c2f;
+  --line-strong: #46464b;
+  --hp-side: #18181a;
+  --hp-pill: #303031;
+  --hp-ink: #fff;
+  --hp-on-ink: #101011;
+}
+:root[data-theme='graphite'] .portal-header,
+:root[data-theme='graphite'] .portal-shell {
+  background: #0a0a0b;
+}
+.portal-body :is(a, button, summary, input, select),
+.hp-card,
+.portal-resource-page .portal-server-card {
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease,
+    opacity 0.2s ease;
+}
+.portal-resource-page .resource-context details > summary > svg:last-child {
+  transition: transform 0.2s ease;
+}
+.portal-resource-page .resource-context details > a {
+  animation: hp-reveal 0.2s ease both;
+}
+.portal-resource-page .resource-workspace-panel {
+  animation: hp-reveal 0.25s ease both;
+}
+@keyframes hp-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-resource-page .resource-context details > a,
+  .portal-resource-page .resource-workspace-panel {
+    animation: none;
+  }
+}
+
+/* Tarjeta de aplicación en una sola fila, como en la referencia. */
+.portal-resource-apps article.portal-app-card {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.portal-resource-apps .portal-app-card-actions {
+  grid-column: auto;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+.portal-app-card-info .portal-app-state[data-tone='pending'] {
+  background: color-mix(in srgb, var(--warning) 14%, var(--surface));
+  color: var(--warning);
+}
+.portal-app-card-info .portal-app-state[data-tone='bad'] {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  color: var(--danger);
+}
+
+/* Variables que usan paneles anteriores: deben seguir el tema activo. */
+:root,
+:root[data-theme='light'],
+:root[data-theme='graphite'] {
+  --border: var(--line);
+  --surface-muted: var(--surface-soft);
+  --text-secondary: var(--muted);
+}
+
+/* Contraseña root compacta, como la tarjeta de la referencia. */
+.portal-resource-page .root-password-icon {
+  display: none;
+}
+.portal-resource-page .root-password-panel form,
+.portal-resource-page .root-password-panel form > label,
+.portal-resource-page .root-password-panel .root-password-stored {
+  max-width: none;
+}
+.portal-resource-page .root-password-panel input {
+  border-radius: 999px;
+}
+.portal-resource-page .root-password-actions {
+  justify-content: flex-end;
+}

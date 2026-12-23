@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from '@tanstack/react-router';
 import { router } from './router';
+import '@fontsource-variable/dm-sans';
 import './app.css';
 import './portal.css';
 import './hpanel.css';

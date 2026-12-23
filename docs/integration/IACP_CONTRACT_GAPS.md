@@ -59,3 +59,24 @@ No se encontró operación publicada para:
 
 **Para Claude.** Decidir cuáles se ofrecerán y publicar, por cada una, operación, scope, elegibilidad con razón, idempotencia, seguimiento de la operación y evidencia del estado efectivo. IaCoC no las emula.
 
+
+## IACP-HPANEL-06 · P1 · Paridad con hPanel: mapa completo observado
+
+Recorrido de solo lectura del 22 de diciembre de 2026 por el hPanel del cliente. Sustituye el alcance de IACP-HPANEL-05: el cliente pide ofrecer en IaCoC todo lo que muestra su panel de referencia. IaCoC aporta la interfaz; cada fila sin contrato necesita que IACP la publique. No se repiten como faltantes las capacidades que IaCoC ya consume.
+
+| Menú de referencia | Función | Contrato IACP necesario |
+| --- | --- | --- |
+| Docker · Credenciales | Credenciales de registros privados (alta, lista, borrado) | CRUD por VPS, secreto nunca devuelto |
+| Ajustes · Ajustes principales | Restablecer firewall y SSH, hostname, borrar registros de `/var/log`, resolutores DNS | Una operación asíncrona por acción, con estado efectivo |
+| Ajustes · Dirección IP | PTR por dirección | Lectura y cambio de PTR |
+| Ajustes · Modo de emergencia | Arranque de rescate y salida | Estado, activar, desactivar, credencial temporal |
+| Ajustes · Scripts posteriores | Scripts de inicio reutilizables | CRUD y selección al instalar o reinstalar |
+| Sistema operativo · Licencias | Licencias de software | Solo si se comercializan |
+| Respaldos | Programación y respaldos automáticos | Lectura y cambio de frecuencia, lista y restauración |
+| Seguridad · Escáner de malware | Instalar, analizar, resultados, desinstalar | Operaciones y métricas por VPS |
+| Seguridad · Firewall | Grupos de reglas reutilizables y sincronización | Si el contrato actual no cubre grupos compartidos |
+| Seguridad · Eventos anti-DDoS | Historial de ataques y mitigación | Lista paginada de eventos |
+| Administrador de DNS | Zonas y registros del cliente | CRUD de zona con validación |
+| Resumen | Cambiar ubicación, renovación y plan | Decisión comercial; hoy fuera de alcance |
+
+**Para Claude.** Por cada función aprobada: operación en OpenAPI, scope, elegibilidad con razón legible, idempotencia, seguimiento y evidencia del estado efectivo. Indicar explícitamente las que no se ofrecerán para retirarlas del alcance.

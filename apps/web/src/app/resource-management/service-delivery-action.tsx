@@ -234,7 +234,7 @@ export function ServiceDeliveryAction({
                 : 'Consultar credenciales'}
           </button>
           {!canRetrieve && !canRecover ? <p className="muted-copy">{noRecoveryReason}</p> : null}
-          {credentialsRecoveryPossible && !retrievalKeyPresent ? (
+          {credentialsRecoveryPossible && !retrievalKeyPresent && !canRetrieve ? (
             <p className="form-error" role="status">
               IACP permite recuperar el recibo, pero esta pestaña no conserva la clave idempotente
               original. No se generará otra clave porque eso no recuperaría las credenciales
