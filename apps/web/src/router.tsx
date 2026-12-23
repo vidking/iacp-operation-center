@@ -8,6 +8,7 @@ import {
 import { Outlet } from '@tanstack/react-router';
 import { PortalHome } from './app/portal-home';
 import { AppShell } from './app/components';
+import { AppsPage, VpsListPage } from './app/inventory-views';
 const loadPages = () => import('./app/pages');
 const loadProvisioning = () => import('./app/provisioning/route-page');
 
@@ -41,7 +42,7 @@ const domainsRoute = createRoute({
 const instancesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'instances',
-  component: lazyRouteComponent(loadPages, 'InstancesPage'),
+  component: VpsListPage,
 });
 
 const resourceRoute = createRoute({
@@ -112,12 +113,12 @@ const marketplaceRoute = createRoute({
 const applicationsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'applications',
-  component: lazyRouteComponent(loadPages, 'ApplicationsPage'),
+  component: () => <AppsPage />,
 });
 const agentsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'agents',
-  component: lazyRouteComponent(loadPages, 'AgentsPage'),
+  component: () => <AppsPage agentOnly />,
 });
 const apiExplorerRoute = createRoute({
   getParentRoute: () => appRoute,

@@ -1115,7 +1115,7 @@ function ResourceWorkspace({
                   label={productTitle(serviceItem?.application_id)}
                 />
                 <span>
-                  <strong>{remoteText(serviceItem, ['name', 'application_id'])}</strong>
+                  <strong>{productTitle(serviceItem?.application_id)}</strong>
                   <small>
                     {statusLabel(serviceItem.normalized_status ?? serviceItem.status)} ·{' '}
                     {serviceItem.management_mode === 'self_managed' ||
@@ -1130,7 +1130,6 @@ function ResourceWorkspace({
             )}
             {section === 'Overview' && (
               <>
-                {serviceItem?.status === 'awaiting_customer' && deliveryAction}
                 {serviceItem?.application_id === 'openclaw' &&
                   serviceItem.status !== 'awaiting_customer' && (
                     <section className="detail-section">
@@ -1303,13 +1302,7 @@ function ResourceWorkspace({
                     <div>
                       <Server size={22} />
                       <span>
-                        <h3>
-                          {remoteText(
-                            instanceItem,
-                            ['name'],
-                            isService ? 'Servidor asociado' : title,
-                          )}
-                        </h3>
+                        <h3>{instanceItem ? serverName(instanceItem) : 'Servidor asociado'}</h3>
                         <small>
                           {planLabel}
                           {typeof instanceItem?.status === 'string' && (
@@ -1520,7 +1513,7 @@ function ResourceWorkspace({
                     }
                   />
                 )}
-                {serviceItem?.status !== 'awaiting_customer' && deliveryAction}
+                {deliveryAction}
                 <details className="portal-resource-help">
                   <summary>
                     <span className="hp-row-icon">
@@ -1564,11 +1557,7 @@ function ResourceWorkspace({
                           )
                           .map((app, index) => {
                             const appId = String(app.service_id ?? '');
-                            const label = remoteText(
-                              app,
-                              ['display_name', 'name', 'application_id'],
-                              'Aplicación',
-                            );
+                            const label = productTitle(app.application_id);
                             return (
                               <li key={appId || index}>
                                 <ProductLogo
@@ -1882,11 +1871,7 @@ function ResourceWorkspace({
                             </button>
                             <ApplicationRemovalPanel
                               serviceId={serviceId}
-                              applicationName={remoteText(
-                                serviceItem,
-                                ['display_name', 'name', 'application_id'],
-                                'Aplicación',
-                              )}
+                              applicationName={productTitle(serviceItem.application_id)}
                               impact={removalImpact.isError ? undefined : removalImpact.data?.item}
                               loading={removalImpact.isPending}
                               failed={removalImpact.isError}
@@ -1939,11 +1924,7 @@ function ResourceWorkspace({
                 {serviceItem && serviceId && (
                   <ApplicationRemovalPanel
                     serviceId={serviceId}
-                    applicationName={remoteText(
-                      serviceItem,
-                      ['display_name', 'name', 'application_id'],
-                      'Aplicación',
-                    )}
+                    applicationName={productTitle(serviceItem.application_id)}
                     impact={removalImpact.isError ? undefined : removalImpact.data?.item}
                     loading={
                       removalImpact.isPending && capabilities.applicationRemovalImpact === true
@@ -1974,7 +1955,7 @@ function ResourceWorkspace({
                     <InstanceRootPassword
                       connectionId={connectionId}
                       instanceId={instanceId}
-                      instanceName={remoteText(instanceItem, ['name', 'display_name'], 'VPS')}
+                      instanceName={serverName(instanceItem)}
                       csrf={admin ? (csrf ?? undefined) : undefined}
                       canReadStoredPassword={maintenanceCapabilities?.rootPasswordRead === true}
                     />
@@ -1985,7 +1966,7 @@ function ResourceWorkspace({
                 {!maintenance.isPending && maintenanceCapabilities?.rootPassword !== true && (
                   <Availability reason="IACP no publica el cambio de contraseña root para este VPS." />
                 )}
-                <VpsSettingsList hostname={remoteText(instanceItem, ['name'], '') || undefined} />
+                <VpsSettingsList hostname={instanceItem ? serverName(instanceItem) : undefined} />
               </>
             )}
             {section === 'IP Address' && (
@@ -2439,11 +2420,7 @@ function ResourceWorkspace({
                   {serviceItem && serviceId && (
                     <ApplicationRemovalPanel
                       serviceId={serviceId}
-                      applicationName={remoteText(
-                        serviceItem,
-                        ['display_name', 'name', 'application_id'],
-                        'Aplicación',
-                      )}
+                      applicationName={productTitle(serviceItem.application_id)}
                       impact={removalImpact.isError ? undefined : removalImpact.data?.item}
                       loading={
                         removalImpact.isPending && capabilities.applicationRemovalImpact === true
@@ -2622,7 +2599,7 @@ function ResourceWorkspace({
                     target={
                       wantsContainerLogs
                         ? selectedLogName || 'Contenedores del VPS'
-                        : String(serviceItem?.name ?? serviceItem?.application_id ?? 'Aplicación')
+                        : productTitle(serviceItem?.application_id)
                     }
                     busy={Boolean(busy || pending)}
                     failed={

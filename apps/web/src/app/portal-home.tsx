@@ -9,7 +9,9 @@ import { useConnections, useInstances, useServiceInstances, useSession } from '.
 
 function domainOf(item: Record<string, unknown>) {
   const publication = item.publication as Record<string, unknown> | undefined;
-  return typeof publication?.fqdn === 'string' ? publication.fqdn : undefined;
+  if (typeof publication?.fqdn === 'string') return publication.fqdn;
+  const domain = (item.configuration as Record<string, unknown> | undefined)?.domain;
+  return typeof domain === 'string' && domain ? domain : undefined;
 }
 
 export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = {}) {
@@ -82,7 +84,7 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
         </div>
         {!domainsOnly && (
           <Link className="portal-primary" to="/app/marketplace">
-            <Plus size={18} /> Explorar Marketplace
+            <Plus size={18} /> Explorar catálogo
           </Link>
         )}
       </section>

@@ -1772,9 +1772,9 @@ export function UnifiedProvisioningWizard({
   const products = useMemo<Record<string, unknown>[]>(() => {
     const kvm = {
       application_id: 'kvm',
-      display_name: 'KVM Virtual Machine',
+      display_name: 'VPS KVM',
       category: 'infrastructure',
-      description: 'Deploy a virtual machine using the plans and Golden Images published by IACP.',
+      description: 'Servidor virtual con los planes y sistemas operativos disponibles.',
       enabled: true,
     };
     return [kvm, ...(applicationItems ?? [])];
@@ -2838,12 +2838,9 @@ export function UnifiedProvisioningWizard({
                   <input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search products, agents, images…"
+                    placeholder="Buscar productos, agentes o imágenes…"
                   />
                 </label>
-                <span className="catalog-version-chip">
-                  Catalog v{applications.data?.catalogVersion ?? '—'}
-                </span>
               </div>
               <ProductCategoryFilter value={category} onChange={setCategory} />
               {imageCategoryMatches ? (
