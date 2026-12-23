@@ -1,5 +1,16 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC36 a RC39-QA (2026-12-23)
+
+- Publicadas y desplegadas en la Stack `iac-oc`. Volúmenes `iac-oc_configuration` e `iac-oc_configuration-v2` conservados.
+- RC36: corrige instalar aplicación y reinstalar con el contrato `607bc22`, y filtra métricas heredadas al reutilizar un VMID. Imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:4c21592e0d675d55c9b924eead03874de67bc828c4491a3fdbd846abefaf3a31`.
+- RC37: detalle de proyecto Docker como hPanel, solo variables definidas, nombres legibles y `Retry-After` ante 429. Imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:7e7f46ae55c8c727f4472af4eb21ca6818eb664c700d024517ee4cc8b9e023f7`.
+- RC38: Resumen del VPS como hPanel. Imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:5b7f83bc96c4a8444089123e793fc5d8fa68baace943e435061ac3b749f44486`.
+- RC39 (actual): texto «cortafuegos» y separación de avisos. Imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:9d4c8b0ecd6c485b18de8fd61bc9d6dc29f7b49666269070312c1bb5368454dd`. Rollback: `python3 -I scripts/deploy-stack.py` con la imagen de RC38.
+- LIVE en DEV (kvm-4 propia, ya eliminada): creación, consola, contraseña root, crear snapshot, reinicio, instalación de n8n sobre VPS existente, Docker con 3 contenedores y eliminación desde la GUI.
+- Sin certificar: entrega y credenciales de n8n, restaurar y borrar snapshot, firewall, reinstalación, Nextcloud, Hermes, token de OpenClaw, revisiones de Compose, dominios y consola de recuperación.
+- RC38 y RC39 no se han contrastado contra un VPS real: DEV estaba ocupado con la certificación de IACP.
+
 ## RC34-QA (2026-12-23)
 
 - Pantallas del VPS contrastadas con el hPanel real en modo lectura: Resumen, Docker, Ajustes, Claves SSH, Sistema operativo, Snapshots, Uso, Últimas acciones y Firewall.
