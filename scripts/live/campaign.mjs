@@ -1,5 +1,5 @@
 /* Uso: run.sh <paso> [argumentos]. Un recurso efímero propio a la vez; su id queda en state.json. */
-/* global console, process, document */
+/* global console, process, document, fetch */
 import { base, save, secret, session, state } from './lib.mjs';
 
 const [step, ...args] = process.argv.slice(2);
