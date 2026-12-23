@@ -1,3 +1,4 @@
+import { planTitle, productName as productTitle, serverName } from '../naming';
 import { Link, useNavigate, useParams, useSearch, Navigate } from '@tanstack/react-router';
 import {
   ArrowUpRight,
@@ -742,9 +743,11 @@ function ResourceWorkspace({
     }
   }
 
-  const title = resource
-    ? remoteText(resource, ['name', 'display_name'], isService ? 'Aplicación' : 'Servidor')
-    : 'Resource Management';
+  const title = instanceItem
+    ? serverName(instanceItem)
+    : serviceItem
+      ? productTitle(serviceItem.application_id)
+      : 'VPS';
   const appUrl = terminalServiceState(serviceItem ?? resource)
     ? undefined
     : publishedHttps([
@@ -836,7 +839,7 @@ function ResourceWorkspace({
   const wantsContainerLogs = Boolean(
     logProject || selectedLogName || !managed || !actions.includes('logs'),
   );
-  const planLabel = remoteText(publishedPlan, ['display_name', 'name', 'plan_id', 'id']);
+  const planLabel = planTitle(publishedPlan?.plan_id ?? instanceItem?.plan_id);
   const imageLabel = remoteText(publishedImage, [
     'display_name',
     'name',
@@ -1098,7 +1101,7 @@ function ResourceWorkspace({
                     </option>
                     {serviceContext.services.map((item) => (
                       <option key={String(item.service_id)} value={String(item.service_id)}>
-                        {remoteText(item, ['display_name', 'name', 'application_id'])} ·{' '}
+                        {productTitle(item.application_id)} ·{' '}
                         {statusLabel(item.normalized_status ?? item.status)}
                       </option>
                     ))}
@@ -1109,7 +1112,7 @@ function ResourceWorkspace({
               <div className="resource-service-context" aria-label="Servicio asociado">
                 <ProductLogo
                   productId={remoteText(serviceItem, ['application_id'])}
-                  label={remoteText(serviceItem, ['name', 'application_id'])}
+                  label={productTitle(serviceItem?.application_id)}
                 />
                 <span>
                   <strong>{remoteText(serviceItem, ['name', 'application_id'])}</strong>
@@ -1191,7 +1194,7 @@ function ResourceWorkspace({
                   <div className="portal-resource-app-grid">
                     {relatedApplications.map((app) => {
                       const product = remoteText(app, ['application_id']);
-                      const label = remoteText(app, ['display_name', 'name', 'application_id']);
+                      const label = productTitle(app.application_id);
                       const serviceId = app.service_id;
                       if (typeof serviceId !== 'string') return null;
                       const state = terminalServiceState(app);
@@ -1320,11 +1323,6 @@ function ResourceWorkspace({
                         key={`overview-actions:${connectionId}:${instanceId}`}
                         connectionId={connectionId}
                         instanceId={instanceId}
-                        instanceName={remoteText(instanceItem, [
-                          'name',
-                          'display_name',
-                          'instance_name',
-                        ])}
                         instanceStatus={instanceItem?.normalized_status ?? instanceItem?.status}
                         csrf={admin ? (csrf ?? undefined) : undefined}
                         connectionAllowed={Boolean(maintenanceConnectionAvailable)}
@@ -1672,6 +1670,7 @@ function ResourceWorkspace({
                             connectionId={connectionId}
                             instanceId={instanceId}
                             instanceName={remoteText(instanceItem, ['name', 'display_name'], '')}
+                            displayName={serverName(instanceItem)}
                             currentImageId={String(instanceItem?.image_id ?? '')}
                             planId={String(instanceItem?.plan_id ?? '')}
                             images={images.data?.items}
@@ -1773,11 +1772,7 @@ function ResourceWorkspace({
                               )
                               .map((app) => {
                                 const product = String(app.application_id);
-                                const label = remoteText(app, [
-                                  'display_name',
-                                  'name',
-                                  'application_id',
-                                ]);
+                                const label = productTitle(app.application_id);
                                 const compatibleImage = applicationProvisioningImages(app).includes(
                                   String(instanceItem?.image_id ?? ''),
                                 );

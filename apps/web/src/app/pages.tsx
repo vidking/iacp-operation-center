@@ -1,3 +1,4 @@
+import { planTitle, productName, serverName } from './naming';
 import { providerAvailabilityLabel, providerDisplayName } from './provider-presentation';
 import { AgentModelPicker } from './agent-model-picker';
 import { useAgentModelDiscovery } from './agent-model-discovery';
@@ -599,15 +600,9 @@ function InstanceInventoryCard({
   onDetails: (item: Record<string, unknown>) => void;
 }) {
   const instanceId = String(item.instance_id ?? item.id ?? '');
-  const name = remoteText(item, ['display_name', 'name', 'instance_name'], 'Servidor VPS');
+  const name = serverName(item);
   const planId = firstRemoteValue(item, ['plan_id']);
   const imageId = firstRemoteValue(item, ['image_id', 'image']);
-  const planName = publishedCatalogName(
-    planCatalog,
-    planId,
-    ['display_name', 'name', 'label'],
-    'Plan publicado',
-  );
   const imageName = publishedCatalogName(
     imageCatalog,
     imageId,
@@ -633,7 +628,7 @@ function InstanceInventoryCard({
           <ProductLogo productId="kvm" label="Servidor VPS" />
           <div>
             <h3>{name}</h3>
-            <span>{planName}</span>
+            <span>{planTitle(planId)}</span>
           </div>
         </div>
         <div className="hpanel-inventory-states" aria-label="Estado del servidor">
@@ -730,7 +725,7 @@ function ServiceInventoryCard({
     'display_name',
     'application_id',
   ]);
-  const serviceName = remoteText(item, ['name', 'service_name'], application);
+  const serviceName = productName(item.application_id);
   const infrastructureName = remoteText(
     associated ?? {},
     ['display_name', 'name', 'instance_name'],
@@ -1257,7 +1252,6 @@ function InstanceDetailModal({
         <InstancePowerActions
           connectionId={connectionId}
           instanceId={instanceId}
-          instanceName={remoteText(current, ['name', 'display_name', 'instance_name'], '')}
           instanceStatus={current.normalized_status ?? current.status}
           csrf={csrf}
           connectionAllowed={connectionAllowed}

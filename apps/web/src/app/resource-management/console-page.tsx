@@ -11,7 +11,7 @@ import {
 import { consoleUnavailableReason } from './console-eligibility';
 import { ConsoleTerminal } from './instance-console';
 import { isAuthorizedLiveControlPlaneConnection } from './live-connection';
-import { remoteText } from '../provisioning/model';
+import { serverName } from '../naming';
 
 export function ConsolePage() {
   const { instanceId } = useParams({ from: '/app/console/$instanceId' });
@@ -47,7 +47,7 @@ function ConsoleScreen({
       ? (session.data.csrfToken ?? undefined)
       : undefined;
   const item = instance.isError ? undefined : instance.data?.item;
-  const name = remoteText(item, ['name', 'display_name', 'instance_name'], 'VPS');
+  const name = serverName(item, instanceId);
   const blockedReason =
     session.isPending || connections.isPending
       ? 'Comprobando autorización…'

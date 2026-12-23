@@ -102,6 +102,7 @@ export function InstanceReinstall({
   connectionId,
   instanceId,
   instanceName,
+  displayName,
   currentImageId,
   planId,
   images,
@@ -116,6 +117,7 @@ export function InstanceReinstall({
   connectionId: string;
   instanceId: string;
   instanceName?: string;
+  displayName?: string;
   currentImageId?: string;
   planId?: string;
   images?: Record<string, unknown>[];
@@ -295,11 +297,13 @@ export function InstanceReinstall({
     text(impactConfirmation?.confirm_name),
   );
   const confirmedName = text(impactConfirmation?.confirm_name) ?? instanceName;
+  // Se escribe el nombre visible; a IACP se envía el que exige su contrato.
+  const typedName = confirmedName ? (displayName ?? confirmedName) : undefined;
   const canSubmit = Boolean(
     canRequest &&
     !busy &&
     !pending &&
-    confirmName === confirmedName &&
+    confirmName === typedName &&
     (sshPublicKey.trim().length >= 40 || rootPassword.length >= 12) &&
     (!retireRequired || retireApplication) &&
     requiredConfigurationValid &&
@@ -448,7 +452,7 @@ export function InstanceReinstall({
       };
     }
     const input = {
-      confirmName,
+      confirmName: confirmedName,
       ...(imageId ? { imageId } : {}),
       ...(sshPublicKey.trim() ? { sshPublicKey: sshPublicKey.trim() } : {}),
       ...(rootPassword ? { rootPassword } : {}),
@@ -573,7 +577,7 @@ export function InstanceReinstall({
             autoComplete="off"
             value={confirmName}
             onChange={(event) => setConfirmName(event.target.value)}
-            placeholder={confirmedName ?? 'Nombre no publicado'}
+            placeholder={typedName ?? 'Nombre no publicado'}
             disabled={!canRequest || pending || busy}
           />
         </label>
@@ -758,7 +762,7 @@ export function InstanceReinstall({
           onClick={() => {
             if (
               window.confirm(
-                `¿Reconstruir ${confirmedName}? Se eliminarán ${strings(objectAt(impactDetails)?.destroyed).join(', ')}. Se conservarán ${strings(objectAt(impactDetails)?.preserved).join(', ')}.`,
+                `¿Reconstruir ${typedName}? Se eliminarán ${strings(objectAt(impactDetails)?.destroyed).join(', ')}. Se conservarán ${strings(objectAt(impactDetails)?.preserved).join(', ')}.`,
               )
             )
               void submit();

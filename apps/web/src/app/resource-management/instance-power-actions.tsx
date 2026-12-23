@@ -1,3 +1,4 @@
+import { productName, serverName } from '../naming';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiClient } from '@iacoc/api-client';
@@ -6,7 +7,7 @@ import { DetailModal } from '../components';
 import { consoleUnavailableReason } from './console-eligibility';
 import { ConsoleLink } from './console-link';
 import { statusLabel } from '../format';
-import { findRemoteIdentifier, remoteText } from '../provisioning/model';
+import { findRemoteIdentifier } from '../provisioning/model';
 import {
   useInstance,
   useInstancePower,
@@ -33,7 +34,6 @@ const settledStatuses = new Set([
 export function InstancePowerActions({
   connectionId,
   instanceId,
-  instanceName,
   instanceStatus,
   csrf,
   connectionAllowed,
@@ -41,7 +41,6 @@ export function InstancePowerActions({
 }: {
   connectionId: string;
   instanceId: string;
-  instanceName?: string;
   instanceStatus?: unknown;
   csrf?: string;
   connectionAllowed: boolean;
@@ -74,8 +73,7 @@ export function InstancePowerActions({
   ).toLowerCase();
   const settled = settledStatuses.has(operationStatus);
   const instanceItem = instance.isError ? undefined : instance.data?.item;
-  const resolvedName =
-    instanceName || remoteText(instanceItem, ['name', 'display_name', 'instance_name'], '');
+  const resolvedName = instanceItem ? serverName(instanceItem, instanceId) : '';
   const lifecycleStatus = String(
     instanceItem?.normalized_status ?? instanceItem?.status ?? instanceStatus ?? '',
   ).toLowerCase();
@@ -93,9 +91,7 @@ export function InstancePowerActions({
     (service) =>
       String(service.status ?? service.normalized_status ?? '').toLowerCase() !== 'deleted',
   );
-  const applicationNames = applications.map((service) =>
-    remoteText(service, ['display_name', 'name', 'application_id'], 'Aplicación'),
-  );
+  const applicationNames = applications.map((service) => productName(service.application_id));
   const paths = contract.data?.document?.paths as
     Record<string, Record<string, unknown>> | undefined;
   const deletePublished = Boolean(paths?.['/v1/instances/{instance_id}']?.delete);

@@ -34,7 +34,6 @@ function show(overrides: Partial<ComponentProps<typeof InstancePowerActions>> = 
       <InstancePowerActions
         connectionId="dev-connection"
         instanceId="vps-123"
-        instanceName="qa-vps"
         instanceStatus="stopped"
         connectionAllowed
         csrf="csrf-value"
@@ -46,7 +45,7 @@ function show(overrides: Partial<ComponentProps<typeof InstancePowerActions>> = 
 
 beforeEach(() => {
   vi.mocked(useInstance).mockReturnValue({
-    data: { item: { instance_id: 'vps-123', name: 'qa-vps', status: 'stopped' } },
+    data: { item: { instance_id: 'vps-123', name: 'qa-vps', vmid: 40001, status: 'stopped' } },
     isError: false,
     refetch: vi.fn(),
   } as never);
@@ -98,7 +97,7 @@ describe('acciones principales del VPS', () => {
 
   it('permite terminal al propietario según el contrato publicado por IACP', () => {
     vi.mocked(useInstance).mockReturnValue({
-      data: { item: { instance_id: 'vps-123', name: 'qa-vps', status: 'ready' } },
+      data: { item: { instance_id: 'vps-123', name: 'qa-vps', vmid: 40001, status: 'ready' } },
       isError: false,
       refetch: vi.fn(),
     } as never);
@@ -142,7 +141,7 @@ describe('acciones principales del VPS', () => {
     ).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Confirmar eliminación' })).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText('Para confirmar, escribe el nombre del VPS'), {
-      target: { value: 'qa-vps' },
+      target: { value: 'srv40001' },
     });
     expect(within(dialog).getByRole('button', { name: 'Confirmar eliminación' })).toBeEnabled();
     expect(remove).not.toHaveBeenCalled();
@@ -159,7 +158,7 @@ describe('acciones principales del VPS', () => {
     });
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar VPS' }));
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'qa-vps' } });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'srv40001' } });
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
     await waitFor(() => expect(vi.mocked(useInstancePower).mock.lastCall?.[2]).toBe(false));
   });
@@ -192,7 +191,7 @@ describe('acciones principales del VPS', () => {
       isError: true,
       refetch: vi.fn(),
     } as never);
-    show({ instanceName: 'qa-vps-failed', instanceStatus: 'failed' });
+    show({ instanceStatus: 'failed' });
     expect(screen.getByRole('button', { name: 'Eliminar VPS' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar VPS' }));
     const dialog = screen.getByRole('dialog', { name: 'Limpiar provisión' });
@@ -214,7 +213,7 @@ describe('acciones principales del VPS', () => {
       isError: true,
       refetch: vi.fn(),
     } as never);
-    show({ instanceName: 'qa-vps-pending', instanceStatus: 'pending' });
+    show({ instanceStatus: 'pending' });
     expect(screen.getByRole('button', { name: 'Eliminar VPS' })).toBeDisabled();
     expect(
       within(screen.getByRole('region', { name: 'Acciones principales del VPS' })).getByRole(

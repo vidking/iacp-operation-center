@@ -1,10 +1,10 @@
+import { planTitle, productName, serverName } from './naming';
 import { ArrowRight, Boxes, Globe, Plus, Server, Sparkles } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { LoginRequired, LoadingState } from './components';
 import { statusLabel } from './format';
 import { ProductLogo } from './provisioning/catalog-components';
-import { remoteText } from './provisioning/model';
 import { useConnections, useInstances, useServiceInstances, useSession } from './query';
 
 function domainOf(item: Record<string, unknown>) {
@@ -151,11 +151,9 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
                   if (typeof id !== 'string' || !connectionId) return null;
                   const label = domainsOnly
                     ? domainOf(item)
-                    : remoteText(
-                        item,
-                        ['name', 'hostname'],
-                        kind === 'instance' ? 'Servidor' : 'Aplicación',
-                      );
+                    : kind === 'instance'
+                      ? serverName(item)
+                      : productName(item.application_id);
                   return (
                     <li key={id}>
                       <Link
@@ -176,7 +174,7 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
                             {statusLabel(item.normalized_status ?? item.status)}
                             {!domainsOnly && domainOf(item) ? ' · ' + domainOf(item) : ''}
                             {!domainsOnly && kind === 'instance' && typeof item.plan_id === 'string'
-                              ? ' · ' + item.plan_id
+                              ? ' · ' + planTitle(item.plan_id)
                               : ''}
                           </small>
                         </span>
