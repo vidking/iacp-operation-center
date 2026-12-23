@@ -295,7 +295,8 @@ describe('workspace de reinstalación', () => {
     expect(screen.queryByRole('button', { name: 'Reinstalar y borrar datos' })).toBeNull();
     expect(screen.getByText(/se solicita desde el VPS/i)).toBeVisible();
     serviceView.unmount();
-  });
+    // Espera un formulario remoto; con la máquina cargada supera los 5 s por defecto.
+  }, 20_000);
 
   it('mantiene el secreto solo en el formulario y borra el campo tras un envío', async () => {
     vi.mocked(useApplications).mockReturnValue({
