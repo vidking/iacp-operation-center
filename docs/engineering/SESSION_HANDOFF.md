@@ -1,5 +1,13 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC32-QA (2026-12-23)
+
+- Contrato: IACP DEV `482c7ef`, 138 operaciones, sin cambios de forma respecto a `387d3f2`. Línea base en `docs/audits/IACP_DEV_OPENAPI_2026-12-22_482c7ef.json`.
+- Paridad y cobertura: `docs/certification/HPANEL_PARITY_MATRIX.md`.
+- Pendiente: certificación LIVE de Nextcloud, Hermes, OpenClaw, entrega de n8n, restauración de Compose y reinstalación; pantalla de consola de emergencia (`recovery`).
+- `iacoc.cyberfuel.com` sigue en una versión anterior; la Stack empresarial no se actualiza automáticamente.
+- Si se ejecutan dos suites a la vez, comparten `.artifacts/rc30/e2e-desktop.log` y una prueba unitaria de reinstalación puede agotar el tiempo.
+
 ## RC31-QA publicada (2026-12-22)
 
 - Commit `ca75946`, tag `2.0.0-rc31-qa-ca75946`.

@@ -71,6 +71,11 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
     },
     {
+      name: 'visual-audit',
+      testMatch: /visual-audit\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], trace: 'off' },
+    },
+    {
       name: 'websocket-transport',
       testMatch: /vite-websocket-transport\.spec\.ts/,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },

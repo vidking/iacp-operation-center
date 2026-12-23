@@ -2,6 +2,10 @@
 
 La candidata QA más reciente es **2.0.0-rc29-qa-0149a3f**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
 
+## Rollback RC32 a RC31
+
+Imagen anterior: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:e554b405499b89e9757186e13d9a816ad156163ab5e6e6402d407f897a328f93`. RC32 no cambia el esquema de SQLite ni el keyring.
+
 ## RC31 · portal solo hPanel
 
 - Rollback a RC30: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:ff6cce1fe688f92e4ee473603440ea631934cd16adf9eff2080d3cfd9709369c`, recreando solo `portal` y conservando SQLite y keyring.

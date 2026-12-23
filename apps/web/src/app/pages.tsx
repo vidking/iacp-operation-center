@@ -810,21 +810,13 @@ export function UsersPage() {
 
   if (!session.data?.authenticated && !session.isPending)
     return (
-      <PageFrame
-        eyebrow="ADMINISTRATION"
-        title="Users & Access"
-        description="Roles y conectores asignados."
-      >
+      <PageFrame eyebrow="" title="Usuarios y acceso" description="Roles y conectores asignados.">
         <LoginRequired />
       </PageFrame>
     );
   if (!isAdmin && !session.isPending)
     return (
-      <PageFrame
-        eyebrow="ADMINISTRATION"
-        title="Users & Access"
-        description="Roles y conectores asignados."
-      >
+      <PageFrame eyebrow="" title="Usuarios y acceso" description="Roles y conectores asignados.">
         <EvidenceState
           title="Permiso de administrador requerido"
           reason="Solo un administrador puede gestionar usuarios."
@@ -833,8 +825,8 @@ export function UsersPage() {
     );
   return (
     <PageFrame
-      eyebrow="ADMINISTRATION"
-      title="Users & Access"
+      eyebrow=""
+      title="Usuarios y acceso"
       description="Lector y Operador consultan los recursos asignados. Solo Administrador hace cambios."
       onRefresh={() => {
         setSourceRefreshKey(String(Date.now()));
@@ -867,7 +859,7 @@ export function UsersPage() {
               />
             </label>
             <label>
-              Tenant local
+              Organización
               <input {...register('tenant', { required: true })} />
             </label>
             <label>
@@ -1186,33 +1178,32 @@ export function SettingsPage() {
   if (!session.data?.authenticated && !session.isPending)
     return (
       <PageFrame
-        eyebrow="PREFERENCES"
-        title="Settings"
-        description="Preferencias de usuario y controles funcionales."
+        eyebrow=""
+        title="Configuración"
+        description="Apariencia y preferencias de tu cuenta."
       >
         <LoginRequired />
       </PageFrame>
     );
   return (
     <PageFrame
-      eyebrow="PREFERENCES"
-      title="Settings"
-      description="Ajustes de lectura, apariencia y comportamiento operativo seguro."
+      eyebrow=""
+      title="Configuración"
+      description="Apariencia y preferencias de tu cuenta."
     >
       <div className="settings-grid">
         <GlassSurface className="module-surface">
           <div className="panel-heading">
             <div>
-              <span className="eyebrow">APARIENCIA</span>
-              <h3>Workspace</h3>
+              <h3>Apariencia</h3>
             </div>
             <Settings2 size={20} />
           </div>
           <label className="setting-control">
             Tema visual
             <select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
-              <option value="graphite">Graphite Glass · oscuro</option>
-              <option value="light">Glass Light · claro</option>
+              <option value="graphite">Oscuro</option>
+              <option value="light">Claro</option>
             </select>
           </label>
           <label className="setting-control">
@@ -1228,7 +1219,7 @@ export function SettingsPage() {
             </select>
           </label>
           <label className="setting-control">
-            Densidad operativa
+            Densidad
             <select value={density} onChange={(event) => setDensity(event.target.value as Density)}>
               <option value="comfortable">Cómoda</option>
               <option value="compact">Compacta</option>
@@ -1275,26 +1266,12 @@ export function SettingsPage() {
         </GlassSurface>
         <GlassSurface className="module-surface">
           <div className="panel-heading">
-            <div>
-              <span className="eyebrow">CONTROLES OPERATIVOS</span>
-              <h3>Estado de la consola</h3>
-            </div>
-            <MonitorCog size={20} />
+            <h3>Tu cuenta</h3>
           </div>
           <div className="settings-facts">
-            <EvidenceRow label="Identidad" value={session.data?.user?.username ?? 'Desconocida'} />
-            <EvidenceRow label="Rol efectivo" value={session.data?.user?.role ?? 'Desconocido'} />
-            <EvidenceRow label="Tenant local" value={session.data?.user?.tenant ?? 'Desconocido'} />
-            <EvidenceRow
-              label="Actualización Workers"
-              value={
-                refreshIntervalSeconds === 'off'
-                  ? 'Manual'
-                  : `${refreshIntervalSeconds} s mientras la vista está abierta`
-              }
-            />
-            <EvidenceRow label="Datos de producción" value="Solo API real · sin fixtures" />
-            <EvidenceRow label="Acciones" value="Requieren sesión, CSRF y permiso del conector" />
+            <EvidenceRow label="Usuario" value={session.data?.user?.username ?? 'Desconocido'} />
+            <EvidenceRow label="Rol" value={session.data?.user?.role ?? 'Desconocido'} />
+            <EvidenceRow label="Organización" value={session.data?.user?.tenant ?? 'Desconocida'} />
           </div>
         </GlassSurface>
       </div>
@@ -1303,7 +1280,7 @@ export function SettingsPage() {
 }
 
 function connectionEnvironmentLabel(kind: ConnectionKind): string {
-  return kind === 'controlplane' ? 'ControlPlane · producción' : 'ControlPlane dev · desarrollo';
+  return kind === 'controlplane' ? 'Producción' : 'Desarrollo';
 }
 
 function connectionStatusLabel(status: Connection['status']): string {
@@ -1628,7 +1605,7 @@ export function ConnectorsPage() {
               <form className="form-stack connector-form" onSubmit={handleSubmit(submitConnection)}>
                 <label>
                   Nombre
-                  <input {...register('name', { required: true })} placeholder="ControlPlane dev" />
+                  <input {...register('name', { required: true })} placeholder="Mi conexión" />
                 </label>
                 <label>
                   Entorno de despliegue
@@ -1642,7 +1619,7 @@ export function ConnectorsPage() {
                   </select>
                 </label>
                 <label>
-                  Endpoint HTTPS permitido
+                  Dirección HTTPS
                   <input
                     {...register('endpoint', { required: true })}
                     placeholder="https://dev-iac.cyberfuel.com"

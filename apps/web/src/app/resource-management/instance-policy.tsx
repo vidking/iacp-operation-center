@@ -55,11 +55,11 @@ export function InstancePolicyPanel({
           values={[
             ['Estado de energía', statusLabel(evidence.power_state)],
             [
-              'Última comprobación de QEMU Guest Agent',
+              'Última comprobación del agente del servidor',
               formatRemoteDate(evidence.guest_agent_checked_at),
             ],
             [
-              'Última respuesta de QEMU Guest Agent',
+              'Última respuesta del agente del servidor',
               formatRemoteDate(evidence.guest_agent_seen_at),
             ],
           ]}

@@ -93,13 +93,7 @@ const resourceGroups = [
   {
     title: 'Ajustes',
     icon: Settings,
-    sections: [
-      'Main Settings',
-      'IP Address',
-      'SSH Access',
-      'Infrastructure',
-      'Resource Administration',
-    ],
+    sections: ['Main Settings', 'IP Address', 'SSH Access', 'Infrastructure'],
   },
   {
     title: 'Sistema operativo y software',
@@ -123,6 +117,16 @@ const resourceGroups = [
   icon: typeof Server;
   sections: readonly ResourceSection[];
 }[];
+
+/** Solo estas vistas cambian según la aplicación elegida. */
+const serviceScopedSections: readonly ResourceSection[] = [
+  'Overview',
+  'Application Settings',
+  'Environment Variables',
+  'Domains & TLS',
+  'Docker Manager',
+  'Logs',
+];
 
 const resourceLabels: Partial<Record<ResourceSection, string>> = {
   Overview: 'Resumen',
@@ -1074,6 +1078,7 @@ function ResourceWorkspace({
               />
             )}
             {!isService &&
+              serviceScopedSections.includes(section) &&
               (serviceContext.selectionRequired || serviceContext.selectionInvalid) && (
                 <label className="resource-service-selector">
                   Servicio asociado
@@ -1429,7 +1434,7 @@ function ResourceWorkspace({
                           ['Sistema operativo', imageLabel],
                           ['Plan', planLabel || undefined],
                           [
-                            'Última respuesta de QEMU Guest Agent',
+                            'Última respuesta del agente del servidor',
                             instancePolicy.isError
                               ? undefined
                               : formatRemoteDate(instancePolicy.data?.item.guest_agent_seen_at),
@@ -2677,8 +2682,8 @@ function ResourceWorkspace({
                   values={[
                     ...(maintenanceCapabilities?.metrics === true
                       ? []
-                      : [['Uptime', instanceItem?.uptime] as [string, unknown]]),
-                    ['QEMU Guest Agent', instanceItem?.qga_status],
+                      : [['Tiempo encendido', instanceItem?.uptime] as [string, unknown]]),
+                    ['Agente del servidor', instanceItem?.qga_status],
                     ['Estado de red', instanceItem?.network_status],
                   ]}
                 />
@@ -2801,12 +2806,9 @@ function ResourceWorkspace({
             {(section === 'Backups' || section === 'Backups & Snapshots') && (
               <section className="portal-resource-help" aria-label="Copias de seguridad">
                 <h3>Respaldos automáticos</h3>
-                <Facts
-                  values={[
-                    ['Copias externas', 'Fuera del alcance actual'],
-                    ['Protección disponible', 'Snapshots'],
-                  ]}
-                />
+                <p>
+                  Todavía no están disponibles. Usa snapshots para guardar el estado de tu servidor.
+                </p>
               </section>
             )}
             {['Monitoring', 'Backups & Snapshots'].includes(section) &&

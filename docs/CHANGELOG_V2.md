@@ -1,5 +1,14 @@
 # Changelog V2
 
+## 2.0.0-rc32-qa (2026-12-23)
+
+- Corregido: «Cambiar contraseña root» quedaba deshabilitado contra IACP `482c7ef`, que solo cambió descripciones. Las huellas de mantenimiento fijan ahora la forma y la seguridad de cada operación.
+- Corregido en tema claro: el menú de perfil mostraba texto blanco sobre blanco, y varios estados no alcanzaban contraste AA.
+- Corregido: menú de energía translúcido, desbordamiento en móvil en Usuarios y Configuración, y estilos de RC31 que se escribieron en una hoja que no se importaba.
+- Usuarios y Configuración en español, sin el panel técnico. Sin «Administración del recurso» en el menú. Respaldos automáticos se informan como no disponibles.
+- Listas con «Reintentar»; un recurso sin estado muestra «Desconocida». Aviso de propagación DNS antes de verificar un dominio.
+- Nueva auditoría visual automática: todas las rutas, cuatro tamaños, claro y oscuro, desplegables incluidos.
+
 ## 2026-12-22 · RC31 · portal solo hPanel, consola web y aislamiento por tenant
 
 - **Cambio incompatible:** se retiran Administración avanzada, Operations, Events, Workers, Incidents, CRM Simulator, Test Campaigns y la vista previa de la solicitud. Sustituye el alcance de CRM Simulator de 0.6.0 por decisión del propietario.

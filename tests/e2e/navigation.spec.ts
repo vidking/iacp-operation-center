@@ -458,16 +458,14 @@ test('muestra una sola confirmación y no reinicia el alcance pendiente', async 
   await page.goto('/app/connectors');
   await expect(page.getByText('Conector existente')).toBeVisible();
   await page.getByRole('button', { name: 'Preparar conexión de laboratorio' }).click();
-  await expect(page.getByLabel('Endpoint HTTPS permitido')).toHaveValue(
-    'https://dev-iac.cyberfuel.com',
-  );
+  await expect(page.getByLabel('Dirección HTTPS')).toHaveValue('https://dev-iac.cyberfuel.com');
   await expect(page.getByLabel('Token de acceso')).toHaveValue('');
   await page.screenshot({
     path: testInfo.outputPath('dev-onboarding-fixture.png'),
     fullPage: true,
   });
   await page.getByLabel('Nombre').fill('ControlPlaneV2 fixture');
-  await page.getByLabel('Endpoint HTTPS permitido').fill('https://fixture.invalid');
+  await page.getByLabel('Dirección HTTPS').fill('https://fixture.invalid');
   await page.getByLabel('Token de acceso').fill('fixture-token');
   await page.getByRole('button', { name: 'Agregar y validar' }).click();
   await expect(page.getByText('Confirma el único alcance remoto autorizado')).toBeVisible();
@@ -1931,7 +1929,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await openContextNav(page);
   await page.getByRole('link', { name: 'Snapshots y respaldos' }).click();
   await expect(page.getByRole('region', { name: 'Copias de seguridad' })).toContainText(
-    'Fuera del alcance actual',
+    'Todavía no están disponibles',
   );
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -1942,7 +1940,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await page.getByRole('link', { name: 'Claves SSH' }).click();
   const sshKeys = page.getByRole('region', { name: 'Claves SSH de root' });
   await expect(page.getByRole('region', { name: 'Acceso al invitado' })).toContainText(
-    'Última comprobación de QEMU Guest Agent',
+    'Última comprobación del agente del servidor',
   );
   await sshKeys
     .getByLabel('Clave pública SSH', { exact: true })
