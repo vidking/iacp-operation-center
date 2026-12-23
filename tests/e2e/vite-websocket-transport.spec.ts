@@ -44,6 +44,10 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   if (upstream) for (const socket of upstream.clients) socket.terminate();
+  // El proxy deja conexiones mejoradas abiertas; sin cortarlas, close() no termina.
+  backend?.closeAllConnections();
+  const viteServer = vite?.httpServer;
+  if (viteServer && 'closeAllConnections' in viteServer) viteServer.closeAllConnections();
   await vite?.close();
   await new Promise<void>((resolve) => {
     if (!upstream) return resolve();
