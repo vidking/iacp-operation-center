@@ -174,4 +174,25 @@ describe('recibo de credenciales y entrega de aplicación', () => {
     );
     expect(screen.queryByRole('region', { name: 'Credenciales y entrega' })).toBeNull();
   });
+
+  it('permite releer las credenciales después de la entrega sin ofrecer entregar otra vez', async () => {
+    vi.spyOn(apiClient, 'retrieveServiceCredentials').mockResolvedValue({
+      connectionId: 'connection-fixture',
+      item: {
+        serviceId: 'service-fixture',
+        applicationId: 'nextcloud',
+        fields: { admin_user: 'admin', admin_password: 'fixture-password-value' },
+        receipt: 'fixture-receipt-value',
+      },
+    });
+    show({ status: 'delivered', applicationId: 'nextcloud' });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Consultar credenciales' }));
+    expect(await screen.findByText('admin')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Completar entrega/ })).toBeNull();
+  });
+
+  it('explica que hay que sustituirlas cuando IACP no las conservó', () => {
+    show({ status: 'delivered', credentialsAvailable: false });
+    expect(screen.getByText(/no conservó las credenciales/)).toBeInTheDocument();
+  });
 });

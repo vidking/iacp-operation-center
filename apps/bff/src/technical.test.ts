@@ -15,6 +15,7 @@ import { openDatabase } from './db';
 import {
   createServiceInstance,
   retrieveServiceCredentials,
+  credentialsWereClaimed,
   discoverProviderModels,
   configureAgent,
   getServiceProvisioning,
@@ -183,6 +184,17 @@ describe('adaptador técnico ControlPlaneV2', () => {
     });
     expect(JSON.stringify(response.fields)).not.toContain('must-not-be-forwarded');
     database.close();
+  });
+
+  it('reconoce la recogida aunque IACP siga publicando las credenciales disponibles', () => {
+    expect(
+      credentialsWereClaimed({ credentials_retrieved: true, credentials_available: true }),
+    ).toBe(true);
+    expect(credentialsWereClaimed({ credentials_available: false })).toBe(true);
+    expect(
+      credentialsWereClaimed({ credentials_retrieved: false, credentials_available: true }),
+    ).toBe(false);
+    expect(credentialsWereClaimed({})).toBe(false);
   });
 
   it('solo reconoce los candidatos de cleanup sin energía que IACP admite', () => {

@@ -179,7 +179,8 @@ function withoutRemoteSecrets(value: unknown, submitted: readonly string[] = [])
         ([key, field]) =>
           ((key === 'credentials_available' ||
             key === 'credentials_recovery_possible' ||
-            key === 'credential_receipt_required') &&
+            key === 'credential_receipt_required' ||
+            key === 'credentials_retrieved') &&
             typeof field === 'boolean') ||
           (!sensitiveResponseKey.test(key) && key !== 'commercial_context'),
       )
@@ -1241,6 +1242,12 @@ export async function mutateServiceJob(
   );
 }
 
+/** IACP e0172f1 keeps credentials readable after they are claimed, so `credentials_retrieved` is
+ * the evidence. Older releases only flipped `credentials_available` to false. */
+export function credentialsWereClaimed(service: Record<string, unknown>) {
+  return service.credentials_retrieved === true || service.credentials_available === false;
+}
+
 export async function mutateServiceInstance(
   database: Database,
   config: ServerConfig,
@@ -1254,7 +1261,7 @@ export async function mutateServiceInstance(
   if (
     action === 'deliver' &&
     (service.status !== 'awaiting_customer' ||
-      service.credentials_available !== false ||
+      !credentialsWereClaimed(service) ||
       !idempotencyKey ||
       (service.credential_receipt_required === true && !credentialReceipt))
   ) {
@@ -1304,11 +1311,17 @@ export async function retrieveServiceCredentials(
   idempotencyKey: string,
 ) {
   const service = await requireOperableService(database, config, connectionId, serviceId);
+  const delivered = service.status === 'delivered';
   if (
-    service.status !== 'awaiting_customer' ||
+    (!delivered && service.status !== 'awaiting_customer') ||
     (service.credentials_available !== true && service.credentials_recovery_possible !== true)
   )
-    throw new UpstreamResponseError(409, { detail: 'CREDENTIALS_UNAVAILABLE' });
+    throw new UpstreamResponseError(409, {
+      detail:
+        delivered && service.credentials_available === false
+          ? 'CREDENTIALS_NOT_RETAINED'
+          : 'CREDENTIALS_UNAVAILABLE',
+    });
 
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   const [document, catalog] = await Promise.all([

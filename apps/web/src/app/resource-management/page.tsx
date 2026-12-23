@@ -852,26 +852,28 @@ function ResourceWorkspace({
     nextcloud: 'Nextcloud',
   };
   const productName = productNameById[String(serviceItem?.application_id ?? '')];
-  const deliveryAction = serviceItem?.status === 'awaiting_customer' && (
+  const deliveryAction = ['awaiting_customer', 'delivered'].includes(
+    String(serviceItem?.status),
+  ) && (
     <ServiceDeliveryAction
       key={`delivery:${connectionId}:${serviceId}:${admin}`}
       connectionId={connectionId}
       serviceId={serviceId}
-      applicationId={String(serviceItem.application_id ?? '')}
-      status={String(serviceItem.status ?? '')}
+      applicationId={String(serviceItem?.application_id ?? '')}
+      status={String(serviceItem?.status ?? '')}
       credentialsAvailable={
-        typeof serviceItem.credentials_available === 'boolean'
-          ? serviceItem.credentials_available
+        typeof serviceItem?.credentials_available === 'boolean'
+          ? serviceItem?.credentials_available
           : undefined
       }
       credentialsRecoveryPossible={
-        typeof serviceItem.credentials_recovery_possible === 'boolean'
-          ? serviceItem.credentials_recovery_possible
+        typeof serviceItem?.credentials_recovery_possible === 'boolean'
+          ? serviceItem?.credentials_recovery_possible
           : undefined
       }
       credentialReceiptRequired={
-        typeof serviceItem.credential_receipt_required === 'boolean'
-          ? serviceItem.credential_receipt_required
+        typeof serviceItem?.credential_receipt_required === 'boolean'
+          ? serviceItem?.credential_receipt_required
           : undefined
       }
       administrator={admin}

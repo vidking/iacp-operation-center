@@ -83,7 +83,8 @@ export function ServiceDeliveryAction({
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [savedByUser, setSavedByUser] = useState(false);
 
-  if (status !== 'awaiting_customer') return null;
+  const delivered = status === 'delivered';
+  if (!delivered && status !== 'awaiting_customer') return null;
 
   const retrievalKeyPresent = (() => {
     try {
@@ -94,9 +95,11 @@ export function ServiceDeliveryAction({
   })();
   const canRetrieve = credentialsAvailable === true;
   const canRecover = credentialsRecoveryPossible === true && retrievalKeyPresent;
-  const noRecoveryReason = credentialReceiptRequired
-    ? 'IACP indica que se requiere un recibo, pero la ventana de recuperación no está disponible en esta pestaña.'
-    : 'IACP no publica credenciales listas para consultar en el estado actual del servicio.';
+  const noRecoveryReason = delivered
+    ? 'IACP no conservó las credenciales de esta entrega. Sustitúyelas desde Variables y secretos.'
+    : credentialReceiptRequired
+      ? 'IACP indica que se requiere un recibo, pero la ventana de recuperación no está disponible en esta pestaña.'
+      : 'IACP no publica credenciales listas para consultar en el estado actual del servicio.';
 
   async function retrieve() {
     if (!administrator || !csrfToken || busy || accepted || (!canRetrieve && !canRecover)) return;
@@ -116,7 +119,9 @@ export function ServiceDeliveryAction({
       setRevealed({});
       setSavedByUser(false);
       setNotice(
-        'Credenciales recibidas desde IACP. Guárdalas de forma segura antes de completar la entrega.',
+        delivered
+          ? 'Credenciales vigentes recibidas desde IACP. Puedes volver a consultarlas cuando lo necesites.'
+          : 'Credenciales recibidas desde IACP. Guárdalas de forma segura antes de completar la entrega.',
       );
       await queryClient.invalidateQueries({
         queryKey: ['service-detail', connectionId, serviceId],
@@ -200,15 +205,15 @@ export function ServiceDeliveryAction({
     <section
       className="detail-section service-owner-operations"
       id="credenciales-entrega"
-      aria-label="Credenciales y entrega"
+      aria-label={delivered ? 'Credenciales de acceso' : 'Credenciales y entrega'}
     >
       <div className="detail-section-heading">
         <span className="eyebrow">ACCESO AL PRODUCTO</span>
-        <strong>Credenciales y entrega</strong>
+        <strong>{delivered ? 'Credenciales de acceso' : 'Credenciales y entrega'}</strong>
       </div>
       <p className="muted-copy">
         Las credenciales de acceso a la aplicación son distintas de las claves SSH del VPS y de las
-        credenciales del proveedor de IA. IACP controla la recuperación y entrega de este recibo.
+        credenciales del proveedor de IA. IACP las conserva y las muestra solo cuando las solicitas.
       </p>
       {!administrator ? (
         <p className="muted-copy">Se requiere el rol Administrador para consultar credenciales.</p>
@@ -307,23 +312,27 @@ export function ServiceDeliveryAction({
               );
             })}
           </div>
-          <label className="service-credential-saved">
-            <input
-              type="checkbox"
-              checked={savedByUser}
-              onChange={(event) => setSavedByUser(event.target.checked)}
-            />
-            Guardé estas credenciales en un gestor seguro y entiendo que IACP puede retirar el
-            acceso temporal al completar la entrega.
-          </label>
-          <button
-            className="button button-primary"
-            type="button"
-            disabled={!administrator || !csrfToken || !savedByUser || busy || accepted}
-            onClick={() => void deliver()}
-          >
-            {busy ? 'Enviando a IACP…' : 'Completar entrega al propietario'}
-          </button>
+          {!delivered && (
+            <>
+              <label className="service-credential-saved">
+                <input
+                  type="checkbox"
+                  checked={savedByUser}
+                  onChange={(event) => setSavedByUser(event.target.checked)}
+                />
+                Guardé estas credenciales en un gestor seguro y entiendo que IACP puede retirar el
+                acceso temporal al completar la entrega.
+              </label>
+              <button
+                className="button button-primary"
+                type="button"
+                disabled={!administrator || !csrfToken || !savedByUser || busy || accepted}
+                onClick={() => void deliver()}
+              >
+                {busy ? 'Enviando a IACP…' : 'Completar entrega al propietario'}
+              </button>
+            </>
+          )}
         </div>
       ) : null}
       {notice ? <p role="status">{notice}</p> : null}
