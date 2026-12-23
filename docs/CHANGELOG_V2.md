@@ -8,6 +8,8 @@
 - Corregidos los enlaces del menú que podían quedar apagados (animación de entrada retirada).
 - «Usuarios»: la organización aparece rellena al entrar directamente y el botón usa el estilo actual.
 - Los rechazos de Compose se explican en español.
+- Cambio del nombre de host del VPS desde «Ajustes» (IACP `f9083f2`); «Resumen» muestra el real.
+- Historial de revisiones ordenado y sin jerga interna.
 - Docker en un VPS apagado u ocupado explica el motivo publicado por IACP en lugar de un mensaje genérico.
 - Pruebas: cobertura contractual de todas las operaciones ofrecidas y aislamiento entre clientes de una misma conexión.
 

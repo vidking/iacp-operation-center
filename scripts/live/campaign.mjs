@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 /* Uso: run.sh <paso> [argumentos]. Un recurso efímero propio a la vez; su id queda en state.json. */
 /* global console, process, document, fetch */
 import { base, save, secret, session, state } from './lib.mjs';
@@ -444,6 +445,58 @@ steps.console = async ({ page, main, open, until }) => {
       .join('\n'),
   );
   await view.screenshot({ path: '/workspace/state/console.png' });
+};
+
+/** Instala una aplicación del catálogo en la VM de la campaña. `app n8n [submit]`. */
+steps.app = async ({ page, main, connectionId, shot }) => {
+  const [product, submit] = args;
+  const read = (name) => readFileSync(`/workspace/state/${name}`, 'utf8').trim();
+  await page.goto(
+    `${base}/app/provisioning?connection=${connectionId}&product=${product}&source=instances&mode=customer&instance=${state.instanceId}`,
+  );
+  await page.waitForTimeout(8000);
+  const next = main.getByRole('button', { name: 'Continuar', exact: true });
+  const values = [
+    ['Correo del propietario', 'iacoc-lab@example.com'],
+    ['Nombre del propietario', 'Lab'],
+    ['Nombre$', 'Lab'],
+    ['Apellido', 'Laboratorio'],
+    ['Usuario', 'iacoclab'],
+    ['Contraseña', read('app-pass')],
+  ];
+  for (let n = 0; n < 6; n++) {
+    await page.waitForTimeout(2500);
+    for (const [label, value] of values) {
+      const field = main.getByLabel(new RegExp('^' + label)).and(main.locator('input')).first();
+      if ((await field.count()) && (await field.isEditable()) && !(await field.inputValue()))
+        await field.fill(value);
+    }
+    const root = main.locator('input').and(main.getByLabel(/Root password|Contraseña root/));
+    if (await root.count()) await root.first().fill(read('root-pass'));
+    console.log('paso:', (await main.getByRole('heading', { level: 2 }).allInnerTexts())[0]);
+    await shot(`app-${product}-${n}`);
+    if (!(await next.count()) || (await next.isDisabled())) break;
+    await next.click();
+  }
+  console.log((await main.innerText()).split('RESUMEN')[0].replace(/\n+/g, ' · ').slice(-700));
+  if (submit !== 'submit') return;
+  const done = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'POST' &&
+      /applications$|service-instances$/.test(new URL(r.url()).pathname),
+    { timeout: 90_000 },
+  );
+  await main.getByRole('button', { name: /Crear servicio|Desplegar|Instalar/ }).last().click();
+  console.log('POST', (await done).status());
+};
+
+/** Estado de la aplicación instalada en la VM: consulta hasta que deja de estar en curso. */
+steps.appStatus = async ({ page, main, open, shot, text }) => {
+  await open('Overview');
+  await page.waitForTimeout(8000);
+  await shot('app-status');
+  console.log((await text()).slice(0, 700));
+  console.log((await main.locator('a').allInnerTexts()).filter(Boolean).join(' | ').slice(0, 300));
 };
 
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
