@@ -3594,3 +3594,6 @@ html[data-theme='graphite'] .portal-server-card h3 .hp-server-status[data-tone='
 .hp-detail-cards + .portal-resource-help {
   margin-top: 16px;
 }
+html[data-theme='graphite'] .hp-access-bar a {
+  color: #b3aaff;
+}
