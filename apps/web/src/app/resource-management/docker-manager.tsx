@@ -618,6 +618,22 @@ function DockerContainerCard({
   const ports =
     inspectionPorts.join(', ') ||
     (typeof container.ports === 'string' ? container.ports : undefined);
+  const details = inspection?.name === container.name ? inspection : undefined;
+  const networks =
+    details?.networks && typeof details.networks === 'object'
+      ? Object.entries(details.networks).map(([name, address]) =>
+          typeof address === 'string' && address ? `${name} (${address})` : name,
+        )
+      : [];
+  const mounts = records(details?.mounts).flatMap((mount) =>
+    typeof mount.destination === 'string'
+      ? [
+          (typeof mount.name === 'string' && mount.name ? mount.name + ' → ' : '') +
+            mount.destination +
+            (mount.read_write === false ? ' (solo lectura)' : ''),
+        ]
+      : [],
+  );
   return (
     <article className="docker-container-card">
       <header>
@@ -656,6 +672,28 @@ function DockerContainerCard({
           <dt>Tráfico saliente</dt>
           <dd>{network[1] ?? 'Sin dato'}</dd>
         </div>
+        {details && (
+          <>
+            <div>
+              <dt>Redes</dt>
+              <dd>{networks.join(', ') || 'Sin dato'}</dd>
+            </div>
+            <div>
+              <dt>Volúmenes y montajes</dt>
+              <dd>{mounts.join(', ') || 'Sin montajes'}</dd>
+            </div>
+            <div>
+              <dt>Política de reinicio</dt>
+              <dd>{remoteText(details, ['restart_policy'], 'Sin dato')}</dd>
+            </div>
+            <div>
+              <dt>Reinicios</dt>
+              <dd>
+                {typeof details.restart_count === 'number' ? details.restart_count : 'Sin dato'}
+              </dd>
+            </div>
+          </>
+        )}
       </dl>
       <footer>
         {typeof container.name === 'string' && (
