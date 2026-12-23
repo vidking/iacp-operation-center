@@ -1114,7 +1114,9 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.screenshot({ path: testInfo.outputPath('rc22-compose-yaml-light-fixture.png') });
   await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
   await page.getByRole('tab', { name: 'Registros' }).click();
-  await expect(page.getByText('Started fixture', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Contenido de los registros')).toContainText('Started fixture');
+  await page.getByText('Opciones de registros').click();
+  await page.getByRole('button', { name: 'Vista estructurada' }).click();
   await page.getByText('Ver JSON', { exact: true }).click();
   await expect(page.getByLabel('Contenido de los registros')).toContainText('[redactado]');
   await expect(page.getByLabel('Contenido de los registros')).not.toContainText('fixture-secret');
@@ -1122,7 +1124,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     'at worker (fixture.js:7:2)',
   );
   await page.getByRole('button', { name: 'Vista original' }).click();
-  await expect(page.getByLabel('Contenido de los registros')).toContainText('automation-1 |');
+  await expect(page.getByLabel('Contenido de los registros')).toContainText('automation-1:');
   await page.screenshot({
     path: testInfo.outputPath('rc22-compose-logs-dark-fixture.png'),
   });
@@ -1136,6 +1138,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.getByLabel('Buscar en registros').clear();
   await page.screenshot({ path: testInfo.outputPath('compose-logs-fixture.png') });
   await page.getByRole('tab', { name: 'Editor visual' }).click();
+  await page.locator('.docker-environment-workspace > summary').click();
   await expect(page.getByRole('table', { name: 'Variables' })).toContainText('••••••••');
   const environment = page.getByRole('region', { name: 'Entorno del proyecto' });
   await expect(environment.getByRole('checkbox')).toHaveCount(0);
@@ -1196,7 +1199,9 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.getByRole('button', { name: 'Actualizar inventario' }).click();
   await expect(projectsTable.getByText('1 contenedor', { exact: false })).toBeVisible();
   await expect(page.getByText('APP_TOKEN')).toBeVisible();
-  await page.getByRole('button', { name: 'N8N_LOG_LEVEL' }).click();
+  await page.getByRole('button', { name: 'Agregar variable', exact: true }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill('N8N_LOG_LEVEL');
+  await page.getByRole('button', { name: 'Agregar al borrador' }).click();
   await expect(page.getByRole('option', { name: 'debug' })).toBeAttached();
   await expect(
     page.getByRole('region', { name: 'Entorno de la aplicación' }).getByRole('checkbox'),
@@ -1251,8 +1256,12 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     }
     if (section === 'Logs') {
       const viewer = page.getByRole('region', { name: 'Visor de registros' });
-      await expect(viewer.getByText('Registro de aplicación', { exact: true })).toBeVisible();
+      await expect(viewer.getByLabel('Contenido de los registros')).toContainText(
+        'Registro de aplicación',
+      );
+      await viewer.getByText('Opciones de registros').click();
       await viewer.getByLabel('Severidad').selectOption('warn');
+      await viewer.getByRole('button', { name: 'Vista estructurada' }).click();
       await viewer.getByText('Ver JSON', { exact: true }).click();
     }
     await page.screenshot({

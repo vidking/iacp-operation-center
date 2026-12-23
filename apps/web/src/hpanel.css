@@ -3347,3 +3347,105 @@ html:root[data-theme='light'] .credential-plan-grid .eyebrow {
 .portal-resource-page .instance-reinstall-panel > header > div > .eyebrow {
   display: none;
 }
+
+/* Detalle de proyecto Docker como hPanel. */
+.docker-project-workspace .docker-container-card header {
+  align-items: center;
+  gap: 8px;
+}
+.docker-project-workspace .docker-container-card header > div {
+  margin-right: auto;
+  min-width: 0;
+}
+.docker-project-workspace .docker-editor-intro h4 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+.docker-project-workspace .docker-editor-intro p {
+  margin: 0 0 18px;
+  color: var(--muted-strong);
+}
+.docker-project-workspace .compose-yaml-editor > span {
+  display: none;
+}
+.docker-project-workspace .compose-yaml-editor .cm-editor {
+  height: 32rem !important;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #1e1e1e;
+  font-size: 14px;
+  padding: 12px 0;
+}
+.docker-project-workspace .compose-yaml-editor .cm-gutters {
+  background: #1e1e1e;
+  border: 0;
+}
+.managed-log-viewer .hp-log-options > summary {
+  cursor: pointer;
+  color: var(--muted-strong);
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.hp-log-box {
+  border-radius: 16px;
+  overflow: hidden;
+  background: #111114;
+  color: #e6e6ea;
+}
+.hp-log-box > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 18px;
+  border-bottom: 1px solid #2a2a30;
+}
+.hp-log-box .managed-log-output {
+  height: 26rem;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  resize: vertical;
+  overflow: auto;
+}
+.hp-log-box pre {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  color: inherit;
+}
+.docker-environment-workspace {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.docker-environment-workspace .managed-env-table tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 5px 0;
+}
+.docker-environment-workspace .managed-env-table :is(th, td) {
+  width: auto;
+  padding: 0;
+  border: 0;
+}
+.docker-environment-workspace .managed-env-table .managed-row-actions {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  min-width: 132px;
+}
+@media (max-width: 700px) {
+  .docker-environment-workspace .managed-env-table tr {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hp-log-box > header .hp-icon-button {
+  color: #e8e8ee;
+  border-color: #3a3a44;
+  background: transparent;
+}

@@ -2,6 +2,30 @@ const sensitiveKey =
   /password|passwd|secret|token|credential|authorization|api[-_]?key|private[-_]?key|cookie/i;
 const iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)(?=\s|$)/;
 
+/** `iacp-agent-<uuid>-caddy-1` se presenta como `caddy-1`. */
+export function shortContainerName(name: string): string {
+  return name.replace(/^(?:iacp-[a-z]+-)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-/i, '');
+}
+
+/** Los proyectos administrados se llaman como su UUID; se muestran como `n8n-4b6f`. */
+export function projectLabel(name: string, containers: Record<string, unknown>[]): string {
+  if (!/^(?:iacp-[a-z]+-)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(name)) return name;
+  const found = containers.find(
+    (item) =>
+      typeof item.service === 'string' &&
+      item.service &&
+      !/^(caddy|traefik|proxy|db|postgres|redis|mariadb)/i.test(item.service),
+  );
+  const service = typeof found?.service === 'string' ? found.service : 'aplicacion';
+  // Un servicio llamado `app` no dice nada: manda el nombre de su imagen.
+  const image =
+    typeof found?.image === 'string'
+      ? found.image.split('@')[0]!.split('/').pop()!.split(':')[0]
+      : '';
+  const main = /^(app|web|server)$/i.test(service) && image ? image : service;
+  return main + '-' + name.replace(/^iacp-[a-z]+-/i, '').slice(0, 4);
+}
+
 export function redactLogText(text: string): string {
   return text
     .replace(

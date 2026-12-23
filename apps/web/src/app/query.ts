@@ -68,7 +68,7 @@ function useRemoteQuery<TQueryFnData>(
     ...options,
     retry: (count, error) => {
       if (error instanceof ApiError && error.status === 429)
-        return count === 0 && (error.retryAfterMs ?? 10000) <= 30000;
+        return count < 3 && (error.retryAfterMs ?? 10000) <= 30000;
       if (typeof options.retry === 'function') return options.retry(count, error);
       return options.retry === true || (typeof options.retry === 'number' && count < options.retry);
     },

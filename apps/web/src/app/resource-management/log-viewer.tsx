@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { parseLogEvents } from './log-events';
+import { Copy } from 'lucide-react';
+import { parseLogEvents, shortContainerName } from './log-events';
 
 export function LogViewer({
   source,
@@ -23,7 +24,7 @@ export function LogViewer({
   const [tail, setTail] = useState(200);
   const [search, setSearch] = useState('');
   const [severity, setSeverity] = useState('');
-  const [raw, setRaw] = useState(false);
+  const [raw, setRaw] = useState(true);
   const [refresh, setRefresh] = useState(false);
   const [follow, setFollow] = useState(false);
   const [notice, setNotice] = useState('');
@@ -58,6 +59,17 @@ export function LogViewer({
       (!search || item.raw.toLowerCase().includes(search.toLowerCase())),
   );
   const text = visible.map((event) => event.raw).join('\n');
+  const name = target ? shortContainerName(target) : '';
+  const lines = visible
+    .map((event) => {
+      if (!event.timestamp) return event.raw;
+      const at = new Date(event.timestamp);
+      const stamp = Number.isNaN(at.getTime())
+        ? event.timestamp
+        : at.toDateString() + ' ' + at.toTimeString().slice(0, 8);
+      return `[${stamp}] ${shortContainerName(event.source ?? name)}: ${event.message}`;
+    })
+    .join('\n');
   useEffect(() => {
     if (follow && viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight;
   }, [follow, text, raw]);
@@ -73,17 +85,79 @@ export function LogViewer({
     <section className="managed-log-viewer" aria-label="Visor de registros">
       <header className="managed-panel-heading">
         <div>
-          <h3>Visor de registros</h3>
-          <p>{target ?? 'Selecciona el origen de la consulta'}</p>
+          <h3>Registros del contenedor</h3>
+          <p>Ve los registros de actividad de tu contenedor.</p>
         </div>
-        <div className="managed-row-actions">
+        <button
+          type="button"
+          className="button button-small"
+          disabled={!ready}
+          onClick={() => read(tail)}
+        >
+          Actualizar registros
+        </button>
+      </header>
+      <details className="hp-log-options">
+        <summary>Opciones de registros</summary>
+        <div className="managed-log-toolbar">
+          {controls}
+          <label>
+            Líneas
+            <input
+              type="number"
+              min="1"
+              max="500"
+              value={Number.isNaN(tail) ? '' : tail}
+              onChange={(event) => setTail(event.target.valueAsNumber)}
+            />
+          </label>
+          <label>
+            Buscar en registros
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+          {levels.length > 0 && (
+            <label>
+              Severidad
+              <select
+                value={levels.includes(severity) ? severity : ''}
+                onChange={(event) => setSeverity(event.target.value)}
+              >
+                <option value="">Todas</option>
+                {levels.map((level) => (
+                  <option key={level}>{level}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        <div className="managed-row-actions managed-log-tools">
           <button
             type="button"
             className="button button-small"
-            disabled={!ready}
-            onClick={() => read(tail)}
+            aria-pressed={!raw}
+            onClick={() => setRaw(false)}
           >
-            Actualizar
+            Vista estructurada
+          </button>
+          <button
+            type="button"
+            className="button button-small"
+            aria-pressed={raw}
+            onClick={() => setRaw(true)}
+          >
+            Vista original
+          </button>
+          <button
+            type="button"
+            className="button button-small"
+            aria-pressed={follow}
+            onClick={() => setFollow((value) => !value)}
+          >
+            Seguir al final
           </button>
           <button
             type="button"
@@ -94,129 +168,79 @@ export function LogViewer({
           >
             {refresh ? 'Pausar' : 'Autoactualizar cada 30 s'}
           </button>
+          <button type="button" className="button button-small" disabled={!text} onClick={download}>
+            Exportar texto redactado
+          </button>
         </div>
-      </header>
-      <div className="managed-log-toolbar">
-        {controls}
-        <label>
-          Líneas
-          <input
-            type="number"
-            min="1"
-            max="500"
-            value={Number.isNaN(tail) ? '' : tail}
-            onChange={(event) => setTail(event.target.valueAsNumber)}
-          />
-        </label>
-        <label>
-          Buscar en registros
-          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
-        </label>
-        {levels.length > 0 && (
-          <label>
-            Severidad
-            <select
-              value={levels.includes(severity) ? severity : ''}
-              onChange={(event) => setSeverity(event.target.value)}
-            >
-              <option value="">Todas</option>
-              {levels.map((level) => (
-                <option key={level}>{level}</option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
-      <div className="managed-row-actions managed-log-tools">
-        <button
-          type="button"
-          className="button button-small"
-          aria-pressed={!raw}
-          onClick={() => setRaw(false)}
-        >
-          Vista estructurada
-        </button>
-        <button
-          type="button"
-          className="button button-small"
-          aria-pressed={raw}
-          onClick={() => setRaw(true)}
-        >
-          Vista original
-        </button>
-        <button
-          type="button"
-          className="button button-small"
-          aria-pressed={follow}
-          onClick={() => setFollow((value) => !value)}
-        >
-          Seguir al final
-        </button>
-        <button
-          type="button"
-          className="button button-small"
-          disabled={!text}
-          onClick={() =>
-            void navigator.clipboard.writeText(text).then(
-              () => setNotice('Registros copiados.'),
-              () => setNotice('No se pudo copiar.'),
-            )
-          }
-        >
-          Copiar
-        </button>
-        <button type="button" className="button button-small" disabled={!text} onClick={download}>
-          Exportar texto redactado
-        </button>
-      </div>
+      </details>
       {notice && <p role="status">{notice}</p>}
       {busy && <p role="status">Consultando registros…</p>}
       {failed && <p role="alert">No se pudieron consultar los registros.</p>}
-      <div
-        className="managed-log-output"
-        ref={viewport}
-        tabIndex={0}
-        aria-label="Contenido de los registros"
-      >
-        {!visible.length ? (
-          <p>
-            {source === undefined
-              ? busy
-                ? 'La consulta está en curso.'
-                : failed
-                  ? 'Puedes volver a consultar el origen seleccionado.'
-                  : enabled
-                    ? 'Actualiza para ver los registros.'
-                    : 'Selecciona un origen disponible y autorizado para consultar registros.'
-              : source === ''
-                ? 'No hay líneas que mostrar.'
-                : 'No hay líneas que coincidan con la búsqueda.'}
-          </p>
-        ) : raw ? (
-          <pre>{text}</pre>
-        ) : (
-          <ol>
-            {visible.map((event, index) => (
-              <li key={index}>
-                {(event.timestamp || event.source || event.level || event.logger) && (
-                  <div className="managed-log-meta">
-                    {event.timestamp && <span>{event.timestamp}</span>}
-                    {event.source && <span>{event.source}</span>}
-                    {event.level && <strong>{event.level}</strong>}
-                    {event.logger && <span>{event.logger}</span>}
-                  </div>
-                )}
-                <pre>{event.message}</pre>
-                {event.json !== undefined && (
-                  <details>
-                    <summary>Ver JSON</summary>
-                    <pre>{JSON.stringify(event.json, null, 2)}</pre>
-                  </details>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
+      <div className="hp-log-box">
+        <header>
+          <strong>{name || 'Sin contenedor'}</strong>
+          <button
+            type="button"
+            className="hp-icon-button"
+            aria-label="Copiar"
+            title="Copiar"
+            disabled={!text}
+            onClick={() =>
+              void navigator.clipboard.writeText(text).then(
+                () => setNotice('Registros copiados.'),
+                () => setNotice('No se pudo copiar.'),
+              )
+            }
+          >
+            <Copy size={16} aria-hidden="true" />
+          </button>
+        </header>
+        <div
+          className="managed-log-output"
+          ref={viewport}
+          tabIndex={0}
+          aria-label="Contenido de los registros"
+        >
+          {!visible.length ? (
+            <p>
+              {source === undefined
+                ? busy
+                  ? 'La consulta está en curso.'
+                  : failed
+                    ? 'Puedes volver a consultar el origen seleccionado.'
+                    : enabled
+                      ? 'Actualiza para ver los registros.'
+                      : 'Selecciona un origen disponible y autorizado para consultar registros.'
+                : source === ''
+                  ? 'No hay líneas que mostrar.'
+                  : 'No hay líneas que coincidan con la búsqueda.'}
+            </p>
+          ) : raw ? (
+            <pre>{lines}</pre>
+          ) : (
+            <ol>
+              {visible.map((event, index) => (
+                <li key={index}>
+                  {(event.timestamp || event.source || event.level || event.logger) && (
+                    <div className="managed-log-meta">
+                      {event.timestamp && <span>{event.timestamp}</span>}
+                      {event.source && <span>{event.source}</span>}
+                      {event.level && <strong>{event.level}</strong>}
+                      {event.logger && <span>{event.logger}</span>}
+                    </div>
+                  )}
+                  <pre>{event.message}</pre>
+                  {event.json !== undefined && (
+                    <details>
+                      <summary>Ver JSON</summary>
+                      <pre>{JSON.stringify(event.json, null, 2)}</pre>
+                    </details>
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
       </div>
     </section>
   );

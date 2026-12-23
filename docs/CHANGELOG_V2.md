@@ -1,5 +1,11 @@
 # Changelog V2
 
+## 2.0.0-rc37-qa (2026-12-23)
+
+- Detalle de proyecto Docker rehecho según hPanel: tarjetas compactas, editor visual por filas, encabezado y editor YAML, registros en texto plano (filtros en «Opciones de registros») y Entorno plegado.
+- Proyectos administrados con nombre legible (`n8n-4b6f`) y contenedores sin prefijo interno.
+- El límite del proxy de IACP ya no rompe la vista: se respeta `Retry-After` y se comparten lecturas simultáneas.
+
 ## 2.0.0-rc36-qa (2026-12-23)
 
 Hallazgos de la primera campaña LIVE sobre una KVM kvm-4 y de la comparación con hPanel.

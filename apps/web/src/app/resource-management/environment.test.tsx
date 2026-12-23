@@ -164,8 +164,11 @@ it('conserva la distinción entre un valor vacío publicado y un valor no observ
   );
   expect(screen.getByText('Valor vacío')).toBeVisible();
   expect(screen.getByText('Valor no observable')).toBeVisible();
-  expect(screen.getByText('Sin valor administrado')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Editar TZ' }));
+  // Como hPanel: lo que no está definido no se lista; se agrega con «+ Entorno».
+  expect(screen.queryByText('Sin valor administrado')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar variable' }));
+  fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'TZ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar al borrador' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Valor de TZ' }), {
     target: { value: 'zona horaria incorrecta' },
   });

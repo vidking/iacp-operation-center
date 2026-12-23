@@ -294,13 +294,25 @@ export async function fetchIacpServiceCa(
   return body;
 }
 
+/** Lecturas idénticas simultáneas comparten una sola petición: el proxy de IACP limita a 10/s. */
+const inFlight = new Map<string, Promise<unknown>>();
+
 export async function fetchIacp(
   config: ServerConfig,
   endpoint: string,
   path: string,
   bearer: string,
 ): Promise<unknown> {
-  return (await requestIacp(config, endpoint, path, bearer)).body;
+  const read = async () => (await requestIacp(config, endpoint, path, bearer)).body;
+  if (path !== '/openapi.json' && !path.endsWith('/management')) return read();
+  // Solo en memoria y mientras la petición está en curso; no es una caché.
+  const key = [endpoint, path, bearer].join('\n');
+  let pending = inFlight.get(key);
+  if (!pending) {
+    pending = read().finally(() => inFlight.delete(key));
+    inFlight.set(key, pending);
+  }
+  return pending;
 }
 
 export async function requestIacpJson(

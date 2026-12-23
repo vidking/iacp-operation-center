@@ -2598,57 +2598,68 @@ function ResourceWorkspace({
             {notice && !(section === 'Logs' && notice === 'Solicitud aceptada.') && (
               <p role="status">{notice}</p>
             )}
-            {operationId && (managed || dockerAvailable) && (
-              <details
-                className="resource-operation"
-                open={
-                  ['docker_apply', 'domain', 'environment'].includes(String(operationItem?.action))
-                    ? true
-                    : undefined
-                }
-              >
-                <summary>Última operación</summary>
-                <strong>
-                  {operationItem?.action === 'docker_apply'
-                    ? 'Operación Docker: aplicar configuración'
-                    : operationItem?.action === 'docker_inventory'
-                      ? 'Consulta de inventario Docker'
-                      : operationItem?.action === 'docker_compose'
-                        ? 'Consulta de Compose'
-                        : operationItem?.action === 'docker_logs'
-                          ? 'Consulta de registros Docker'
-                          : 'Operación'}
-                  {' · '}
-                  {operationStatus ? statusLabel(operationStatus) : 'pendiente de lectura'}
-                </strong>
-                {operation.isError && (
-                  <p>
-                    {operation.error instanceof ApiError ? operation.error.code : 'Lectura fallida'}
+            {operationId &&
+              (managed || dockerAvailable) &&
+              !(
+                operationStatus === 'succeeded' &&
+                ['docker_logs', 'docker_inventory', 'docker_compose', 'docker_inspect'].includes(
+                  String(operationItem?.action),
+                )
+              ) && (
+                <details
+                  className="resource-operation"
+                  open={
+                    ['docker_apply', 'domain', 'environment'].includes(
+                      String(operationItem?.action),
+                    )
+                      ? true
+                      : undefined
+                  }
+                >
+                  <summary>Última operación</summary>
+                  <strong>
+                    {operationItem?.action === 'docker_apply'
+                      ? 'Operación Docker: aplicar configuración'
+                      : operationItem?.action === 'docker_inventory'
+                        ? 'Consulta de inventario Docker'
+                        : operationItem?.action === 'docker_compose'
+                          ? 'Consulta de Compose'
+                          : operationItem?.action === 'docker_logs'
+                            ? 'Consulta de registros Docker'
+                            : 'Operación'}
                     {' · '}
+                    {operationStatus ? statusLabel(operationStatus) : 'pendiente de lectura'}
+                  </strong>
+                  {operation.isError && (
+                    <p>
+                      {operation.error instanceof ApiError
+                        ? operation.error.code
+                        : 'Lectura fallida'}
+                      {' · '}
+                      <button
+                        type="button"
+                        className="button button-small"
+                        onClick={() => void operation.refetch()}
+                      >
+                        Consultar de nuevo
+                      </button>
+                    </p>
+                  )}
+                  {operationItem?.error ? <p>{String(operationItem.error)}</p> : null}
+                  {operationStatus === 'succeeded' && (
                     <button
-                      type="button"
                       className="button button-small"
-                      onClick={() => void operation.refetch()}
+                      onClick={() =>
+                        void queryClient.invalidateQueries({
+                          queryKey: ['resource-management', connectionId, managementResourceId],
+                        })
+                      }
                     >
-                      Consultar de nuevo
+                      Actualizar
                     </button>
-                  </p>
-                )}
-                {operationItem?.error ? <p>{String(operationItem.error)}</p> : null}
-                {operationStatus === 'succeeded' && (
-                  <button
-                    className="button button-small"
-                    onClick={() =>
-                      void queryClient.invalidateQueries({
-                        queryKey: ['resource-management', connectionId, managementResourceId],
-                      })
-                    }
-                  >
-                    Actualizar
-                  </button>
-                )}
-              </details>
-            )}
+                  )}
+                </details>
+              )}
           </section>
         </div>
       )}

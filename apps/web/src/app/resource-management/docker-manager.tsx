@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
 import { apiClient } from '@iacoc/api-client';
 import {
+  Info,
   ChevronDown,
   ArrowDownUp,
   CircleCheck,
@@ -16,6 +17,7 @@ import { statusLabel } from '../format';
 import { useManagementRead } from '../query';
 import { EnvironmentPanel } from './environment';
 import { LogViewer } from './log-viewer';
+import { projectLabel, shortContainerName } from './log-events';
 import { ComposeServiceEditor } from './compose-service-editor';
 import { remoteText } from '../provisioning/model';
 import { records, type ManagementRun } from './evidence-model';
@@ -499,7 +501,7 @@ function ProjectInventoryRows({
           >
             <ChevronDown size={16} aria-hidden="true" data-open={expanded} />
             <span>
-              <strong>{projectName}</strong>
+              <strong title={projectName}>{projectLabel(projectName, members)}</strong>
               <small>
                 {inventoryAvailable
                   ? members.length + (members.length === 1 ? ' contenedor' : ' contenedores')
@@ -596,7 +598,6 @@ function ProjectInventoryRows({
                     consoleTarget={consoleTarget}
                     key={String(container.name)}
                     container={container}
-                    onLogs={onContainerLogs}
                     inspection={inspection}
                     onInspect={onInspect}
                     enabled={enabled && actionable}
@@ -618,14 +619,12 @@ function DockerContainerCard({
   container,
   inspection,
   onInspect,
-  onLogs,
   enabled,
 }: {
   consoleTarget?: ConsoleTarget;
   container: Record<string, unknown>;
   inspection?: Record<string, unknown>;
   onInspect: (name: string) => void;
-  onLogs: (name: string) => void;
   enabled: boolean;
 }) {
   const usage =
@@ -669,8 +668,9 @@ function DockerContainerCard({
     <article className="docker-container-card">
       <header>
         <div>
-          <strong>{remoteText(container, ['name'])}</strong>
-          <small>{remoteText(container, ['image'])}</small>
+          <strong title={remoteText(container, ['image'])}>
+            {shortContainerName(remoteText(container, ['name']))}
+          </strong>
         </div>
         <span
           className="docker-container-state"
@@ -680,6 +680,18 @@ function DockerContainerCard({
             ? statusLabel(container.status ?? container.state)
             : 'Estado no disponible'}
         </span>
+        {typeof container.name === 'string' && (
+          <button
+            type="button"
+            className="hp-icon-button"
+            aria-label="Inspeccionar"
+            title="Inspeccionar"
+            disabled={!enabled}
+            onClick={() => onInspect(String(container.name))}
+          >
+            <Info size={15} aria-hidden="true" />
+          </button>
+        )}
       </header>
       <div className="docker-container-links">
         {ports &&
@@ -745,28 +757,6 @@ function DockerContainerCard({
           </>
         )}
       </dl>
-      <footer>
-        {typeof container.name === 'string' && (
-          <button
-            type="button"
-            className="button button-small"
-            disabled={!enabled}
-            onClick={() => onInspect(String(container.name))}
-          >
-            Inspeccionar
-          </button>
-        )}
-        {typeof container.name === 'string' && (
-          <button
-            type="button"
-            className="button button-small"
-            disabled={!enabled}
-            onClick={() => onLogs(container.name as string)}
-          >
-            Registros
-          </button>
-        )}
-      </footer>
     </article>
   );
 }
@@ -978,7 +968,7 @@ function ProjectWorkspace({
       <div className="hp-project-name">
         <label>
           Nombre del proyecto
-          <input value={projectName} readOnly />
+          <input value={projectLabel(projectName, containers)} readOnly />
         </label>
       </div>
       {(containers.length > 0 || !inventoryAvailable) && (
@@ -994,10 +984,6 @@ function ProjectWorkspace({
                   inspection={inspection}
                   onInspect={(name) => void run('docker', { action: 'inspect', container: name })}
                   enabled={enabled}
-                  onLogs={(name) => {
-                    setLogContainer(name);
-                    setTab('logs');
-                  }}
                 />
               ))}
             </div>
@@ -1121,10 +1107,8 @@ function ProjectWorkspace({
             <>
               <div className="docker-editor-intro">
                 <h4>Gestiona el proyecto con el editor .yaml</h4>
-                <p>
-                  El borrador se comparte con el editor visual. Los campos Compose que no se
-                  representan se conservan.
-                </p>
+                <p>Añade tu código .yaml para configurar e implementar tu aplicación.</p>
+                <h4>Editor de .yaml</h4>
               </div>
               <Suspense fallback={<p role="status">Cargando editor YAML…</p>}>
                 {!dirty && loadedCompose && (
@@ -1149,7 +1133,7 @@ function ProjectWorkspace({
                   onChange={changeDraft}
                 />
               </Suspense>
-              {parsed.error && (
+              {parsed.error && source.trim() && (
                 <p className="form-error" role="alert">
                   {parsed.error}
                 </p>
@@ -1182,7 +1166,7 @@ function ProjectWorkspace({
                   El proyecto cambió. Descarta el borrador y vuelve a consultar.
                 </span>
               )}
-              {revision === undefined && (
+              {revision === undefined && dirty && (
                 <span>No hay una revisión sobre la que aplicar cambios.</span>
               )}
             </div>
@@ -1206,7 +1190,6 @@ function ProjectWorkspace({
       )}
       <details
         className="docker-environment-workspace"
-        open
         hidden={tab === 'logs' || tab === 'domains'}
       >
         <summary>
@@ -1247,7 +1230,7 @@ function ProjectWorkspace({
                 <option value="">Seleccionar contenedor</option>
                 {containers.map((container) => (
                   <option key={String(container.name)} value={String(container.name)}>
-                    {String(container.name)}
+                    {shortContainerName(String(container.name))}
                   </option>
                 ))}
               </select>
@@ -1353,6 +1336,36 @@ function VisualComposeEditor({
   const [adding, setAdding] = useState(false);
   const [serviceError, setServiceError] = useState('');
   const [editing, setEditing] = useState<string>();
+  if (!source.trim() && containers.length)
+    return (
+      <section className="docker-visual-editor">
+        <div className="docker-editor-intro">
+          <h4>Gestiona el contenedor con el editor visual</h4>
+          <p>Esta aplicación está administrada: sus ajustes se cambian desde Entorno.</p>
+        </div>
+        <div className="docker-compose-service-grid">
+          {containers.map((container) => (
+            <article className="docker-compose-service-card" key={String(container.name)}>
+              <header>
+                <div className="docker-service-symbol" aria-hidden="true">
+                  <Puzzle size={20} />
+                </div>
+                <div>
+                  <strong>
+                    {typeof container.service === 'string' && container.service
+                      ? container.service
+                      : shortContainerName(String(container.name))}
+                  </strong>
+                  <small title={remoteText(container, ['image'])}>
+                    {remoteText(container, ['image'], 'Imagen no publicada').split('@')[0]}
+                  </small>
+                </div>
+              </header>
+            </article>
+          ))}
+        </div>
+      </section>
+    );
   if (parsed.error)
     return (
       <p className="docker-workspace-message" role="status">

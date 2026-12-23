@@ -79,6 +79,12 @@ export function EnvironmentPanel({
         .concat(Object.keys(draft)),
     ),
   ];
+  const listed = names.filter(
+    (name) =>
+      variables.some((item) => item.name === name) ||
+      Object.hasOwn(draft, name) ||
+      fields.some((field) => field.name === name && typeof field.adapter === 'string'),
+  );
   useEffect(() => {
     if (!revealed) return;
     const timer = window.setTimeout(() => setRevealed(undefined), 30_000);
@@ -251,7 +257,7 @@ export function EnvironmentPanel({
       <header className="managed-panel-heading">
         <div>
           <h3>Entorno</h3>
-          <p>
+          <p className={dataAvailable ? 'sr-only' : undefined}>
             {!dataAvailable
               ? revision === undefined
                 ? 'Lectura no disponible actualmente'
@@ -283,7 +289,7 @@ export function EnvironmentPanel({
           onSubmit={(event) => {
             event.preventDefault();
             const name = newName.trim();
-            if (!variableName.test(name) || names.includes(name) || !editable(name)) return;
+            if (!variableName.test(name) || listed.includes(name) || !editable(name)) return;
             stage(name, {
               action: 'set',
               value: '',
@@ -299,8 +305,16 @@ export function EnvironmentPanel({
               value={newName}
               onChange={(event) => setNewName(event.target.value)}
               pattern="[A-Za-z_][A-Za-z0-9_]{0,127}"
+              list="managed-env-recipe"
               required
             />
+            <datalist id="managed-env-recipe">
+              {names
+                .filter((name) => !listed.includes(name) && editable(name))
+                .map((name) => (
+                  <option key={name} value={name} />
+                ))}
+            </datalist>
           </label>
           <label>
             Tipo
@@ -311,7 +325,7 @@ export function EnvironmentPanel({
           </label>
           <button
             className="button button-small"
-            disabled={!canEdit || names.includes(newName.trim()) || !editable(newName.trim())}
+            disabled={!canEdit || listed.includes(newName.trim()) || !editable(newName.trim())}
           >
             Agregar al borrador
           </button>
@@ -350,7 +364,7 @@ export function EnvironmentPanel({
       )}
       {operationFailed && <p role="alert">No se aplicó el cambio. Revisa antes de reintentar.</p>}
       {dataAvailable && variables.length === 0 && <p>No hay variables definidas aquí.</p>}
-      {names.length > 0 && (
+      {listed.length > 0 && (
         <div className="resource-table-scroll">
           <table className="resource-table managed-env-table" aria-label="Variables">
             <thead>
@@ -361,7 +375,7 @@ export function EnvironmentPanel({
               </tr>
             </thead>
             <tbody>
-              {names.map((name) => {
+              {listed.map((name) => {
                 const item = variables.find((row) => row.name === name);
                 const field = fields.find((row) => row.name === name);
                 const change = Object.hasOwn(draft, name) ? draft[name] : undefined;
@@ -384,12 +398,16 @@ export function EnvironmentPanel({
                 return (
                   <tr key={name}>
                     <th scope="row">
-                      <code>{name}</code>
-                      {typeof field?.description === 'string' && <small>{field.description}</small>}
-                      {typeof field?.adapter === 'string' && (
-                        <small>Credencial nativa de la aplicación</small>
-                      )}
-                      <span className="env-state">
+                      <code
+                        title={
+                          typeof field?.description === 'string' ? field.description : undefined
+                        }
+                      >
+                        {name}
+                      </code>
+                      <span
+                        className={'env-state' + (change || protectedVariable ? '' : ' sr-only')}
+                      >
                         {sensitive ? 'Secreto' : 'Variable'} ·{' '}
                         {protectedVariable
                           ? 'Protegida'
