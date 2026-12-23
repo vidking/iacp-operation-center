@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiClient } from '@iacoc/api-client';
-import { Power, PowerOff, RefreshCw, ChevronDown, Trash2 } from 'lucide-react';
+import { Power, PowerOff, RefreshCw, ChevronDown, Trash2, TerminalSquare } from 'lucide-react';
 import { DetailModal } from '../components';
-import { InstanceConsole } from './instance-console';
+import { consoleUnavailableReason } from './console-eligibility';
+import { ConsoleLink } from './console-link';
 import { statusLabel } from '../format';
 import { findRemoteIdentifier, remoteText } from '../provisioning/model';
 import {
@@ -98,7 +99,6 @@ export function InstancePowerActions({
   const paths = contract.data?.document?.paths as
     Record<string, Record<string, unknown>> | undefined;
   const deletePublished = Boolean(paths?.['/v1/instances/{instance_id}']?.delete);
-  const consolePublished = Boolean(paths?.['/v1/instances/{instance_id}/console-sessions']?.post);
   const powerPublished = (action: (typeof powerActions)[number]['name']) =>
     Boolean(paths?.[`/v1/instances/{instance_id}/power/${action}`]?.post);
   const operationPending = Boolean(operationId && !settled && !operation.isError);
@@ -165,18 +165,14 @@ export function InstancePowerActions({
     : contract.isError
       ? 'No se pudo verificar el contrato de ciclo de vida.'
       : undefined;
-  let terminalReason = permissionReason ?? contractReason;
-  if (!terminalReason) {
-    if (!consolePublished)
-      terminalReason = 'IACP no publica sesiones de consola compatibles para esta conexión.';
-    else if (!lifecycleReady)
-      terminalReason = 'IACP todavía no confirma que el VPS esté listo para abrir una consola.';
-    else if (power.isPending)
-      terminalReason = 'Consultando el estado de energía publicado por IACP.';
-    else if (power.isError) terminalReason = 'No se pudo verificar el estado del VPS.';
-    else if (powerState !== 'running')
-      terminalReason = 'Enciende el VPS antes de abrir la consola web.';
-  }
+  const terminalReason = consoleUnavailableReason({
+    connectionAllowed,
+    csrf,
+    contract,
+    lifecycleStatus,
+    power,
+  });
+  const terminalReasonId = `vps-${instanceId}-terminal-reason`;
 
   async function requestPower(action: (typeof powerActions)[number]) {
     if (
@@ -364,12 +360,33 @@ export function InstancePowerActions({
               </span>
             );
           })}
-          <InstanceConsole
-            connectionId={connectionId}
-            instanceId={instanceId}
-            csrf={csrf}
-            disabledReason={terminalReason}
-          />
+          <span
+            className="resource-terminal-action"
+            tabIndex={terminalReason ? 0 : -1}
+            role={terminalReason ? 'group' : undefined}
+            aria-label={terminalReason ? 'Terminal no disponible' : undefined}
+            aria-describedby={terminalReason ? terminalReasonId : undefined}
+            title={terminalReason}
+          >
+            {terminalReason ? (
+              <button type="button" className="button button-small" disabled>
+                <TerminalSquare size={15} aria-hidden="true" /> Terminal
+              </button>
+            ) : (
+              <ConsoleLink
+                connectionId={connectionId}
+                instanceId={instanceId}
+                className="button button-small resource-terminal-link"
+              >
+                <TerminalSquare size={15} aria-hidden="true" /> Terminal
+              </ConsoleLink>
+            )}
+            {terminalReason && (
+              <span className="resource-action-tooltip" id={terminalReasonId}>
+                {terminalReason}
+              </span>
+            )}
+          </span>
           <span
             className="resource-destructive-action"
             tabIndex={deleteReason || actionPending ? 0 : -1}

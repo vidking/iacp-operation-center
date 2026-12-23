@@ -74,6 +74,22 @@ const resourceRoute = createRoute({
   ),
 });
 
+const consoleRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'console/$instanceId',
+  validateSearch: (search: Record<string, unknown>) => ({
+    connection: typeof search.connection === 'string' ? search.connection : '',
+    ...(typeof search.container === 'string' &&
+    /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(search.container)
+      ? { container: search.container }
+      : {}),
+  }),
+  component: lazyRouteComponent(
+    () => import('./app/resource-management/console-page'),
+    'ConsolePage',
+  ),
+});
+
 const provisioningRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'provisioning',
@@ -175,6 +191,7 @@ const routeTree = rootRoute.addChildren([
     domainsRoute,
     instancesRoute,
     resourceRoute,
+    consoleRoute,
     marketplaceRoute,
     provisioningRoute,
     applicationsRoute,

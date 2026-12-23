@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { Link, useNavigate, useParams, useSearch, Navigate } from '@tanstack/react-router';
 import {
   ArrowUpRight,
   BookOpen,
@@ -39,6 +39,7 @@ import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
 import { ResourceLifecycle } from './resource-lifecycle';
 import { isAuthorizedLiveControlPlaneConnection } from './live-connection';
+import { ConsoleLink } from './console-link';
 import { InstanceReinstall } from './instance-reinstall';
 import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
@@ -1028,32 +1029,26 @@ function ResourceWorkspace({
                     : (resourceLabels[section] ?? section)}
               </h2>
               {instanceId && section !== 'Overview' && section !== 'Terminal' && (
-                <Link
+                <ConsoleLink
                   className="hp-console-button"
-                  to="/app/resources/$kind/$resourceId"
-                  params={{ kind, resourceId: id }}
-                  search={{
-                    connection: connectionId,
-                    section: 'Terminal',
-                    service: serviceId || undefined,
-                  }}
+                  connectionId={connectionId}
+                  instanceId={instanceId}
                 >
                   Consola web <ArrowUpRight size={14} aria-hidden="true" />
-                </Link>
+                </ConsoleLink>
               )}
             </div>
-            {instanceId && section === 'Terminal' && (
-              <InstancePowerActions
-                key={`resource-actions:${connectionId}:${instanceId}`}
-                connectionId={connectionId}
-                instanceId={instanceId}
-                instanceName={remoteText(instanceItem, ['name', 'display_name', 'instance_name'])}
-                instanceStatus={instanceItem?.normalized_status ?? instanceItem?.status}
-                csrf={admin ? (csrf ?? undefined) : undefined}
-                connectionAllowed={Boolean(maintenanceConnectionAvailable)}
-                className="resource-action-bar-sticky"
-              />
-            )}
+            {section === 'Terminal' &&
+              (instanceId ? (
+                <Navigate
+                  to="/app/console/$instanceId"
+                  params={{ instanceId }}
+                  search={{ connection: connectionId }}
+                  replace
+                />
+              ) : (
+                <p role="status">Resolviendo el VPS de este servicio…</p>
+              ))}
             {!isService && relatedServices.isPending && (
               <p role="status">Resolviendo las aplicaciones asociadas publicadas por IACP…</p>
             )}
@@ -1273,13 +1268,9 @@ function ResourceWorkspace({
                             </details>
                           </div>
                           <div className="hp-app-links">
-                            <Link
-                              to="/app/resources/$kind/$resourceId"
-                              params={{ kind: 'service', resourceId: serviceId }}
-                              search={{ connection: connectionId, section: 'Terminal' }}
-                            >
-                              Terminal de apps <ArrowUpRight size={13} aria-hidden="true" />
-                            </Link>
+                            <ConsoleLink connectionId={connectionId} instanceId={instanceId}>
+                              Terminal del VPS <ArrowUpRight size={13} aria-hidden="true" />
+                            </ConsoleLink>
                             {docsUrl && (
                               <a href={docsUrl} target="_blank" rel="noreferrer">
                                 Documentación <ArrowUpRight size={13} aria-hidden="true" />
@@ -2169,6 +2160,11 @@ function ResourceWorkspace({
             {section === 'Docker Manager' &&
               (dockerCapabilityVisible && capabilities.projects ? (
                 <DockerPanel
+                  consoleTarget={
+                    admin && maintenanceConnectionAvailable && instanceId
+                      ? { connectionId, instanceId }
+                      : undefined
+                  }
                   key={`environment:${connectionId}:${managementResourceId}:${admin}:${managementGranted}:${hasScope('environment-management')}`}
                   projectScope={
                     capabilities.projectVariables
@@ -2872,12 +2868,11 @@ function ResourceWorkspace({
             {section === 'Monitoring' && maintenanceAvailable && maintenance.isError && (
               <Availability reason="No se pudieron verificar las capacidades de métricas de IACP." />
             )}
-            {(section === 'Terminal' ||
-              (section === 'Backups & Snapshots' &&
-                !showSnapshots &&
-                !(maintenanceAvailable && maintenance.isPending))) && (
-              <Availability reason="Esta sección requiere un contrato compatible y una KVM disponible." />
-            )}
+            {section === 'Backups & Snapshots' &&
+              !showSnapshots &&
+              !(maintenanceAvailable && maintenance.isPending) && (
+                <Availability reason="Esta sección requiere un contrato compatible y una KVM disponible." />
+              )}
             {notice && !(section === 'Logs' && notice === 'Solicitud aceptada por IACP.') && (
               <p role="status">{notice}</p>
             )}

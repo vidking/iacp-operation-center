@@ -1,0 +1,100 @@
+import { useParams, useSearch, Link } from '@tanstack/react-router';
+import { ArrowLeft, Box, Server } from 'lucide-react';
+import {
+  useConnections,
+  useInstance,
+  useInstancePower,
+  useOpenApiDocument,
+  useSession,
+} from '../query';
+import { consoleUnavailableReason } from './console-eligibility';
+import { ConsoleTerminal } from './instance-console';
+import { isAuthorizedLiveControlPlaneConnection } from './live-connection';
+import { remoteText } from '../provisioning/model';
+
+export function ConsolePage() {
+  const { instanceId } = useParams({ from: '/app/console/$instanceId' });
+  const { connection: connectionId, container } = useSearch({ from: '/app/console/$instanceId' });
+  return (
+    <ConsoleScreen
+      key={`${connectionId}:${instanceId}:${container ?? ''}`}
+      connectionId={connectionId}
+      instanceId={instanceId}
+      container={container}
+    />
+  );
+}
+
+function ConsoleScreen({
+  connectionId,
+  instanceId,
+  container,
+}: {
+  connectionId: string;
+  instanceId: string;
+  container?: string;
+}) {
+  const session = useSession();
+  const connections = useConnections(Boolean(session.data?.authenticated));
+  const connection = connections.data?.find((item) => item.id === connectionId);
+  const connectionAllowed = isAuthorizedLiveControlPlaneConnection(connection);
+  const instance = useInstance(connectionId, instanceId, connectionAllowed, true);
+  const power = useInstancePower(connectionId, instanceId, connectionAllowed);
+  const contract = useOpenApiDocument(connectionId, connectionAllowed);
+  const csrf =
+    session.data?.user?.role === 'Administrador'
+      ? (session.data.csrfToken ?? undefined)
+      : undefined;
+  const item = instance.isError ? undefined : instance.data?.item;
+  const name = remoteText(item, ['name', 'display_name', 'instance_name'], 'VPS');
+  const blockedReason =
+    session.isPending || connections.isPending
+      ? 'Comprobando autorización…'
+      : consoleUnavailableReason({
+          connectionAllowed,
+          csrf,
+          contract,
+          lifecycleStatus: item?.normalized_status ?? item?.status,
+          power,
+        });
+  return (
+    <section className="console-page" aria-label="Consola web">
+      <header className="console-header">
+        <Link
+          to="/app/resources/$kind/$resourceId"
+          params={{ kind: 'instance', resourceId: instanceId }}
+          search={{ connection: connectionId, section: 'Overview' }}
+          className="console-back"
+        >
+          <ArrowLeft size={16} aria-hidden="true" /> Volver al VPS
+        </Link>
+        <div className="console-target">
+          {container ? (
+            <Box size={18} aria-hidden="true" />
+          ) : (
+            <Server size={18} aria-hidden="true" />
+          )}
+          <h1>{container ? 'Terminal del contenedor' : 'Terminal del VPS'}</h1>
+          <span>
+            {container ? (
+              <>
+                Dentro del contenedor <strong>{container}</strong> de {name}
+              </>
+            ) : (
+              <>
+                Host <strong>{name}</strong> · sesión temporal de root
+              </>
+            )}
+          </span>
+        </div>
+      </header>
+      <ConsoleTerminal
+        connectionId={connectionId}
+        instanceId={instanceId}
+        csrf={csrf}
+        container={container}
+        blockedReason={blockedReason}
+      />
+    </section>
+  );
+}

@@ -10,13 +10,17 @@ import { remoteText } from '../provisioning/model';
 import { records, type ManagementRun } from './evidence-model';
 import { RuntimeUsage } from './runtime-usage';
 import { ProjectHistory } from './project-history';
+import { ConsoleLink } from './console-link';
 
 const ComposeYamlEditor = lazy(() => import('./compose-yaml-editor'));
 const ObservedComposeViewer = lazy(() =>
   import('./compose-yaml-editor').then((module) => ({ default: module.ObservedComposeViewer })),
 );
 
+type ConsoleTarget = { connectionId: string; instanceId: string };
+
 export function DockerPanel({
+  consoleTarget,
   projectScope,
   inventory,
   inventoryPending,
@@ -43,6 +47,7 @@ export function DockerPanel({
   onManageProject,
   onCloseProject,
 }: {
+  consoleTarget?: ConsoleTarget;
   projectScope?: {
     connectionId: string;
     resourceId: string;
@@ -187,6 +192,7 @@ export function DockerPanel({
   if (selectedProject) {
     return (
       <ProjectWorkspace
+        consoleTarget={consoleTarget}
         key={selectedProject}
         project={selected}
         projectName={selectedProject}
@@ -331,6 +337,7 @@ export function DockerPanel({
                     : 'Estado sin publicar';
                   return (
                     <ProjectInventoryRows
+                      consoleTarget={consoleTarget}
                       key={project.name}
                       project={project}
                       members={members}
@@ -408,6 +415,7 @@ export function DockerPanel({
 }
 
 function ProjectInventoryRows({
+  consoleTarget,
   project,
   members,
   status,
@@ -427,6 +435,7 @@ function ProjectInventoryRows({
   onRemove,
   onContainerLogs,
 }: {
+  consoleTarget?: ConsoleTarget;
   project: Record<string, unknown>;
   members: Record<string, unknown>[];
   status: string;
@@ -563,6 +572,7 @@ function ProjectInventoryRows({
               <div className="docker-container-grid">
                 {members.map((container) => (
                   <DockerContainerCard
+                    consoleTarget={consoleTarget}
                     key={String(container.name)}
                     container={container}
                     onLogs={onContainerLogs}
@@ -585,12 +595,14 @@ function ProjectInventoryRows({
 }
 
 function DockerContainerCard({
+  consoleTarget,
   container,
   inspection,
   onInspect,
   onLogs,
   enabled,
 }: {
+  consoleTarget?: ConsoleTarget;
   container: Record<string, unknown>;
   inspection?: Record<string, unknown>;
   onInspect: (name: string) => void;
@@ -721,12 +733,22 @@ function DockerContainerCard({
             Registros
           </button>
         )}
+        {consoleTarget && enabled && typeof container.name === 'string' && (
+          <ConsoleLink
+            {...consoleTarget}
+            container={container.name}
+            className="button button-small"
+          >
+            Terminal
+          </ConsoleLink>
+        )}
       </footer>
     </article>
   );
 }
 
 function ProjectWorkspace({
+  consoleTarget,
   project,
   projectName,
   runtime,
@@ -750,6 +772,7 @@ function ProjectWorkspace({
   canRemove,
   onBack,
 }: {
+  consoleTarget?: ConsoleTarget;
   project?: Record<string, unknown>;
   projectName: string;
   runtime?: Record<string, unknown>;
@@ -939,6 +962,7 @@ function ProjectWorkspace({
             <div className="docker-container-grid">
               {containers.map((container) => (
                 <DockerContainerCard
+                  consoleTarget={consoleTarget}
                   key={String(container.name)}
                   container={container}
                   inspection={inspection}

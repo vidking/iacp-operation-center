@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { apiClient } from '@iacoc/api-client';
 import {
   useInstance,
@@ -12,32 +12,18 @@ import {
 } from '../query';
 import { InstancePowerActions } from './instance-power-actions';
 
+vi.mock('./console-link', () => ({
+  ConsoleLink: ({ instanceId, children }: { instanceId: string; children: ReactNode }) => (
+    <a href={`/app/console/${instanceId}`}>{children}</a>
+  ),
+}));
+
 vi.mock('../query', () => ({
   useInstance: vi.fn(),
   useInstancePower: vi.fn(),
   useOpenApiDocument: vi.fn(),
   useOperation: vi.fn(),
   useServiceInstancesForInstance: vi.fn(),
-}));
-
-vi.mock('@xterm/xterm', () => ({
-  Terminal: class {
-    cols = 80;
-    rows = 24;
-
-    loadAddon() {}
-    open() {}
-    dispose() {}
-    writeln() {}
-    write() {}
-    focus() {}
-    onData() {
-      return { dispose() {} };
-    }
-    onResize() {
-      return { dispose() {} };
-    }
-  },
 }));
 
 function show(overrides: Partial<ComponentProps<typeof InstancePowerActions>> = {}) {
@@ -136,12 +122,10 @@ describe('acciones principales del VPS', () => {
     } as never);
 
     show({ instanceStatus: 'ready' });
-    const terminal = screen.getByRole('button', { name: 'Terminal' });
-    expect(terminal).toBeEnabled();
-    fireEvent.click(terminal);
-    expect(screen.getByRole('dialog', { name: 'Terminal del VPS' })).toBeInTheDocument();
-    expect(screen.getByText(/sesión temporal de root/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Conectar' })).toBeEnabled();
+    expect(screen.getByRole('link', { name: 'Terminal' })).toHaveAttribute(
+      'href',
+      '/app/console/vps-123',
+    );
   });
 
   it('explica el alcance conjunto y exige el nombre antes de enviar la eliminación', async () => {

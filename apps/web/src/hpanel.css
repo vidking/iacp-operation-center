@@ -1812,3 +1812,134 @@ body {
   color: var(--muted);
   font-size: 12px;
 }
+
+/* Consola web a pantalla completa. */
+.console-page {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 14px;
+  background: var(--bg);
+  color: var(--text);
+}
+.console-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.console-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.console-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.console-target h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+}
+.console-target span {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.console-target strong {
+  color: var(--text);
+}
+.console-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  background: var(--bg);
+}
+.console-view:fullscreen {
+  padding: 10px;
+}
+.console-toolbar,
+.console-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+.console-toolbar-actions {
+  margin-left: auto;
+}
+.console-toolbar-actions button,
+.console-toolbar-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.console-toolbar-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.console-toolbar-actions .console-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--hp-on-ink);
+}
+.console-toolbar-actions .console-danger {
+  color: var(--danger);
+}
+.console-status {
+  color: var(--text);
+  font-weight: 600;
+}
+.console-status::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.console-status[data-tone='ok']::before {
+  background: var(--success);
+}
+.console-status[data-tone='off']::before {
+  background: var(--muted);
+}
+.console-meta {
+  color: var(--muted);
+}
+.console-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 13px;
+}
+.console-view .console-terminal-host {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+}
+.resource-terminal-action .resource-terminal-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
