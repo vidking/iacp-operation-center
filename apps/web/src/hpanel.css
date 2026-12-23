@@ -1775,3 +1775,40 @@ body {
 .portal-resource-page .root-password-actions {
   justify-content: flex-end;
 }
+
+.compose-diff {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-soft);
+}
+.compose-diff header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.compose-diff pre {
+  max-height: 360px;
+  margin: 0;
+  overflow: auto;
+  font-size: 12px;
+}
+.compose-diff pre span[data-kind='added'] {
+  display: inline-block;
+  min-width: 100%;
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+}
+.compose-diff pre span[data-kind='removed'] {
+  display: inline-block;
+  min-width: 100%;
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+.compose-diff p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
