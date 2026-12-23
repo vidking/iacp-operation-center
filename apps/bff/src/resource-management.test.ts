@@ -218,13 +218,30 @@ it('comprueba las operaciones de métricas, snapshots y claves SSH publicadas en
             : name === 'firewall' || name.includes('Firewall')
               ? maintenancePublished
               : published;
-    expect(operationFingerprint(document, method, path)).toBe(
+    const shape = { ignoreDocumentation: true };
+    expect(operationFingerprint(document, method, path, shape)).toBe(
       instanceMaintenanceFingerprints[name],
     );
     if (typedFirewallFingerprints[name])
-      expect(operationFingerprint(rc18Published, method, path)).toBe(
+      expect(operationFingerprint(rc18Published, method, path, shape)).toBe(
         typedFirewallFingerprints[name],
       );
+  }
+});
+
+it('reconoce todo el mantenimiento contra la revisión 482c7ef, que solo cambió redacción', () => {
+  const current = JSON.parse(
+    readFileSync(
+      new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-22_482c7ef.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  for (const [name, [method, path]] of Object.entries(instanceMaintenanceRoutes)) {
+    const key = name as keyof typeof instanceMaintenanceRoutes;
+    const found = operationFingerprint(current, method, path, { ignoreDocumentation: true });
+    expect([instanceMaintenanceFingerprints[key], typedFirewallFingerprints[key]], name).toContain(
+      found,
+    );
   }
 });
 

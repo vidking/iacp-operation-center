@@ -2847,7 +2847,9 @@ export async function requestInstanceMaintenance(
   const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
   const supported = (name: InstanceMaintenanceRoute) => {
     const [method, template] = instanceMaintenanceRoutes[name];
-    const fingerprint = operationFingerprint(document, method, template);
+    const fingerprint = operationFingerprint(document, method, template, {
+      ignoreDocumentation: true,
+    });
     return (
       fingerprint === instanceMaintenanceFingerprints[name] ||
       fingerprint === typedFirewallFingerprints[name]
@@ -3078,7 +3080,7 @@ function operationPublished(
   path: string,
   expected: string,
 ): boolean {
-  return operationFingerprint(document, method, path) === expected;
+  return operationFingerprint(document, method, path, { ignoreDocumentation: true }) === expected;
 }
 
 const consoleSessionOperationFingerprints = {
