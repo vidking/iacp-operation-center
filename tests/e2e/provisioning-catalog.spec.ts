@@ -177,7 +177,7 @@ const basicApplicationSchema = {
   groups: [
     {
       id: 'application',
-      label: 'Application configuration',
+      label: 'Configuración de la aplicación',
       fields: [
         {
           path: 'configuration.admin_email',
@@ -205,7 +205,7 @@ const basicApplicationSchema = {
           enum: [
             { value: 'managed_auto', label: 'Automatic subdomain' },
             { value: 'managed_custom', label: 'Custom managed subdomain' },
-            { value: 'external', label: 'Bring your own domain' },
+            { value: 'external', label: 'Usar mi propio dominio' },
           ],
         },
         {
@@ -276,12 +276,12 @@ const agentSchema = {
         {
           path: 'configuration.agent_bootstrap.channels',
           type: 'channel-list',
-          label: 'Optional channels',
+          label: 'Canales opcionales',
         },
         {
           path: 'configuration.agent_bootstrap.agent.display_name',
           type: 'text',
-          label: 'Agent display name',
+          label: 'Nombre del agente',
           required: true,
         },
         {
@@ -304,7 +304,7 @@ const agentSchema = {
           enum: [
             { value: 'managed_auto', label: 'Automatic subdomain' },
             { value: 'managed_custom', label: 'Custom managed subdomain' },
-            { value: 'external', label: 'Bring your own domain' },
+            { value: 'external', label: 'Usar mi propio dominio' },
           ],
         },
         {
@@ -594,10 +594,10 @@ async function chooseProduct(page: Page, productId: string) {
   await page.getByTestId(`product-card-${productId}`).click();
   await expect(page.getByTestId('wizard-plan-stage')).toBeVisible();
   await page.getByRole('button', { name: /kvm-lab-small/ }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   if (await page.getByTestId('wizard-image-stage').count()) {
     await page.getByRole('button', { name: /Ubuntu 24\.04 LTS/ }).click();
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continuar' }).click();
   }
   await expect(page.getByTestId('wizard-infrastructure-stage')).toBeVisible();
 }
@@ -680,12 +680,12 @@ for (const ownerDefault of [false, true]) {
 
       await page.goto('/app/marketplace');
       await chooseProduct(page, 'n8n');
-      await page.getByLabel('Instance name').fill('qa-managed-scope');
-      await page.getByLabel('Network profile').selectOption('lab_dhcp');
+      await page.getByLabel('Nombre del servidor').fill('qa-managed-scope');
+      await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
       await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST scope@example.invalid');
-      await page.getByRole('button', { name: 'Continue' }).click();
+      await page.getByRole('button', { name: 'Continuar' }).click();
       await page.getByLabel('Administrator email').fill('qa@example.invalid');
-      await page.getByRole('button', { name: 'Continue' }).click();
+      await page.getByRole('button', { name: 'Continuar' }).click();
       const review = page.getByTestId('wizard-review-stage');
       if (!(await review.count()))
         await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
@@ -741,7 +741,7 @@ test('Marketplace shows dynamic products, categories and responsive reference ca
     .poll(() => kvmLogo.evaluate((image) => (image as HTMLImageElement).naturalWidth))
     .toBeGreaterThan(0);
   await expect(page.getByTestId('product-card-future-product')).toContainText(
-    'Request contract not supported',
+    'No disponible todavía',
   );
 
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -825,17 +825,17 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
   await page.setViewportSize({ width: 1440, height: 900 });
   await screenshot(page, 'kvm-plan-selection-1440.png');
   await page.getByRole('button', { name: /kvm-lab-small/ }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-image-stage')).toBeVisible();
   await expect(page.getByRole('button', { name: /Debian 12/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Not authorized/ })).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 900 });
   await screenshot(page, 'kvm-image-selection-1440.png');
   await page.getByRole('button', { name: /Ubuntu 24\.04 LTS/ }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-infrastructure-stage')).toBeVisible();
-  await page.getByLabel('Instance name').fill('qa-kvm-cloud');
-  await page.getByLabel('Network profile').selectOption('lab_dhcp');
+  await page.getByLabel('Nombre del servidor').fill('qa-kvm-cloud');
+  await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
   await page.getByLabel('Root password').fill('fixture-root-secret');
   await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
   await expect(page.getByTestId('wizard-review-stage')).toBeVisible();
@@ -852,9 +852,7 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
     networkProfile: 'lab_dhcp',
   });
   await expect(page.getByTestId('provisioning-experience')).toBeVisible();
-  await expect(
-    page.getByRole('heading', { name: 'Your resource is being prepared' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Estamos preparando tu recurso' })).toBeVisible();
   await screenshot(page, 'provisioning-timeline-running-fixture.png');
 
   await page.reload();
@@ -864,13 +862,13 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
   await expect(page.getByRole('heading', { name: 'Deployment confirmed' })).toBeVisible();
   await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
   await screenshot(page, 'deployment-result-ready-fixture.png');
-  await page.getByRole('button', { name: 'Deploy another' }).click();
+  await page.getByRole('button', { name: 'Crear otro' }).click();
   await expect(page.getByTestId('wizard-product-stage')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('wizard-product-stage')).toBeVisible();
   await page.locator('.tracked-deployments > summary').click();
   await expect(page.locator('.tracked-deployment-row')).toContainText('qa-kvm-cloud');
-  await page.getByRole('button', { name: 'Resume' }).click();
+  await page.getByRole('button', { name: 'Reanudar' }).click();
   await expect(page.getByRole('heading', { name: 'Deployment confirmed' })).toBeVisible();
 });
 
@@ -903,10 +901,10 @@ test('a model field without IACP-published choices never becomes free text', asy
 
   await page.goto('/app/provisioning');
   await chooseProduct(page, 'nextcloud');
-  await page.getByLabel('Instance name').fill('qa-model-contract');
-  await page.getByLabel('Network profile').selectOption('lab_dhcp');
+  await page.getByLabel('Nombre del servidor').fill('qa-model-contract');
+  await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
   await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST model@example.invalid');
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-application-stage')).toBeVisible();
   const modelChoice = page.getByLabel('Modelo de IA');
   await expect(modelChoice).toBeDisabled();
@@ -995,10 +993,10 @@ test('el wizard muestra configuración de acceso publicada y separa SSH, aplicac
     const password = `fixture-${productId}-application-password`;
     await page.goto('/app/marketplace');
     await chooseProduct(page, productId);
-    await page.getByLabel('Instance name').fill(`qa-${productId}-access`);
-    await page.getByLabel('Network profile').selectOption('lab_dhcp');
+    await page.getByLabel('Nombre del servidor').fill(`qa-${productId}-access`);
+    await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
     await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST access@example.invalid');
-    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('button', { name: 'Continuar' }).click();
 
     if (productId === 'hermes' || productId === 'openclaw') {
       await page.getByRole('button', { name: /OpenAI Codex/ }).click();
@@ -1084,11 +1082,11 @@ test('confirmed LIVE DEV connection remains usable when IACP does not publish te
   await screenshot(page, 'active-partial-scope-live-ready-fixture.png');
   await page.getByTestId('product-card-kvm').click();
   await page.getByRole('button', { name: /kvm-lab-small/ }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: /Ubuntu 24\.04 LTS/ }).click();
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByLabel('Instance name').fill('qa-partial-scope');
-  await page.getByLabel('Network profile').selectOption('lab_dhcp');
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByLabel('Nombre del servidor').fill('qa-partial-scope');
+  await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
   await page.getByLabel('Root password').fill('fixture-only-password');
   await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
   await expect(page.getByTestId('deploy-button')).toBeEnabled();
@@ -1172,10 +1170,10 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
 
   await page.goto('/app/marketplace');
   await chooseProduct(page, 'hermes');
-  await page.getByLabel('Instance name').fill('qa-hermes-cloud');
-  await page.getByLabel('Network profile').selectOption('lab_dhcp');
+  await page.getByLabel('Nombre del servidor').fill('qa-hermes-cloud');
+  await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
   await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST fixture@example.invalid');
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-agent-stage')).toBeVisible();
   await expect(page.getByRole('button', { name: /Conectar mi cuenta/ })).toHaveAttribute(
     'aria-pressed',
@@ -1236,7 +1234,7 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await expect(
     page.getByRole('option', { name: 'unverified-account-model', exact: true }),
   ).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Continuar' })).toBeDisabled();
   await page.getByRole('button', { name: 'OpenAI Disponible' }).click();
   await expect(secret).toHaveValue('');
   await secret.fill(byokSecret);
@@ -1251,14 +1249,14 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await page.getByLabel('Telegram Bot Token').fill('12345:telegramFakeTokenForTestOnly');
   await page.getByLabel('Allowed user IDs').fill('12345678');
   await page.getByLabel('Nombre del agente').fill('Hermes QA');
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-domain-stage')).toBeVisible();
   await page.getByRole('button', { name: 'Custom Cyberfuel subdomain' }).click();
   await page.getByLabel('Subdomain').fill('agent-qa');
   await page.getByRole('button', { name: 'Check subdomain availability' }).click();
   await expect(page.getByRole('status')).toContainText('provisional');
   await screenshot(page, 'hermes-managed-custom-domain.png');
-  await page.getByRole('button', { name: 'Bring your own domain' }).click();
+  await page.getByRole('button', { name: 'Usar mi propio dominio' }).click();
   await page.getByLabel('External domain').fill('agent.example.org');
   await screenshot(page, 'hermes-byod-domain.png');
   await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
@@ -1285,9 +1283,7 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
     },
   });
   expect((servicePayload?.secrets as Record<string, unknown>).provider_api_key).toBe(byokSecret);
-  await expect(
-    page.getByRole('heading', { name: 'Your resource is being prepared' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Estamos preparando tu recurso' })).toBeVisible();
   await screenshot(page, 'hermes-provisioning-accepted-fixture.png');
   serviceStatus = 'ready';
   await page.reload();
@@ -1318,26 +1314,26 @@ test('Nextcloud, n8n, OpenClaw, AI management use the shared catalog experience'
   });
   await page.goto('/app/provisioning');
   await chooseProduct(page, 'nextcloud');
-  await page.getByLabel('Instance name').fill('qa-nextcloud-cloud');
-  await page.getByLabel('Network profile').selectOption('lab_dhcp');
+  await page.getByLabel('Nombre del servidor').fill('qa-nextcloud-cloud');
+  await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
   await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST nextcloud@example.invalid');
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-application-stage')).toBeVisible();
   await screenshot(page, 'nextcloud-application-configuration.png');
   await page.goto('/app/provisioning');
   await chooseProduct(page, 'n8n');
-  await page.getByLabel('Instance name').fill('qa-n8n-cloud');
-  await page.getByLabel('Network profile').selectOption('lab_dhcp');
+  await page.getByLabel('Nombre del servidor').fill('qa-n8n-cloud');
+  await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
   await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST n8n@example.invalid');
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-application-stage')).toBeVisible();
   await screenshot(page, 'n8n-application-configuration.png');
   await page.goto('/app/provisioning');
   await chooseProduct(page, 'openclaw');
-  await page.getByLabel('Instance name').fill('qa-openclaw-cloud');
-  await page.getByLabel('Network profile').selectOption('lab_dhcp');
+  await page.getByLabel('Nombre del servidor').fill('qa-openclaw-cloud');
+  await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
   await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST openclaw@example.invalid');
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-agent-stage')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Google Gemini' })).toHaveCount(0);
   await screenshot(page, 'openclaw-agent-configuration.png');
@@ -1491,10 +1487,10 @@ test('instala una aplicación en el VPS conservado y verifica la nueva identidad
       '&product=nextcloud',
   );
   await page.getByTestId('product-card-nextcloud').click();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-application-stage')).toBeVisible();
   await page.getByLabel('Administrator email').fill('qa@example.invalid');
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
   const review = page.getByTestId('wizard-review-stage');
   if (!(await review.count()))
     await page.getByRole('button', { name: /Revisar y desplegar/ }).click();

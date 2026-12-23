@@ -237,7 +237,7 @@ export function ImageSelector({
             {entries.map((image, index) => {
               const id = String(image.image_id ?? '');
               const name = remoteText(image, ['tag', 'label', 'image_id']);
-              const version = remoteText(image, ['version', 'release'], 'Version not published');
+              const version = remoteText(image, ['version', 'release'], 'Versión sin indicar');
               const logoName = distribution.toLowerCase().replace(/[^a-z0-9]+/g, '');
               const logo = ['ubuntu', 'debian', 'almalinux', 'rockylinux'].find((name) =>
                 logoName.startsWith(name),

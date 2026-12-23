@@ -252,12 +252,11 @@ function TrackedDeployments({
   return (
     <details className="tracked-deployments" open={Boolean(current)}>
       <summary>
-        <Activity size={14} /> Tracked deployments ({records.length})
+        <Activity size={14} /> Seguimientos ({records.length})
       </summary>
       <div className="tracked-deployments-list">
         {records.map((record) => {
-          const identifier =
-            record.operationId ?? record.resourceId ?? 'No remote identifier published';
+          const identifier = record.operationId ?? record.resourceId ?? 'Sin identificador';
           const isCurrent = current?.acceptedAt === record.acceptedAt;
           return (
             <div
@@ -276,7 +275,7 @@ function TrackedDeployments({
                 onClick={() => onOpen(record)}
                 disabled={isCurrent}
               >
-                {isCurrent ? 'Open' : 'Resume'}
+                {isCurrent ? 'Abrir' : 'Reanudar'}
               </button>
             </div>
           );
@@ -475,7 +474,7 @@ function optionLabel(option: Record<string, unknown>, source: string) {
       option.model_id ??
       option.id ??
       option.value ??
-      (source === 'models' ? 'Model' : 'Option'),
+      (source === 'models' ? 'Modelo' : 'Opción'),
   );
 }
 
@@ -953,7 +952,7 @@ function WizardStepper({
   return (
     <aside className="wizard-stepper" aria-label="Provisioning steps">
       <div className="wizard-stepper-heading">
-        <span className="eyebrow">CONFIGURATION</span>
+        <span className="eyebrow">CONFIGURACIÓN</span>
         <strong>{steps.length} steps</strong>
       </div>
       <div className="wizard-progress-track">
@@ -1293,11 +1292,11 @@ function statusRecords(value: unknown) {
   if (!record) return [] as { label: string; value: string; status: string }[];
   const candidates: [string, string[]][] = [
     ['Infrastructure', ['infrastructure_status', 'instance_status', 'vm_status']],
-    ['Application', ['application_status', 'service_status', 'bootstrap_status']],
+    ['Aplicación', ['application_status', 'service_status', 'bootstrap_status']],
     ['Authentication', ['authentication_status', 'auth_status']],
-    ['Domain', ['domain_status', 'dns_status', 'publication_status']],
+    ['Dominio', ['domain_status', 'dns_status', 'publication_status']],
     ['TLS', ['tls_status', 'certificate_status']],
-    ['Agent', ['agent_status', 'functional_status']],
+    ['Agente', ['agent_status', 'functional_status']],
   ];
   return candidates.flatMap(([label, keys]) => {
     const value = keys.map((key) => record[key]).find((item) => typeof item === 'string');
@@ -1397,12 +1396,12 @@ function ProvisioningExperience({
   const resourceId = remoteText(
     root,
     ['instance_id', 'service_id', 'vmid'],
-    tracking.resourceId ?? 'Not published',
+    tracking.resourceId ?? 'Sin datos',
   );
   const statusTimestamp = remoteText(
     root,
     ['updated_at', 'observed_at', 'completed_at', 'created_at'],
-    'Timestamp not published',
+    'Sin fecha',
   );
   const [resumeId, setResumeId] = useState(tracking.operationId ?? '');
   return (
@@ -1431,22 +1430,22 @@ function ProvisioningExperience({
               ? success
                 ? 'Deployment confirmed'
                 : 'Deployment needs attention'
-              : 'Your resource is being prepared'}
+              : 'Estamos preparando tu recurso'}
           </h2>
           <p>
             {terminal
               ? 'Aquí verás el estado más reciente.'
-              : 'Progress updates appear when the Control Plane publishes new operation or service evidence.'}
+              : 'El progreso se actualiza automáticamente.'}
           </p>
         </div>
         <button type="button" className="button button-secondary button-small" onClick={onNew}>
-          Deploy another
+          Crear otro
         </button>
       </div>
       <div className="provisioning-track-grid">
         <div className="provisioning-timeline-panel">
           <div className="provisioning-timeline-heading">
-            <h3>Operation timeline</h3>
+            <h3>Progreso</h3>
             <span className={`operation-state-pill state-${statusTone(status)}`}>
               {displayStatus}
             </span>
@@ -1500,11 +1499,7 @@ function ProvisioningExperience({
                       </small>
                     </span>
                     <time>
-                      {remoteText(
-                        event,
-                        ['occurred_at', 'created_at', 'updated_at'],
-                        'Time not published',
-                      )}
+                      {remoteText(event, ['occurred_at', 'created_at', 'updated_at'], 'Sin hora')}
                     </time>
                   </li>
                 );
@@ -1521,7 +1516,7 @@ function ProvisioningExperience({
                       root,
                       ['message', 'detail', 'description'],
                       isServiceProgressPending
-                        ? 'Waiting for the service status endpoint.'
+                        ? 'Esperando el estado del servicio.'
                         : 'No additional timeline events have been published.',
                     )}
                   </small>
@@ -1549,7 +1544,7 @@ function ProvisioningExperience({
           )}
         </div>
         <div className="provisioning-resource-card">
-          <span className="eyebrow">RESOURCE</span>
+          <span className="eyebrow">RECURSO</span>
           <div className="provisioning-resource-logo">
             <ProductLogo productId={tracking.productId} label={tracking.productName} />
           </div>
@@ -1557,8 +1552,8 @@ function ProvisioningExperience({
           <p>{tracking.productName}</p>
           <details className="portal-deployment-details">
             <summary>Detalles técnicos</summary>
-            <SummaryRow label="Resource ID" value={resourceId} />
-            <SummaryRow label="Operation ID" value={tracking.operationId ?? 'Not published'} />
+            <SummaryRow label="ID del recurso" value={resourceId} />
+            <SummaryRow label="ID de la operación" value={tracking.operationId ?? 'Sin datos'} />
             <SummaryRow
               label="HTTP idempotency key"
               value={tracking.idempotencyKey ?? 'Automático'}
@@ -1608,7 +1603,7 @@ function ProvisioningExperience({
               target="_blank"
               rel="noreferrer"
             >
-              <ExternalLink size={14} /> Open application
+              <ExternalLink size={14} /> Abrir aplicación
             </a>
           ) : null}
           <button
@@ -1617,7 +1612,7 @@ function ProvisioningExperience({
             onClick={onRefresh}
             disabled={!tracking.resourceId && !tracking.operationId}
           >
-            <RefreshCw size={14} /> Refresh status
+            <RefreshCw size={14} /> Actualizar estado
           </button>
         </div>
       </div>
@@ -1630,7 +1625,7 @@ function ProvisioningExperience({
           }}
         >
           <label>
-            Operation ID
+            ID de la operación
             <input
               value={resumeId}
               onChange={(event) => setResumeId(event.target.value)}
@@ -1638,7 +1633,7 @@ function ProvisioningExperience({
             />
           </label>
           <button className="button button-secondary" type="submit" disabled={!resumeId.trim()}>
-            Open tracking
+            Ver seguimiento
           </button>
         </form>
       </details>
@@ -2529,7 +2524,7 @@ export function UnifiedProvisioningWizard({
       setError(
         cause instanceof ApiError
           ? `${cause.code}: ${cause.message}`
-          : 'The deployment request could not be submitted.',
+          : 'No se pudo enviar la solicitud.',
       );
       // A service intent key is retained only for an uncertain response and never includes secrets.
       if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500) {
@@ -2605,7 +2600,7 @@ export function UnifiedProvisioningWizard({
   if (!authenticated && !session.isPending)
     return (
       <PageFrame
-        eyebrow="CLOUD PROVISIONING"
+        eyebrow=""
         title="Provisioning Studio"
         description="Configure resources through the active Conexión."
       >
@@ -2616,7 +2611,7 @@ export function UnifiedProvisioningWizard({
   if (visibleTracking)
     return (
       <PageFrame
-        eyebrow="PROVISIONING"
+        eyebrow=""
         title="Deployment"
         description="Sigue el estado de la operación o de la aplicación."
       >
@@ -2757,7 +2752,7 @@ export function UnifiedProvisioningWizard({
       ) : null}
       {catalogError ? (
         <EvidenceState
-          title="Live catalog evidence is incomplete"
+          title="El catálogo está incompleto"
           reason="No se pudo cargar el catálogo."
           tone="error"
         />
@@ -2815,7 +2810,7 @@ export function UnifiedProvisioningWizard({
               ) : null}
               <div className="market-search-row">
                 <label className="market-search">
-                  <span className="sr-only">Search catalog</span>
+                  <span className="sr-only">Buscar en el catálogo</span>
                   <input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
@@ -2855,12 +2850,11 @@ export function UnifiedProvisioningWizard({
                         <span>
                           <strong>{label}</strong>
                           <small>
-                            {distribution} ·{' '}
-                            {remoteText(image, ['version'], 'Version not published')}
+                            {distribution} · {remoteText(image, ['version'], 'Versión sin indicar')}
                           </small>
                         </span>
                         <span className="market-card-action">
-                          Configure image <ArrowRight size={13} />
+                          Configurar imagen <ArrowRight size={13} />
                         </span>
                       </button>
                     );
@@ -2895,7 +2889,7 @@ export function UnifiedProvisioningWizard({
                             existingInstallEligible
                           : itemImages.length > 0);
                     const reason =
-                      item.enabled === false ? 'No disponible' : 'Request contract not supported';
+                      item.enabled === false ? 'No disponible' : 'No disponible todavía';
                     return (
                       <ProductCard
                         key={id}
@@ -2927,8 +2921,8 @@ export function UnifiedProvisioningWizard({
                     </strong>
                     <small>
                       {supportedProduct
-                        ? 'Provisioning flow is supported by the current IACoC contract.'
-                        : 'This catalog entry is visible, but the current create contract does not support its request.'}
+                        ? 'Disponible para crear.'
+                        : 'Este producto todavía no se puede crear desde el portal.'}
                     </small>
                   </span>
                   {selectedProductDocumentation ? (
@@ -2974,7 +2968,7 @@ export function UnifiedProvisioningWizard({
                 <span className="context-initials">OS</span>
                 <span>
                   <strong>{selectedPlanName}</strong>
-                  <small>Only images compatible with this product and plan are listed.</small>
+                  <small>Solo se muestran las imágenes compatibles con este producto y plan.</small>
                 </span>
               </div>
               <ImageSelector images={availableImages} value={imageId} onChange={setImageId} />
@@ -2984,7 +2978,7 @@ export function UnifiedProvisioningWizard({
             <section className="wizard-stage-content" data-testid="wizard-infrastructure-stage">
               <div className="infrastructure-fields-grid">
                 <label className="wizard-field field-span-two">
-                  Instance name
+                  Nombre del servidor
                   <input
                     value={name}
                     onChange={(event) => setName(event.target.value.toLowerCase())}
@@ -3001,26 +2995,26 @@ export function UnifiedProvisioningWizard({
                   <small>Según la conexión seleccionada.</small>
                 </div>
                 <label className="wizard-field">
-                  Network profile
+                  Perfil de red
                   <select
                     value={networkProfile}
                     onChange={(event) => setNetworkProfile(event.target.value)}
                     required
                   >
-                    <option value="">Choose a published profile</option>
+                    <option value="">Elige un perfil</option>
                     {availableProfiles.map((profile) => (
                       <option key={String(profile.profile_id)} value={String(profile.profile_id)}>
                         {remoteText(profile, ['label', 'profile_id'])}
                       </option>
                     ))}
                   </select>
-                  <small>Only profiles published and allowed for this product are shown.</small>
+                  <small>Solo se muestran los perfiles disponibles para este producto.</small>
                 </label>
                 <fieldset className="wizard-access-field field-span-two">
                   <legend>Initial access</legend>
                   <p>
-                    Enter a root password or an SSH public key. Credentials are held in memory only
-                    and cleared after submission.
+                    Escribe una contraseña root o una clave pública SSH. Se borran del formulario al
+                    enviar.
                   </p>
                   <div className="infrastructure-fields-grid">
                     <label className="wizard-field">
@@ -3080,13 +3074,11 @@ export function UnifiedProvisioningWizard({
                   <strong>
                     {remoteText(selectedApplication, ['display_name', 'application_id'])}
                   </strong>
-                  <small>
-                    Only the fields declared in the current provisioning catalog are shown.
-                  </small>
+                  <small>Completa la configuración del producto.</small>
                 </span>
               </div>
               <PublishedFieldGroup
-                title="Application configuration"
+                title="Configuración de la aplicación"
                 fields={visibleApplicationFields}
                 application={selectedApplication}
                 values={catalogValues}
@@ -3136,7 +3128,7 @@ export function UnifiedProvisioningWizard({
                 />
               ) : (
                 <EvidenceState
-                  title="No agent configuration schema is published"
+                  title="Este agente no requiere configuración"
                   reason="Este producto todavía no está disponible."
                   tone="warning"
                 />
@@ -3179,15 +3171,13 @@ export function UnifiedProvisioningWizard({
               <div className="domain-stage-intro">
                 <Globe2 size={19} />
                 <span>
-                  <strong>Domain and publication</strong>
-                  <small>
-                    Only modes and fields declared by the selected product schema are available.
-                  </small>
+                  <strong>Dominio y publicación</strong>
+                  <small>Elige cómo se accederá a la aplicación.</small>
                 </span>
               </div>
               {availableModes.length ? (
                 <fieldset className="domain-access-modes">
-                  <legend>Application access mode</legend>
+                  <legend>Modo de acceso</legend>
                   <div className="schema-choice-grid">
                     {availableModes.map((mode) => (
                       <button
@@ -3203,10 +3193,10 @@ export function UnifiedProvisioningWizard({
                         <span className="schema-choice-check">
                           {selectedAccessMode === mode ? <Check size={15} /> : null}
                         </span>
-                        <strong>{mode === 'ip' ? 'IP address' : 'Domain'}</strong>
+                        <strong>{mode === 'ip' ? 'Dirección IP' : 'Dominio'}</strong>
                         <small>
                           {mode === 'ip'
-                            ? 'Use the published instance address.'
+                            ? 'Usa la dirección IP del servidor.'
                             : 'Usa enrutamiento por dominio cuando esté disponible.'}
                         </small>
                       </button>
@@ -3279,10 +3269,7 @@ export function UnifiedProvisioningWizard({
                           >
                             <Globe2 size={18} />
                             <strong>Custom Cyberfuel subdomain</strong>
-                            <small>
-                              Choose a subdomain beneath cyberfuel.org, when this catalog mode is
-                              available.
-                            </small>
+                            <small>Elige un subdominio de cyberfuel.org.</small>
                           </button>
                           {supportsInstanceNameMode ? (
                             <button
@@ -3343,7 +3330,7 @@ export function UnifiedProvisioningWizard({
                           }
                         >
                           <ExternalLink size={18} />
-                          <strong>Bring your own domain</strong>
+                          <strong>Usar mi propio dominio</strong>
                           <small>
                             {option.detail ||
                               'Conecta un dominio externo con las instrucciones DNS que recibirás.'}
@@ -3355,7 +3342,7 @@ export function UnifiedProvisioningWizard({
               ) : null}
               {visiblePublicationFields.length ? (
                 <PublishedFieldGroup
-                  title="Domain and publication options"
+                  title="Opciones de dominio"
                   fields={visiblePublicationFields.filter(
                     (field) =>
                       !['publication.mode', 'publication.use_instance_name'].includes(field.path),
@@ -3370,7 +3357,7 @@ export function UnifiedProvisioningWizard({
               ) : null}
               {needsDomainInput ? (
                 <label className="wizard-field field-span-two">
-                  Domain FQDN
+                  Dominio completo
                   <input
                     value={String(valueForPath(catalogValues, 'configuration.domain') ?? '')}
                     onChange={(event) =>
@@ -3389,7 +3376,7 @@ export function UnifiedProvisioningWizard({
               ) : null}
               {selectedDomain ? (
                 <div className="domain-preview">
-                  <span className="eyebrow">DOMAIN PREVIEW</span>
+                  <span className="eyebrow">DOMINIO</span>
                   <strong>{selectedDomain}</strong>
                   <small>
                     {String(valueForPath(catalogValues, 'publication.mode') ?? '') ===
@@ -3419,7 +3406,7 @@ export function UnifiedProvisioningWizard({
                         : domainCheck.available === false
                           ? 'unavailable'
                           : 'unknown'}
-                      {domainCheck.provisional === true ? ' · provisional, not reserved' : ''}
+                      {domainCheck.provisional === true ? ' · provisional, sin reservar' : ''}
                     </span>
                   ) : null}
                   {domainCheckError ? (
@@ -3595,7 +3582,7 @@ export function UnifiedProvisioningWizard({
               {!isAdmin ? (
                 <EvidenceState
                   title="Read-only role"
-                  reason="An Administrator identity is required by the server for this operation."
+                  reason="Necesitas ser Administrador para esta operación."
                 />
               ) : null}
               {connection && !isDevConnection ? (
@@ -3622,7 +3609,7 @@ export function UnifiedProvisioningWizard({
               }}
               disabled={activeStepIndex <= 0 || busy}
             >
-              <ArrowLeft size={14} /> Back
+              <ArrowLeft size={14} /> Atrás
             </button>
             <span>
               {selectedProduct
@@ -3637,7 +3624,7 @@ export function UnifiedProvisioningWizard({
                 data-testid="deploy-button"
                 onClick={() => void submit()}
               >
-                {busy ? 'Enviando…' : isKvm ? 'Deploy instance' : 'Deploy service'}{' '}
+                {busy ? 'Enviando…' : isKvm ? 'Crear servidor' : 'Crear servicio'}{' '}
                 <ArrowRight size={15} />
               </button>
             ) : (
@@ -3647,7 +3634,7 @@ export function UnifiedProvisioningWizard({
                 disabled={!validity[effectiveStep] || busy}
                 onClick={nextStep}
               >
-                Continue <ArrowRight size={15} />
+                Continuar <ArrowRight size={15} />
               </button>
             )}
           </div>
@@ -3672,10 +3659,10 @@ export function UnifiedProvisioningWizard({
           {progressHistory.slice(0, 5).map((item) => (
             <div className="provisioning-history-item" key={item.id}>
               <span>
-                <strong>{item.requestedName ?? 'Instance request'}</strong>
+                <strong>{item.requestedName ?? 'Solicitud de servidor'}</strong>
                 <small>
-                  {item.instanceId ?? 'Resource pending'} ·{' '}
-                  {item.operationId ?? 'Operation ID pending'}
+                  {item.instanceId ?? 'Recurso pendiente'} ·{' '}
+                  {item.operationId ?? 'ID de operación pendiente'}
                 </small>
               </span>
               <span className={`operation-state-pill state-${statusTone(item.status)}`}>
@@ -3684,7 +3671,7 @@ export function UnifiedProvisioningWizard({
             </div>
           ))}
           {!progressHistory.length ? (
-            <p className="muted-copy">No local request history is available for this connection.</p>
+            <p className="muted-copy">Todavía no hay solicitudes para esta conexión.</p>
           ) : null}
         </div>
       </details>
