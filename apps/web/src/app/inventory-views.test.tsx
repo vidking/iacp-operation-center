@@ -44,10 +44,10 @@ it('excluye los servidores eliminados y no presenta como funcionando un estado a
   ]);
   render(<VpsListPage />);
 
-  expect(screen.getByRole('listitem', { name: 'srv40001' })).toHaveTextContent('Funcionando');
-  expect(screen.queryByRole('listitem', { name: 'srv40002' })).toBeNull();
-  expect(screen.getByRole('listitem', { name: 'srv40003' })).toHaveTextContent('Desconocida');
-  expect(screen.getByRole('listitem', { name: 'srv40004' })).toHaveTextContent('Obsoleta');
+  expect(screen.getByRole('row', { name: 'srv40001' })).toHaveTextContent('Funcionando');
+  expect(screen.queryByRole('row', { name: 'srv40002' })).toBeNull();
+  expect(screen.getByRole('row', { name: 'srv40003' })).toHaveTextContent('Desconocida');
+  expect(screen.getByRole('row', { name: 'srv40004' })).toHaveTextContent('Obsoleta');
 });
 
 it('excluye las aplicaciones eliminadas y separa los agentes', () => {
@@ -58,9 +58,9 @@ it('excluye las aplicaciones eliminadas y separa los agentes', () => {
   ]);
   render(<AppsPage />);
 
-  expect(screen.getByRole('listitem', { name: 'n8n' })).toBeVisible();
-  expect(screen.queryByRole('listitem', { name: 'Nextcloud' })).toBeNull();
-  expect(screen.queryByRole('listitem', { name: 'OpenClaw' })).toBeNull();
+  expect(screen.getByRole('row', { name: 'n8n' })).toBeVisible();
+  expect(screen.queryByRole('row', { name: 'Nextcloud' })).toBeNull();
+  expect(screen.queryByRole('row', { name: 'OpenClaw' })).toBeNull();
 });
 
 it('permite reintentar cuando el inventario falla, sin afirmar que está vacío', () => {

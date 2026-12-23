@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowDownUp, CircleCheck, CircleDashed, CircleX, Copy } from 'lucide-react';
 import { formatRemoteDate, statusLabel } from '../format';
+import { UpcomingAction } from './upcoming';
 
 export function CopyValue({ value, label }: { value?: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -26,15 +27,7 @@ export function CopyValue({ value, label }: { value?: string; label: string }) {
   );
 }
 
-export function IpAddressTable({
-  assigned,
-  observed,
-  hostname,
-}: {
-  assigned?: string;
-  observed: string[];
-  hostname?: string;
-}) {
+export function IpAddressTable({ assigned, observed }: { assigned?: string; observed: string[] }) {
   const addresses = [...new Set([assigned, ...observed].filter(Boolean) as string[])];
   return (
     <section className="hp-card" aria-label="Direcciones IP del VPS">
@@ -44,8 +37,8 @@ export function IpAddressTable({
             <tr>
               <th scope="col">Tipo</th>
               <th scope="col">Dirección IP</th>
-              <th scope="col">Origen</th>
-              <th scope="col">Nombre</th>
+              <th scope="col">DNS inverso</th>
+              <th scope="col" aria-label="Acciones" />
             </tr>
           </thead>
           <tbody>
@@ -55,8 +48,20 @@ export function IpAddressTable({
                 <td>
                   <CopyValue value={address} label={`la dirección ${address}`} />
                 </td>
-                <td>{observed.includes(address) ? 'Detectada' : 'Asignada'}</td>
-                <td>{hostname ?? 'Sin datos'}</td>
+                <td>—</td>
+                <td>
+                  <div className="resource-actions">
+                    <UpcomingAction label={`Establecer registro PTR de ${address}`}>
+                      Establecer registro PTR
+                    </UpcomingAction>
+                    <UpcomingAction
+                      className="hp-outline hp-danger"
+                      label={`Eliminar registro PTR de ${address}`}
+                    >
+                      Eliminar registro PTR
+                    </UpcomingAction>
+                  </div>
+                </td>
               </tr>
             ))}
             {!addresses.length && (

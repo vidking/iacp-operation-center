@@ -5,7 +5,8 @@
 - Administrador de Docker según hPanel: tabla ordenable de proyectos, tarjetas de contenedor, editor con Implementar y Cancelar, y «+ Contenedor». Las variables de entorno están dentro del proyecto.
 - Catálogo de Docker con las aplicaciones reales. Retirada la sección Credenciales de Docker, sin contrato.
 - Reconstruidos: Uso del servidor, Snapshots, Sistema operativo, Últimas acciones y Claves SSH. Resumen sin bloque técnico.
-- Retirados cinco ajustes deshabilitados que no tenían operación en el contrato.
+- Menú completo de hPanel. Modo de emergencia, scripts, credenciales de Docker, licencias, escáner de malware, eventos anti-DDoS, PTR y los cinco ajustes del VPS se muestran sin operación en el contrato: al pulsarlos avisan que no están disponibles y no hacen nada. Decisión del propietario; el contrato se ampliará aparte.
+- Administrador de DNS dentro del VPS, menú lateral con texto fuera del servidor, Inicio con pestañas e inventarios en tabla ordenable.
 - «Instalar Docker» aparece cuando el servidor no tiene proyectos ni contenedores.
 
 ## 2.0.0-rc33-qa

@@ -2991,3 +2991,228 @@ html:root[data-theme='light'] .credential-plan-grid .eyebrow {
     white-space: nowrap;
   }
 }
+/* ---- RC34: armazón e inventarios de hPanel ---- */
+@media (min-width: 1000px) {
+  .portal-body:not(:has(.portal-resource-page)) {
+    grid-template-columns: 218px minmax(0, 1fr);
+  }
+  .portal-body:not(:has(.portal-resource-page)) > .portal-nav {
+    align-content: start;
+    align-items: stretch;
+    padding: 14px 10px;
+  }
+  .portal-body:not(:has(.portal-resource-page)) > .portal-nav a {
+    display: flex;
+    justify-content: flex-start;
+    gap: 14px;
+    width: 100%;
+    height: 38px;
+    min-height: 38px;
+    padding: 0 12px;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .portal-body:not(:has(.portal-resource-page)) > .portal-nav a > span {
+    position: static;
+    display: inline;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    clip-path: none;
+    opacity: 1;
+  }
+  .portal-body:not(:has(.portal-resource-page)) > .portal-main::before {
+    display: none;
+  }
+}
+.portal-body > .portal-main:has(.portal-resource-page)::before {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--accent) 55%, transparent) 1.4px,
+    transparent 1.7px
+  );
+  background-size: 8px 8px;
+  mask-image: url('/branding/map-mask.svg');
+  mask-position: 60% 0;
+  mask-repeat: no-repeat;
+  mask-size: max(1500px, 100%) auto;
+}
+.hp-upcoming {
+  display: inline-grid;
+  justify-items: end;
+  gap: 6px;
+}
+.hp-upcoming small {
+  max-width: 260px;
+  color: var(--muted-strong);
+  font-size: 12px;
+  text-align: end;
+}
+.hp-empty .hp-upcoming {
+  justify-items: center;
+  margin-top: 10px;
+}
+.hp-empty .hp-upcoming small {
+  text-align: center;
+}
+.hp-empty-card {
+  padding: 56px 20px;
+}
+.hp-empty-card h3 {
+  max-width: 360px;
+  font-size: 19px;
+}
+.hp-table-card {
+  padding: 0;
+  overflow: visible;
+}
+.hp-table-card .hp-table :is(th, td) {
+  padding: 16px 14px;
+}
+.hp-detail {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.hp-detail > span:last-child {
+  display: grid;
+  gap: 3px;
+}
+.hp-detail small {
+  color: var(--muted-strong);
+}
+.hp-detail .market-product-logo {
+  width: 40px;
+  height: 40px;
+}
+.hp-state[data-tone='ok'] svg {
+  fill: var(--success);
+  stroke: #fff;
+}
+.hp-state[data-tone='bad'] svg {
+  fill: var(--danger);
+  stroke: #fff;
+}
+.hp-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.hp-row-menu {
+  position: relative;
+}
+.hp-row-menu > summary {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.hp-row-menu > div {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  display: grid;
+  min-width: 190px;
+  margin-top: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px #0006;
+}
+.hp-row-menu > div a {
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: var(--text);
+}
+.hp-row-menu > div a:hover {
+  background: var(--surface-strong);
+}
+@media (min-width: 761px) {
+  .hp-list-page .hp-table-wrap {
+    overflow: visible;
+  }
+}
+.portal-home {
+  width: min(1080px, 100%);
+  margin: 0 auto;
+}
+.portal-home .portal-welcome h1 {
+  font-size: 26px;
+  font-weight: 400;
+}
+.hp-home-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 18px 0 14px;
+}
+.hp-home-tabs {
+  display: flex;
+  gap: 18px;
+}
+.hp-home-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 8px 0;
+  background: none;
+  color: var(--muted-strong);
+  font-size: 17px;
+  cursor: pointer;
+}
+.hp-home-tabs button[aria-selected='true'] {
+  border-color: var(--text);
+  color: var(--text);
+}
+.hp-home-list .portal-collection {
+  min-height: 0;
+  padding: 14px;
+  border-radius: 20px;
+}
+.hp-home-list .portal-collection ul {
+  margin: 0;
+}
+.hp-home-list .portal-collection-link {
+  justify-content: center;
+  margin-top: 12px;
+  color: var(--text);
+}
+/* En móvil cada fila del inventario es una tarjeta. */
+@media (max-width: 760px) {
+  .hp-inventory-table,
+  .hp-inventory-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .hp-inventory-table thead {
+    display: none;
+  }
+  .hp-inventory-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .hp-table-card .hp-inventory-table td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .hp-inventory-table td:first-child,
+  .hp-inventory-table td:last-child {
+    flex-basis: 100%;
+  }
+}

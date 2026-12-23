@@ -35,6 +35,16 @@ import { InstallProgress } from './install-progress';
 import { OpenClawGatewayToken } from './openclaw-gateway-token';
 import { ApplicationWorkspace, ApplicationReleases } from './application-workspace';
 import { ImageGrid, SystemTabs, SystemLogo } from './system-picker';
+import {
+  DdosEvents,
+  DnsManager,
+  DockerCredentials,
+  EmergencyMode,
+  Licenses,
+  MalwareScanner,
+  PostInstallScripts,
+  VpsSettingsList,
+} from './upcoming';
 import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
 import { ResourceLifecycle } from './resource-lifecycle';
@@ -86,18 +96,25 @@ const resourceGroups = [
   {
     title: 'Administrador de Docker',
     icon: Wrench,
-    sections: ['Docker Manager', 'Docker Catalog'],
+    sections: ['Docker Manager', 'Docker Credentials', 'Docker Catalog'],
   },
   {
     title: 'Ajustes',
     icon: Settings,
-    sections: ['Main Settings', 'IP Address', 'SSH Access'],
+    sections: [
+      'Main Settings',
+      'IP Address',
+      'Emergency Mode',
+      'SSH Access',
+      'Post-install Scripts',
+    ],
   },
   {
     title: 'Sistema operativo y software',
     icon: Monitor,
     sections: [
       'OS & Software',
+      'Licenses',
       'Application Settings',
       'Environment Variables',
       'Terminal',
@@ -109,7 +126,11 @@ const resourceGroups = [
     icon: History,
     sections: ['Backups & Snapshots', 'Monitoring', 'Activity'],
   },
-  { title: 'Seguridad', icon: ShieldCheck, sections: ['Security', 'Domains & TLS'] },
+  {
+    title: 'Seguridad',
+    icon: ShieldCheck,
+    sections: ['Malware Scanner', 'Security', 'DDoS Events', 'Domains & TLS'],
+  },
 ] as const satisfies readonly {
   title: string;
   icon: typeof Server;
@@ -134,7 +155,14 @@ const resourceLabels: Partial<Record<ResourceSection, string>> = {
   'OS & Software': 'Sistema operativo',
   'SSH Access': 'Claves SSH',
   'Docker Manager': 'Proyectos',
+  'Docker Credentials': 'Credenciales',
   'Docker Catalog': 'Catálogo',
+  'Emergency Mode': 'Modo de emergencia',
+  'Post-install Scripts': 'Scripts posteriores a la instalación',
+  Licenses: 'Licencias',
+  'Malware Scanner': 'Escáner de malware',
+  'DDoS Events': 'Eventos anti-DDoS',
+  'DNS Manager': 'Administrador de DNS',
   'Application Settings': 'Configuración de la aplicación',
   'Environment Variables': 'Variables y secretos',
   Terminal: 'Consola web',
@@ -829,7 +857,6 @@ function ResourceWorkspace({
   ]);
   const assignedAddress = assignedInstanceAddress(instanceItem, networkItem);
   const resourceError = isService ? service.error : instance.error;
-  const publishedDomain = publication?.fqdn;
   const productNameById: Record<string, string> = {
     hermes: 'Hermes Agent',
     openclaw: 'OpenClaw',
@@ -975,6 +1002,7 @@ function ResourceWorkspace({
                       return showSnapshots;
                     case 'Docker Manager':
                       return dockerCapabilityVisible;
+                    case 'Docker Credentials':
                     case 'Docker Catalog':
                       return dockerAvailable;
                     case 'Application Settings':
@@ -1052,7 +1080,17 @@ function ResourceWorkspace({
                 <SquareTerminal size={17} aria-hidden="true" /> API
                 <ArrowUpRight size={14} aria-hidden="true" />
               </a>
-              <Link to="/app/domains">
+              <Link
+                to="/app/resources/$kind/$resourceId"
+                params={{ kind, resourceId: id }}
+                search={{
+                  connection: connectionId,
+                  section: 'DNS Manager',
+                  service: serviceId || undefined,
+                }}
+                aria-current={section === 'DNS Manager' ? 'page' : undefined}
+                onClick={() => setMobileNavigationOpen(false)}
+              >
                 <Globe size={17} aria-hidden="true" /> Administrador de DNS
               </Link>
             </div>
@@ -1885,14 +1923,37 @@ function ResourceWorkspace({
                 {!maintenance.isPending && maintenanceCapabilities?.rootPassword !== true && (
                   <Availability reason="El cambio de contraseña root no está disponible para este VPS." />
                 )}
+                <VpsSettingsList hostname={instanceItem ? serverName(instanceItem) : undefined} />
               </>
             )}
-            {section === 'IP Address' && (
-              <IpAddressTable
-                assigned={assignedAddress}
-                observed={observedAddresses}
-                hostname={typeof publishedDomain === 'string' ? publishedDomain : undefined}
+            {section === 'Emergency Mode' && <EmergencyMode />}
+            {section === 'Post-install Scripts' && <PostInstallScripts />}
+            {section === 'Docker Credentials' && <DockerCredentials />}
+            {section === 'Licenses' && <Licenses />}
+            {section === 'Malware Scanner' && <MalwareScanner />}
+            {section === 'DDoS Events' && <DdosEvents />}
+            {section === 'DNS Manager' && (
+              <DnsManager
+                connectionId={connectionId}
+                domains={(isService && serviceItem ? [serviceItem] : relatedApplications).flatMap(
+                  (app) => {
+                    const domain = (app.configuration as Record<string, unknown> | undefined)
+                      ?.domain;
+                    return typeof app.service_id === 'string' && typeof domain === 'string'
+                      ? [
+                          {
+                            serviceId: app.service_id,
+                            domain,
+                            application: productTitle(app.application_id),
+                          },
+                        ]
+                      : [];
+                  },
+                )}
               />
+            )}
+            {section === 'IP Address' && (
+              <IpAddressTable assigned={assignedAddress} observed={observedAddresses} />
             )}
             {section === 'SSH Access' &&
               maintenanceConnectionAvailable &&

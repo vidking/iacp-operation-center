@@ -257,7 +257,8 @@ export function InstancePowerActions({
       setConfirmName('');
       if (!id) setPendingAction('');
       await queryClient.cancelQueries({ queryKey: ['instance-power', connectionId, instanceId] });
-      await Promise.all([
+      // Sin esperar: una recarga lenta no debe mantener la acción como «Enviando».
+      void Promise.all([
         queryClient.invalidateQueries({ queryKey: ['instance', connectionId, instanceId] }),
         queryClient.invalidateQueries({ queryKey: ['instances', connectionId] }),
         queryClient.invalidateQueries({ queryKey: ['operations', connectionId] }),

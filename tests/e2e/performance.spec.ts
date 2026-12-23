@@ -25,7 +25,7 @@ test('cambia de ruta al primer clic con upstream entre 100 ms y 10 s', async ({ 
     });
 
     await page.goto('/app/overview');
-    await expect(page.getByRole('heading', { name: 'Tu espacio cloud' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^¡Buen/ })).toBeVisible();
     const elapsed = await page.evaluate(() => {
       const link = document.querySelector('a[href="/app/instances"]');
       if (!(link instanceof HTMLElement)) throw new Error('VPS link is not available');

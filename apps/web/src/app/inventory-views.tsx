@@ -1,9 +1,20 @@
 /** Listados al estilo hPanel: VPS, aplicaciones y agentes. */
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ExternalLink, Plus, Search, Server } from 'lucide-react';
+import {
+  ArrowDownUp,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  ExternalLink,
+  Plus,
+  Search,
+  Server,
+} from 'lucide-react';
 import { LoadingState, LoginRequired } from './components';
 import { statusLabel } from './format';
+import { CopyValue } from './resource-management/hpanel-views';
+import type { ResourceSection } from './resource-management/sections';
 import { planTitle, productName, serverName } from './naming';
 import { ProductLogo } from './provisioning/catalog-components';
 import { useConnections, useImages, useInstances, useServiceInstances, useSession } from './query';
@@ -136,6 +147,126 @@ function Pager({
   );
 }
 
+type Column = { key: string; title: string; value?: (item: Item) => string };
+
+function InventoryTable({
+  label,
+  columns,
+  items,
+  row,
+}: {
+  label: string;
+  columns: Column[];
+  items: Item[];
+  row: (item: Item) => ReactNode;
+}) {
+  const [sort, setSort] = useState<{ key: string; descending: boolean }>();
+  const value = columns.find((column) => column.key === sort?.key)?.value;
+  const sorted = value
+    ? [...items].sort(
+        (a, b) =>
+          value(a).localeCompare(value(b), undefined, { numeric: true }) *
+          (sort?.descending ? -1 : 1),
+      )
+    : items;
+  return (
+    <div className="hp-card hp-table-card">
+      <div className="hp-table-wrap">
+        <table className="hp-table hp-inventory-table" aria-label={label}>
+          <thead>
+            <tr>
+              {columns.map((column) => {
+                const active = sort?.key === column.key;
+                return (
+                  <th
+                    key={column.key}
+                    scope="col"
+                    aria-sort={
+                      !column.value
+                        ? undefined
+                        : !active
+                          ? 'none'
+                          : sort.descending
+                            ? 'descending'
+                            : 'ascending'
+                    }
+                  >
+                    {column.value ? (
+                      <button
+                        type="button"
+                        className="hp-sort-button"
+                        onClick={() =>
+                          setSort({ key: column.key, descending: active && !sort.descending })
+                        }
+                      >
+                        {column.title} <ArrowDownUp size={14} aria-hidden="true" />
+                      </button>
+                    ) : (
+                      column.title
+                    )}
+                  </th>
+                );
+              })}
+              <th scope="col" aria-label="Acciones" />
+            </tr>
+          </thead>
+          <tbody>{sorted.map(row)}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function StateCell({ status }: { status: string }) {
+  const state = tone(status);
+  const Icon = state === 'ok' ? CircleCheck : state === 'bad' ? CircleX : CircleDashed;
+  return (
+    <span className="hp-state" data-tone={state}>
+      <Icon size={18} aria-hidden="true" />
+      {statusLabel(status)}
+    </span>
+  );
+}
+
+function RowActions({
+  kind,
+  id,
+  connectionId,
+  name,
+  section = 'Overview',
+  links,
+}: {
+  kind: 'instance' | 'service';
+  id: string;
+  connectionId: string;
+  name: string;
+  section?: ResourceSection;
+  links: [string, ResourceSection][];
+}) {
+  const target = (to: ResourceSection) => ({
+    to: '/app/resources/$kind/$resourceId' as const,
+    params: { kind, resourceId: id },
+    search: { connection: connectionId, section: to },
+  });
+  return (
+    <div className="hp-row-actions">
+      <Link className="hp-outline" {...target(section)}>
+        Administrar
+      </Link>
+      <details className="hp-row-menu">
+        <summary aria-label={`Más acciones para ${name}`}>⋮</summary>
+        <div>
+          {links.map(([title, to]) => (
+            <Link key={to} {...target(to)}>
+              {title}
+            </Link>
+          ))}
+        </div>
+      </details>
+    </div>
+  );
+}
+
 export function VpsListPage() {
   const source = useSource();
   const { connectionId } = source;
@@ -195,34 +326,57 @@ export function VpsListPage() {
       {!instances.isPending && !instances.isError && servers.length === 0 && (
         <p className="hp-list-empty">No hay servidores que mostrar.</p>
       )}
-      <ul className="hp-rows">
-        {servers.map((item) => {
-          const id = String(item.instance_id);
-          return (
-            <li key={id} aria-label={serverName(item)}>
-              <Server size={22} aria-hidden="true" />
-              <span className="hp-row-main">
-                <strong>{serverName(item)}</strong>
-                <small>
-                  {planTitle(item.plan_id)} · {imageName(item.image_id)}
-                </small>
-              </span>
-              <span className="hp-row-meta">{publicAddress(item) ?? 'Sin IP'}</span>
-              <span className="hp-chip" data-tone={tone(statusOf(item))}>
-                {statusLabel(statusOf(item))}
-              </span>
-              <Link
-                className="hp-row-action"
-                to="/app/resources/$kind/$resourceId"
-                params={{ kind: 'instance', resourceId: id }}
-                search={{ connection: connectionId!, section: 'Overview' }}
-              >
-                Administrar
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      {servers.length > 0 && (
+        <InventoryTable
+          label="Servidores"
+          columns={[
+            { key: 'name', title: 'Detalles', value: (item) => serverName(item) },
+            { key: 'ip', title: 'Dirección IP', value: (item) => publicAddress(item) ?? '' },
+            { key: 'status', title: 'Estado', value: (item) => statusLabel(statusOf(item)) },
+            { key: 'expires', title: 'Fecha de caducidad' },
+          ]}
+          items={servers}
+          row={(item) => {
+            const id = String(item.instance_id);
+            const address = publicAddress(item);
+            return (
+              <tr key={id} aria-label={serverName(item)}>
+                <td>
+                  <div className="hp-detail">
+                    <span className="hp-key-icon" aria-hidden="true">
+                      <Server size={20} />
+                    </span>
+                    <span>
+                      <strong>{serverName(item)}</strong>
+                      <small>
+                        {planTitle(item.plan_id)} · {imageName(item.image_id)}
+                      </small>
+                    </span>
+                  </div>
+                </td>
+                <td>{address ? <CopyValue value={address} label="la IP" /> : 'Sin IP'}</td>
+                <td>
+                  <StateCell status={statusOf(item)} />
+                </td>
+                <td>—</td>
+                <td>
+                  <RowActions
+                    kind="instance"
+                    id={id}
+                    connectionId={connectionId!}
+                    name={serverName(item)}
+                    links={[
+                      ['Sistema operativo', 'OS & Software'],
+                      ['Uso del servidor', 'Monitoring'],
+                      ['Ajustes', 'Main Settings'],
+                    ]}
+                  />
+                </td>
+              </tr>
+            );
+          }}
+        />
+      )}
       <Pager
         offset={offset}
         limit={limit}
@@ -265,39 +419,61 @@ export function AppsPage({ agentOnly = false }: { agentOnly?: boolean }) {
           {agentOnly ? 'Todavía no tienes agentes.' : 'Todavía no tienes aplicaciones.'}
         </p>
       )}
-      <ul className="hp-rows">
-        {apps.map((item) => {
-          const id = String(item.service_id);
-          const name = productName(item.application_id);
-          const { domain, url } = appAddress(item);
-          return (
-            <li key={id} aria-label={name}>
-              <ProductLogo productId={String(item.application_id)} label={name} />
-              <span className="hp-row-main">
-                <strong>{name}</strong>
-                <small>{domain ?? 'Sin dominio'}</small>
-              </span>
-              <span className="hp-row-meta" />
-              <span className="hp-chip" data-tone={tone(statusOf(item))}>
-                {statusLabel(statusOf(item))}
-              </span>
-              {url && (
-                <a className="hp-row-link" href={url} target="_blank" rel="noreferrer">
-                  Abrir app <ExternalLink size={13} aria-hidden="true" />
-                </a>
-              )}
-              <Link
-                className="hp-row-action"
-                to="/app/resources/$kind/$resourceId"
-                params={{ kind: 'service', resourceId: id }}
-                search={{ connection: connectionId!, section: 'Application Settings' }}
-              >
-                Administrar
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      {apps.length > 0 && (
+        <InventoryTable
+          label={agentOnly ? 'Agentes' : 'Aplicaciones'}
+          columns={[
+            { key: 'name', title: 'Detalles', value: (item) => productName(item.application_id) },
+            { key: 'status', title: 'Estado', value: (item) => statusLabel(statusOf(item)) },
+            { key: 'access', title: 'Acceso' },
+          ]}
+          items={apps}
+          row={(item) => {
+            const id = String(item.service_id);
+            const name = productName(item.application_id);
+            const { domain, url } = appAddress(item);
+            return (
+              <tr key={id} aria-label={name}>
+                <td>
+                  <div className="hp-detail">
+                    <ProductLogo productId={String(item.application_id)} label={name} />
+                    <span>
+                      <strong>{name}</strong>
+                      <small>{domain ?? 'Sin dominio'}</small>
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <StateCell status={statusOf(item)} />
+                </td>
+                <td>
+                  {url ? (
+                    <a className="hp-row-link" href={url} target="_blank" rel="noreferrer">
+                      Abrir app <ExternalLink size={13} aria-hidden="true" />
+                    </a>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+                <td>
+                  <RowActions
+                    kind="service"
+                    id={id}
+                    connectionId={connectionId!}
+                    name={name}
+                    section="Application Settings"
+                    links={[
+                      ['Resumen del servidor', 'Overview'],
+                      ['Dominios y TLS', 'Domains & TLS'],
+                      ['Registros', 'Logs'],
+                    ]}
+                  />
+                </td>
+              </tr>
+            );
+          }}
+        />
+      )}
       <Pager
         offset={offset}
         limit={100}

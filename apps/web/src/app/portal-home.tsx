@@ -14,11 +14,17 @@ function domainOf(item: Record<string, unknown>) {
   return typeof domain === 'string' && domain ? domain : undefined;
 }
 
+function greeting(hour = new Date().getHours()) {
+  if (hour >= 5 && hour < 12) return '¡Buenos días!';
+  return hour >= 12 && hour < 19 ? '¡Buenas tardes!' : '¡Buenas noches!';
+}
+
 export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = {}) {
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
   const [selected, setSelected] = useState('');
   const [offsets, setOffsets] = useState([0]);
+  const [tab, setTab] = useState('VPS');
   const sources = (connections.isError ? [] : (connections.data ?? [])).filter(
     (item) => item.active,
   );
@@ -44,7 +50,7 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
       ]
     : [
         {
-          title: 'Mis servidores',
+          title: 'VPS',
           icon: Server,
           items: servers,
           kind: 'instance',
@@ -52,7 +58,7 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
           failed: instances.isError,
         },
         {
-          title: 'Mis aplicaciones',
+          title: 'Aplicaciones',
           icon: Boxes,
           items: apps.filter((item) => !isAgent(item)),
           kind: 'service',
@@ -60,7 +66,7 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
           failed: services.isError,
         },
         {
-          title: 'Mis agentes IA',
+          title: 'Agentes IA',
           icon: Sparkles,
           items: apps.filter(isAgent),
           kind: 'service',
@@ -75,18 +81,13 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
     <div className="portal-home">
       <section className="portal-welcome">
         <div>
-          <h1>{domainsOnly ? 'Dominios' : 'Tu espacio cloud'}</h1>
+          <h1>{domainsOnly ? 'Dominios' : greeting()}</h1>
           <p>
             {domainsOnly
               ? 'Abre la configuración DNS y TLS de tus aplicaciones.'
               : 'Administra tus servidores, aplicaciones y agentes en un solo lugar.'}
           </p>
         </div>
-        {!domainsOnly && (
-          <Link className="portal-primary" to="/app/marketplace">
-            <Plus size={18} /> Explorar catálogo
-          </Link>
-        )}
       </section>
       {sources.length > 1 && (
         <label className="portal-source">
@@ -131,69 +132,95 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
       {connectionId && ((instances.isLoading && !domainsOnly) || services.isLoading) && (
         <LoadingState label="Consultando tus recursos…" />
       )}
-      <div className="portal-home-grid">
-        {groups.map(({ title, icon: Icon, items, kind, destination, failed }) => (
-          <section key={title} className="portal-collection">
-            <header>
-              <span className="portal-collection-icon">
-                <Icon size={23} />
-              </span>
-              <h2>{title}</h2>
-            </header>
-            {failed ? (
-              <p role="alert">No se pudo cargar este inventario.</p>
-            ) : items.length === 0 ? (
-              <p>
-                {connectionId
-                  ? 'Todavía no tienes recursos.'
-                  : 'Añade una conexión para ver tus recursos.'}
-              </p>
-            ) : (
-              <ul>
-                {items.slice(0, domainsOnly ? 100 : 4).map((item) => {
-                  const id = kind === 'instance' ? item.instance_id : item.service_id;
-                  if (typeof id !== 'string' || !connectionId) return null;
-                  const label = domainsOnly
-                    ? domainOf(item)
-                    : kind === 'instance'
-                      ? serverName(item)
-                      : productName(item.application_id);
-                  return (
-                    <li key={id}>
-                      <Link
-                        to="/app/resources/$kind/$resourceId"
-                        params={{ kind, resourceId: id }}
-                        search={{
-                          connection: connectionId,
-                          section: domainsOnly ? 'Domains & TLS' : 'Overview',
-                        }}
-                      >
-                        <ProductLogo
-                          productId={String(item.application_id ?? 'kvm')}
-                          label={String(label)}
-                        />
-                        <span>
-                          <strong>{label}</strong>
-                          <small>
-                            {statusLabel(item.normalized_status ?? item.status)}
-                            {!domainsOnly && domainOf(item) ? ' · ' + domainOf(item) : ''}
-                            {!domainsOnly && kind === 'instance' && typeof item.plan_id === 'string'
-                              ? ' · ' + planTitle(item.plan_id)
-                              : ''}
-                          </small>
-                        </span>
-                        <ArrowRight size={17} />
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            <Link className="portal-collection-link" to={destination}>
-              Ver inventario <ArrowRight size={16} />
-            </Link>
-          </section>
-        ))}
+      {!domainsOnly && (
+        <div className="hp-home-bar">
+          <div className="hp-home-tabs" role="tablist" aria-label="Tus servicios">
+            {groups.map(({ title }) => (
+              <button
+                key={title}
+                type="button"
+                role="tab"
+                aria-selected={tab === title}
+                onClick={() => setTab(title)}
+              >
+                {title}
+              </button>
+            ))}
+          </div>
+          <Link className="hp-compose-button" to="/app/marketplace">
+            <Plus size={16} aria-hidden="true" /> Agregar servicios
+          </Link>
+        </div>
+      )}
+      <div className="hp-home-list">
+        {groups
+          .filter(({ title }) => domainsOnly || title === tab)
+          .map(({ title, icon: Icon, items, kind, destination, failed }) => (
+            <section key={title} className="portal-collection">
+              {domainsOnly && (
+                <header>
+                  <span className="portal-collection-icon">
+                    <Icon size={23} />
+                  </span>
+                  <h2>{title}</h2>
+                </header>
+              )}
+              {failed ? (
+                <p role="alert">No se pudo cargar este inventario.</p>
+              ) : items.length === 0 ? (
+                <p>
+                  {connectionId
+                    ? 'Todavía no tienes recursos.'
+                    : 'Añade una conexión para ver tus recursos.'}
+                </p>
+              ) : (
+                <ul>
+                  {items.slice(0, domainsOnly ? 100 : 4).map((item) => {
+                    const id = kind === 'instance' ? item.instance_id : item.service_id;
+                    if (typeof id !== 'string' || !connectionId) return null;
+                    const label = domainsOnly
+                      ? domainOf(item)
+                      : kind === 'instance'
+                        ? serverName(item)
+                        : productName(item.application_id);
+                    return (
+                      <li key={id}>
+                        <Link
+                          to="/app/resources/$kind/$resourceId"
+                          params={{ kind, resourceId: id }}
+                          search={{
+                            connection: connectionId,
+                            section: domainsOnly ? 'Domains & TLS' : 'Overview',
+                          }}
+                        >
+                          <ProductLogo
+                            productId={String(item.application_id ?? 'kvm')}
+                            label={String(label)}
+                          />
+                          <span>
+                            <strong>{label}</strong>
+                            <small>
+                              {statusLabel(item.normalized_status ?? item.status)}
+                              {!domainsOnly && domainOf(item) ? ' · ' + domainOf(item) : ''}
+                              {!domainsOnly &&
+                              kind === 'instance' &&
+                              typeof item.plan_id === 'string'
+                                ? ' · ' + planTitle(item.plan_id)
+                                : ''}
+                            </small>
+                          </span>
+                          <span className="hp-outline">Administrar</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <Link className="portal-collection-link" to={destination}>
+                {domainsOnly ? 'Ver aplicaciones' : `Ir a ${title}`} <ArrowRight size={16} />
+              </Link>
+            </section>
+          ))}
       </div>
       {domainsOnly && connectionId && (offsets.length > 1 || typeof next === 'number') && (
         <nav className="portal-domain-pagination" aria-label="Páginas de dominios">

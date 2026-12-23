@@ -8,16 +8,16 @@ La columna LIVE indica prueba física desde IACoC contra DEV; "no" significa sin
 
 | Módulo | Estado | Diferencias frente a hPanel | LIVE |
 |---|---|---|---|
-| Inicio | Parcial | Composición propia de tres tarjetas | no |
+| Inicio | Parcial | Saludo, pestañas y lista; sin bloques de negocio ni recomendaciones | no |
 | Inventario VPS | Hecho | Sin columnas de ubicación ni vencimiento (no publicadas) | lectura |
 | Aplicaciones y agentes | Hecho | — | lectura |
 | Resumen del servidor | Hecho | Sin facturación, renovación ni ubicación | lectura |
 | Consola web | Hecho | — | host y contenedor, kvm-4 (RC31) |
-| Ajustes principales | Parcial | Contraseña root hecha; el resto no tiene contrato y no se muestra | no |
+| Ajustes principales | Parcial | Contraseña root hecha; los otros cinco ajustes se muestran sin contrato | no |
 | Claves SSH | Hecho | — | no |
 | Dirección IP | Parcial | PTR sin contrato | no |
-| Modo de emergencia | Sin interfaz | IACP publica consola `recovery`; falta la pantalla | no |
-| Scripts posteriores a la instalación | Sin contrato | Fuera del alcance de IACP | — |
+| Modo de emergencia | Sin contrato | Pantalla sin operación; la consola `recovery` (VNC) sigue sin interfaz | no |
+| Scripts, credenciales de Docker, licencias, malware, anti-DDoS | Sin contrato | Pantallas sin operación | — |
 | Sistema operativo y software | Parcial | Rejilla y buscador; catálogo limitado al propio | no |
 | Administrador de Docker | Parcial | Proyectos, contenedores, Compose visual/YAML, entorno, registros, historial y terminal; efecto real de un cambio sin verificar | terminal de contenedor |
 | Restauración de Compose | Parcial | Sin verificar el resultado en una KVM | no |

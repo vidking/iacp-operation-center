@@ -69,7 +69,7 @@ test.beforeEach(async ({ page }) => {
 
 test('cambia de sección al primer clic aunque el upstream sea lento', async ({ page }) => {
   await page.goto('/app/overview');
-  await expect(page.getByRole('heading', { name: 'Tu espacio cloud' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^¡Buen/ })).toBeVisible();
   if (await page.getByRole('button', { name: 'Abrir navegación' }).isVisible()) {
     await page.getByRole('button', { name: 'Abrir navegación' }).click();
   }
@@ -175,7 +175,9 @@ test('captura el shell responsive con datos de prueba identificados', async ({
     'href',
     /resources\/instance\/portal-server-fixture/,
   );
+  await page.getByRole('tab', { name: 'Aplicaciones' }).click();
   await expect(page.getByRole('link', { name: /n8n/ })).toBeVisible();
+  await page.getByRole('tab', { name: 'Agentes IA' }).click();
   await expect(page.getByRole('link', { name: /OpenClaw/ })).toBeVisible();
   await expect(
     page.getByRole('navigation', { name: 'Navegación principal' }).getByText('Operations'),
@@ -2306,7 +2308,7 @@ test('lista los VPS con nombre canónico y abre su administración', async ({ pa
     }),
   );
   await page.goto('/app/instances');
-  const row = page.getByRole('listitem', { name: 'srv40007' });
+  const row = page.getByRole('row', { name: 'srv40007' });
   await expect(row).toContainText('KVM 4');
   await expect(row).toContainText('192.0.2.10');
   await expect(page.getByText('nombre-interno')).toHaveCount(0);

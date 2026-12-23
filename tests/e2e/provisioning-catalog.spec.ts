@@ -1371,10 +1371,10 @@ test('Nextcloud, n8n, OpenClaw, AI management use the shared catalog experience'
   });
   await page.goto('/app/agents');
   await expect(page.getByRole('heading', { name: 'Agentes IA' })).toBeVisible();
-  await expect(page.getByRole('listitem', { name: 'Hermes Agent' })).toBeVisible();
+  await expect(page.getByRole('row', { name: 'Hermes Agent' })).toBeVisible();
   await screenshot(page, 'ai-agent-management-inventory.png');
   await page
-    .getByRole('listitem', { name: 'Hermes Agent' })
+    .getByRole('row', { name: 'Hermes Agent' })
     .getByRole('link', { name: 'Administrar' })
     .click();
   await expect(page).toHaveURL(/\/app\/resources\/service\/service-hermes-fixture/);
