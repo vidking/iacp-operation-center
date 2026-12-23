@@ -2832,7 +2832,7 @@ function ResourceWorkspace({
                     : undefined
                 }
               >
-                <summary>Detalles de la operación</summary>
+                <summary>Última operación</summary>
                 <strong>
                   {operationItem?.action === 'docker_apply'
                     ? 'Operación Docker: aplicar configuración'
@@ -2861,7 +2861,7 @@ function ResourceWorkspace({
                 )}
                 {operationItem?.error ? <p>{String(operationItem.error)}</p> : null}
                 <details className="resource-technical-details">
-                  <summary>Detalles de la operación</summary>
+                  <summary>Identificador y fecha</summary>
                   <small>
                     {operationId} ·{' '}
                     {formatRemoteDate(operationItem?.finished_at ?? operationItem?.created_at)}

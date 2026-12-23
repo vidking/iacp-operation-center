@@ -1122,7 +1122,7 @@ function ProjectWorkspace({
                 </span>
               )}
               {applied ? (
-                <span role="status">Cambios de Compose aplicados {revision}.</span>
+                <span role="status">Cambios aplicados. Revisión {revision}.</span>
               ) : (
                 notice && <span role="status">{notice}</span>
               )}

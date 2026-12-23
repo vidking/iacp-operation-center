@@ -582,25 +582,25 @@ function disconnectedCapabilities(): Capability[] {
       name: 'instances',
       available: false,
       source: 'not-published',
-      reason: 'No existe una conexión IACP seleccionada.',
+      reason: 'No existe una conexión seleccionada.',
     },
     {
       name: 'operations',
       available: false,
       source: 'not-published',
-      reason: 'No existe una conexión IACP seleccionada.',
+      reason: 'No existe una conexión seleccionada.',
     },
     {
       name: 'events',
       available: false,
       source: 'not-published',
-      reason: 'No existe una conexión IACP seleccionada.',
+      reason: 'No existe una conexión seleccionada.',
     },
     {
       name: 'provisioning',
       available: false,
       source: 'not-published',
-      reason: 'La capacidad depende del OpenAPI y permisos publicados por IACP.',
+      reason: 'La capacidad depende del OpenAPI y permisos publicados por la plataforma.',
     },
   ];
 }
@@ -702,10 +702,10 @@ function remoteError(reply: FastifyReply, request: FastifyRequest, cause: unknow
       typeof detail === 'string' && detail.length <= 512
         ? detail
         : Array.isArray(body?.detail)
-          ? 'IACP rechazó los campos de la solicitud. Revisa los datos y el catálogo de esta fuente.'
+          ? 'La plataforma rechazó los campos de la solicitud. Revisa los datos y el catálogo de esta fuente.'
           : body?.detail && typeof body.detail === 'object'
             ? JSON.stringify(redactDetail(body.detail)).slice(0, 800)
-            : 'IACP rechazó la solicitud.';
+            : 'La plataforma rechazó la solicitud.';
     return error(
       reply,
       cause.status >= 400 && cause.status < 500 ? cause.status : 502,
@@ -714,7 +714,7 @@ function remoteError(reply: FastifyReply, request: FastifyRequest, cause: unknow
       request,
     );
   }
-  const message = cause instanceof Error ? cause.message : 'La operación IACP falló.';
+  const message = cause instanceof Error ? cause.message : 'La operación falló.';
   return error(reply, 502, 'IACP_UNAVAILABLE', message, request);
 }
 
@@ -1086,8 +1086,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       incidents: null,
       lastEvidenceAt: active?.evidenceAt ?? null,
       message: active
-        ? 'La conexión está activa; la evidencia restante depende de lo que IACP publique.'
-        : 'Sin conexión IACP autorizada. El arranque desconectado no inventa datos.',
+        ? 'La conexión está activa; la evidencia restante depende de lo que la plataforma publique.'
+        : 'Sin conexión autorizada. El arranque desconectado no inventa datos.',
     });
   });
 
@@ -2169,7 +2169,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
           reply,
           502,
           'CONSOLE_SESSION_INVALID_EVIDENCE',
-          'IACP no publicó una vigencia válida para la sesión.',
+          'La plataforma no informó una vigencia válida para la sesión.',
           request,
         );
       const { ticket, ...session } = item;
@@ -3159,7 +3159,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         reply,
         400,
         'INVALID_REQUEST',
-        'La autorización no cumple el contrato IACP.',
+        'La autorización no cumple el formato esperado.',
         request,
       );
     const { connectionId } = query.data;
@@ -3718,7 +3718,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
             reply,
             400,
             'CREDENTIAL_RECEIPT_REQUIRED',
-            'La entrega requiere el recibo de credenciales emitido por IACP y una clave idempotente.',
+            'La entrega requiere el recibo de credenciales emitido por la plataforma y una clave idempotente.',
             request,
           );
         if (action === 'delete' && !instanceDeleteRequestSchema.safeParse(request.body).success)
@@ -3857,7 +3857,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       evidence: publishedEvidence(
         items.length,
         hasPublished ? 'published' : 'local-intent',
-        hasPublished ? null : 'Solicitud local registrada; IACP aún no publicó su estado.',
+        hasPublished ? null : 'Solicitud local registrada; aún no hay su estado.',
       ),
     });
   });
@@ -3899,7 +3899,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         available: true,
         count: items.length,
         reason:
-          'Registro local de campañas enviadas desde IACoC; IACP no publica una ruta de colección.',
+          'Registro local de campañas enviadas desde IACoC; La plataforma no ofrece una ruta de colección.',
       },
     });
   });
@@ -3916,7 +3916,13 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       (request.params as { runId: string }).runId,
     );
     if (!parsedRunId.success)
-      return error(reply, 400, 'INVALID_RUN_ID', 'El run_id no cumple el contrato IACP.', request);
+      return error(
+        reply,
+        400,
+        'INVALID_RUN_ID',
+        'El run_id no cumple el formato esperado.',
+        request,
+      );
     try {
       const result = await getTestCampaign(database, config, connectionId, parsedRunId.data);
       const tracked = updateTestCampaignTrack(database, {
@@ -3951,7 +3957,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         reply,
         400,
         'INVALID_REQUEST',
-        'La campaña de prueba no cumple el contrato publicado por IACP.',
+        'La campaña de prueba no cumple el formato esperado.',
         request,
       );
     const connectionId = connectionIdFromQuery(request);
@@ -4023,14 +4029,20 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       (request.params as { runId: string }).runId,
     );
     if (!parsedRunId.success)
-      return error(reply, 400, 'INVALID_RUN_ID', 'El run_id no cumple el contrato IACP.', request);
+      return error(
+        reply,
+        400,
+        'INVALID_RUN_ID',
+        'El run_id no cumple el formato esperado.',
+        request,
+      );
     const tracked = getTestCampaignTrack(database, connectionId, parsedRunId.data);
     if (!tracked || tracked.submissionStatus !== 'accepted')
       return error(
         reply,
         409,
         'TEST_CAMPAIGN_UNCONFIRMED',
-        'Lee primero una campaña IACP confirmada desde este conector.',
+        'Lee primero una campaña confirmada desde este conector.',
         request,
       );
     try {
@@ -4077,14 +4089,20 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       (request.params as { runId: string }).runId,
     );
     if (!parsedRunId.success)
-      return error(reply, 400, 'INVALID_RUN_ID', 'El run_id no cumple el contrato IACP.', request);
+      return error(
+        reply,
+        400,
+        'INVALID_RUN_ID',
+        'El run_id no cumple el formato esperado.',
+        request,
+      );
     const parsedBody = finishTestCampaignRequestSchema.safeParse(request.body);
     if (!parsedBody.success)
       return error(
         reply,
         400,
         'INVALID_REQUEST',
-        'El resultado final no cumple el contrato publicado por IACP.',
+        'El resultado final no cumple el formato esperado.',
         request,
       );
     const tracked = getTestCampaignTrack(database, connectionId, parsedRunId.data);
@@ -4093,7 +4111,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         reply,
         409,
         'TEST_CAMPAIGN_UNCONFIRMED',
-        'Lee primero una campaña IACP confirmada desde este conector.',
+        'Lee primero una campaña confirmada desde este conector.',
         request,
       );
     try {
@@ -4487,7 +4505,8 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         signal: abort.signal,
       });
       destroyRemote = upstream.destroy;
-      if (!upstream.response.body) throw new Error('IACP no abrió el cuerpo del flujo de eventos.');
+      if (!upstream.response.body)
+        throw new Error('La plataforma no abrió el cuerpo del flujo de eventos.');
       readable = Readable.fromWeb(upstream.response.body as WebReadableStream<Uint8Array>);
       reply.hijack();
       reply.raw.writeHead(200, {

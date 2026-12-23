@@ -704,7 +704,11 @@ for (const ownerDefault of [false, true]) {
       await expect(page.getByLabel('Modalidad de administración')).toHaveValue('');
       await expect(page.getByTestId('deploy-button')).toBeDisabled();
       await page.getByLabel('Modalidad de administración').selectOption('self_managed');
-      await expect(page.getByText(/Tú administras la aplicación\. No podremos gestionar Docker, variables, secretos ni registros dentro del servidor\. No se puede volver a la administración por Cyberfuel\./)).toBeVisible();
+      await expect(
+        page.getByText(
+          /Tú administras la aplicación\. No podremos gestionar Docker, variables, secretos ni registros dentro del servidor\. No se puede volver a la administración por Cyberfuel\./,
+        ),
+      ).toBeVisible();
       await page.getByLabel('Modalidad de administración').selectOption('managed');
       const scopePicker = page.getByTestId('management-scope-picker');
       await expect(scopePicker.getByRole('checkbox')).toHaveCount(3);
@@ -1223,7 +1227,11 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await expect(page.locator('.agent-model-picker select')).toHaveValue('');
   await secret.fill('k');
   await validate.click();
-  await expect(page.getByText(/No se pudo verificar la lista\. Las recomendaciones no garantizan acceso a tu cuenta\./)).toBeVisible();
+  await expect(
+    page.getByText(
+      /No se pudo verificar la lista\. Las recomendaciones no garantizan acceso a tu cuenta\./,
+    ),
+  ).toBeVisible();
   await expect(page.getByRole('option', { name: 'gemini-fixture', exact: true })).toHaveCount(1);
   await expect(
     page.getByRole('option', { name: 'unverified-account-model', exact: true }),

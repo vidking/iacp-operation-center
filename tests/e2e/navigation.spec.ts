@@ -479,13 +479,11 @@ test('muestra una sola confirmación y no reinicia el alcance pendiente', async 
 
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Confirmar y conectar' }).click();
-  await expect(
-    page.getByText('Alcance confirmado. La conexión quedó activa'),
-  ).toBeVisible();
+  await expect(page.getByText('Alcance confirmado. La conexión quedó activa')).toBeVisible();
   expect(activationBody).toEqual({ action: 'activate', confirmSingleTenant: true });
   const discovery = page.getByRole('region', { name: 'Recursos disponibles' });
   await expect(discovery.getByText('Ambientes: lab')).toBeVisible();
-  await expect(discovery.getByText('Planes publicados: 1')).toBeVisible();
+  await expect(discovery.getByText('Planes disponibles: 1')).toBeVisible();
 });
 
 test('abre el workspace contextual desde el inventario de aplicaciones', async ({
@@ -642,7 +640,9 @@ test('bloquea energía y eliminación mientras IACP publica una operación activ
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Más acciones de energía' }).click();
   await dialog.getByRole('group', { name: 'Encender no disponible' }).focus();
-  await expect(dialog.getByText(/Hay una operación en curso o las acciones están restringidas\./).first()).toBeVisible();
+  await expect(
+    dialog.getByText(/Hay una operación en curso o las acciones están restringidas\./).first(),
+  ).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Apagar', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Reiniciar', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Eliminar VPS', exact: true })).toBeDisabled();
@@ -1134,9 +1134,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.screenshot({ path: testInfo.outputPath('compose-logs-fixture.png') });
   await page.getByRole('tab', { name: 'Editor visual' }).click();
   await page.getByText('Variables y secretos del proyecto', { exact: true }).click();
-  await expect(page.getByRole('table', { name: 'Variables' })).toContainText(
-    '••••••••',
-  );
+  await expect(page.getByRole('table', { name: 'Variables' })).toContainText('••••••••');
   const environment = page.getByRole('region', { name: 'Entorno del proyecto' });
   await expect(environment.getByRole('checkbox')).toHaveCount(0);
   await environment.getByRole('button', { name: 'Agregar variable', exact: true }).click();
@@ -1166,9 +1164,11 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     page.getByText('Operación Docker: aplicar configuración · Completada'),
   ).toBeVisible();
   publishedRevision = projectRevision;
-  await page.getByRole('button', { name: 'Actualizar' }).click();
+  await page.getByRole('button', { name: 'Actualizar', exact: true }).first().click();
   await expect(page.getByText(/Revisión aplicada 3/)).toBeVisible();
-  await expect(page.getByText(/El proyecto cambió\. Descarta el borrador y vuelve a consultar\./)).toBeVisible();
+  await expect(
+    page.getByText(/El proyecto cambió\. Descarta el borrador y vuelve a consultar\./),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Validar Compose', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Implementar', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Cancelar cambios' }).click();
@@ -1181,11 +1181,13 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.getByRole('button', { name: 'Validar Compose', exact: true }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Implementar', exact: true }).click();
-  await expect(page.getByText(/Solicitud aceptada\. Los contenedores se actualizarán en breve\./)).toBeVisible();
-  await expect(page.getByText('IACP confirmó la revisión Compose 4.')).toHaveCount(0);
+  await expect(
+    page.getByText(/Solicitud aceptada\. Los contenedores se actualizarán en breve\./),
+  ).toBeVisible();
+  await expect(page.getByText('Cambios aplicados. Revisión 4.')).toHaveCount(0);
   publishedRevision = 4;
-  await page.getByRole('button', { name: 'Actualizar' }).click();
-  await expect(page.getByText('IACP confirmó la revisión Compose 4.')).toBeVisible();
+  await page.getByRole('button', { name: 'Actualizar', exact: true }).first().click();
+  await expect(page.getByText('Cambios aplicados. Revisión 4.')).toBeVisible();
   await page.getByRole('button', { name: 'Cancelar cambios' }).click();
   await page.getByRole('button', { name: '← Proyectos' }).click();
   await page.getByRole('button', { name: 'Actualizar inventario' }).click();
@@ -1246,7 +1248,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
       await page.getByRole('button', { name: 'Activar alias', exact: true }).click();
       const operationId = page.getByText('fixture-domain-operation', { exact: false });
       await expect(operationId).toBeHidden();
-      await page.getByText('Detalles de la operación', { exact: true }).click();
+      await page.getByText('Identificador y fecha', { exact: true }).click();
       await expect(operationId).toBeVisible();
     }
     if (section === 'Logs') {
@@ -1278,9 +1280,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await nav.getByRole('link', { name: 'Firewall' }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Traspasar administración al propietario' }).click();
-  await expect(
-    page.getByText('Ahora administras este servicio.'),
-  ).toBeVisible();
+  await expect(page.getByText('Ahora administras este servicio.')).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Proyectos', exact: true })).toHaveCount(0);
   await page.goto(
     '/app/resources/service/qa-resource?connection=' + connection.id + '&section=Docker%20Manager',
@@ -1486,7 +1486,11 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(
     page.locator('.resource-facts').filter({ hasText: 'Infraestructura' }).first(),
   ).toBeVisible();
-  await expect(page.getByText(/Tú administras este servidor: Docker, variables y registros se gestionan desde dentro\./i)).toBeVisible();
+  await expect(
+    page.getByText(
+      /Tú administras este servidor: Docker, variables y registros se gestionan desde dentro\./i,
+    ),
+  ).toBeVisible();
 
   await expandResourceGroup('Ajustes');
   await openContextNav(page);
@@ -1534,9 +1538,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(remove).toBeEnabled();
   await remove.click();
   const deleteDialog = page.getByRole('dialog', { name: 'Eliminar VPS y aplicaciones' });
-  await expect(deleteDialog).toContainText(
-    'Se eliminan el VPS y sus aplicaciones.',
-  );
+  await expect(deleteDialog).toContainText('Se eliminan el VPS y sus aplicaciones.');
   await expect(
     deleteDialog.getByRole('list', { name: 'Aplicaciones que se eliminarán' }),
   ).toContainText('Hermes Agent');
@@ -1923,7 +1925,9 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect(snapshots.getByRole('button', { name: 'Eliminar snapshot' })).toBeEnabled();
   page.once('dialog', (dialog) => dialog.accept());
   await snapshots.getByRole('button', { name: 'Eliminar snapshot' }).click();
-  await expect(snapshots.getByText('No tienes snapshots de este VPS.', { exact: false })).toBeVisible();
+  await expect(
+    snapshots.getByText('No tienes snapshots de este VPS.', { exact: false }),
+  ).toBeVisible();
   await openContextNav(page);
   await page.getByRole('link', { name: 'Snapshots y respaldos' }).click();
   await expect(page.getByRole('region', { name: 'Copias de seguridad' })).toContainText(
@@ -2082,13 +2086,11 @@ test('administra Docker de una KVM mediante su propio contrato DEV', async ({ pa
   );
   await expect(page.getByRole('heading', { name: 'Proyectos de Docker' })).toBeVisible();
   await expect(
-    page.getByText(
-      'Todavía no tienes proyectos Docker en este servidor.',
-    ),
+    page.getByText('Todavía no tienes proyectos Docker en este servidor.'),
   ).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Instalar Docker' }).click();
-  await page.getByText('Detalles de la operación', { exact: true }).click();
+  await page.getByText('Última operación', { exact: true }).click();
   await expect(page.getByText('Completada', { exact: false }).first()).toBeVisible();
   expect(dockerActions).toEqual(['inventory', 'install']);
   await page.screenshot({

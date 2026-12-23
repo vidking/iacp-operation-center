@@ -215,7 +215,7 @@ function listFromBody(body: unknown, keys: string[]): unknown[] {
       if (Array.isArray(value)) return value;
     }
   }
-  throw new UpstreamPolicyError('IACP no devolvió la colección esperada.');
+  throw new UpstreamPolicyError('La plataforma no devolvió la colección esperada.');
 }
 
 function publishedStatus(value: unknown): string {
@@ -406,7 +406,7 @@ export async function listEnvironments(
   const body = await fetchIacp(config, connection.endpoint, '/v1/environments', bearer);
   const catalog = recordValue(body);
   if (!catalog || !Array.isArray(catalog.environments))
-    throw new UpstreamPolicyError('IACP no devolvió el catálogo de entornos esperado.');
+    throw new UpstreamPolicyError('La plataforma no devolvió el catálogo de entornos esperado.');
   return withoutRemoteSecrets(catalog) as {
     default_environment: string;
     environments: Record<string, unknown>[];
@@ -430,7 +430,9 @@ export async function listApplications(
   const body = await fetchIacp(config, connection.endpoint, '/v1/provisioning-catalog', bearer);
   const catalog = recordValue(body);
   if (!catalog || !Array.isArray(catalog.applications))
-    throw new UpstreamPolicyError('IACP no devolvió el catálogo de aprovisionamiento esperado.');
+    throw new UpstreamPolicyError(
+      'La plataforma no devolvió el catálogo de aprovisionamiento esperado.',
+    );
   return sanitizeProvisioningCatalog(catalog) as {
     version: number;
     applications: Record<string, unknown>[];
@@ -447,7 +449,7 @@ export async function getApiExplorerDocument(
     await fetchIacp(config, connection.endpoint, '/openapi.json', bearer),
   );
   if (!document || !recordValue(document.paths))
-    throw new UpstreamPolicyError('IACP no devolvió un documento OpenAPI válido.');
+    throw new UpstreamPolicyError('La plataforma no devolvió un documento OpenAPI válido.');
   const safe = sanitizeOpenApiDocument(document) as Record<string, unknown>;
   for (const [path, item] of Object.entries(recordValue(safe.paths) ?? {})) {
     const read = recordValue(recordValue(item)?.get);
@@ -518,7 +520,9 @@ export async function executeApiExplorerRead(
     encodeURIComponent(input.pathParams[name] ?? ''),
   );
   if (!isExplorerReadablePath(remotePath))
-    throw new UpstreamPolicyError('La ruta no pertenece a las lecturas permitidas de IACP.');
+    throw new UpstreamPolicyError(
+      'La ruta no pertenece a las lecturas permitidas de la plataforma.',
+    );
   const query = new URLSearchParams(input.queryParams).toString();
   const { connection, bearer } = connectionTarget(database, config, input.connectionId);
   const startedAt = Date.now();
@@ -670,15 +674,14 @@ export function readPilotCaCertificate(pem: string) {
     pem.length > 65536 ||
     !/^-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\s*$/u.test(pem)
   )
-    throw new UpstreamPolicyError('IACP no devolvió un certificado CA público válido.');
+    throw new UpstreamPolicyError('La plataforma no devolvió un certificado CA público válido.');
   let certificate: X509Certificate;
   try {
     certificate = new X509Certificate(pem);
   } catch {
-    throw new UpstreamPolicyError('IACP no devolvió un certificado CA público válido.');
+    throw new UpstreamPolicyError('La plataforma no devolvió un certificado CA público válido.');
   }
-  if (!certificate.ca)
-    throw new UpstreamPolicyError('El certificado publicado por IACP no es una CA.');
+  if (!certificate.ca) throw new UpstreamPolicyError('El certificado no es una CA.');
   return { pem: certificate.toString(), fingerprint: certificate.fingerprint256 };
 }
 
@@ -702,7 +705,9 @@ export async function listServiceWorkers(
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   const body = await fetchIacp(config, connection.endpoint, '/v1/service-workers', bearer);
   if (!body || typeof body !== 'object' || Array.isArray(body))
-    throw new UpstreamPolicyError('IACP no devolvió una lista de workers de aplicaciones válida.');
+    throw new UpstreamPolicyError(
+      'La plataforma no devolvió una lista de workers de aplicaciones válida.',
+    );
   const value = body as Record<string, unknown>;
   return withoutRemoteSecrets({
     ...value,
@@ -845,7 +850,7 @@ export async function createServiceInstance(
   );
   if (!publishedApplicationImages(application).includes(input.instance.image_id)) {
     throw new ApplicationProvisioningUnavailable(
-      'IACP no publica esta aplicación habilitada para la imagen elegida.',
+      'La plataforma no ofrece esta aplicación habilitada para la imagen elegida.',
     );
   }
   const requestedModel = input.configuration.agent_bootstrap?.model;
@@ -863,7 +868,7 @@ export async function createServiceInstance(
       })
     )
       throw new ApplicationProvisioningUnavailable(
-        'IACP no publica el proveedor y modo de autenticación solicitados.',
+        'La plataforma no ofrece el proveedor y modo de autenticación solicitados.',
       );
   }
   const submitted = [
@@ -1030,7 +1035,7 @@ async function domainRequest(
 
 function domainResponse<T>(parsed: { success: true; data: T } | { success: false }): T {
   if (!parsed.success)
-    throw new UpstreamPolicyError('IACP no devolvió un resultado de dominio reconocible.');
+    throw new UpstreamPolicyError('La plataforma no devolvió un resultado de dominio reconocible.');
   return parsed.data;
 }
 
@@ -1118,7 +1123,7 @@ export async function createOwnerDelegation(
     offered.action !== input.action
   )
     throw new UpstreamPolicyError(
-      'IACP devolvió una autorización que no coincide con la intención.',
+      'La plataforma devolvió una autorización que no coincide con la intención.',
     );
   return { status: response.status, result: offered };
 }
@@ -1175,7 +1180,7 @@ export async function mutateDomain(
       offered.action !== input.offer.action
     )
       throw new UpstreamPolicyError(
-        'IACP devolvió una concesión de dominio que no coincide con la intención.',
+        'La plataforma devolvió una concesión de dominio que no coincide con la intención.',
       );
     return { ...response, result: offered };
   }
@@ -1218,7 +1223,7 @@ export async function mutateDomain(
       : await send(resource, 'DELETE');
   const result = domainResponse(domainStatusSchema.safeParse(response.result));
   if (result.domain_id !== input.domainId)
-    throw new UpstreamPolicyError('IACP devolvió un estado para otro dominio.');
+    throw new UpstreamPolicyError('La plataforma devolvió un estado para otro dominio.');
   return { ...response, result };
 }
 
@@ -1232,7 +1237,7 @@ export async function mutateServiceJob(
 ) {
   const job = await getServiceResource(database, config, connectionId, 'service-jobs', jobId);
   if (typeof job.service_id !== 'string' || !job.service_id) {
-    throw new UpstreamPolicyError('IACP no publicó el servicio asociado al trabajo.');
+    throw new UpstreamPolicyError('La plataforma no informó el servicio asociado al trabajo.');
   }
   await requireOperableService(database, config, connectionId, job.service_id);
   return serviceMutation(
@@ -1269,7 +1274,7 @@ export async function mutateServiceInstance(
       (service.credential_receipt_required === true && !credentialReceipt))
   ) {
     throw new ApplicationProvisioningUnavailable(
-      'La entrega requiere credenciales reclamadas y el recibo de IACP correspondiente.',
+      'La entrega requiere credenciales reclamadas y el recibo de la plataforma correspondiente.',
     );
   }
   if (action === 'deliver') {
@@ -2803,7 +2808,9 @@ export async function listRetainedAddresses(
   );
   const parsed = retainedAddressesSchema.safeParse(body);
   if (!parsed.success)
-    throw new UpstreamPolicyError('IACP no devolvió evidencia válida de direcciones retenidas.');
+    throw new UpstreamPolicyError(
+      'La plataforma no devolvió evidencia válida de direcciones retenidas.',
+    );
   return parsed.data.addresses;
 }
 

@@ -294,11 +294,11 @@ export async function validateConnection(
     const live = await fetchIacp(config, row.endpoint, '/health/live', bearer);
     const ready = await fetchIacp(config, row.endpoint, '/health/ready', bearer);
     if (!isLiveHealthResponse(live) || !isReadyHealthResponse(ready)) {
-      throw new Error('La fuente IACP no devolvió el contrato esperado de health.');
+      throw new Error('La conexión no devolvió el contrato esperado de health.');
     }
     const plans = await fetchIacp(config, row.endpoint, '/v1/plans', bearer);
     if (!Array.isArray(plans) && !Array.isArray((plans as { plans?: unknown } | null)?.plans)) {
-      throw new Error('IACP no devolvió un catálogo de planes válido.');
+      throw new Error('La plataforma no devolvió un catálogo de planes válido.');
     }
     let observability: Record<string, unknown> | null = null;
     try {
@@ -380,7 +380,7 @@ export async function validateConnection(
   } catch (error) {
     const code =
       error instanceof UpstreamPolicyError ? 'UPSTREAM_POLICY_REJECTED' : 'VALIDATION_FAILED';
-    const message = error instanceof Error ? error.message : 'La validación IACP falló.';
+    const message = error instanceof Error ? error.message : 'La validación falló.';
     database
       .prepare(
         "UPDATE connections SET status = 'error', active = 0, mode = 'READ_ONLY', last_validation_at = NULL, evidence_at = NULL, updated_at = ? WHERE id = ? AND credential_version = ? AND endpoint_fingerprint = ?",
