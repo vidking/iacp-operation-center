@@ -2,6 +2,11 @@
 
 La candidata QA más reciente es **2.0.0-rc29-qa-0149a3f**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
 
+## RC31 · portal solo hPanel
+
+- Rollback a RC30: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:ff6cce1fe688f92e4ee473603440ea631934cd16adf9eff2080d3cfd9709369c`, recreando solo `portal` y conservando SQLite y keyring.
+- RC31 añade `connections.owner_tenant`. RC30 ignora la columna; no hace falta revertir la base.
+
 ## RC30 QA · paridad hPanel y credenciales
 
 - `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:ff6cce1fe688f92e4ee473603440ea631934cd16adf9eff2080d3cfd9709369c` (linux/amd64, tag `2.0.0-rc30-qa-72cd50f`).

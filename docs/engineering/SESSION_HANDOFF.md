@@ -1,5 +1,13 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC31 · migración a hPanel y consola web · 22 de diciembre de 2026
+
+- Rama `feat/iacoc-hpanel-visual-rebuild`. Contrato DEV `387d3f2` sin cambios respecto a la línea base de IACoC.
+- LIVE desde una instancia aislada contra DEV, con un n8n propio en kvm-4 (`srv40001`, 082f073c): aprovisionamiento hasta `awaiting_customer`; terminal del VPS con una sola sesión, PTY 184×50 → 101×31 al redimensionar, cierre y opción de reconectar; terminal del contenedor `app-1`; apagado y eliminación desde la GUI, con auditoría local. IACP reutilizó después el VMID para un recurso de otra campaña.
+- Sin certificar LIVE: entrega y login de n8n, Nextcloud, Hermes, OpenClaw, edición y restauración de Compose, reinstalación, sustitución, expiración de consola y aislamiento con dos tenants (solo pruebas BFF).
+- Pendiente de hPanel: sustituir la palabra «IACP» y el lenguaje técnico en el resto de pantallas; revisar Resumen, Docker, Sistema operativo y asistente frente a las capturas; consola de recuperación (IACP publica `kind: recovery`, sin interfaz en IACoC).
+- El BFF conserva endpoints de campañas y CRM que la interfaz ya no usa; retirarlos es una limpieza aparte.
+
 ## RC30 QA publicada y primer recorrido LIVE · 22 de diciembre de 2026
 
 - Commit funcional `72cd50f`, tag `2.0.0-rc30-qa-72cd50f`, imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:ff6cce1fe688f92e4ee473603440ea631934cd16adf9eff2080d3cfd9709369c`. Sustituye a `2.0.0-rc30-qa-ee3a0e6`. Las entradas RC30 siguientes son cortes anteriores.

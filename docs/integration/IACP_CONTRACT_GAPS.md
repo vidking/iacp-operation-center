@@ -2,6 +2,12 @@
 
 Auditoría contra DEV `959b1499001de36889831104f2ced14cda500827`, OpenAPI SHA-256 `90b3a86b65a4ecf4c2eda35561b32e1e992ca40c94189cfbb77296f200ceced3`. La punta observada de Forgejo `feat/plataforma-integral-dev` era `70cf3848`, con evidencia posterior de OAuth, firewall y snapshots. Esa evidencia corresponde al Control Plane.
 
+## Corrección RC31
+
+- La consola de recuperación **sí** existe en el contrato (`console-sessions`, `kind: recovery`, gráfica); falta la interfaz en IACoC. No debe contarse como brecha de «modo de emergencia».
+- Scripts posteriores a la instalación, PTR, servidores de nombres y Monarx están declarados fuera de alcance por IACP.
+- La terminal de contenedor (`kind: container`, `return_to_host`) queda integrada.
+
 ## IACP-GW-01 · P0 · OpenClaw · Recuperación y rotación posterior a la entrega
 
 Un cliente llega al Gateway pero desconoce su credencial. IACP genera un token dedicado y lo publica en el recibo inicial `POST /v1/service-instances/{service_id}/credentials`, con idempotencia y ventana de recuperación. `GET /v1/service-instances/{service_id}/environment` consulta otro almacén. La receta reserva `OPENCLAW_*`, y el contrato individual de variables solo revela secretos administrados registrados. Chromium observó `awaiting_customer`, recibo indisponible y alcance de revelación de entorno presente. No hay evidencia de acceso, pairing ni conversación desde IACoC.

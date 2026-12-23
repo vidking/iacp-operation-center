@@ -1,5 +1,18 @@
 # Matriz persistente de certificación comercial
 
+## Corte RC31 · LIVE de consumidor
+
+| Capacidad (kvm-4) | Implementación | QA | LIVE desde IACoC |
+| --- | --- | --- | --- |
+| Terminal del VPS | Sí | Componente, BFF, Chromium | PASS en KVM con n8n |
+| Terminal de contenedor | Sí | Componente, BFF | PASS en `app-1` de n8n |
+| Apagado y eliminación del VPS | Sí | Componente, Chromium | PASS |
+| Alta de n8n | Sí | Chromium | Hasta `awaiting_customer`; entrega y login sin probar |
+| Aislamiento entre tenants | Sí | BFF, dos identidades | Sin probar |
+| Nextcloud, Hermes, OpenClaw | Sí | Chromium | Sin probar |
+
+La certificación física publicada por IACP es evidencia del backend y no se cuenta como LIVE de IACoC.
+
 Corte RC29 · DEV `959b149`. La columna QA identifica el nivel de prueba y los cinco productos registran el resultado LIVE de la capacidad. Los permisos son adicionales al tenant, conexión válida y rol Administrador de IACoC para mutaciones. Las rutas completas, esquemas y adaptadores API/BFF/UI están en la [matriz contractual por operación](../integration/IACP_OPERATION_MATRIX.md). Los nombres de scopes solo se usan donde fueron comprobados.
 
 | Acción y superficie | Contrato efectivo, permiso e integración GUI/BFF | Prueba QA y evidencia esperada | KVM | Nextcloud | n8n | Hermes | OpenClaw |

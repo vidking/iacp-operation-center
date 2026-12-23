@@ -1,5 +1,13 @@
 # Changelog V2
 
+## 2026-12-22 · RC31 · portal solo hPanel, consola web y aislamiento por tenant
+
+- **Cambio incompatible:** se retiran Administración avanzada, Operations, Events, Workers, Incidents, CRM Simulator, Test Campaigns y la vista previa de la solicitud. Sustituye el alcance de CRM Simulator de 0.6.0 por decisión del propietario.
+- Listas de VPS, aplicaciones y agentes al estilo hPanel. Nombres canónicos `srv<VMID>`, `KVM n` y nombre de producto; los nombres internos no se muestran.
+- Consola web a pantalla completa en `/app/console/{instance_id}`, con conexión automática desde todos los accesos y terminal por contenedor desde Docker.
+- Conexiones y administradores ligados a su tenant; las campañas solo las lee un Administrador. Migración: columna `connections.owner_tenant`.
+- Comparación de una revisión de Compose con la vigente antes de restaurarla. Sin 403 de `/power` tras eliminar un VPS.
+
 ## 2026-12-22 · RC30 QA · paridad con hPanel, credenciales recuperables y Compose
 
 - Entregas compatibles con el IACP vigente y credenciales consultables de nuevo después de entregar.
