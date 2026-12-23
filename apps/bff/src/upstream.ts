@@ -362,6 +362,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     '/v1/audit/requests',
     '/v1/events/stream',
     /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/,
+    /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}\/revisions(?:\/[1-9][0-9]{0,8})?$/,
     /^\/v1\/instances\/[^/]+\/docker\/projects$/,
     /^\/v1\/application-schemas\/[a-z][a-z0-9_-]{0,62}$/,
     /^\/v1\/service-instances\/[^/]+\/(management|environment|docker\/projects)$/,

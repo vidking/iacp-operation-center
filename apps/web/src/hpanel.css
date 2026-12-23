@@ -1565,3 +1565,15 @@ body {
   > button:not(:disabled) {
   background: var(--surface);
 }
+
+.docker-project-history {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+.docker-project-history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

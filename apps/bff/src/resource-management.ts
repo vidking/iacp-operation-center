@@ -379,3 +379,27 @@ export function operationFingerprint(
     .update(JSON.stringify(canonical(contract)))
     .digest('hex');
 }
+
+export const projectDefinitionRequest = z
+  .object({
+    project: projectNameSchema,
+    revision: z.number().int().positive().optional(),
+    history: z.literal(true).optional(),
+  })
+  .strict()
+  .refine((value) => !(value.history && value.revision));
+export const projectHistoryEvidence = z.object({
+  project: projectNameSchema,
+  current_revision: z.number().int().nonnegative(),
+  revisions: z.array(
+    z.object({
+      revision: z.number().int().positive(),
+      applied_at: z.union([z.string().max(64), z.number()]).nullable(),
+    }),
+  ),
+});
+/** Only the Compose source is forwarded; variables and the parsed document stay on the server. */
+export const projectDefinitionEvidence = z.object({
+  revision: z.number().int().nonnegative(),
+  compose: z.string().max(65_536),
+});

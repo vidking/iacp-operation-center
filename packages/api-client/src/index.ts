@@ -925,6 +925,31 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  dockerProjectDefinition<T = { project: string; revision: number; compose: string }>(
+    connectionId: string,
+    resourceId: string,
+    target: 'service' | 'instance',
+    input: { project: string; revision?: number; history?: true },
+    csrfToken: string,
+  ) {
+    return this.request<{ connectionId: string; item: T }>(
+      this.resourcePath(
+        '/api/v2/' +
+          (target === 'service' ? 'service-instances' : 'instances') +
+          '/' +
+          encodeURIComponent(resourceId) +
+          '/manage/projectDefinition',
+        connectionId,
+      ),
+      {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify(input),
+      },
+    );
+  }
+
   changeSnapshot(
     connectionId: string,
     instanceId: string,

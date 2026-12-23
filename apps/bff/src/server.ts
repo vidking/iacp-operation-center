@@ -17,6 +17,7 @@ import {
   environmentChange,
   environmentSecretRevealRequest,
   projectVariableRevealRequest,
+  projectDefinitionRequest,
   projectChange,
   projectNameSchema,
   projectVariableChange,
@@ -137,6 +138,7 @@ import {
   setInstanceRootPassword,
   serviceManagementRequest,
   revealDockerProjectVariable,
+  readDockerProjectDefinition,
   requestOpenClawAccessLink,
   retrieveOpenClawAccessLink,
   revealServiceEnvironmentSecret,
@@ -2842,6 +2844,81 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
             correlationId(request),
             new Date().toISOString(),
           );
+        return reply
+          .header('cache-control', 'no-store, max-age=0')
+          .header('pragma', 'no-cache')
+          .header('expires', '0')
+          .send({ connectionId, item });
+      } catch (cause) {
+        return remoteError(reply, request, cause);
+      }
+    });
+  }
+
+  for (const target of ['service', 'instance'] as const) {
+    const resourcePath =
+      '/api/v2/' +
+      (target === 'service' ? 'service-instances' : 'instances') +
+      '/:serviceId/manage/projectDefinition';
+    app.post(resourcePath, async (request, reply) => {
+      const appRequest = request as AppRequest;
+      await requireSession(appRequest, reply, database);
+      if (reply.sent) return;
+      if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+        return error(
+          reply,
+          403,
+          'CSRF_REJECTED',
+          'La protección CSRF rechazó la solicitud.',
+          request,
+        );
+      await requireAdministrator(appRequest, reply, database);
+      if (reply.sent) return;
+      const params = domainServiceParamsSchema.safeParse(request.params);
+      const command = projectDefinitionRequest.safeParse(request.body);
+      const connectionId = connectionIdFromQuery(request);
+      if (!params.success || !command.success || !connectionId)
+        return error(reply, 400, 'INVALID_REQUEST', 'Indica un proyecto válido.', request);
+      if (target === 'instance') {
+        if (
+          !(await requireResourceAccess(
+            appRequest,
+            reply,
+            database,
+            connectionId,
+            params.data.serviceId,
+            true,
+          ))
+        )
+          return;
+      } else if (
+        !(await requireConnectionAccess(appRequest, reply, database, connectionId, true)) ||
+        !(await requireServiceAccess(appRequest, reply, connectionId, params.data.serviceId))
+      )
+        return;
+      try {
+        const item = await readDockerProjectDefinition(
+          database,
+          config,
+          connectionId,
+          params.data.serviceId,
+          command.data,
+          target,
+        );
+        if (!command.data.history) {
+          database
+            .prepare(
+              'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            )
+            .run(
+              randomUUID(),
+              appRequest.sessionUser?.id ?? null,
+              'docker-project-definition-read',
+              target + ':' + params.data.serviceId + '/project:' + command.data.project,
+              correlationId(request),
+              new Date().toISOString(),
+            );
+        }
         return reply
           .header('cache-control', 'no-store, max-age=0')
           .header('pragma', 'no-cache')

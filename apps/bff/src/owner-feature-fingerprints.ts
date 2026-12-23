@@ -3,4 +3,11 @@ export const ownerFeatureFingerprints = {
   openClawAccessLinkRetrieve: '1bab43f3ca552eb32841d25e4e70e23b54fc5ffec498c119cafef6454c90261c',
   instanceDockerProjectReveal: '585051f655f2880e7c4d82f5c44e9ad88e14140502f4cf073306057fbfc46902',
   serviceDockerProjectReveal: '2f3c82147a6f2e23748da3fc67f173ea9de3be26d6ac79a7b658f83a963977db',
+  instanceDockerProjectRead: '02b0b0d4d97b12056f07d353ab0f94ed69440b407d8d623176e7c8d83c053227',
+  instanceDockerProjectRevisions:
+    '518c60e0882aac3d1d4399bea13cfd506fd6f1f644dd810ae1f5bbf15a6ef4e6',
+  instanceDockerProjectRevision: 'fad1b6ba2e90f1368e49941054c34a04ed5f13af0f6b9dd48314d9a40a63cf6d',
+  serviceDockerProjectRead: '09730427bab19a7cdf0718db73fba4ebdd85f4e5452ce87154bf3ae434f02f6e',
+  serviceDockerProjectRevisions: '24f9938006a5457d1dcdc3429f7c80f667e00150a74c2883bfe45152b49952bc',
+  serviceDockerProjectRevision: 'a404979edf9ef3d7687396be01dead8a5dd01119761f3805195bd954a1776309',
 } as const;

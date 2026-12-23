@@ -9,6 +9,7 @@ import { ComposeServiceEditor } from './compose-service-editor';
 import { remoteText } from '../provisioning/model';
 import { records, type ManagementRun } from './evidence-model';
 import { RuntimeUsage } from './runtime-usage';
+import { ProjectHistory } from './project-history';
 
 const ComposeYamlEditor = lazy(() => import('./compose-yaml-editor'));
 const ObservedComposeViewer = lazy(() =>
@@ -986,6 +987,22 @@ function ProjectWorkspace({
             <ObservedFile key={index} file={file} />
           ))}
         </details>
+      )}
+      {tab !== 'logs' && scope?.csrf && project && (
+        <ProjectHistory
+          project={projectName}
+          scope={{ ...scope, csrf: scope.csrf }}
+          enabled={enabled && canUpdate}
+          onLoad={(compose, loaded) => {
+            if (dirty && !window.confirm('¿Reemplazar el borrador Compose?')) return;
+            changeDraft(compose);
+            setNotice(
+              loaded
+                ? `Revisión ${loaded} cargada en el borrador. Valida e implementa para revertir.`
+                : 'Definición registrada cargada en el borrador.',
+            );
+          }}
+        />
       )}
       {tab !== 'logs' && (
         <div className="docker-workspace-editor">

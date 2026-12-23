@@ -44,6 +44,9 @@ import {
   openClawAccessLinkRequestEvidence,
   projectVariableRevealEvidence,
   projectVariableRevealRequest,
+  projectDefinitionRequest,
+  projectDefinitionEvidence,
+  projectHistoryEvidence,
   applicationInstallRequest,
   applicationRemovalImpactEvidence,
   applicationRemovalRequest,
@@ -2545,6 +2548,73 @@ export async function revealDockerProjectVariable(
   )
     throw new UpstreamResponseError(502, { detail: 'PROJECT_VARIABLE_REVEAL_INVALID_EVIDENCE' });
   return evidence.data;
+}
+
+/** Compose source and its applied revisions. The source can carry inline values, so it is only
+ * read on explicit request and never travels through the cached management reads. */
+export async function readDockerProjectDefinition(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  resourceId: string,
+  rawInput: unknown,
+  target: 'service' | 'instance' = 'service',
+) {
+  const input = projectDefinitionRequest.safeParse(rawInput);
+  if (!input.success)
+    throw new UpstreamResponseError(400, { detail: 'PROJECT_DEFINITION_REQUEST_INVALID' });
+  const { project, revision, history } = input.data;
+
+  // Reuses the management checks: the project must be registered for this exact resource.
+  await serviceManagementRequest(
+    database,
+    config,
+    connectionId,
+    resourceId,
+    'projectVariables',
+    undefined,
+    undefined,
+    target,
+    project,
+  );
+
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const kind = history ? 'Revisions' : revision ? 'Revision' : 'Read';
+  const template =
+    (target === 'instance' ? '/v1/instances/{instance_id}' : '/v1/service-instances/{service_id}') +
+    '/docker/projects/{name}' +
+    (history ? '/revisions' : revision ? '/revisions/{revision}' : '');
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  if (
+    operationFingerprint(document, 'GET', template) !==
+    ownerFeatureFingerprints[`${target}DockerProject${kind}`]
+  )
+    throw new UpstreamResponseError(409, { detail: 'PROJECT_DEFINITION_CONTRACT_UNAVAILABLE' });
+
+  const path = template
+    .replace('{instance_id}', encodeURIComponent(resourceId))
+    .replace('{service_id}', encodeURIComponent(resourceId))
+    .replace('{name}', encodeURIComponent(project))
+    .replace('{revision}', String(revision));
+  const { body } = await requestIacpJson(config, connection.endpoint, path, bearer, {
+    method: 'GET',
+    timeoutMs: 15_000,
+  });
+  const invalid = new UpstreamResponseError(502, { detail: 'PROJECT_DEFINITION_INVALID_EVIDENCE' });
+  if (history) {
+    const evidence = projectHistoryEvidence.safeParse(body);
+    if (!evidence.success || evidence.data.project !== project) throw invalid;
+    return evidence.data;
+  }
+  const evidence = projectDefinitionEvidence.safeParse(body);
+  const record = recordValue(body);
+  if (
+    !evidence.success ||
+    (record?.name ?? record?.project) !== project ||
+    (revision !== undefined && evidence.data.revision !== revision)
+  )
+    throw invalid;
+  return { project, ...evidence.data };
 }
 
 async function openClawOwnerContext(
