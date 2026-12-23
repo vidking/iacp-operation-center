@@ -776,20 +776,22 @@ const bootstrap = z
   .object({
     model: z
       .object({
-        provider: z.enum([
-          'openai-codex',
-          'openai',
-          'anthropic',
-          'openrouter',
-          'google',
-          'nous',
-          'xai',
-          'deepseek',
-          'openai-compatible',
-          'cyberfuel-router',
-        ]),
-        model_id: modelId,
-        auth_mode: z.enum(['api_key', 'oauth']),
+        provider: z
+          .enum([
+            'openai-codex',
+            'openai',
+            'anthropic',
+            'openrouter',
+            'google',
+            'nous',
+            'xai',
+            'deepseek',
+            'openai-compatible',
+            'cyberfuel-router',
+          ])
+          .optional(),
+        model_id: modelId.optional(),
+        auth_mode: z.enum(['api_key', 'oauth', 'later']),
         credentials_ref: z.literal('secret:provider_api_key').nullable().optional(),
         base_url: z
           .string()
@@ -799,12 +801,17 @@ const bootstrap = z
           .optional(),
       })
       .strict()
+      // `later`: el agente se instala sin proveedor y se conecta después.
       .refine((m) =>
-        m.auth_mode === 'oauth'
-          ? m.provider === 'openai-codex' && !m.credentials_ref && !m.base_url
-          : m.provider !== 'openai-codex' &&
-            Boolean(m.credentials_ref) &&
-            (m.provider === 'openai-compatible') === Boolean(m.base_url),
+        m.auth_mode === 'later'
+          ? !m.provider && !m.model_id && !m.credentials_ref && !m.base_url
+          : Boolean(m.model_id) &&
+            (m.auth_mode === 'oauth'
+              ? m.provider === 'openai-codex' && !m.credentials_ref && !m.base_url
+              : Boolean(m.provider) &&
+                m.provider !== 'openai-codex' &&
+                Boolean(m.credentials_ref) &&
+                (m.provider === 'openai-compatible') === Boolean(m.base_url)),
       ),
     agent: z
       .object({

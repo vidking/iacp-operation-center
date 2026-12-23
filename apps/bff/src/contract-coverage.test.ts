@@ -4,6 +4,7 @@ import { instanceMaintenanceRoutes } from './instance-maintenance';
 import {
   instanceMaintenanceFingerprints,
   reinstallEdgeModeFingerprint,
+  reinstallLaterAuthFingerprint,
   typedFirewallFingerprints,
 } from './instance-maintenance-fingerprints';
 import {
@@ -20,7 +21,7 @@ import {
 
 const contract = JSON.parse(
   readFileSync(
-    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-23_f9083f2.json', import.meta.url),
+    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-23_cb37e07.json', import.meta.url),
     'utf8',
   ),
 );
@@ -33,7 +34,8 @@ it('admite las operaciones de mantenimiento de la KVM', () => {
     return !(
       print === instanceMaintenanceFingerprints[key] ||
       print === typedFirewallFingerprints[key] ||
-      (name === 'reinstall' && print === reinstallEdgeModeFingerprint)
+      (name === 'reinstall' &&
+        [reinstallEdgeModeFingerprint, reinstallLaterAuthFingerprint].includes(print ?? ''))
     );
   });
   expect(broken.map(([name]) => name)).toEqual([]);

@@ -44,3 +44,7 @@ export const typedFirewallFingerprints: Partial<
 /** IACP 607bc22: `edge_mode` opcional en la aplicación que se instala al reinstalar. */
 export const reinstallEdgeModeFingerprint =
   'b45a1898d332cc1d211b67b48d824bf0141f10a51a2a0f2a2b8cc3762012497c';
+
+/** IACP cb37e07: la aplicación que se instala al reinstalar admite `auth_mode: later`. */
+export const reinstallLaterAuthFingerprint =
+  '078f9d04f9f5e80b8e9aac8cf7481e78d7e66bd5063cf2376e6eeae3dffd165a';

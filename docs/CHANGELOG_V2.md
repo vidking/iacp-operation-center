@@ -14,6 +14,9 @@
 - Retirados «Dominios», «Administrador de DNS», la vinculación de dominios externos y «Mi dominio»: todavía no hay registrador ni zonas.
 - En Docker, la aplicación que aún se instala aparece como un proyecto con su entorno dentro.
 - Retiradas las listas de capacidades internas del panel del agente y los códigos internos en avisos.
+- La tarjeta de la aplicación ya no se repite en cada pestaña; «Dirección IP» omite redes internas y repetidas.
+- Las claves SSH de la plataforma no se muestran ni se pueden retirar.
+- Hermes y OpenClaw pueden instalarse sin proveedor de IA («Lo haré después», IACP `cb37e07`).
 - Docker en un VPS apagado u ocupado explica el motivo publicado por IACP en lugar de un mensaje genérico.
 - Pruebas: cobertura contractual de todas las operaciones ofrecidas y aislamiento entre clientes de una misma conexión.
 

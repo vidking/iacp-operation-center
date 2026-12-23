@@ -367,6 +367,7 @@ function authModeLabel(value: string) {
   const labels: Record<string, string> = {
     api_key: 'Clave de API propia',
     oauth: 'Conectar mi cuenta',
+    later: 'Lo haré después',
     managed_credits: 'Acceso administrado',
   };
   return labels[value.toLowerCase()] ?? humanize(value);
@@ -460,6 +461,7 @@ function optionLabel(option: Record<string, unknown>, source: string) {
     const labels: Record<string, string> = {
       oauth: 'Conectar mi cuenta',
       api_key: 'Utilizar mi propia API key',
+      later: 'Lo haré después',
       managed_credits: 'Usar acceso administrado',
     };
     if (labels[id]) return labels[id];
@@ -1843,8 +1845,18 @@ export function UnifiedProvisioningWizard({
   );
   const needsDomainInput =
     !isKvm && selectedAccessMode === 'domain' && publicationFields.length === 0;
-  const visibleApplicationFields = applicationFields.filter((field) =>
-    catalogFieldIsVisible(field, catalogValues),
+  // «Lo haré después»: sin proveedor, modelo ni clave.
+  const connectLater =
+    valueForPath(catalogValues, 'configuration.agent_bootstrap.model.auth_mode') === 'later';
+  const visibleApplicationFields = applicationFields.filter(
+    (field) =>
+      catalogFieldIsVisible(field, catalogValues) &&
+      !(
+        connectLater &&
+        /^(configuration\.agent_bootstrap\.model\.(provider|model_id|base_url)|secrets\.provider_api_key)$/.test(
+          field.path,
+        )
+      ),
   );
   const selectedPublicationMode = String(valueForPath(catalogValues, 'publication.mode') ?? '');
   const visiblePublicationFields = publicationFields.filter((field) => {
@@ -1904,6 +1916,7 @@ export function UnifiedProvisioningWizard({
   const requiresAgentModel = productId === 'hermes' || productId === 'openclaw';
   const agentModelValid =
     !requiresAgentModel ||
+    agentMode === 'later' ||
     (compatibleProvider &&
       modelOptions.includes(selectedModel) &&
       (!byok || modelLookup.data?.verified === true));
@@ -3133,7 +3146,7 @@ export function UnifiedProvisioningWizard({
                   tone="warning"
                 />
               )}
-              {requiresAgentModel && (
+              {requiresAgentModel && !connectLater && (
                 <AgentModelPicker
                   key={productId + ':' + providerId + ':' + agentMode}
                   models={modelOptions}
@@ -3151,11 +3164,13 @@ export function UnifiedProvisioningWizard({
                   <LockKeyhole size={16} />
                   <span>
                     <strong>
-                      {/oauth|subscription/i.test(selectedAuth)
-                        ? 'Conectarás tu cuenta después del despliegue'
-                        : /api[_-]?key|byok/i.test(selectedAuth)
-                          ? 'La clave se valida antes de desplegar'
-                          : 'Modalidad de acceso seleccionada'}
+                      {selectedAuth === 'later'
+                        ? 'Podrás conectar tu proveedor de IA cuando quieras'
+                        : /oauth|subscription/i.test(selectedAuth)
+                          ? 'Conectarás tu cuenta después del despliegue'
+                          : /api[_-]?key|byok/i.test(selectedAuth)
+                            ? 'La clave se valida antes de desplegar'
+                            : 'Modalidad de acceso seleccionada'}
                     </strong>
                     <small>
                       Las recomendaciones y los modelos verificados de tu cuenta se identifican por

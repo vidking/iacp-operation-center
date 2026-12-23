@@ -15,9 +15,9 @@ it('admite todas las operaciones usadas con el contrato auditado más reciente',
   }
   const audits = new URL('../../../docs/audits/', import.meta.url);
   const load = (name: string) => JSON.parse(readFileSync(new URL(name, audits), 'utf8'));
-  const next = load('IACP_DEV_OPENAPI_2026-12-23_f9083f2.json');
+  const next = load('IACP_DEV_OPENAPI_2026-12-23_cb37e07.json');
   const olds = readdirSync(audits)
-    .filter((name) => name.endsWith('.json') && !name.includes('f9083f2'))
+    .filter((name) => name.endsWith('.json') && !name.includes('cb37e07'))
     .sort()
     .map(load);
   const prints = (doc: any, method: string, path: string) =>

@@ -27,6 +27,7 @@ import {
   instanceMaintenanceFingerprints,
   typedFirewallFingerprints,
   reinstallEdgeModeFingerprint,
+  reinstallLaterAuthFingerprint,
 } from './instance-maintenance-fingerprints';
 import { eventFingerprints } from './event-fingerprints';
 import {
@@ -868,13 +869,20 @@ export async function createServiceInstance(
     );
   }
   const requestedModel = input.configuration.agent_bootstrap?.model;
-  if (requestedModel) {
+  if (requestedModel?.auth_mode === 'later') {
+    if (!Array.isArray(application?.auth_modes) || !application.auth_modes.includes('later'))
+      throw new ApplicationProvisioningUnavailable(
+        'La plataforma no permite instalar este agente sin proveedor de IA.',
+      );
+  } else if (requestedModel) {
     const providers = Array.isArray(application?.providers) ? application.providers : [];
     if (
       !providers.some((candidate) => {
         const provider = recordValue(candidate);
         return (
-          provider?.api_provider_id === requestedModel.provider &&
+          provider !== null &&
+          provider !== undefined &&
+          provider.api_provider_id === requestedModel.provider &&
           provider.enabled === true &&
           Array.isArray(provider.auth_modes) &&
           provider.auth_modes.includes(requestedModel.auth_mode)
@@ -2978,7 +2986,8 @@ export async function requestInstanceMaintenance(
     return (
       fingerprint === instanceMaintenanceFingerprints[name] ||
       fingerprint === typedFirewallFingerprints[name] ||
-      (name === 'reinstall' && fingerprint === reinstallEdgeModeFingerprint)
+      (name === 'reinstall' &&
+        [reinstallEdgeModeFingerprint, reinstallLaterAuthFingerprint].includes(fingerprint ?? ''))
     );
   };
   const firewallCapabilities = () => ({

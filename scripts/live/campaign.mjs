@@ -499,6 +499,30 @@ steps.appStatus = async ({ page, main, open, shot, text }) => {
   console.log((await main.locator('a').allInnerTexts()).filter(Boolean).join(' | ').slice(0, 300));
 };
 
+/** Elimina la aplicación instalada en la VM, con sus datos. `appRemove <serviceId> <app>`. */
+steps.appRemove = async ({ page, main, connectionId, shot, text, until }) => {
+  const [serviceId, product] = args;
+  await page.goto(
+    `${base}/app/resources/service/${serviceId}?connection=${connectionId}&section=Application+Settings`,
+  );
+  await page.waitForTimeout(10_000);
+  const remove = main.getByRole('button', { name: 'Eliminar aplicación' });
+  if (!(await remove.count())) {
+    console.log((await text()).slice(0, 900));
+    console.log((await main.getByRole('button').allInnerTexts()).join(' | '));
+    return shot('app-remove');
+  }
+  await main.getByRole('radio', { name: /Eliminar datos/ }).check();
+  for (const field of await main.locator('.application-removal-confirm input').all()) {
+    if ((await field.getAttribute('type')) === 'checkbox') await field.check();
+    else await field.fill(product);
+  }
+  await remove.click();
+  await page.waitForTimeout(20_000);
+  await until(text, (t) => !/Eliminando|En curso/.test(t), 20, 10_000);
+  await shot('app-removed');
+};
+
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
 const s = await session();
 try {

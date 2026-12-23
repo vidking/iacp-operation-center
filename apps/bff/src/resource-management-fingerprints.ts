@@ -65,4 +65,6 @@ export const projectImportFingerprints = {
 export const applicationInstallOnInstanceFingerprints = [
   applicationInstallOnInstanceFingerprint,
   '7072385296c0c3520a50d47067cbfb5d906a3a85661e9cca7be7812b5103283b',
+  // cb37e07: `auth_mode: later` en el agente.
+  '6ed2887db4c7155c33c1d4604a37a27693dcec82675ba84aec25ec4feba942cf',
 ];
