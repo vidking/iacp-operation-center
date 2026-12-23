@@ -60,3 +60,9 @@ export const projectImportFingerprints = {
     updateProject: '77edae2f335c3ce00754849094b05d9513e82f44734b01ea475087e13e3887ff',
   },
 } as const;
+
+/** IACP 607bc22 añade `edge_mode` (opcional) a la configuración de aplicaciones. */
+export const applicationInstallOnInstanceFingerprints = [
+  applicationInstallOnInstanceFingerprint,
+  '7072385296c0c3520a50d47067cbfb5d906a3a85661e9cca7be7812b5103283b',
+];

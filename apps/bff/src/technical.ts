@@ -22,6 +22,7 @@ import {
 import {
   instanceMaintenanceFingerprints,
   typedFirewallFingerprints,
+  reinstallEdgeModeFingerprint,
 } from './instance-maintenance-fingerprints';
 import { eventFingerprints } from './event-fingerprints';
 import {
@@ -55,7 +56,7 @@ import {
 import {
   instanceDockerFingerprints,
   managementFingerprints,
-  applicationInstallOnInstanceFingerprint,
+  applicationInstallOnInstanceFingerprints,
   applicationCredentialReceiptFingerprint,
   applicationDeliveryReceiptFingerprint,
   serviceDockerWithInstallFingerprint,
@@ -1497,8 +1498,9 @@ export async function installApplicationOnInstance(
   const { connection, bearer } = connectionTarget(database, config, connectionId);
   const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
   if (
-    operationFingerprint(document, 'POST', '/v1/instances/{instance_id}/applications') !==
-    applicationInstallOnInstanceFingerprint
+    !applicationInstallOnInstanceFingerprints.includes(
+      operationFingerprint(document, 'POST', '/v1/instances/{instance_id}/applications') ?? '',
+    )
   )
     throw new UpstreamResponseError(409, { detail: 'APPLICATION_INSTALL_CONTRACT_INCOMPATIBLE' });
 
@@ -2923,6 +2925,14 @@ export async function listRetainedAddresses(
   return parsed.data.addresses;
 }
 
+/** Sin fecha de creación no se puede atribuir el historial: no se entrega ninguno. */
+export function samplesSince<T extends { time?: unknown }>(series: T[], instance: unknown): T[] {
+  const created = Date.parse(String((instance as { created_at?: unknown } | null)?.created_at));
+  return Number.isNaN(created)
+    ? []
+    : series.filter((sample) => Date.parse(String(sample.time)) >= created);
+}
+
 export async function requestInstanceMaintenance(
   database: Database,
   config: ServerConfig,
@@ -2961,7 +2971,8 @@ export async function requestInstanceMaintenance(
     });
     return (
       fingerprint === instanceMaintenanceFingerprints[name] ||
-      fingerprint === typedFirewallFingerprints[name]
+      fingerprint === typedFirewallFingerprints[name] ||
+      (name === 'reinstall' && fingerprint === reinstallEdgeModeFingerprint)
     );
   };
   const firewallCapabilities = () => ({
@@ -3151,6 +3162,18 @@ export async function requestInstanceMaintenance(
       ('timeframe' in item && item.timeframe !== (options.timeframe ?? 'hour'))
     )
       throw new UpstreamResponseError(502, { detail: 'INSTANCE_EVIDENCE_MISMATCH' });
+    if (route === 'metrics' && 'series' in item) {
+      // IACP conserva el historial por VMID: al reutilizarlo, una KVM nueva recibe muestras
+      // de la anterior. Solo se entregan las posteriores a la creación de esta.
+      const { body: instance } = await requestIacpJson(
+        config,
+        connection.endpoint,
+        '/v1/instances/' + encodeURIComponent(instanceId),
+        bearer,
+        { method: 'GET' },
+      );
+      return { ...item, series: samplesSince(item.series, instance) };
+    }
     return route === 'snapshots'
       ? {
           ...item,

@@ -12,7 +12,14 @@ const categories: Record<string, string> = {
   nextcloud: 'Almacenamiento y archivos',
 };
 
-export function DockerCatalogPanel({ connectionId }: { connectionId: string | null }) {
+export function DockerCatalogPanel({
+  connectionId,
+  instanceId,
+}: {
+  connectionId: string | null;
+  /** Servidor donde instalar; sin él, el asistente crea uno nuevo. */
+  instanceId?: string;
+}) {
   const applications = useApplications(connectionId, true);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
@@ -84,7 +91,12 @@ export function DockerCatalogPanel({ connectionId }: { connectionId: string | nu
               <Link
                 className="button button-small"
                 to="/app/provisioning"
-                search={{ product: id, source: 'instances', mode: 'customer' }}
+                search={{
+                  product: id,
+                  source: 'instances',
+                  mode: 'customer',
+                  ...(instanceId ? { instance: instanceId } : {}),
+                }}
                 aria-label={`Seleccionar ${name}`}
               >
                 Seleccionar

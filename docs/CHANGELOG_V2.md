@@ -1,5 +1,16 @@
 # Changelog V2
 
+## 2.0.0-rc36-qa (2026-12-23)
+
+Hallazgos de la primera campaña LIVE sobre una KVM kvm-4 y de la comparación con hPanel.
+
+- **Corrige dos regresiones de contrato con IACP `607bc22`:** instalar una aplicación en un VPS existente y reinstalar quedaban bloqueados. Una prueba nueva compara todas las huellas contra el último contrato auditado.
+- **Aislamiento:** el historial de métricas de un VMID reutilizado ya no llega al navegador; se filtra por la creación de la KVM.
+- El catálogo de un VPS instala en ese VPS, no abre la creación de otro.
+- Resumen como hPanel: tarjetas enlazadas, memoria en %, estado en etiqueta y usuario SSH.
+- Firewall con estado vacío, contraseña root en una fila, buscador de sistema operativo y asistente sin textos en inglés.
+- Un límite momentáneo de consultas ya no se presenta como recurso no disponible.
+
 ## 2.0.0-rc35-qa (2026-12-23)
 
 - **Corrige una regresión de RC34 frente a DEV:** validar, crear y actualizar proyectos Docker quedaba bloqueado como contrato incompatible al cambiar `DockerProjectRequest` en IACP `607bc22`. Se aceptan la huella nueva y la anterior.

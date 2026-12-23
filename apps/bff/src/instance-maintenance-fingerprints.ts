@@ -37,3 +37,7 @@ export const typedFirewallFingerprints: Partial<
   updateFirewallRule: '89e2dc6a2e0e15b5d0e6d19887fb1dfaff043c00d96c98780dc060fd010983af',
   removeFirewallRule: 'aa2e09f1f671152aaccb554b90750948027a97435fb28d68f25959b01944398e',
 };
+
+/** IACP 607bc22: `edge_mode` opcional en la aplicación que se instala al reinstalar. */
+export const reinstallEdgeModeFingerprint =
+  'b45a1898d332cc1d211b67b48d824bf0141f10a51a2a0f2a2b8cc3762012497c';

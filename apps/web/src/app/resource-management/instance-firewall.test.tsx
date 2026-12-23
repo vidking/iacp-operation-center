@@ -77,6 +77,7 @@ describe('firewall de la instancia', () => {
         return { connectionId, item: current };
       });
     show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Crear firewall' }));
     expect(await screen.findByText('Puertos protegidos')).toBeInTheDocument();
     expect(screen.getByText('22, 80, 443')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Estado del firewall'), { target: { value: 'true' } });
@@ -89,6 +90,7 @@ describe('firewall de la instancia', () => {
   it('impide proponer una regla que bloquee un puerto protegido', async () => {
     const change = vi.spyOn(apiClient, 'changeFirewall');
     show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Crear firewall' }));
     fireEvent.click(await screen.findByText('Añadir regla'));
     fireEvent.change(screen.getByLabelText('Acción'), { target: { value: 'drop' } });
     fireEvent.change(screen.getByLabelText('Puerto inicial'), { target: { value: '22' } });
@@ -113,6 +115,7 @@ describe('firewall de la instancia', () => {
         return { connectionId, item: current };
       });
     show();
+    fireEvent.click(await screen.findByRole('button', { name: '+ Crear firewall' }));
     fireEvent.click(await screen.findByText('Añadir regla'));
     fireEvent.change(screen.getByLabelText('Puerto inicial'), { target: { value: '8443' } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear regla' }));

@@ -492,6 +492,8 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
         result: { status: 'done', token: bearer },
       });
     const resource = '/v1/instances/' + serviceId;
+    if (path === resource)
+      return Response.json({ instance_id: serviceId, status: 'ready', created_at: timestamp });
     if (path === resource + '/root-password') {
       expect(init?.method).toBe('GET');
       return Response.json({

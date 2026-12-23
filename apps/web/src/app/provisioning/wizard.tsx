@@ -950,7 +950,7 @@ function WizardStepper({
   const currentIndex = steps.findIndex((step) => step.id === current);
   const progress = steps.length > 1 ? Math.round(((currentIndex + 1) / steps.length) * 100) : 0;
   return (
-    <aside className="wizard-stepper" aria-label="Provisioning steps">
+    <aside className="wizard-stepper" aria-label="Pasos de creación">
       <div className="wizard-stepper-heading">
         <span className="eyebrow">CONFIGURACIÓN</span>
         <strong>{steps.length} steps</strong>
@@ -2990,7 +2990,7 @@ export function UnifiedProvisioningWizard({
                   <small>Minúsculas, números y guiones.</small>
                 </label>
                 <div className="wizard-readonly-field">
-                  <span>Environment</span>
+                  <span>Ambiente</span>
                   <strong>Laboratorio</strong>
                   <small>Según la conexión seleccionada.</small>
                 </div>
@@ -3011,42 +3011,42 @@ export function UnifiedProvisioningWizard({
                   <small>Solo se muestran los perfiles disponibles para este producto.</small>
                 </label>
                 <fieldset className="wizard-access-field field-span-two">
-                  <legend>Initial access</legend>
+                  <legend>Acceso inicial</legend>
                   <p>
                     Escribe una contraseña root o una clave pública SSH. Se borran del formulario al
                     enviar.
                   </p>
                   <div className="infrastructure-fields-grid">
                     <label className="wizard-field">
-                      Root password
+                      Contraseña root
                       <input
                         type="password"
                         autoComplete="new-password"
                         value={rootPassword}
                         onChange={(event) => setRootPassword(event.target.value)}
                       />
-                      <small>Not stored in browser storage or request history.</small>
+                      <small>No se guarda en el navegador ni en el historial.</small>
                     </label>
                     <label className="wizard-field">
-                      SSH public key
+                      Clave pública SSH
                       <textarea
                         rows={3}
                         value={sshKey}
                         onChange={(event) => setSshKey(event.target.value)}
                         placeholder="ssh-ed25519 AAAA…"
                       />
-                      <small>OpenSSH public key.</small>
+                      <small>Clave pública en formato OpenSSH.</small>
                     </label>
                   </div>
                   {!accessValid ? (
                     <span className="wizard-inline-warning">
-                      <KeyRound size={13} /> Provide at least one access method.
+                      <KeyRound size={13} /> Indica al menos una forma de acceso.
                     </span>
                   ) : null}
                 </fieldset>
                 {isKvm ? (
                   <details className="wizard-advanced-settings field-span-two">
-                    <summary>Advanced instance settings</summary>
+                    <summary>Opciones avanzadas</summary>
                     <label className="setting-toggle">
                       <input
                         type="checkbox"
@@ -3054,7 +3054,7 @@ export function UnifiedProvisioningWizard({
                         onChange={(event) => setStartOnCreate(event.target.checked)}
                       />
                       <span>
-                        <strong>Start after provisioning</strong>
+                        <strong>Encender al terminar</strong>
                         <small>Se aplica al crear el servidor.</small>
                       </span>
                     </label>
@@ -3613,7 +3613,7 @@ export function UnifiedProvisioningWizard({
             </button>
             <span>
               {selectedProduct
-                ? `${remoteText(selectedProduct, ['display_name', 'application_id'])} · ${steps.length - activeStepIndex - 1} steps remaining`
+                ? `${remoteText(selectedProduct, ['display_name', 'application_id'])} · ${steps.length - activeStepIndex - 1} pasos restantes`
                 : 'Empieza eligiendo un producto del catálogo'}
             </span>
             {effectiveStep === 'review' ? (

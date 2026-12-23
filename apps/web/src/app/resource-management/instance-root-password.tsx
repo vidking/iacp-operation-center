@@ -151,7 +151,7 @@ export function InstanceRootPassword({
         </div>
         <div>
           <h3 id="root-password-title">Contraseña de root</h3>
-          <p>Puedes consultar la última contraseña aplicada desde el portal.</p>
+          <p>Usa una contraseña segura: sirve para iniciar sesión en tu VPS.</p>
         </div>
       </div>
       <form onSubmit={(event) => void submit(event)}>

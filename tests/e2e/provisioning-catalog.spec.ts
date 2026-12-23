@@ -682,7 +682,7 @@ for (const ownerDefault of [false, true]) {
       await chooseProduct(page, 'n8n');
       await page.getByLabel('Nombre del servidor').fill('qa-managed-scope');
       await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
-      await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST scope@example.invalid');
+      await page.getByLabel('Clave pública SSH').fill('ssh-ed25519 AAAATEST scope@example.invalid');
       await page.getByRole('button', { name: 'Continuar' }).click();
       await page.getByLabel('Administrator email').fill('qa@example.invalid');
       await page.getByRole('button', { name: 'Continuar' }).click();
@@ -836,7 +836,7 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
   await expect(page.getByTestId('wizard-infrastructure-stage')).toBeVisible();
   await page.getByLabel('Nombre del servidor').fill('qa-kvm-cloud');
   await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
-  await page.getByLabel('Root password').fill('fixture-root-secret');
+  await page.getByLabel('Contraseña root').fill('fixture-root-secret');
   await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
   await expect(page.getByTestId('wizard-review-stage')).toBeVisible();
   await screenshot(page, 'kvm-review-portal.png');
@@ -903,7 +903,7 @@ test('a model field without IACP-published choices never becomes free text', asy
   await chooseProduct(page, 'nextcloud');
   await page.getByLabel('Nombre del servidor').fill('qa-model-contract');
   await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
-  await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST model@example.invalid');
+  await page.getByLabel('Clave pública SSH').fill('ssh-ed25519 AAAATEST model@example.invalid');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-application-stage')).toBeVisible();
   const modelChoice = page.getByLabel('Modelo de IA');
@@ -995,7 +995,7 @@ test('el wizard muestra configuración de acceso publicada y separa SSH, aplicac
     await chooseProduct(page, productId);
     await page.getByLabel('Nombre del servidor').fill(`qa-${productId}-access`);
     await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
-    await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST access@example.invalid');
+    await page.getByLabel('Clave pública SSH').fill('ssh-ed25519 AAAATEST access@example.invalid');
     await page.getByRole('button', { name: 'Continuar' }).click();
 
     if (productId === 'hermes' || productId === 'openclaw') {
@@ -1087,7 +1087,7 @@ test('confirmed LIVE DEV connection remains usable when IACP does not publish te
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByLabel('Nombre del servidor').fill('qa-partial-scope');
   await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
-  await page.getByLabel('Root password').fill('fixture-only-password');
+  await page.getByLabel('Contraseña root').fill('fixture-only-password');
   await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
   await expect(page.getByTestId('deploy-button')).toBeEnabled();
   await page.getByTestId('deploy-button').click();
@@ -1172,7 +1172,7 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await chooseProduct(page, 'hermes');
   await page.getByLabel('Nombre del servidor').fill('qa-hermes-cloud');
   await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
-  await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST fixture@example.invalid');
+  await page.getByLabel('Clave pública SSH').fill('ssh-ed25519 AAAATEST fixture@example.invalid');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-agent-stage')).toBeVisible();
   await expect(page.getByRole('button', { name: /Conectar mi cuenta/ })).toHaveAttribute(
@@ -1317,7 +1317,7 @@ test('Nextcloud, n8n, OpenClaw, AI management use the shared catalog experience'
   await chooseProduct(page, 'nextcloud');
   await page.getByLabel('Nombre del servidor').fill('qa-nextcloud-cloud');
   await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
-  await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST nextcloud@example.invalid');
+  await page.getByLabel('Clave pública SSH').fill('ssh-ed25519 AAAATEST nextcloud@example.invalid');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-application-stage')).toBeVisible();
   await screenshot(page, 'nextcloud-application-configuration.png');
@@ -1325,7 +1325,7 @@ test('Nextcloud, n8n, OpenClaw, AI management use the shared catalog experience'
   await chooseProduct(page, 'n8n');
   await page.getByLabel('Nombre del servidor').fill('qa-n8n-cloud');
   await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
-  await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST n8n@example.invalid');
+  await page.getByLabel('Clave pública SSH').fill('ssh-ed25519 AAAATEST n8n@example.invalid');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-application-stage')).toBeVisible();
   await screenshot(page, 'n8n-application-configuration.png');
@@ -1333,7 +1333,7 @@ test('Nextcloud, n8n, OpenClaw, AI management use the shared catalog experience'
   await chooseProduct(page, 'openclaw');
   await page.getByLabel('Nombre del servidor').fill('qa-openclaw-cloud');
   await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
-  await page.getByLabel('SSH public key').fill('ssh-ed25519 AAAATEST openclaw@example.invalid');
+  await page.getByLabel('Clave pública SSH').fill('ssh-ed25519 AAAATEST openclaw@example.invalid');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-agent-stage')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Google Gemini' })).toHaveCount(0);

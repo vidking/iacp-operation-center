@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { planTitle, productName as productTitle, serverName } from '../naming';
 import { Link, useNavigate, useParams, useSearch, Navigate } from '@tanstack/react-router';
 import {
@@ -195,7 +196,15 @@ function publishedHttps(values: unknown[]): string | undefined {
   });
 }
 
-function UsageCards({ current }: { current?: Record<string, unknown> }) {
+function UsageCards({
+  current,
+  open,
+}: {
+  current?: Record<string, unknown>;
+  open?: (label: string) => ReactNode;
+}) {
+  const number = (value: number) =>
+    new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2 }).format(value);
   const bytes = (value: unknown) =>
     typeof value === 'number'
       ? new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2 }).format(value / 1e9) + ' GB'
@@ -213,26 +222,33 @@ function UsageCards({ current }: { current?: Record<string, unknown> }) {
   const tx = bytes(current?.network_out_bytes);
   const hasNetworkCounters =
     typeof current?.network_in_bytes === 'number' || typeof current?.network_out_bytes === 'number';
+  const memoryPercent = ratio(current?.memory_used_bytes, current?.memory_total_bytes);
   const usage = [
     {
       label: 'CPU',
       title: 'Uso de CPU',
       period: 'Lectura actual',
-      text: cpu === undefined ? undefined : cpu + ' %',
+      text: cpu === undefined ? undefined : number(cpu) + ' %',
       percent: cpu,
     },
     {
       label: 'Memoria',
       title: 'Uso de memoria',
       period: 'Lectura actual',
-      text: memoryUsed && memoryTotal ? `${memoryUsed} / ${memoryTotal}` : memoryUsed,
-      percent: ratio(current?.memory_used_bytes, current?.memory_total_bytes),
+      // Como hPanel: porcentaje; sin total publicado se muestra la cantidad.
+      text:
+        memoryPercent !== undefined
+          ? number(memoryPercent) + ' %'
+          : memoryUsed && memoryTotal
+            ? `${memoryUsed} / ${memoryTotal}`
+            : memoryUsed,
+      percent: memoryPercent,
     },
     {
       label: 'Disco',
       title: 'Uso del disco',
       period: 'Uso actual',
-      text: diskUsed && diskTotal ? diskUsed + ' / ' + diskTotal : diskUsed,
+      text: diskUsed && diskTotal ? diskUsed.replace(' GB', '') + ' / ' + diskTotal : diskUsed,
       percent: ratio(current?.root_filesystem_used_bytes, current?.root_filesystem_size_bytes),
     },
     {
@@ -258,6 +274,7 @@ function UsageCards({ current }: { current?: Record<string, unknown> }) {
               aria-label={label}
             />
           )}
+          {open?.(title)}
         </div>
       ))}
     </div>
@@ -958,9 +975,11 @@ function ResourceWorkspace({
                 ? 'El recurso ya no existe.'
                 : resourceError instanceof ApiError && [401, 403].includes(resourceError.status)
                   ? 'La conexión no tiene permiso para consultar este recurso.'
-                  : resourceError
-                    ? 'No se pudo consultar el recurso. Vuelve al inventario y actualiza la conexión.'
-                    : 'Cargando…'
+                  : resourceError instanceof ApiError && resourceError.status === 429
+                    ? 'Demasiadas consultas seguidas. Espera unos segundos y vuelve a abrir la página.'
+                    : resourceError
+                      ? 'No se pudo consultar el recurso. Vuelve al inventario y actualiza la conexión.'
+                      : 'Cargando…'
           }
         />
       ) : (
@@ -1003,8 +1022,10 @@ function ResourceWorkspace({
                     case 'Docker Manager':
                       return dockerCapabilityVisible;
                     case 'Docker Credentials':
-                    case 'Docker Catalog':
                       return dockerAvailable;
+                    case 'Docker Catalog':
+                      // En un VPS sin Docker es la puerta para instalarlo, como en hPanel.
+                      return kind !== 'service' || dockerAvailable;
                     case 'Application Settings':
                       return Boolean(serviceId && serviceItem);
                     case 'Logs':
@@ -1378,7 +1399,16 @@ function ResourceWorkspace({
                         <small>
                           {planLabel}
                           {typeof instanceItem?.status === 'string' && (
-                            <> · {statusLabel(instanceItem.status)}</>
+                            <span
+                              className="portal-app-status hp-server-status"
+                              data-tone={
+                                /^(ready|running|active)$/.test(instanceItem.status)
+                                  ? 'ok'
+                                  : 'pending'
+                              }
+                            >
+                              {statusLabel(instanceItem.status)}
+                            </span>
                           )}
                         </small>
                       </span>
@@ -1402,6 +1432,21 @@ function ResourceWorkspace({
                         : (overviewMetrics.data?.item.current as
                             Record<string, unknown> | undefined)
                     }
+                    open={(title) => (
+                      <Link
+                        className="hp-card-link"
+                        aria-label={`Ver el historial: ${title}`}
+                        to="/app/resources/$kind/$resourceId"
+                        params={{ kind, resourceId: id }}
+                        search={{
+                          connection: connectionId,
+                          section: 'Monitoring',
+                          service: serviceId || undefined,
+                        }}
+                      >
+                        <ChevronRight size={16} aria-hidden="true" />
+                      </Link>
+                    )}
                   />
                   <div className="hp-summary-columns">
                     <dl>
@@ -1418,7 +1463,13 @@ function ResourceWorkspace({
                         <dt>Nombre de usuario SSH</dt>
                         <dd>
                           <CopyValue
-                            value={typeof username === 'string' ? username : undefined}
+                            value={
+                              typeof username === 'string'
+                                ? username
+                                : instanceId
+                                  ? 'root'
+                                  : undefined
+                            }
                             label="el usuario SSH"
                           />
                         </dd>
@@ -1904,7 +1955,10 @@ function ResourceWorkspace({
                 )}
               </>
             )}
-            {section === 'Docker Catalog' && <DockerCatalogPanel connectionId={apiConnection} />}
+            {section === 'Docker Catalog' && <DockerCatalogPanel
+                connectionId={apiConnection}
+                instanceId={instanceId || undefined}
+              />}
             {section === 'Main Settings' && (
               <>
                 {maintenanceConnectionAvailable &&

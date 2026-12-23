@@ -1,3 +1,4 @@
+import { ShieldCheck } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -38,6 +39,7 @@ export function InstanceFirewall({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [started, setStarted] = useState(false);
   const [enabledDraft, setEnabledDraft] = useState<boolean>();
   const [defaultDraft, setDefaultDraft] = useState<'accept' | 'drop'>();
   const state = listing.isError ? undefined : (listing.data?.item as FirewallState | undefined);
@@ -88,11 +90,8 @@ export function InstanceFirewall({
     <section className="instance-firewall" aria-label="Firewall del sistema operativo">
       <header className="instance-firewall-heading">
         <div>
-          <p className="resource-eyebrow">SEGURIDAD DEL SERVIDOR</p>
           <h3>Firewall del sistema operativo</h3>
-          <p>
-            Estas reglas se aplican dentro del invitado. No modifican el firewall del hipervisor.
-          </p>
+          <p>Elige qué tráfico puede llegar a tu servidor.</p>
         </div>
         <span
           className={'instance-firewall-state' + (state?.enabled && state.active ? ' is-on' : '')}
@@ -131,13 +130,19 @@ export function InstanceFirewall({
       )}
       {notice && <p role="status">{notice}</p>}
 
-      {state && (
+      {state && !started && !state.enabled && state.rules.length === 0 && canChangeSettings && (
+        <div className="hp-empty">
+          <ShieldCheck size={40} aria-hidden="true" />
+          <strong>Crea un firewall para proteger tu VPS</strong>
+          <p>Añade reglas para elegir qué tráfico puede llegar a tu servidor y después actívalo.</p>
+          <button type="button" className="hp-primary" onClick={() => setStarted(true)}>
+            + Crear firewall
+          </button>
+        </div>
+      )}
+      {state && (started || state.enabled || state.rules.length > 0 || !canChangeSettings) && (
         <>
           <dl className="resource-facts instance-firewall-facts">
-            <div>
-              <dt>Ámbito</dt>
-              <dd>Servidor invitado</dd>
-            </div>
             <div>
               <dt>Política de entrada</dt>
               <dd>

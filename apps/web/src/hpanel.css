@@ -3276,3 +3276,74 @@ html:root[data-theme='light'] .credential-plan-grid .eyebrow {
   min-width: 220px;
   min-height: 38px;
 }
+
+.portal-resource-page .portal-usage-grid > div {
+  position: relative;
+}
+.portal-resource-page .portal-usage-grid .hp-card-link {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: 12px;
+  border-radius: inherit;
+  color: var(--muted-strong);
+}
+.portal-resource-page .portal-usage-grid .hp-card-link:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.portal-resource-page .portal-usage-grid strong {
+  font-size: 22px;
+}
+.portal-resource-page .hp-server-status {
+  margin-left: 8px;
+}
+
+/* Contraseña root en una fila, como hPanel. */
+.portal-resource-page .root-password-panel form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'field actions' 'policy policy' 'stored stored';
+  gap: 8px 12px;
+  align-items: end;
+}
+.portal-resource-page .root-password-panel form > label {
+  grid-area: field;
+}
+.portal-resource-page .root-password-panel form > .root-password-actions {
+  grid-area: actions;
+  margin: 0;
+}
+.portal-resource-page .root-password-panel form > small {
+  grid-area: policy;
+}
+.portal-resource-page .root-password-panel .root-password-stored {
+  grid-area: stored;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.portal-resource-page .root-password-panel form > :not(label, small, div) {
+  grid-column: 1 / -1;
+}
+@media (max-width: 700px) {
+  .portal-resource-page .root-password-panel form {
+    grid-template-columns: 1fr;
+    grid-template-areas: 'field' 'policy' 'actions' 'stored';
+  }
+}
+.portal-resource-page .hp-image-picker > label {
+  max-width: 320px;
+  margin-left: auto;
+}
+.portal-resource-page .hp-image-grid em {
+  white-space: nowrap;
+}
+.portal-resource-page .instance-reinstall-panel > header > div > .eyebrow {
+  display: none;
+}
