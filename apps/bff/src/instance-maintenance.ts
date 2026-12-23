@@ -6,6 +6,7 @@ const base = '/v1/instances/{instance_id}';
 
 export const instanceMaintenanceRoutes = {
   policy: ['GET', base + '/capabilities'],
+  activity: ['GET', '/v1/audit/requests'],
   metrics: ['GET', base + '/metrics'],
   sshKeys: ['GET', base + '/ssh-keys'],
   addSshKey: ['POST', base + '/ssh-keys'],
@@ -385,4 +386,18 @@ export const firewallEvidence = z.object({
   active: z.boolean(),
   changed: z.boolean().optional(),
   protected_ports: z.array(z.number().int().min(1).max(65535)),
+});
+
+/** Registro de solicitudes de un recurso; `consumer` se descarta al validar. */
+export const activityEvidence = z.object({
+  items: z.array(
+    z.object({
+      audit_id: z.number().int(),
+      occurred_at: z.string().max(64),
+      method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE', 'GET']),
+      route: z.string().max(200),
+      resource_id: z.string().max(80),
+      status_code: z.number().int(),
+    }),
+  ),
 });

@@ -90,6 +90,40 @@ const actionNames: Record<string, string> = {
   docker_redeploy: 'Implementar proyecto Docker',
 };
 
+const requestNames: Record<string, string> = {
+  'POST /snapshots': 'Crear snapshot',
+  'POST /snapshots/{name}/restore': 'Restaurar snapshot',
+  'DELETE /snapshots/{name}': 'Eliminar snapshot',
+  'PUT /firewall': 'Cambiar cortafuegos',
+  'POST /firewall/rules': 'Añadir regla',
+  'PUT /firewall/rules/{rule_id}': 'Cambiar regla',
+  'DELETE /firewall/rules/{rule_id}': 'Eliminar regla',
+  'POST /reinstall': 'Reinstalar sistema operativo',
+  'POST /power/shutdown': 'Apagar',
+  'POST /power/start': 'Encender',
+  'POST /power/reboot': 'Reiniciar',
+  'PUT /root-password': 'Cambiar contraseña root',
+  'GET /root-password': 'Consultar contraseña root',
+  'POST /ssh-keys': 'Añadir clave SSH',
+  'DELETE /ssh-keys/{key_id}': 'Eliminar clave SSH',
+  'POST /console-sessions': 'Abrir consola',
+  'DELETE /console-sessions/{session_id}': 'Cerrar consola',
+  'POST /applications': 'Instalar aplicación',
+  'DELETE ': 'Eliminar VPS',
+};
+
+/** El registro dice qué se pidió y cómo se respondió; un 202 no acredita el resultado. */
+export function requestAction(item: Record<string, unknown>) {
+  const tail = String(item.route ?? '').replace('/v1/instances/{instance_id}', '');
+  const status = Number(item.status_code);
+  return {
+    action: requestNames[`${item.method} ${tail}`] ?? 'Cambio en el servidor',
+    status: status >= 400 ? 'rejected' : status === 202 ? 'accepted' : 'completed',
+    created_at: String(item.occurred_at ?? '').replace(' ', 'T'),
+    operation_id: 'audit-' + String(item.audit_id),
+  };
+}
+
 function actionName(value: unknown) {
   const action = String(value ?? '');
   const readable = action.replaceAll(/[_.-]+/g, ' ').trim();

@@ -825,6 +825,7 @@ export function useInstanceMaintenance(
   view:
     | 'capabilities'
     | 'policy'
+    | 'activity'
     | 'metrics'
     | 'snapshots'
     | 'snapshotOperation'

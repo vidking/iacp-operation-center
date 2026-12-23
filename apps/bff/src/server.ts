@@ -2341,6 +2341,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
   for (const view of [
     'capabilities',
     'policy',
+    'activity',
     'metrics',
     'snapshots',
     'snapshotOperation',

@@ -1,5 +1,11 @@
 # Changelog V2
 
+## 2.0.0-rc40-qa (2026-12-23)
+
+- «Últimas acciones» de un VPS muestra las solicitudes registradas del servidor (`/v1/audit/requests`): snapshots, cortafuegos, reinstalación, energía y eliminación. Un 202 aparece como «Aceptada».
+- «Reiniciar» se pinta completo como botón principal en el Resumen.
+- LIVE con RC39 en DEV `849f408`: snapshot (crear, restaurar, borrar), cortafuegos (activar, añadir y quitar regla, desactivar), reinstalación y eliminación.
+
 ## 2.0.0-rc39-qa (2026-12-23)
 
 - Firewall usa «cortafuegos» como hPanel y el aviso de disponibilidad deja de montarse sobre la tarjeta siguiente.

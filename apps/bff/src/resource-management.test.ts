@@ -209,7 +209,8 @@ it('comprueba las operaciones de métricas, snapshots y claves SSH publicadas en
       name === 'closeConsoleSession' ||
       name === 'setRootPassword' ||
       name === 'reinstall' ||
-      name === 'reinstallOperation'
+      name === 'reinstallOperation' ||
+      name === 'activity'
         ? rc26Published
         : name === 'createConsoleSession' || name === 'getRootPassword'
           ? currentPublished

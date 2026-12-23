@@ -752,6 +752,7 @@ export class IacocApiClient implements BffContract {
     view:
       | 'capabilities'
       | 'policy'
+      | 'activity'
       | 'metrics'
       | 'snapshots'
       | 'snapshotOperation'

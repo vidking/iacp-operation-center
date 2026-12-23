@@ -1,5 +1,6 @@
 // Huellas sin descripciones: fijan la forma y la seguridad de cada operación, no su redacción.
 export const instanceMaintenanceFingerprints = {
+  activity: 'e48a2cfa041826dbe1eaa22cebaaf4987fee4fe8b7153da0b887fd758d50ddbb',
   policy: 'b3709308e4039af4309f38a3a71dfe4972ba464501ac3274b1831a6b49df7a46',
   sshKeys: '087687dcb73ab93d03da14a6ba135147445414298e17d93a29fe9e6d5c531068',
   addSshKey: '1d26ee8aafed03b1751c31f8a4a8428b43ca16c8a5207b9c9d8df049638028ea',

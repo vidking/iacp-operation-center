@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  activityEvidence,
   instanceMaintenanceRoutes,
   firewallChange,
   firewallEvidence,
@@ -2997,6 +2998,7 @@ export async function requestInstanceMaintenance(
         supported('closeConsoleSession'),
       rootPassword: supported('setRootPassword'),
       rootPasswordRead: supported('getRootPassword'),
+      activity: supported('activity'),
       ...firewallCapabilities(),
     };
   }
@@ -3045,7 +3047,9 @@ export async function requestInstanceMaintenance(
       connection.endpoint,
       route === 'metrics'
         ? path + '?timeframe=' + encodeURIComponent(options.timeframe ?? 'hour')
-        : path,
+        : route === 'activity'
+          ? path + '?limit=200&resource_id=' + encodeURIComponent(instanceId)
+          : path,
       bearer,
       {
         method,
@@ -3107,6 +3111,12 @@ export async function requestInstanceMaintenance(
     ...applicationSecrets,
     ...(options.reinstallRootPassword ? [options.reinstallRootPassword] : []),
   ]);
+  if (route === 'activity') {
+    const parsed = activityEvidence.safeParse(sanitized);
+    if (!parsed.success || parsed.data.items.some((item) => item.resource_id !== instanceId))
+      throw new UpstreamResponseError(502, { detail: 'INSTANCE_MAINTENANCE_INVALID_EVIDENCE' });
+    return { instance_id: instanceId, items: parsed.data.items };
+  }
   if (route === 'policy') {
     const parsed = instancePolicy.safeParse(sanitized);
     if (!parsed.success || parsed.data.instance_id !== instanceId)

@@ -1,5 +1,11 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC40-QA (2026-12-23)
+
+- LIVE desde la GUI de RC39 en DEV `849f408`, kvm-4 propia ya eliminada: aprovisionamiento, métricas, snapshot crear/restaurar/borrar, cortafuegos completo, reinstalación y eliminación: PASS.
+- Sin probar: dominios, cambios de Compose, entrega y credenciales, Nextcloud, Hermes, OpenClaw.
+- Brecha: el registro de operaciones del contrato solo devuelve el aprovisionamiento; reinstalación y snapshots no dejan historial consultable por instancia.
+
 ## RC36 a RC39-QA (2026-12-23)
 
 - Publicadas y desplegadas en la Stack `iac-oc`. Volúmenes `iac-oc_configuration` e `iac-oc_configuration-v2` conservados.

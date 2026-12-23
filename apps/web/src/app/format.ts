@@ -41,6 +41,8 @@ export function statusLabel(value: unknown): string {
     deleted: 'Eliminada',
     queued: 'En cola',
     completed: 'Completada',
+    accepted: 'Aceptada',
+    rejected: 'Rechazada',
     succeeded: 'Completada',
     success: 'Completada',
     failed: 'Fallida',

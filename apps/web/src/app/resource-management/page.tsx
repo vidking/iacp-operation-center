@@ -61,7 +61,7 @@ import { ServiceDeliveryAction } from './service-delivery-action';
 import { ApplicationRemovalPanel } from './application-removal';
 import { ApplicationReplacementProgress } from './application-replacement';
 import { assignedInstanceAddress, useApplicationReplacement } from './replacement-state';
-import { CopyValue, IpAddressTable, LatestActions } from './hpanel-views';
+import { CopyValue, IpAddressTable, LatestActions, requestAction } from './hpanel-views';
 import { records, type ManagementRun } from './evidence-model';
 import { type ResourceSection } from './sections';
 import { ManagementAvailabilityNotice } from './management-availability';
@@ -558,6 +558,15 @@ function ResourceWorkspace({
     const value = query.isError ? undefined : query.data?.item[field];
     return Array.isArray(value) ? String(value.length) : 'Administrar';
   };
+  // La política solo publica acciones de servicios; las del VPS salen del registro de solicitudes.
+  const instanceActivity = useInstanceMaintenance(
+    connectionId,
+    instanceId,
+    'activity',
+    Boolean(
+      section === 'Activity' && maintenanceAvailable && maintenanceCapabilities?.activity === true,
+    ),
+  );
   const relatedApplications =
     isService && serviceItem
       ? [serviceItem]
@@ -2604,7 +2613,12 @@ function ResourceWorkspace({
               ))}
             {section === 'Activity' && (
               <LatestActions
-                operations={records(policy?.operations)}
+                operations={[
+                  ...records(policy?.operations),
+                  ...(instanceActivity.isError
+                    ? []
+                    : records(instanceActivity.data?.item.items).map(requestAction)),
+                ]}
                 onInspect={managed && capabilities.operation ? setOperationId : undefined}
               />
             )}
