@@ -91,7 +91,7 @@ export function LoginPage() {
       <div className="login-brand">
         <img src="/branding/iacp-mark.svg" alt="" className="brand-mark large" />
         <h1>Cyberfuel Cloud</h1>
-        <p>Servidor, aplicaciones y agentes en un solo lugar.</p>
+        <p>Servidores, aplicaciones y agentes en un solo lugar.</p>
       </div>
       <GlassSurface className="login-card">
         <div className="card-icon">

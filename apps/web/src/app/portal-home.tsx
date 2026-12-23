@@ -82,11 +82,7 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
       <section className="portal-welcome">
         <div>
           <h1>{domainsOnly ? 'Dominios' : greeting()}</h1>
-          <p>
-            {domainsOnly
-              ? 'Abre la configuración DNS y TLS de tus aplicaciones.'
-              : 'Administra tus servidores, aplicaciones y agentes en un solo lugar.'}
-          </p>
+          {domainsOnly && <p>Abre la configuración DNS y TLS de tus aplicaciones.</p>}
         </div>
       </section>
       {sources.length > 1 && (
