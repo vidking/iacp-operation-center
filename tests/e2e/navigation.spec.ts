@@ -366,7 +366,7 @@ test('presenta el resumen del VPS con aplicaciones y acciones en contexto', asyn
   const columns = await page
     .locator('.portal-resource-app-grid')
     .evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length);
-  expect(columns).toBe(testInfo.project.name === 'mobile' ? 1 : 2);
+  expect(columns).toBe(1);
   const appGridWidth = await page
     .locator('.portal-resource-app-grid')
     .evaluate((element) => element.getBoundingClientRect().width);
@@ -1875,7 +1875,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
     const columns = await page
       .locator('.portal-usage-grid')
       .evaluate((node) => getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/));
-    expect(columns).toHaveLength(4);
+    expect(columns).toHaveLength(3);
   }
   await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
   await page.screenshot({ path: testInfo.outputPath('rc22-vps-overview-dark-fixture.png') });

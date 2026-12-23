@@ -3449,3 +3449,145 @@ html:root[data-theme='light'] .credential-plan-grid .eyebrow {
   border-color: #3a3a44;
   background: transparent;
 }
+
+/* Resumen como hPanel */
+.portal-resource-page .portal-resource-app-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.portal-resource-apps .portal-section-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.portal-app-card-info > small {
+  color: var(--muted);
+}
+.portal-resource-page .portal-usage-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.portal-resource-page .portal-usage-grid > div {
+  position: relative;
+  min-height: 92px;
+}
+.portal-usage-grid .hp-sparkline {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 34%;
+  height: 30px;
+  overflow: visible;
+}
+.hp-sparkline path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.hp-access-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  align-items: center;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--surface-strong);
+  font-size: 13px;
+}
+.hp-access-bar > span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hp-access-bar a,
+.hp-detail-cards a {
+  color: var(--accent);
+  font-weight: 700;
+}
+.hp-quick-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.hp-quick-links a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: center;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+.hp-quick-links svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.hp-detail-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.hp-detail-cards section {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.hp-detail-cards h3 {
+  margin: 0;
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+.hp-detail-cards dl {
+  margin: 0;
+  padding: 6px 16px 10px;
+}
+.hp-detail-cards dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  font-size: 13px;
+}
+.hp-detail-cards dd {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  text-align: right;
+}
+@media (max-width: 760px) {
+  .portal-resource-page .portal-usage-grid,
+  .hp-quick-links,
+  .hp-detail-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.portal-server-card h3 .hp-server-status {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  vertical-align: middle;
+}
+.portal-server-card h3 .hp-server-status[data-tone='ok'] {
+  background: color-mix(in srgb, #00b37a 18%, transparent);
+  color: #00b37a;
+}
+.portal-overview-actions .resource-power-action[data-action='reboot']:not(:disabled),
+.portal-overview-actions .hp-power-toggle:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.hp-detail-cards + .portal-resource-help {
+  margin-top: 16px;
+}

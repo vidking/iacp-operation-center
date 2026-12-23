@@ -196,11 +196,38 @@ function publishedHttps(values: unknown[]): string | undefined {
   });
 }
 
+/** Minigráfica de las muestras publicadas; una muestra ausente corta la línea. */
+function Sparkline({ values }: { values: unknown[] }) {
+  const published = values.filter((value): value is number => typeof value === 'number');
+  if (published.length < 2) return null;
+  const max = Math.max(1, ...published);
+  const step = 100 / (values.length - 1);
+  const path = values
+    .map((value, index) =>
+      typeof value !== 'number'
+        ? ''
+        : `${index && typeof values[index - 1] === 'number' ? 'L' : 'M'}${index * step} ${28 - (Math.max(0, value) / max) * 26}`,
+    )
+    .join(' ');
+  return (
+    <svg
+      className="hp-sparkline"
+      viewBox="0 0 100 30"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path d={path} />
+    </svg>
+  );
+}
+
 function UsageCards({
   current,
+  series,
   open,
 }: {
   current?: Record<string, unknown>;
+  series: Record<string, unknown>[];
   open?: (label: string) => ReactNode;
 }) {
   const number = (value: number) =>
@@ -223,18 +250,30 @@ function UsageCards({
   const hasNetworkCounters =
     typeof current?.network_in_bytes === 'number' || typeof current?.network_out_bytes === 'number';
   const memoryPercent = ratio(current?.memory_used_bytes, current?.memory_total_bytes);
+  const trend = (field: string) => series.map((sample) => sample[field]);
+  const lastRate = (field: string) => {
+    const value = trend(field)
+      .filter((item): item is number => typeof item === 'number')
+      .at(-1);
+    if (value === undefined) return undefined;
+    const [size, unit] = value >= 1e6 ? [1e6, 'MB/s'] : [1e3, 'kB/s'];
+    return `${number(value / size)} ${unit}`;
+  };
+  const period = series.length > 1 ? 'Últimas 24 horas' : 'Lectura actual';
   const usage = [
     {
       label: 'CPU',
       title: 'Uso de CPU',
-      period: 'Lectura actual',
+      period,
+      samples: trend('cpu_percent'),
       text: cpu === undefined ? undefined : number(cpu) + ' %',
       percent: cpu,
     },
     {
       label: 'Memoria',
       title: 'Uso de memoria',
-      period: 'Lectura actual',
+      period,
+      samples: trend('memory_used_bytes'),
       // Como hPanel: porcentaje; sin total publicado se muestra la cantidad.
       text:
         memoryPercent !== undefined
@@ -252,6 +291,20 @@ function UsageCards({
       percent: ratio(current?.root_filesystem_used_bytes, current?.root_filesystem_size_bytes),
     },
     {
+      label: 'Entrante',
+      title: 'Tráfico entrante',
+      period,
+      text: lastRate('network_in_bytes_per_second'),
+      samples: trend('network_in_bytes_per_second'),
+    },
+    {
+      label: 'Saliente',
+      title: 'Tráfico saliente',
+      period,
+      text: lastRate('network_out_bytes_per_second'),
+      samples: trend('network_out_bytes_per_second'),
+    },
+    {
       label: 'Red',
       title: 'Ancho de banda',
       period: 'Acumulado',
@@ -261,12 +314,13 @@ function UsageCards({
   ];
   return (
     <div className="portal-usage-grid">
-      {usage.map(({ label, title, period, text, percent, detail }) => (
+      {usage.map(({ label, title, period, text, percent, detail, samples }) => (
         <div key={label} data-metric={label.toLowerCase()}>
           <span>{title}</span>
           <strong>{text ?? 'Sin datos'}</strong>
           <small>{detail ?? period}</small>
-          {percent !== undefined && (
+          {samples && <Sparkline values={samples} />}
+          {!samples && percent !== undefined && (
             <meter
               min={0}
               max={100}
@@ -482,8 +536,28 @@ function ResourceWorkspace({
     Boolean(
       section === 'Overview' && maintenanceAvailable && maintenanceCapabilities?.metrics === true,
     ),
-    'hour',
+    'day',
   );
+  const overviewFirewall = useInstanceMaintenance(
+    connectionId,
+    instanceId,
+    'firewall',
+    Boolean(
+      section === 'Overview' && maintenanceAvailable && maintenanceCapabilities?.firewall === true,
+    ),
+  );
+  const overviewSnapshots = useInstanceMaintenance(
+    connectionId,
+    instanceId,
+    'snapshots',
+    Boolean(
+      section === 'Overview' && maintenanceAvailable && maintenanceCapabilities?.snapshots === true,
+    ),
+  );
+  const listed = (query: typeof overviewFirewall, field: string) => {
+    const value = query.isError ? undefined : query.data?.item[field];
+    return Array.isArray(value) ? String(value.length) : 'Administrar';
+  };
   const relatedApplications =
     isService && serviceItem
       ? [serviceItem]
@@ -1300,6 +1374,7 @@ function ResourceWorkspace({
                           <ProductLogo productId={product} label={label} />
                           <span className="portal-app-card-info">
                             <strong>{label}</strong>
+                            {imageLabel && <small>Desarrollado con {imageLabel}</small>}
                             <span>
                               {typeof app.container_count === 'number' && (
                                 <small>
@@ -1334,6 +1409,18 @@ function ResourceWorkspace({
                             </span>
                           </span>
                           <div className="portal-app-card-actions">
+                            <Link
+                              className="button"
+                              to="/app/resources/$kind/$resourceId"
+                              params={{ kind, resourceId: id }}
+                              search={{
+                                connection: connectionId,
+                                section: 'Docker Manager',
+                                service: serviceId,
+                              }}
+                            >
+                              Administrador de Docker
+                            </Link>
                             {openUrl && (
                               <a
                                 className="hp-primary"
@@ -1375,19 +1462,21 @@ function ResourceWorkspace({
                         </article>
                       );
                     })}
-                    <Link
-                      className="portal-application-add"
-                      to="/app/resources/$kind/$resourceId"
-                      params={{ kind, resourceId: id }}
-                      search={{
-                        connection: connectionId,
-                        section: 'Docker Catalog',
-                        service: serviceId || undefined,
-                      }}
-                    >
-                      <span aria-hidden="true">+</span>
-                      <strong>Aplicaciones</strong>
-                    </Link>
+                    {relatedApplications.length === 0 && (
+                      <Link
+                        className="portal-application-add"
+                        to="/app/resources/$kind/$resourceId"
+                        params={{ kind, resourceId: id }}
+                        search={{
+                          connection: connectionId,
+                          section: 'Docker Catalog',
+                          service: serviceId || undefined,
+                        }}
+                      >
+                        <span aria-hidden="true">+</span>
+                        <strong>Aplicaciones</strong>
+                      </Link>
+                    )}
                   </div>
                 </section>
                 <section className="portal-server-card" aria-label="Servidor">
@@ -1395,9 +1484,9 @@ function ResourceWorkspace({
                     <div>
                       <Server size={22} />
                       <span>
-                        <h3>{instanceItem ? serverName(instanceItem) : 'Servidor asociado'}</h3>
-                        <small>
-                          {planLabel}
+                        <h3>
+                          {imageLabel ||
+                            (instanceItem ? serverName(instanceItem) : 'Servidor asociado')}
                           {typeof instanceItem?.status === 'string' && (
                             <span
                               className="portal-app-status hp-server-status"
@@ -1410,6 +1499,11 @@ function ResourceWorkspace({
                               {statusLabel(instanceItem.status)}
                             </span>
                           )}
+                        </h3>
+                        <small>
+                          {[planLabel, instanceItem ? serverName(instanceItem) : undefined]
+                            .filter(Boolean)
+                            .join(' • ')}
                         </small>
                       </span>
                     </div>
@@ -1425,12 +1519,49 @@ function ResourceWorkspace({
                       />
                     )}
                   </header>
+                  <div className="hp-access-bar">
+                    <span>
+                      Acceso SSH:
+                      <CopyValue
+                        value={
+                          observedAddresses[0] || assignedAddress
+                            ? `ssh ${typeof username === 'string' ? username : 'root'}@${observedAddresses[0] ?? assignedAddress}`
+                            : undefined
+                        }
+                        label="el acceso SSH"
+                      />
+                    </span>
+                    <span>
+                      Dirección IP:
+                      <CopyValue
+                        value={observedAddresses[0] ?? assignedAddress}
+                        label="la IP del servidor"
+                      />
+                    </span>
+                    <span>
+                      ¿Olvidó la contraseña root?
+                      <Link
+                        to="/app/resources/$kind/$resourceId"
+                        params={{ kind, resourceId: id }}
+                        search={{
+                          connection: connectionId,
+                          section: 'Main Settings',
+                          service: serviceId || undefined,
+                        }}
+                      >
+                        Restablecer contraseña
+                      </Link>
+                    </span>
+                  </div>
                   <UsageCards
                     current={
                       overviewMetrics.isError
                         ? undefined
                         : (overviewMetrics.data?.item.current as
                             Record<string, unknown> | undefined)
+                    }
+                    series={
+                      overviewMetrics.isError ? [] : records(overviewMetrics.data?.item.series)
                     }
                     open={(title) => (
                       <Link
@@ -1448,53 +1579,55 @@ function ResourceWorkspace({
                       </Link>
                     )}
                   />
-                  <div className="hp-summary-columns">
+                </section>
+                <nav className="hp-quick-links" aria-label="Accesos del VPS">
+                  <Link
+                    to="/app/resources/$kind/$resourceId"
+                    params={{ kind, resourceId: id }}
+                    search={{
+                      connection: connectionId,
+                      section: 'SSH Access',
+                      service: serviceId || undefined,
+                    }}
+                  >
+                    <span>Clave SSH</span>
+                    <strong>Administrar</strong>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </Link>
+                  <Link
+                    to="/app/resources/$kind/$resourceId"
+                    params={{ kind, resourceId: id }}
+                    search={{
+                      connection: connectionId,
+                      section: 'Security',
+                      service: serviceId || undefined,
+                    }}
+                  >
+                    <span>Reglas del firewall</span>
+                    <strong>{listed(overviewFirewall, 'rules')}</strong>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </Link>
+                  <Link
+                    to="/app/resources/$kind/$resourceId"
+                    params={{ kind, resourceId: id }}
+                    search={{
+                      connection: connectionId,
+                      section: 'Backups & Snapshots',
+                      service: serviceId || undefined,
+                    }}
+                  >
+                    <span>Snapshots y respaldos</span>
+                    <strong>{listed(overviewSnapshots, 'snapshots')}</strong>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </Link>
+                </nav>
+                <div className="hp-detail-cards">
+                  <section aria-labelledby="hp-vps-details">
+                    <h3 id="hp-vps-details">Detalles del VPS</h3>
                     <dl>
                       <div>
-                        <dt>IP</dt>
-                        <dd>
-                          <CopyValue
-                            value={observedAddresses[0] ?? assignedAddress}
-                            label="la IP del servidor"
-                          />
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Nombre de usuario SSH</dt>
-                        <dd>
-                          <CopyValue
-                            value={
-                              typeof username === 'string'
-                                ? username
-                                : instanceId
-                                  ? 'root'
-                                  : undefined
-                            }
-                            label="el usuario SSH"
-                          />
-                        </dd>
-                      </div>
-                      <div>
-                        <dt>Contraseña root</dt>
-                        <dd>
-                          <Link
-                            to="/app/resources/$kind/$resourceId"
-                            params={{ kind, resourceId: id }}
-                            search={{
-                              connection: connectionId,
-                              section: 'Main Settings',
-                              service: serviceId || undefined,
-                            }}
-                          >
-                            Cambiar
-                          </Link>
-                        </dd>
-                      </div>
-                    </dl>
-                    <dl>
-                      <div>
-                        <dt>Plan actual</dt>
-                        <dd>{planLabel || 'Sin datos'}</dd>
+                        <dt>Nombre de host</dt>
+                        <dd>{instanceItem ? serverName(instanceItem) : 'Sin datos'}</dd>
                       </div>
                       <div>
                         <dt>Sistema operativo</dt>
@@ -1513,25 +1646,18 @@ function ResourceWorkspace({
                           </Link>
                         </dd>
                       </div>
+                    </dl>
+                  </section>
+                  <section aria-labelledby="hp-plan-details">
+                    <h3 id="hp-plan-details">Detalles del plan</h3>
+                    <dl>
                       <div>
-                        <dt>Snapshots</dt>
-                        <dd>
-                          <Link
-                            to="/app/resources/$kind/$resourceId"
-                            params={{ kind, resourceId: id }}
-                            search={{
-                              connection: connectionId,
-                              section: 'Backups & Snapshots',
-                              service: serviceId || undefined,
-                            }}
-                          >
-                            Administrar
-                          </Link>
-                        </dd>
+                        <dt>Plan actual</dt>
+                        <dd>{planLabel || 'Sin datos'}</dd>
                       </div>
                     </dl>
-                  </div>
-                </section>
+                  </section>
+                </div>
                 {isService && management.isError && (
                   <Availability
                     reason={
