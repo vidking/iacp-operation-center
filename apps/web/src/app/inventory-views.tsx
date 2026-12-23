@@ -13,7 +13,8 @@ type Item = Record<string, unknown>;
 const agentIds = ['hermes', 'hermes-agent', 'openclaw'];
 const isAgent = (item: Item) =>
   item.category === 'agent' || agentIds.includes(String(item.application_id));
-const statusOf = (item: Item) => String(item.normalized_status ?? item.status ?? '').toLowerCase();
+const statusOf = (item: Item) =>
+  String(item.normalized_status || item.status || 'unknown').toLowerCase();
 
 function tone(status: string) {
   if (['ready', 'running', 'delivered', 'active', 'succeeded'].includes(status)) return 'ok';
@@ -34,6 +35,17 @@ function publicAddress(item: Item): string | undefined {
 
 function httpsUrl(value: unknown): string | undefined {
   return typeof value === 'string' && value.startsWith('https://') ? value : undefined;
+}
+
+function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <p className="hp-list-empty" role="alert">
+      {message}{' '}
+      <button type="button" className="hp-list-retry" onClick={onRetry}>
+        Reintentar
+      </button>
+    </p>
+  );
 }
 
 /** El listado solo publica el dominio configurado; la URL se ofrece cuando ya hay entrega. */
@@ -174,7 +186,12 @@ export function VpsListPage() {
         />
       </label>
       {instances.isPending && <LoadingState label="Consultando tus servidores…" />}
-      {instances.isError && <p role="alert">No se pudo consultar el inventario de VPS.</p>}
+      {instances.isError && (
+        <LoadError
+          message="No se pudo consultar el inventario de VPS."
+          onRetry={() => void instances.refetch()}
+        />
+      )}
       {!instances.isPending && !instances.isError && servers.length === 0 && (
         <p className="hp-list-empty">No hay servidores que mostrar.</p>
       )}
@@ -237,7 +254,12 @@ export function AppsPage({ agentOnly = false }: { agentOnly?: boolean }) {
       }
     >
       {services.isPending && <LoadingState label="Consultando tus aplicaciones…" />}
-      {services.isError && <p role="alert">No se pudo consultar el inventario.</p>}
+      {services.isError && (
+        <LoadError
+          message="No se pudo consultar el inventario."
+          onRetry={() => void services.refetch()}
+        />
+      )}
       {!services.isPending && !services.isError && apps.length === 0 && (
         <p className="hp-list-empty">
           {agentOnly ? 'Todavía no tienes agentes.' : 'Todavía no tienes aplicaciones.'}

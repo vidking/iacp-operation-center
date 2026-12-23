@@ -23,3 +23,13 @@ details.resource-operation:not([open]) {
   opacity: 0.7;
   font-size: 12px;
 }
+
+.hp-list-retry {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}

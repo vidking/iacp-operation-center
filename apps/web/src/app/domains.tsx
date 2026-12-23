@@ -150,7 +150,7 @@ export function ServiceDomainsPanel({
     void mutate(async (csrf) => {
       const { result } = await apiClient.attachServiceDomain(connectionId, serviceId, domain, csrf);
       setName('');
-      return `${result.domain}: vinculado. Crea los registros DNS indicados y verifica.`;
+      return `${result.domain}: vinculado. Crea los registros DNS indicados, espera uno o dos minutos y verifica.`;
     });
   }
 
@@ -577,6 +577,12 @@ function ExternalDomainCard({
             </p>
           )
         : null}
+      {allowed && !retired && !domain.verified_at ? (
+        <p>
+          El DNS tarda en propagarse. Si verificas demasiado pronto, el resultado puede seguir
+          fallando hasta 30 minutos.
+        </p>
+      ) : null}
       {allowed && !retired ? (
         <div className="service-row-actions">
           {onApply &&
