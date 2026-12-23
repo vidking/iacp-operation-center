@@ -1,5 +1,13 @@
 # Changelog V2
 
+## 2026-12-22 · RC30 QA · paridad con hPanel, credenciales recuperables y Compose
+
+- Entregas compatibles con el IACP vigente y credenciales consultables de nuevo después de entregar.
+- Contraseña root recuperable, Gateway Token y enlace temporal de OpenClaw, terminal con proxy WebSocket.
+- Edición de Compose desde la definición registrada, historial de revisiones y reversión.
+- Composición, tipografía DM Sans, paleta clara y oscura y transiciones tomadas de la referencia hPanel.
+- Imagen QA linux/amd64 `scm.cyberfuel.com/cyberfuel/iacoc@sha256:ff6cce1fe688f92e4ee473603440ea631934cd16adf9eff2080d3cfd9709369c`, tag `2.0.0-rc30-qa-72cd50f`. No certificada comercialmente.
+
 ## 2026-12-22 · RC29 QA · acceso al producto y auditoría de certificación
 
 - La terminal del VPS consulta el permiso efectivo del servicio antes de intentar conectar. El BFF limita el ticket a su sesión de origen.

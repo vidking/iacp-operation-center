@@ -1,5 +1,14 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC30 QA publicada y primer recorrido LIVE · 22 de diciembre de 2026
+
+- Commit funcional `72cd50f`, tag `2.0.0-rc30-qa-72cd50f`, imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:ff6cce1fe688f92e4ee473603440ea631934cd16adf9eff2080d3cfd9709369c`. Sustituye a `2.0.0-rc30-qa-ee3a0e6`. Las entradas RC30 siguientes son cortes anteriores.
+- QA: `validate.sh` `V2_VALIDATION_PASS` (175 pruebas de workspace, 137 escenarios Chromium); `validate-persistence.sh` `V2_PERSISTENCE_PASS` (64 BFF). Escaneo de imagen: la única coincidencia es la expresión de redacción de claves privadas.
+- LIVE desde una instancia aislada de la GUI contra DEV `387d3f2`, sobre `ee3a0e6`, con un recurso propio `iacoc-rc30-kvm` (kvm-4, Ubuntu 24.04, mng01, VMID 40006): aprovisionamiento hasta `ready`; terminal root con identidad y recursos verificados, redimensionado, reconexión, rechazo de stream cerrado y sin sesión; contraseña root recuperada igual a la enviada; reinicio; apagado; eliminación y ausencia en inventario. Barrido de solo lectura de 28 secciones sin errores de API ni de JavaScript. Tras la eliminación apareció un `GET …/power` 403 residual.
+- Sin certificar LIVE: Nextcloud, n8n, Hermes, OpenClaw (token, enlace, rotación, conversación), Docker Manager y Compose, expiración y aislamiento entre tenants. La campaña de agentes la ejecuta otra sesión; no se tocaron sus recursos.
+- Brechas de hPanel sin contrato: IACP-HPANEL-06.
+- Laboratorio `localhost:5183` actualizado a este digest con los mismos volúmenes. La instancia aislada y sus volúmenes se eliminaron. La Stack empresarial no se modificó.
+
 ## RC30 · composición tipo hPanel y cierre local · 22 de diciembre de 2026
 
 - Árbol de trabajo sobre `b9c77c2`, rama `feat/iacoc-hpanel-visual-rebuild`. Sin commit, tag, imagen publicada ni despliegue. La entrada siguiente describe la auditoría previa del mismo corte; su frase «No hay cambio funcional» quedó superada.

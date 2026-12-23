@@ -2,6 +2,11 @@
 
 La candidata QA más reciente es **2.0.0-rc29-qa-0149a3f**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
 
+## RC30 QA · paridad hPanel y credenciales
+
+- `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:ff6cce1fe688f92e4ee473603440ea631934cd16adf9eff2080d3cfd9709369c` (linux/amd64, tag `2.0.0-rc30-qa-72cd50f`).
+- Rollback a RC29: `IACOC_IMAGE=scm.cyberfuel.com/cyberfuel/iacoc@sha256:570eb1cb8e8cba523ae07a1796c8ac76323a49f5a68770b70db7c875a6dba4e9`, recreando solo el servicio `portal` y conservando los volúmenes SQLite y keyring.
+
 ## RC29 QA · acceso y credenciales
 
 - Commit funcional `0149a3f9a418277fc56b03066c0f7eb6f5d81f38`, tag `2.0.0-rc29-qa-0149a3f`.

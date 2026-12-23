@@ -22,6 +22,19 @@ Corte RC29 · DEV `959b149`. La columna QA identifica el nivel de prueba y los c
 | Operaciones, recuperación y eliminación | Seguimiento, preflight, idempotencia, cierre y limpieza por IACP | Chromium interceptado y arnés LIVE; comprobar recursos, reservas y operaciones al cierre | BLOCKED_ADMISSION | BLOCKED_ADMISSION | BLOCKED_ADMISSION | BLOCKED_ADMISSION | BLOCKED_ADMISSION |
 | Seguridad: sesiones, usuarios, roles, tenants y conectores | BFF local, SQLite, CSRF, RBAC, grants y keyring | BFF/persistencia; validación LIVE por dos identidades controladas | NOT_CERTIFIED | NOT_CERTIFIED | NOT_CERTIFIED | NOT_CERTIFIED | NOT_CERTIFIED |
 
+## RC30 QA · resultados del 22 de diciembre de 2026
+
+| Capacidad (KVM kvm-4) | QA | LIVE consumidor |
+| --- | --- | --- |
+| Aprovisionar desde GUI | PASS | PASS |
+| Terminal: comandos, tamaño, reconexión, rechazo sin sesión | PASS | PASS |
+| Consultar contraseña root | PASS | PASS |
+| Reiniciar, apagar, eliminar | PASS | PASS |
+| Servicios y agentes, Docker Manager, credenciales de aplicación | PASS | No ejecutado |
+| Expiración de consola y aislamiento entre tenants | PASS | No ejecutado |
+
+LIVE se ejecutó sobre `ee3a0e6`; el commit publicado `72cd50f` añade cambios visuales y el aviso de recuperación de credenciales.
+
 ## Actualización RC30 · auditoría sin campaña
 
 - Runtime IACP DEV `959b149`, 107 rutas/129 operaciones, hash `90b3a86b65a4ecf4c2eda35561b32e1`; Forgejo `feat/plataforma-integral-dev` en `ab18a3c`. Las nuevas pruebas de reconciliación y las certificaciones de backend no cambian el estado LIVE de IACoC.
