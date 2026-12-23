@@ -1,5 +1,10 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC34-QA (2026-12-23)
+
+- Pantallas del VPS contrastadas con el hPanel real en modo lectura: Resumen, Docker, Ajustes, Claves SSH, Sistema operativo, Snapshots, Uso, Últimas acciones y Firewall.
+- Pendiente: Inicio y asistente conservan composición propia; Firewall con reglas y Dominios sin contrastar; pantalla de consola `recovery`; certificación LIVE completa, incluido el efecto real de un cambio de Compose y la autenticación con cada credencial.
+
 ## RC33-QA
 
 - Publicada: tag `2.0.0-rc33-qa-9aa4da5`, imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:e9ae2f9c1638ae56fac00dba0dd45a73fb2a33974c90b7516970483d288d4101`. Validación y persistencia en verde. Contrato DEV sin cambios (`482c7ef`).

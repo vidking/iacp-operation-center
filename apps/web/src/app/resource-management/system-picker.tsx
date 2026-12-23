@@ -1,10 +1,19 @@
 import { useState, type ReactNode } from 'react';
-import { MonitorCog } from 'lucide-react';
 
 type Image = Record<string, unknown>;
 
 function label(image: Image) {
   return String(image.display_name ?? image.name ?? image.image_id ?? image.id ?? '');
+}
+
+/** Color de cada distribución con su inicial; no se incluyen logotipos de terceros. */
+export function SystemLogo({ name }: { name: string }) {
+  const system = /ubuntu|debian|alma|rocky|fedora|centos|windows/i.exec(name)?.[0].toLowerCase();
+  return (
+    <span className="hp-system-logo" data-system={system} aria-hidden="true">
+      {(name.trim()[0] ?? '?').toUpperCase()}
+    </span>
+  );
 }
 
 /** hPanel composition: one card with a tab per kind of change. Both panels stay mounted so a
@@ -109,9 +118,11 @@ export function ImageGrid({
                 disabled={!selectable}
                 onClick={() => onSelect(selected === id ? '' : id)}
               >
-                <MonitorCog size={28} aria-hidden="true" />
+                <SystemLogo name={label(image)} />
                 <strong>{label(image)}</strong>
-                {typeof image.version === 'string' && <span>{image.version}</span>}
+                {typeof image.version === 'string' && !label(image).includes(image.version) && (
+                  <span>{image.version}</span>
+                )}
                 {current === id && <em>Actual</em>}
               </button>
             </li>

@@ -1,107 +1,101 @@
-import { LockKeyhole, PackageSearch, Plus, Search } from 'lucide-react';
+import { useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { Search } from 'lucide-react';
+import { useApplications } from '../query';
+import { ProductLogo } from '../provisioning/catalog-components';
+import { records } from './evidence-model';
 
-function PendingStatus({ children }: { children: string }) {
-  return (
-    <span className="docker-capability-status" role="status">
-      <LockKeyhole size={14} aria-hidden="true" />
-      {children}
-    </span>
+const categories: Record<string, string> = {
+  hermes: 'IA/ML',
+  openclaw: 'IA/ML',
+  n8n: 'Automatización',
+  nextcloud: 'Almacenamiento y archivos',
+};
+
+export function DockerCatalogPanel({ connectionId }: { connectionId: string | null }) {
+  const applications = useApplications(connectionId, true);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('');
+  const items = records(applications.data?.items).filter(
+    (item) =>
+      typeof item.application_id === 'string' &&
+      item.application_id !== 'kvm' &&
+      item.enabled !== false,
   );
-}
-
-export function DockerRegistryPanel() {
+  const matching = items.filter((item) =>
+    String(item.display_name ?? item.name ?? item.application_id)
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  const categoryOf = (item: Record<string, unknown>) =>
+    categories[String(item.application_id)] ?? 'Otras';
+  const shown = category ? matching.filter((item) => categoryOf(item) === category) : matching;
   return (
-    <section
-      className="portal-server-card docker-capability-panel"
-      aria-label="Credenciales de registro Docker"
-    >
-      <header>
-        <div>
-          <span className="eyebrow">ADMINISTRADOR DE DOCKER</span>
-          <h3>Credenciales de registro</h3>
-          <p>Registros privados y acceso de imágenes de esta instancia.</p>
-        </div>
-        <button className="button button-primary button-small" type="button" disabled>
-          <Plus size={15} aria-hidden="true" /> Agregar registro
+    <section className="hp-catalog" aria-label="Catálogo Docker">
+      <label className="hp-catalog-search">
+        <Search size={18} aria-hidden="true" />
+        <input
+          aria-label="Buscar aplicaciones"
+          placeholder="Buscar"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      <div className="hp-pills" role="group" aria-label="Categorías">
+        <button type="button" aria-pressed={!category} onClick={() => setCategory('')}>
+          Todo ({matching.length})
         </button>
-      </header>
-      <PendingStatus>Función no disponible todavía</PendingStatus>
-      <div className="docker-capability-grid">
-        <section aria-label="Registros vinculados">
-          <h4>Registros vinculados</h4>
-          <div className="resource-table-scroll">
-            <table className="resource-table">
-              <thead>
-                <tr>
-                  <th>Registro</th>
-                  <th>Usuario</th>
-                  <th>Autenticación</th>
-                  <th>Estado</th>
-                  <th>Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td colSpan={5}>Todavía no hay credenciales de registro para este VPS.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-        <section className="docker-capability-editor" aria-label="Formulario de registro preparado">
-          <h4>Agregar registro</h4>
-          <fieldset disabled>
-            <label>
-              Dirección del registro
-              <input autoComplete="off" placeholder="registry.example.org" />
-            </label>
-            <label>
-              Usuario
-              <input autoComplete="off" />
-            </label>
-            <label>
-              Secreto de autenticación
-              <input autoComplete="new-password" type="password" />
-            </label>
-          </fieldset>
-          <button className="button button-small" type="button" disabled>
-            Guardar credencial
+        {[...new Set(matching.map(categoryOf))].map((name) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={category === name}
+            onClick={() => setCategory(name)}
+          >
+            {name} ({matching.filter((item) => categoryOf(item) === name).length})
           </button>
-          <p>El guardado de secretos todavía no está disponible.</p>
-        </section>
+        ))}
       </div>
-    </section>
-  );
-}
-
-export function DockerCatalogPanel() {
-  return (
-    <section className="portal-server-card docker-capability-panel" aria-label="Catálogo Docker">
-      <header>
-        <div>
-          <span className="eyebrow">ADMINISTRADOR DE DOCKER</span>
-          <h3>Catálogo de aplicaciones</h3>
-          <p>Instalación de aplicaciones dentro de esta instancia VPS.</p>
-        </div>
-        <PendingStatus>Catálogo no disponible</PendingStatus>
-      </header>
-      <div className="docker-catalog-toolbar" aria-label="Filtros del catálogo preparados">
-        <label>
-          <Search size={16} aria-hidden="true" />
-          <input disabled placeholder="Buscar aplicaciones" />
-        </label>
-        <select aria-label="Categoría" disabled defaultValue="">
-          <option value="">Todas las categorías</option>
-        </select>
-      </div>
-      <div className="docker-catalog-empty" role="status">
-        <PackageSearch size={28} aria-hidden="true" />
-        <h4>Todavía no hay aplicaciones para instalar en este VPS</h4>
-        <p>
-          El catálogo crea recursos nuevos. La instalación dentro de este VPS todavía no está
-          disponible.
+      {applications.isPending && <p role="status">Cargando catálogo…</p>}
+      {applications.isError && (
+        <p role="alert">
+          No se pudo cargar el catálogo.{' '}
+          <button
+            type="button"
+            className="button button-small"
+            onClick={() => void applications.refetch()}
+          >
+            Reintentar
+          </button>
         </p>
+      )}
+      {applications.isSuccess && shown.length === 0 && <p role="status">No hay resultados.</p>}
+      <div className="hp-catalog-grid">
+        {shown.map((item) => {
+          const id = String(item.application_id);
+          const name = String(item.display_name ?? item.name ?? id);
+          return (
+            <article key={id} className="hp-catalog-card">
+              <header>
+                <ProductLogo productId={id} label={name} />
+                <h3>{name}</h3>
+              </header>
+              <p>{typeof item.description === 'string' ? item.description : ''}</p>
+              <Link
+                className="button button-small"
+                to="/app/provisioning"
+                search={{ product: id, source: 'instances', mode: 'customer' }}
+                aria-label={`Seleccionar ${name}`}
+              >
+                Seleccionar
+              </Link>
+            </article>
+          );
+        })}
       </div>
+      {items.length > 0 && (
+        <p className="hp-catalog-note">Cada aplicación se instala en un servidor nuevo.</p>
+      )}
     </section>
   );
 }

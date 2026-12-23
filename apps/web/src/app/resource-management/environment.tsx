@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { Copy, Eye, EyeOff, Pencil, RefreshCw, Trash2, Undo2 } from 'lucide-react';
 import { generateSecret } from './secret-value';
 import { statusLabel } from '../format';
 import { records, type ManagementRun } from './evidence-model';
@@ -250,35 +250,20 @@ export function EnvironmentPanel({
     >
       <header className="managed-panel-heading">
         <div>
-          <h3>Variables y secretos</h3>
+          <h3>Entorno</h3>
           <p>
-            {projectName
-              ? 'Proyecto Compose · ' + projectName
-              : 'Ámbito de la aplicación administrada'}{' '}
-            ·{' '}
             {!dataAvailable
               ? revision === undefined
                 ? 'Lectura no disponible actualmente'
                 : `Revisión reportada ${revision} · contenido no verificable`
               : revision === 0
-                ? 'Sin revisión administrada registrada'
+                ? 'Sin cambios aplicados todavía'
                 : revision === undefined
                   ? 'Sin revisión'
                   : 'Revisión aplicada ' + revision}
           </p>
         </div>
-        <button
-          type="button"
-          className="button button-small"
-          disabled={!canEdit}
-          onClick={() => setAdding((value) => !value)}
-        >
-          Agregar variable
-        </button>
       </header>
-      <p className="managed-env-scope-note">
-        Variables definidas para este ámbito. El contenedor puede usar además otros valores.
-      </p>
       {variables.some((item) => item.sensitive === true) && !canRevealSecrets && (
         <p className="managed-env-scope-note" role="status">
           {projectName
@@ -522,13 +507,9 @@ export function EnvironmentPanel({
                               {revealingName === name ? (
                                 'Consultando…'
                               ) : shown ? (
-                                <>
-                                  <EyeOff size={15} aria-hidden="true" /> Ocultar
-                                </>
+                                <EyeOff size={16} aria-hidden="true" />
                               ) : (
-                                <>
-                                  <Eye size={15} aria-hidden="true" /> Mostrar
-                                </>
+                                <Eye size={16} aria-hidden="true" />
                               )}
                             </button>
                           )}
@@ -539,7 +520,7 @@ export function EnvironmentPanel({
                             aria-label={'Copiar ' + name}
                             onClick={() => void copy(shown ? revealed!.value : String(item?.value))}
                           >
-                            <Copy size={15} aria-hidden="true" /> Copiar
+                            <Copy size={16} aria-hidden="true" />
                           </button>
                         )}
                         {!protectedVariable && !change && (
@@ -558,7 +539,7 @@ export function EnvironmentPanel({
                               )
                             }
                           >
-                            Editar
+                            <Pencil size={16} aria-hidden="true" />
                           </button>
                         )}
                         {!protectedVariable &&
@@ -575,7 +556,7 @@ export function EnvironmentPanel({
                                 stage(name, { action: 'generate', value: '', sensitive: true })
                               }
                             >
-                              {item ? 'Rotar' : 'Generar'}
+                              <RefreshCw size={16} aria-hidden="true" />
                             </button>
                           )}
                         {!protectedVariable &&
@@ -591,7 +572,7 @@ export function EnvironmentPanel({
                                 stage(name, { action: 'remove', value: '', sensitive })
                               }
                             >
-                              Eliminar
+                              <Trash2 size={16} aria-hidden="true" />
                             </button>
                           )}
                         {change && (
@@ -604,7 +585,7 @@ export function EnvironmentPanel({
                               stage(name);
                             }}
                           >
-                            Retirar
+                            <Undo2 size={16} aria-hidden="true" />
                           </button>
                         )}
                       </div>
@@ -616,6 +597,15 @@ export function EnvironmentPanel({
           </table>
         </div>
       )}
+      <button
+        type="button"
+        className="hp-add-env"
+        aria-label="Agregar variable"
+        disabled={!canEdit}
+        onClick={() => setAdding((value) => !value)}
+      >
+        + Entorno
+      </button>
       {entries.length > 0 && (
         <footer className="managed-env-footer">
           <p>

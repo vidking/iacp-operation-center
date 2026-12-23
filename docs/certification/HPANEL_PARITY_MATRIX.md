@@ -1,4 +1,4 @@
-# Paridad funcional con hPanel por módulo (RC32)
+# Paridad funcional con hPanel por módulo (RC34)
 
 Referencia: capturas y recorridos de hPanel aportados por el propietario. Diseño propio de Cyberfuel Cloud.
 
@@ -13,18 +13,18 @@ La columna LIVE indica prueba física desde IACoC contra DEV; "no" significa sin
 | Aplicaciones y agentes | Hecho | — | lectura |
 | Resumen del servidor | Hecho | Sin facturación, renovación ni ubicación | lectura |
 | Consola web | Hecho | — | host y contenedor, kvm-4 (RC31) |
-| Ajustes principales | Parcial | Contraseña root hecha; firewall/SSH por defecto, hostname, registros y DNS sin contrato | no |
+| Ajustes principales | Parcial | Contraseña root hecha; el resto no tiene contrato y no se muestra | no |
 | Claves SSH | Hecho | — | no |
 | Dirección IP | Parcial | PTR sin contrato | no |
 | Modo de emergencia | Sin interfaz | IACP publica consola `recovery`; falta la pantalla | no |
 | Scripts posteriores a la instalación | Sin contrato | Fuera del alcance de IACP | — |
 | Sistema operativo y software | Parcial | Rejilla y buscador; catálogo limitado al propio | no |
-| Administrador de Docker | Parcial | Proyectos, Compose visual/YAML, variables, registros, historial y terminal | terminal de contenedor |
+| Administrador de Docker | Parcial | Proyectos, contenedores, Compose visual/YAML, entorno, registros, historial y terminal; efecto real de un cambio sin verificar | terminal de contenedor |
 | Restauración de Compose | Parcial | Sin verificar el resultado en una KVM | no |
 | Variables y secretos | Hecho | — | no |
 | Snapshots | Hecho | — | no |
 | Respaldos automáticos | Sin contrato | Se informa que no están disponibles | — |
-| Monitorización | Hecho | — | no |
+| Monitorización | Hecho | Histórico de disco no publicado; se muestra el valor actual | no |
 | Firewall | Hecho | — | no |
 | Dominios y TLS | Hecho | — | no |
 | Administrador de DNS | Parcial | Lleva a los dominios de las aplicaciones; sin editor de zonas | no |

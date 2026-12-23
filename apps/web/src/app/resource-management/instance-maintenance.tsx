@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
+import { Camera, ChevronDown, RefreshCw } from 'lucide-react';
 import { formatRemoteDate, statusLabel } from '../format';
 import { useInstanceMaintenance } from '../query';
-import { Facts } from './evidence';
 import { records } from './evidence-model';
 
 type Scope = { connectionId: string; instanceId: string };
@@ -21,19 +21,59 @@ function bytes(value: unknown, rate = false) {
   return quantity(value / 1000 ** index, units[index] + (rate ? '/s' : ''));
 }
 
+const problems: Record<string, string> = {
+  METRICS_HYPERVISOR_UNAVAILABLE: 'Las métricas no responden en este momento. Vuelve a intentarlo.',
+};
+
+function problem(cause: unknown, fallback: string) {
+  return cause instanceof ApiError
+    ? (problems[cause.code] ?? `${fallback} (${cause.code})`)
+    : fallback;
+}
+
 const historicalMetrics = [
-  ['cpu_percent', 'CPU', (value: unknown) => quantity(value, '%')],
-  ['memory_used_bytes', 'Memoria utilizada', (value: unknown) => bytes(value)],
-  ['network_in_bytes_per_second', 'Red recibida', (value: unknown) => bytes(value, true)],
-  ['network_out_bytes_per_second', 'Red enviada', (value: unknown) => bytes(value, true)],
+  ['cpu_percent', 'Uso de CPU', (value: unknown) => quantity(value, '%')],
+  ['memory_used_bytes', 'Uso de RAM', (value: unknown) => bytes(value)],
+  ['network_in_bytes_per_second', 'Tráfico entrante', (value: unknown) => bytes(value, true)],
+  ['network_out_bytes_per_second', 'Tráfico saliente', (value: unknown) => bytes(value, true)],
   ['disk_read_bytes_per_second', 'Lectura de disco', (value: unknown) => bytes(value, true)],
   ['disk_write_bytes_per_second', 'Escritura de disco', (value: unknown) => bytes(value, true)],
 ] as const;
 
+function shortTime(value: unknown, period: string) {
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(
+    'es-CR',
+    period === 'hour' || period === 'day'
+      ? { hour: 'numeric', minute: '2-digit' }
+      : { day: 'numeric', month: 'short' },
+  ).format(date);
+}
+
+function DiskCard({ used, total }: { used: unknown; total: unknown }) {
+  if (typeof total !== 'number') return null;
+  const share = typeof used === 'number' && total > 0 ? Math.min(1, used / total) : undefined;
+  return (
+    <details className="instance-metrics-chart hp-card" open>
+      <summary>
+        <h3>Espacio en disco</h3>
+        <ChevronDown size={18} aria-hidden="true" />
+      </summary>
+      <p>{typeof used === 'number' ? `${bytes(used)} usados de ${bytes(total)}` : bytes(total)}</p>
+      {share !== undefined && (
+        <progress aria-label="Espacio en disco usado" value={share} max={1} />
+      )}
+    </details>
+  );
+}
+
 function MetricChart({
   metric,
   series,
+  period,
 }: {
+  period: string;
   metric: (typeof historicalMetrics)[number];
   series: Record<string, unknown>[];
 }) {
@@ -51,31 +91,43 @@ function MetricChart({
   });
   return (
     <details className="instance-metrics-chart hp-card" open>
-      <summary>{label}</summary>
+      <summary>
+        <h3>{label}</h3>
+        <ChevronDown size={18} aria-hidden="true" />
+      </summary>
       {published.length === 0 ? (
         <p>Sin muestras para esta métrica.</p>
       ) : (
         <figure>
-          <small>Escala 0 – {format(max)}</small>
-          <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
-            {[0, 50, 100, 150, 200].map((y) => (
-              <line key={y} x1="0" x2="1000" y1={y} y2={y} />
-            ))}
-            {segments
-              .filter((segment) => segment.length)
-              .map((segment) => {
-                const line = segment.map(([x, y]) => `${x},${y}`).join(' ');
-                return (
-                  <g key={line}>
-                    <polygon points={`${segment[0]![0]},200 ${line} ${segment.at(-1)![0]},200`} />
-                    <polyline points={line} />
-                  </g>
-                );
-              })}
-          </svg>
+          <div className="hp-chart-plot">
+            <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+              {[0, 50, 100, 150, 200].map((y) => (
+                <line key={y} x1="0" x2="1000" y1={y} y2={y} />
+              ))}
+              {segments
+                .filter((segment) => segment.length)
+                .map((segment) => {
+                  const line = segment.map(([x, y]) => `${x},${y}`).join(' ');
+                  return (
+                    <g key={line}>
+                      <polygon points={`${segment[0]![0]},200 ${line} ${segment.at(-1)![0]},200`} />
+                      <polyline points={line} />
+                    </g>
+                  );
+                })}
+            </svg>
+            <ol aria-hidden="true">
+              {[1, 0.75, 0.5, 0.25, 0].map((share) => (
+                <li key={share}>{format(max * share)}</li>
+              ))}
+            </ol>
+          </div>
           <figcaption>
-            <span>{formatRemoteDate(series[0]?.time)}</span>
-            <span>{formatRemoteDate(series.at(-1)?.time)}</span>
+            {series
+              .filter((_, index) => index % Math.ceil(series.length / 8) === 0 || series.length < 9)
+              .map((sample, index) => (
+                <span key={String(sample.time) + index}>{shortTime(sample.time, period)}</span>
+              ))}
           </figcaption>
         </figure>
       )}
@@ -84,15 +136,15 @@ function MetricChart({
 }
 
 const periods = [
-  ['hour', 'Última hora'],
   ['day', 'Últimas 24 horas'],
   ['week', 'La semana pasada'],
   ['month', 'Mes pasado'],
   ['year', 'Último año'],
+  ['hour', 'Última hora'],
 ] as const;
 
 export function InstanceMetrics({ connectionId, instanceId }: Scope) {
-  const [period, setPeriod] = useState('hour');
+  const [period, setPeriod] = useState('day');
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 15_000);
@@ -110,7 +162,7 @@ export function InstanceMetrics({ connectionId, instanceId }: Scope) {
   const late = Boolean(item && now - metrics.dataUpdatedAt > 120_000);
   return (
     <section aria-label="Métricas de la KVM">
-      <div className="resource-actions">
+      <div className="hp-usage-toolbar">
         <div className="hp-chips" role="group" aria-label="Intervalo">
           {periods.map(([value, text]) => (
             <button
@@ -124,51 +176,27 @@ export function InstanceMetrics({ connectionId, instanceId }: Scope) {
           ))}
         </div>
         <button
-          className="button button-small"
+          type="button"
+          className="hp-icon-button"
+          aria-label="Actualizar métricas"
+          title="Actualizar métricas"
           disabled={metrics.isFetching}
           onClick={() => void metrics.refetch()}
         >
-          Actualizar métricas
+          <RefreshCw size={16} aria-hidden="true" />
         </button>
       </div>
       {metrics.isPending && <p role="status">Consultando métricas…</p>}
       {metrics.isError && (
-        <p role="alert">
-          {metrics.error instanceof ApiError ? metrics.error.code : 'Consulta de métricas fallida.'}
-        </p>
+        <p role="alert">{problem(metrics.error, 'No se pudieron consultar las métricas.')}</p>
       )}
-      {current && (
-        <Facts
-          values={[
-            ['Estado de la KVM', current.status ? statusLabel(current.status) : undefined],
-            ['CPU', quantity(current.cpu_percent, '%')],
-            ['Memoria utilizada', bytes(current.memory_used_bytes)],
-            ['Memoria total', bytes(current.memory_total_bytes)],
-            ['Disco asignado', bytes(current.disk_total_bytes)],
-            ['Uso de /', bytes(current.root_filesystem_used_bytes)],
-            ['Capacidad de /', bytes(current.root_filesystem_size_bytes)],
-            ['Red recibida acumulada', bytes(current.network_in_bytes)],
-            ['Red enviada acumulada', bytes(current.network_out_bytes)],
-            ['Tiempo encendida', quantity(current.uptime_seconds, 's')],
-          ]}
-        />
-      )}
-      {item && (
-        <p>
-          Última consulta {formatRemoteDate(new Date(metrics.dataUpdatedAt).toISOString())}
-          {late && ' · Datos desactualizados'}
-        </p>
-      )}
+      {late && <p role="status">Datos desactualizados. Actualiza para ver los más recientes.</p>}
       {item && !hasHistory && <p>No hay datos para este intervalo.</p>}
       {hasHistory && (
         <>
-          <h3>Historial del intervalo</h3>
-          <p>
-            Datos del {formatRemoteDate(series[0]?.time)} al {formatRemoteDate(series.at(-1)?.time)}
-          </p>
           <div className="instance-metrics-grid">
             {historicalMetrics.map((metric) => (
-              <MetricChart key={metric[0]} metric={metric} series={series} />
+              <MetricChart key={metric[0]} metric={metric} series={series} period={period} />
             ))}
           </div>
           <details>
@@ -199,6 +227,12 @@ export function InstanceMetrics({ connectionId, instanceId }: Scope) {
             </div>
           </details>
         </>
+      )}
+      {current && (
+        <DiskCard
+          used={current.root_filesystem_used_bytes}
+          total={current.root_filesystem_size_bytes ?? current.disk_total_bytes}
+        />
       )}
     </section>
   );
@@ -313,8 +347,8 @@ export function InstanceSnapshots({ connectionId, instanceId, csrf }: Scope & { 
       if (cause instanceof ApiError && cause.status < 500) intent.current = undefined;
       setError(
         cause instanceof ApiError
-          ? cause.code
-          : 'Respuesta incierta. Consulta el estado antes de repetir.',
+          ? problem(cause, 'No se pudo completar la acción.')
+          : 'No recibimos respuesta. Comprueba el estado antes de repetir.',
       );
     } finally {
       submitting.current = false;
@@ -324,34 +358,36 @@ export function InstanceSnapshots({ connectionId, instanceId, csrf }: Scope & { 
 
   return (
     <section aria-label="Snapshots de la KVM">
-      <h3>Snapshot</h3>
       {listing.isPending && <p role="status">Consultando snapshots…</p>}
       {listing.isError && (
-        <p role="alert">
-          {listing.error instanceof ApiError
-            ? listing.error.code
-            : 'Consulta de snapshots fallida.'}
-        </p>
+        <p role="alert">{problem(listing.error, 'No se pudieron consultar los snapshots.')}</p>
       )}
-      <div className="resource-actions">
-        <button
-          className="button button-small"
-          disabled={listing.isFetching || operation.isFetching}
-          onClick={() => {
-            void listing.refetch();
-            if (operationId) void operation.refetch();
-          }}
-        >
-          Actualizar snapshots
-        </button>
-      </div>
+      <button
+        type="button"
+        className="hp-icon-button hp-corner"
+        aria-label="Actualizar snapshots"
+        title="Actualizar snapshots"
+        disabled={listing.isFetching || operation.isFetching}
+        onClick={() => {
+          void listing.refetch();
+          if (operationId) void operation.refetch();
+        }}
+      >
+        <RefreshCw size={16} aria-hidden="true" />
+      </button>
       {data && (
         <>
-          <p>
-            Límite: {String(data.limit)}. El snapshot reside en el almacenamiento de la KVM y se
-            elimina con ella.
-          </p>
-          {snapshots.length === 0 && <p>No tienes snapshots de este VPS.</p>}
+          <div className="hp-empty">
+            <Camera size={56} strokeWidth={1} aria-hidden="true" />
+            <h3>{snapshots.length ? 'Tu snapshot' : 'Crear un snapshot'}</h3>
+            {snapshots.length === 0 && <p>No tienes snapshots de este VPS.</p>}
+            <p>
+              {data.limit === 1
+                ? 'Puedes guardar un snapshot a la vez; uno nuevo reemplaza al anterior.'
+                : `Puedes guardar hasta ${String(data.limit)} snapshots.`}{' '}
+              Se elimina junto con el servidor.
+            </p>
+          </div>
           {snapshots.length > 0 && (
             <div className="hp-table-wrap">
               <table className="hp-table">
@@ -400,7 +436,7 @@ export function InstanceSnapshots({ connectionId, instanceId, csrf }: Scope & { 
             </div>
           )}
           {csrf && capabilities?.operation === true && capabilities?.create === true && (
-            <div className="resource-actions">
+            <div className="hp-snapshot-create">
               <label>
                 Descripción{' '}
                 <input
@@ -410,7 +446,7 @@ export function InstanceSnapshots({ connectionId, instanceId, csrf }: Scope & { 
                 />
               </label>
               <button
-                className="button button-small"
+                className="hp-compose-button"
                 disabled={busy || pending || listing.isFetching}
                 onClick={() => void submit('create')}
               >
@@ -422,12 +458,12 @@ export function InstanceSnapshots({ connectionId, instanceId, csrf }: Scope & { 
       )}
       {last && (
         <p role="status">
-          Operación {statusLabel(last.status)} · {String(last.snapshot_name)} ·{' '}
+          Última acción: {statusLabel(last.status)} ·{' '}
           {formatRemoteDate(last.finished_at ?? last.created_at)}
         </p>
       )}
       {typeof last?.error === 'string' && /^[A-Z][A-Z0-9_]+$/.test(last.error) && (
-        <p role="alert">{last.error}</p>
+        <p role="alert">No se pudo completar la acción. ({last.error})</p>
       )}
       {operation.isError && <p role="alert">No se pudo consultar la operación de snapshot.</p>}
       {error && <p role="alert">{error}</p>}

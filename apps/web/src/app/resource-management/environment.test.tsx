@@ -24,9 +24,9 @@ it('no presenta un entorno no disponible como una lista vacía ni como revisión
 
   expect(screen.getByText('Lectura de entorno no disponible')).toBeVisible();
   expect(screen.getByText(/otra operación/)).toBeVisible();
-  expect(
-    screen.getByRole('heading', { name: 'Variables y secretos' }).parentElement,
-  ).toHaveTextContent('Revisión reportada 0 · contenido no verificable');
+  expect(screen.getByRole('heading', { name: 'Entorno' }).parentElement).toHaveTextContent(
+    'Revisión reportada 0 · contenido no verificable',
+  );
   expect(screen.queryByText(/No hay variables definidas aquí\./)).toBeNull();
   expect(screen.getByText('SERVICE_OPERATION_ACTIVE').closest('details')).not.toHaveAttribute(
     'open',
@@ -136,9 +136,9 @@ it('presenta la reconciliación LIVE de IACP y mantiene el borrador bloqueado ha
 
     rerender(<EnvironmentPanel {...props} data={{ ...data, revision: 5 }} operation={operation} />);
     await waitFor(() =>
-      expect(
-        screen.getByRole('heading', { name: 'Variables y secretos' }).parentElement,
-      ).toHaveTextContent('Revisión aplicada 5'),
+      expect(screen.getByRole('heading', { name: 'Entorno' }).parentElement).toHaveTextContent(
+        'Revisión aplicada 5',
+      ),
     );
     expect(screen.getByRole('status')).toHaveTextContent('Versión actual: 5.');
   } finally {

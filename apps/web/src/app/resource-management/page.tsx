@@ -25,9 +25,8 @@ import { EvidenceState } from '../components';
 import { AgentOAuthContinuation } from '../agent-oauth-continuation';
 import { ServiceDomainsPanel } from '../domains';
 import { DomainPublicationOverview, ServicePilotCa } from './domain-publication';
-import { formatRemoteDate, statusLabel } from '../format';
+import { statusLabel } from '../format';
 import { objectValue, remoteText } from '../provisioning/model';
-import { RuntimeUsage } from './runtime-usage';
 import { InstanceMetrics, InstanceSnapshots } from './instance-maintenance';
 import { InstanceSshKeys } from './instance-ssh-keys';
 import { InstanceRootPassword } from './instance-root-password';
@@ -35,7 +34,7 @@ import { OpenClawAccessLink } from './openclaw-access-link';
 import { InstallProgress } from './install-progress';
 import { OpenClawGatewayToken } from './openclaw-gateway-token';
 import { ApplicationWorkspace, ApplicationReleases } from './application-workspace';
-import { ImageGrid, SystemTabs } from './system-picker';
+import { ImageGrid, SystemTabs, SystemLogo } from './system-picker';
 import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
 import { ResourceLifecycle } from './resource-lifecycle';
@@ -45,14 +44,13 @@ import { InstanceReinstall } from './instance-reinstall';
 import { DockerPanel } from './docker-manager';
 import { EnvironmentPanel } from './environment';
 import { LogViewer } from './log-viewer';
-import { DockerCatalogPanel, DockerRegistryPanel } from './docker-capabilities';
+import { DockerCatalogPanel } from './docker-capabilities';
 import { ServiceOwnerOperations } from './service-owner-operations';
 import { ServiceDeliveryAction } from './service-delivery-action';
 import { ApplicationRemovalPanel } from './application-removal';
 import { ApplicationReplacementProgress } from './application-replacement';
 import { assignedInstanceAddress, useApplicationReplacement } from './replacement-state';
-import { Facts } from './evidence';
-import { CopyValue, IpAddressTable, LatestActions, VpsSettingsList } from './hpanel-views';
+import { CopyValue, IpAddressTable, LatestActions } from './hpanel-views';
 import { records, type ManagementRun } from './evidence-model';
 import { type ResourceSection } from './sections';
 import { ManagementAvailabilityNotice } from './management-availability';
@@ -77,7 +75,7 @@ import {
   useSession,
   useInstanceNetwork,
 } from '../query';
-import { observedIpv4Addresses, publishedResourceValue, resolveServiceContext } from './context';
+import { observedIpv4Addresses, resolveServiceContext } from './context';
 
 const AgentManagementPanel = lazy(() =>
   import('../pages').then(({ AgentManagementPanel }) => ({ default: AgentManagementPanel })),
@@ -88,7 +86,7 @@ const resourceGroups = [
   {
     title: 'Administrador de Docker',
     icon: Wrench,
-    sections: ['Docker Manager', 'Docker Credentials', 'Docker Catalog'],
+    sections: ['Docker Manager', 'Docker Catalog'],
   },
   {
     title: 'Ajustes',
@@ -136,7 +134,6 @@ const resourceLabels: Partial<Record<ResourceSection, string>> = {
   'OS & Software': 'Sistema operativo',
   'SSH Access': 'Claves SSH',
   'Docker Manager': 'Proyectos',
-  'Docker Credentials': 'Credenciales',
   'Docker Catalog': 'Catálogo',
   'Application Settings': 'Configuración de la aplicación',
   'Environment Variables': 'Variables y secretos',
@@ -547,6 +544,7 @@ function ResourceWorkspace({
       hasManagedCapability(policy, 'environment', 'environment-management') &&
       capabilities.environment &&
       (section === 'Environment Variables' ||
+        section === 'Docker Manager' ||
         (section === 'Overview' && serviceItem?.application_id === 'openclaw')),
     ),
     undefined,
@@ -560,7 +558,7 @@ function ResourceWorkspace({
       managedMode &&
       managementTarget === 'service' &&
       capabilities.applicationSchema &&
-      ['Application Settings', 'Environment Variables'].includes(section),
+      ['Application Settings', 'Environment Variables', 'Docker Manager'].includes(section),
     ),
     undefined,
     managementTarget,
@@ -867,6 +865,61 @@ function ResourceWorkspace({
     />
   );
 
+  const environmentNode = environmentCapabilityVisible ? (
+    environment.isPending ? (
+      <p role="status">Consultando variables…</p>
+    ) : environment.isError ? (
+      <EvidenceState
+        title="No se pudo consultar el entorno"
+        reason="No se pudieron leer las variables de este servicio."
+        tone="warning"
+      />
+    ) : (
+      <EnvironmentPanel
+        key={`environment:${connectionId}:${managementResourceId}:${admin}:${managementGranted}:${hasScope('environment-management')}`}
+        data={environment.data.item}
+        schema={applicationSchema.isError ? undefined : applicationSchema.data?.item}
+        enabled={
+          canRequest &&
+          hasScope('environment-management') &&
+          Boolean(capabilities.validateEnvironment && capabilities.applyEnvironment)
+        }
+        run={run}
+        operation={operationItem}
+        revealContractPublished={capabilities.revealEnvironmentSecret === true}
+        revealScopeGranted={effectiveScope?.includes('environment-secret-reveal') === true}
+        canRevealSecrets={Boolean(
+          admin &&
+          managementTarget === 'service' &&
+          managedMode &&
+          capabilities.revealEnvironmentSecret === true &&
+          effectiveScope?.includes('environment-secret-reveal'),
+        )}
+        revealSecret={
+          admin && serviceId && csrf
+            ? async (name, signal) => {
+                const { item } = await apiClient.revealEnvironmentSecret(
+                  connectionId,
+                  serviceId,
+                  name,
+                  csrf,
+                  signal,
+                );
+                return item.value;
+              }
+            : undefined
+        }
+      />
+    )
+  ) : (
+    <Availability
+      choose={serviceContext.selectionRequired}
+      reason={String(
+        policy?.unavailable_reason ?? 'Las variables no están disponibles para este recurso.',
+      )}
+    />
+  );
+
   return (
     <div className="portal-resource-page">
       {!resource ? (
@@ -922,7 +975,6 @@ function ResourceWorkspace({
                       return showSnapshots;
                     case 'Docker Manager':
                       return dockerCapabilityVisible;
-                    case 'Docker Credentials':
                     case 'Docker Catalog':
                       return dockerAvailable;
                     case 'Application Settings':
@@ -930,7 +982,8 @@ function ResourceWorkspace({
                     case 'Logs':
                       return logsCapabilityVisible;
                     case 'Environment Variables':
-                      return environmentCapabilityVisible;
+                      // Con Docker, el entorno se edita dentro del proyecto.
+                      return environmentCapabilityVisible && !dockerCapabilityVisible;
                     case 'Domains & TLS':
                       return Boolean(serviceId && serviceItem);
                     default:
@@ -1389,101 +1442,6 @@ function ResourceWorkspace({
                       </div>
                     </dl>
                   </div>
-                  <details className="portal-server-info">
-                    <summary>Más información del servidor</summary>
-                    <section aria-labelledby="portal-server-info-title">
-                      <div className="portal-section-heading">
-                        <h3 id="portal-server-info-title">Información del servidor</h3>
-                        <Link
-                          to="/app/resources/$kind/$resourceId"
-                          params={{ kind, resourceId: id }}
-                          search={{
-                            connection: connectionId,
-                            section: 'IP Address',
-                            service: serviceId || undefined,
-                          }}
-                        >
-                          Ver infraestructura
-                        </Link>
-                      </div>
-                      <Facts
-                        values={[
-                          ['Ambiente', instanceItem?.environment],
-                          ['Usuario SSH', username],
-                          ['IP asignada', assignedAddress],
-                          ['IP detectada', observedAddresses.join(', ') || undefined],
-                          ['Sistema operativo', imageLabel],
-                          ['Plan', planLabel || undefined],
-                          [
-                            'Última respuesta del agente del servidor',
-                            instancePolicy.isError
-                              ? undefined
-                              : formatRemoteDate(instancePolicy.data?.item.guest_agent_seen_at),
-                          ],
-                          [
-                            'Recursos asignados',
-                            [
-                              publishedResourceValue(instanceItem, publishedPlan, 'vcpus') ===
-                              undefined
-                                ? undefined
-                                : `${publishedResourceValue(instanceItem, publishedPlan, 'vcpus')} vCPU`,
-                              publishedResourceValue(instanceItem, publishedPlan, 'memory_mb') ===
-                              undefined
-                                ? undefined
-                                : `${publishedResourceValue(instanceItem, publishedPlan, 'memory_mb')} MB RAM`,
-                              publishedResourceValue(instanceItem, publishedPlan, 'disk_gb') ===
-                              undefined
-                                ? undefined
-                                : `${publishedResourceValue(instanceItem, publishedPlan, 'disk_gb')} GB SSD`,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ') || undefined,
-                          ],
-                          [
-                            'Modalidad de administración',
-                            policy?.mode === 'managed'
-                              ? 'Administrada'
-                              : policy?.mode === 'self_managed'
-                                ? 'Autoadministrada'
-                                : undefined,
-                          ],
-                          ['Dominio', publishedDomain ?? resource.domain],
-                          [
-                            'Estado DNS',
-                            typeof publication?.dns_status === 'string'
-                              ? statusLabel(publication.dns_status)
-                              : undefined,
-                          ],
-                          [
-                            'HTTPS',
-                            typeof publication?.tls_status === 'string'
-                              ? statusLabel(publication.tls_status)
-                              : undefined,
-                          ],
-                          [
-                            'Estado del servicio',
-                            isService &&
-                            (serviceItem?.normalized_status !== undefined ||
-                              serviceItem?.status !== undefined)
-                              ? statusLabel(serviceItem.normalized_status ?? serviceItem.status)
-                              : undefined,
-                          ],
-                          [
-                            'Estado de la aplicación',
-                            typeof publication?.application_status === 'string'
-                              ? statusLabel(publication.application_status)
-                              : undefined,
-                          ],
-                          [
-                            'Estado de la infraestructura',
-                            instanceItem?.status !== undefined
-                              ? statusLabel(instanceItem.status)
-                              : undefined,
-                          ],
-                        ]}
-                      />
-                    </section>
-                  </details>
                 </section>
                 {isService && management.isError && (
                   <Availability
@@ -1521,7 +1479,7 @@ function ResourceWorkspace({
                     aria-label="Aplicaciones instaladas"
                   >
                     <span className="eyebrow">SOFTWARE INSTALADO</span>
-                    <h3>Aplicaciones en este VPS</h3>
+                    <h3>Aplicación actual</h3>
                     {relatedApplications.filter(
                       (app) =>
                         String(app.status ?? app.normalized_status ?? '').toLowerCase() !==
@@ -1577,18 +1535,11 @@ function ResourceWorkspace({
                     aria-label="Sistema operativo actual"
                   >
                     <span className="eyebrow">SISTEMA OPERATIVO</span>
-                    <h3>{imageLabel || 'Sistema operativo sin identificar'}</h3>
-                    <Facts
-                      values={[
-                        ['Distribución', publishedImage?.distribution],
-                        ['Versión', publishedImage?.version],
-                        ['Imagen', publishedImage?.display_name],
-                        [
-                          'Estado del VPS',
-                          statusLabel(instanceItem?.normalized_status ?? instanceItem?.status),
-                        ],
-                      ]}
-                    />
+                    <h3>Sistema operativo actual</h3>
+                    <p className="hp-current-system">
+                      {publishedImage && <SystemLogo name={imageLabel} />}
+                      <strong>{imageLabel || 'Sin identificar'}</strong>
+                    </p>
                   </section>
                 </div>
 
@@ -1596,6 +1547,7 @@ function ResourceWorkspace({
                   className="os-software-options"
                   aria-label="Operaciones de sistema y software"
                 >
+                  <h3 className="hp-change-title">Cambiar sistema operativo</h3>
                   <SystemTabs
                     system={
                       <article className="portal-server-card os-operation-card">
@@ -1750,20 +1702,20 @@ function ResourceWorkspace({
                                     ? 'Sustitución seleccionada'
                                     : 'Hay una sustitución en curso'
                                   : app.enabled !== true
-                                    ? 'Producto deshabilitado en el catálogo'
+                                    ? 'No disponible por ahora'
                                     : !compatibleImage
-                                      ? 'La imagen del VPS no figura entre las compatibles'
+                                      ? 'Requiere otro sistema operativo'
                                       : !admin || !maintenanceConnectionAvailable
-                                        ? 'La sesión o conexión no permite solicitar el cambio'
+                                        ? 'Tu usuario no puede hacer este cambio'
                                         : !installPublished
-                                          ? 'Contrato de instalación sin confirmar'
+                                          ? 'No disponible por ahora'
                                           : !relatedServices.isSuccess ||
                                               instanceItem?.status !== 'ready'
                                             ? 'A la espera de confirmar el VPS y sus aplicaciones'
                                             : isService
-                                              ? 'Abre el contexto del VPS para instalar o sustituir'
+                                              ? 'Se instala desde el servidor'
                                               : relatedApplications.length > 0
-                                                ? 'La sustitución requiere autorización e impacto confirmado'
+                                                ? 'Retira antes la aplicación actual'
                                                 : 'El VPS todavía no está listo';
                                 return (
                                   <li key={product}>
@@ -1773,8 +1725,8 @@ function ResourceWorkspace({
                                       <small>
                                         {app.enabled === true
                                           ? compatibleImage
-                                            ? 'Publicado en el catálogo'
-                                            : 'Compatibilidad con la imagen sin confirmar'
+                                            ? remoteText(app, ['category'], 'Aplicación')
+                                            : 'No compatible con el sistema actual'
                                           : 'No disponible'}
                                       </small>
                                     </span>
@@ -1914,8 +1866,7 @@ function ResourceWorkspace({
                 )}
               </>
             )}
-            {section === 'Docker Credentials' && <DockerRegistryPanel />}
-            {section === 'Docker Catalog' && <DockerCatalogPanel />}
+            {section === 'Docker Catalog' && <DockerCatalogPanel connectionId={apiConnection} />}
             {section === 'Main Settings' && (
               <>
                 {maintenanceConnectionAvailable &&
@@ -1934,7 +1885,6 @@ function ResourceWorkspace({
                 {!maintenance.isPending && maintenanceCapabilities?.rootPassword !== true && (
                   <Availability reason="El cambio de contraseña root no está disponible para este VPS." />
                 )}
-                <VpsSettingsList hostname={instanceItem ? serverName(instanceItem) : undefined} />
               </>
             )}
             {section === 'IP Address' && (
@@ -2018,6 +1968,9 @@ function ResourceWorkspace({
             {section === 'Docker Manager' &&
               (dockerCapabilityVisible && capabilities.projects ? (
                 <DockerPanel
+                  applicationEnvironment={
+                    serviceId && environmentCapabilityVisible ? environmentNode : undefined
+                  }
                   consoleTarget={
                     admin && maintenanceConnectionAvailable && instanceId
                       ? { connectionId, instanceId }
@@ -2058,7 +2011,6 @@ function ResourceWorkspace({
                     inventoryId &&
                     (inventoryEvidence.isError || inventoryEvidence.data?.item.status === 'failed'),
                   )}
-                  observedAt={inventoryEvidence.data?.item.finished_at}
                   result={operationItem}
                   logsContainer={
                     logTarget?.operationId === operationId ? logTarget?.container : undefined
@@ -2140,64 +2092,7 @@ function ResourceWorkspace({
                   )}
                 />
               ))}
-            {section === 'Environment Variables' &&
-              (environmentCapabilityVisible ? (
-                environment.isPending ? (
-                  <p role="status">Consultando variables…</p>
-                ) : environment.isError ? (
-                  <EvidenceState
-                    title="No se pudo consultar el entorno"
-                    reason="No se pudieron leer las variables de este servicio."
-                    tone="warning"
-                  />
-                ) : (
-                  <EnvironmentPanel
-                    key={`environment:${connectionId}:${managementResourceId}:${admin}:${managementGranted}:${hasScope('environment-management')}`}
-                    data={environment.data.item}
-                    schema={applicationSchema.isError ? undefined : applicationSchema.data?.item}
-                    enabled={
-                      canRequest &&
-                      hasScope('environment-management') &&
-                      Boolean(capabilities.validateEnvironment && capabilities.applyEnvironment)
-                    }
-                    run={run}
-                    operation={operationItem}
-                    revealContractPublished={capabilities.revealEnvironmentSecret === true}
-                    revealScopeGranted={
-                      effectiveScope?.includes('environment-secret-reveal') === true
-                    }
-                    canRevealSecrets={Boolean(
-                      admin &&
-                      managementTarget === 'service' &&
-                      managedMode &&
-                      capabilities.revealEnvironmentSecret === true &&
-                      effectiveScope?.includes('environment-secret-reveal'),
-                    )}
-                    revealSecret={
-                      admin && serviceId && csrf
-                        ? async (name, signal) => {
-                            const { item } = await apiClient.revealEnvironmentSecret(
-                              connectionId,
-                              serviceId,
-                              name,
-                              csrf,
-                              signal,
-                            );
-                            return item.value;
-                          }
-                        : undefined
-                    }
-                  />
-                )
-              ) : (
-                <Availability
-                  choose={serviceContext.selectionRequired}
-                  reason={String(
-                    policy?.unavailable_reason ??
-                      'Las variables no están disponibles para este recurso.',
-                  )}
-                />
-              ))}
+            {section === 'Environment Variables' && environmentNode}
             {(section === 'Application Settings' || section === 'Logs') &&
               (section === 'Application Settings' ? (
                 <>
@@ -2478,57 +2373,14 @@ function ResourceWorkspace({
                   instanceId={instanceId}
                 />
               )}
-            {section === 'Monitoring' && (
-              <>
-                <Facts
-                  values={[
-                    ...(maintenanceCapabilities?.metrics === true
-                      ? []
-                      : [['Tiempo encendido', instanceItem?.uptime] as [string, unknown]]),
-                    ['Agente del servidor', instanceItem?.qga_status],
-                    ['Estado de red', instanceItem?.network_status],
-                  ]}
-                />
-                {dockerAvailable && (
-                  <button
-                    className="button button-small"
-                    disabled={!canRequest}
-                    onClick={() => void run('docker', { action: 'inventory' })}
-                  >
-                    Consultar uso actual de Docker
-                  </button>
-                )}
-                {dockerAvailable && (
-                  <RuntimeUsage
-                    inventory={inventory}
-                    observedAt={inventoryEvidence.data?.item.finished_at}
-                    failed={inventoryEvidence.isError}
-                  />
-                )}
-              </>
-            )}
+            {section === 'Monitoring' &&
+              !(maintenanceAvailable && maintenance.isPending) &&
+              !(maintenanceAvailable && maintenance.isError) &&
+              maintenanceCapabilities?.metrics !== true && (
+                <Availability reason="Las métricas no están disponibles para este servidor." />
+              )}
             {section === 'Security' && (
               <>
-                <Facts
-                  values={[
-                    [
-                      'Permisos de administración',
-                      effectiveScope?.length
-                        ? effectiveScope
-                            .map((scope) => String(scope).replaceAll('-', ' '))
-                            .join(', ')
-                        : effectiveScope
-                          ? 'Sin permisos concedidos'
-                          : undefined,
-                    ],
-                    [
-                      'Operaciones de invitado',
-                      policy?.available === true
-                        ? 'Disponibles según sus permisos'
-                        : policy?.unavailable_reason,
-                    ],
-                  ]}
-                />
                 {maintenanceConnectionAvailable &&
                   maintenanceAvailable &&
                   maintenanceCapabilities?.firewall === true &&

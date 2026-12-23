@@ -27,7 +27,7 @@ export function statusLabel(value: unknown): string {
     starting: 'Iniciando',
     stopping: 'Apagando',
     rebooting: 'Reiniciando',
-    running: 'Ejecutando',
+    running: 'En ejecución',
     provisioning: 'Aprovisionando',
     bootstrapping: 'Configurando la aplicación',
     waiting_vm: 'Esperando la máquina virtual',

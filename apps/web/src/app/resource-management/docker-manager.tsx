@@ -1,6 +1,17 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
 import { apiClient } from '@iacoc/api-client';
+import {
+  ChevronDown,
+  ArrowDownUp,
+  CircleCheck,
+  ExternalLink,
+  ListRestart,
+  Pencil,
+  Puzzle,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import { statusLabel } from '../format';
 import { useManagementRead } from '../query';
 import { EnvironmentPanel } from './environment';
@@ -8,7 +19,6 @@ import { LogViewer } from './log-viewer';
 import { ComposeServiceEditor } from './compose-service-editor';
 import { remoteText } from '../provisioning/model';
 import { records, type ManagementRun } from './evidence-model';
-import { RuntimeUsage } from './runtime-usage';
 import { ProjectHistory } from './project-history';
 import { ConsoleLink } from './console-link';
 
@@ -20,12 +30,12 @@ const ObservedComposeViewer = lazy(() =>
 type ConsoleTarget = { connectionId: string; instanceId: string };
 
 export function DockerPanel({
+  applicationEnvironment,
   consoleTarget,
   projectScope,
   inventory,
   inventoryPending,
   inventoryFailed,
-  observedAt,
   result,
   logsContainer,
   canUpdate,
@@ -47,6 +57,8 @@ export function DockerPanel({
   onManageProject,
   onCloseProject,
 }: {
+  /** Variables de la aplicación administrada; se editan dentro de su proyecto. */
+  applicationEnvironment?: React.ReactNode;
   consoleTarget?: ConsoleTarget;
   projectScope?: {
     connectionId: string;
@@ -59,7 +71,6 @@ export function DockerPanel({
   inventory?: Record<string, unknown>;
   inventoryPending: boolean;
   inventoryFailed: boolean;
-  observedAt?: unknown;
   result?: Record<string, unknown>;
   logsContainer?: string;
   canUpdate: boolean;
@@ -115,6 +126,33 @@ export function DockerPanel({
     const runtimeName = runtimeFor(name)?.name ?? name;
     return containers.filter((container) => container.project === runtimeName);
   }
+  const [sort, setSort] = useState<{ key: 'name' | 'status'; descending: boolean }>();
+  const sortValue = (project: Record<string, unknown>) =>
+    String(
+      sort?.key === 'status'
+        ? (runtimeFor(project.name)?.status ?? runtimeFor(project.name)?.state ?? '')
+        : project.name,
+    );
+  const sortedProjects = sort
+    ? [...visibleProjects].sort(
+        (a, b) => sortValue(a).localeCompare(sortValue(b)) * (sort.descending ? -1 : 1),
+      )
+    : visibleProjects;
+  function sortHeader(key: 'name' | 'status', label: string) {
+    const active = sort?.key === key;
+    return (
+      <th aria-sort={!active ? 'none' : sort.descending ? 'descending' : 'ascending'}>
+        <button
+          type="button"
+          className="hp-sort-button"
+          onClick={() => setSort({ key, descending: active && !sort.descending })}
+        >
+          {label} <ArrowDownUp size={14} aria-hidden="true" />
+        </button>
+      </th>
+    );
+  }
+  const managedListed = runtimeProjects.some((entry) => entry.kind === 'managed');
   const [expandedProject, setExpandedProject] = useState<string>();
   const [showCreate, setShowCreate] = useState(false);
   const [logSelection, setLogSelection] = useState<{ project: string; container: string }>();
@@ -189,6 +227,9 @@ export function DockerPanel({
   if (selectedProject) {
     return (
       <ProjectWorkspace
+        applicationEnvironment={
+          !selected && selectedRuntime?.kind === 'managed' ? applicationEnvironment : undefined
+        }
         consoleTarget={consoleTarget}
         key={selectedProject}
         project={selected}
@@ -226,13 +267,16 @@ export function DockerPanel({
           </div>
           <div className="docker-heading-actions">
             <button
-              className="button button-small"
+              type="button"
+              className="hp-icon-button"
+              aria-label="Actualizar inventario"
+              title="Actualizar inventario"
               disabled={!enabled}
               onClick={() => void run('docker', { action: 'inventory' })}
             >
-              Actualizar inventario
+              <RefreshCw size={16} aria-hidden="true" />
             </button>
-            {canInstall && (
+            {canInstall && visibleProjects.length === 0 && containers.length === 0 && (
               <button
                 className="button button-small"
                 disabled={!enabled}
@@ -248,7 +292,9 @@ export function DockerPanel({
             )}
             {canCreate && (
               <details className="docker-compose-menu">
-                <summary className="button button-primary button-small">Componer⌄</summary>
+                <summary className="hp-compose-button">
+                  Componer <ChevronDown size={15} aria-hidden="true" />
+                </summary>
                 <div>
                   <button type="button" onClick={() => setShowCreate((open) => !open)}>
                     Crear proyecto Compose
@@ -308,15 +354,15 @@ export function DockerPanel({
             <table className="docker-project-table" aria-label="Proyectos de Docker">
               <thead>
                 <tr>
-                  <th>Nombre del proyecto</th>
-                  <th>Estado</th>
+                  {sortHeader('name', 'Nombre del proyecto')}
+                  {sortHeader('status', 'Estado')}
                   <th>Acceso</th>
                   <th>Guía</th>
                   <th aria-label="Administrar" />
                 </tr>
               </thead>
               <tbody>
-                {visibleProjects.map((project) => {
+                {sortedProjects.map((project) => {
                   if (typeof project.name !== 'string') return null;
                   const members = membersFor(project.name);
                   const runtime = runtimeFor(project.name);
@@ -379,34 +425,8 @@ export function DockerPanel({
             </table>
           </div>
         )}
-        {inventory && (
-          <section className="docker-inventory-footnote" aria-label="Inventario de Docker">
-            <span className="docker-inventory-count">
-              {containers.length} {containers.length === 1 ? 'contenedor' : 'contenedores'}
-            </span>
-            {(['images', 'networks', 'volumes'] as const).map(
-              (kind) =>
-                Array.isArray(inventory[kind]) && (
-                  <details key={kind} className="resource-editor">
-                    <summary>
-                      {{ images: 'Imágenes', networks: 'Redes', volumes: 'Volúmenes' }[kind]} (
-                      {records(inventory[kind]).length})
-                    </summary>
-                    <ul>
-                      {records(inventory[kind]).map((entry, index) => (
-                        <li key={index}>
-                          {remoteText(entry, ['name', 'repository'])} ·{' '}
-                          {remoteText(entry, ['tag', 'driver'])}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                ),
-            )}
-            <RuntimeUsage inventory={inventory} observedAt={observedAt} />
-          </section>
-        )}
       </section>
+      {!managedListed && !inventoryPending && applicationEnvironment}
     </>
   );
 }
@@ -476,14 +496,13 @@ function ProjectInventoryRows({
             aria-expanded={expanded}
             onClick={onToggle}
           >
-            <span aria-hidden="true">{expanded ? '⌄' : '›'}</span>
+            <ChevronDown size={16} aria-hidden="true" data-open={expanded} />
             <span>
               <strong>{projectName}</strong>
               <small>
                 {inventoryAvailable
                   ? members.length + (members.length === 1 ? ' contenedor' : ' contenedores')
                   : 'Inventario pendiente'}
-                {typeof project.revision === 'number' ? ' · Revisión ' + project.revision : ''}
               </small>
             </span>
           </button>
@@ -493,25 +512,29 @@ function ProjectInventoryRows({
             className="docker-project-state"
             data-running={/^(ejecutando|en ejecución|running)$/iu.test(String(status))}
           >
+            <CircleCheck size={18} aria-hidden="true" />
             {status}
           </span>
         </td>
         <td>
-          {accessUrl ? (
-            <a href={accessUrl} target="_blank" rel="noreferrer">
-              Abrir ↗
-            </a>
-          ) : (
-            <span className="docker-unpublished">Sin acceso web</span>
-          )}
+          <div className="docker-row-links">
+            {accessUrl && (
+              <a href={accessUrl} target="_blank" rel="noreferrer">
+                Abrir <ExternalLink size={14} aria-hidden="true" />
+              </a>
+            )}
+            {consoleTarget && enabled && typeof members[0]?.name === 'string' && (
+              <ConsoleLink {...consoleTarget} container={members[0].name}>
+                Terminal
+              </ConsoleLink>
+            )}
+          </div>
         </td>
         <td>
-          {guideUrl ? (
+          {guideUrl && (
             <a href={guideUrl} target="_blank" rel="noreferrer">
-              Documentación ↗
+              Documentación <ExternalLink size={14} aria-hidden="true" />
             </a>
-          ) : (
-            <span className="docker-unpublished">Sin guía</span>
           )}
         </td>
         <td>
@@ -564,20 +587,7 @@ function ProjectInventoryRows({
       {expanded && (
         <tr className="docker-project-expanded-row">
           <td colSpan={5}>
-            <div className="docker-expanded-heading">
-              <div>
-                <strong>Detalles del contenedor</strong>
-                <span>Los accesos y las métricas aparecen cuando están disponibles.</span>
-              </div>
-              <button
-                type="button"
-                className="button button-small"
-                disabled={!actionable}
-                onClick={onManage}
-              >
-                Administrar proyecto
-              </button>
-            </div>
+            <p className="docker-expanded-title">Detalles del contenedor</p>
             {members.length ? (
               <div className="docker-container-grid">
                 {members.map((container) => (
@@ -661,42 +671,63 @@ function DockerContainerCard({
           <strong>{remoteText(container, ['name'])}</strong>
           <small>{remoteText(container, ['image'])}</small>
         </div>
-        <span className="docker-container-state">
+        <span
+          className="docker-container-state"
+          data-running={/^(running|up\b)/iu.test(String(container.state ?? container.status))}
+        >
           {container.status || container.state
             ? statusLabel(container.status ?? container.state)
             : 'Estado no disponible'}
         </span>
       </header>
+      <div className="docker-container-links">
+        {ports &&
+          (accessUrl ? (
+            <a href={accessUrl} target="_blank" rel="noreferrer">
+              {ports} <ExternalLink size={13} aria-hidden="true" />
+            </a>
+          ) : (
+            <span>{ports}</span>
+          ))}
+        {!ports && accessUrl && (
+          <a href={accessUrl} target="_blank" rel="noreferrer">
+            Abrir <ExternalLink size={13} aria-hidden="true" />
+          </a>
+        )}
+        {consoleTarget && enabled && typeof container.name === 'string' && (
+          <ConsoleLink {...consoleTarget} container={container.name}>
+            Terminal
+          </ConsoleLink>
+        )}
+      </div>
       <dl>
-        <div>
-          <dt>Salud</dt>
-          <dd>{remoteText(container, ['health'], 'Sin dato')}</dd>
-        </div>
-        <div>
-          <dt>Puertos</dt>
-          <dd>{ports ?? 'Sin dato'}</dd>
-        </div>
+        {typeof container.health === 'string' && container.health && (
+          <div>
+            <dt>Salud</dt>
+            <dd>{container.health}</dd>
+          </div>
+        )}
         <div>
           <dt>CPU</dt>
-          <dd>{remoteText(usage, ['cpu', 'cpu_percent'], 'Sin dato')}</dd>
+          <dd>{remoteText(usage, ['cpu', 'cpu_percent'], '—')}</dd>
         </div>
         <div>
           <dt>RAM</dt>
-          <dd>{remoteText(usage, ['memory', 'memory_usage'], 'Sin dato')}</dd>
+          <dd>{remoteText(usage, ['memory', 'memory_usage'], '—')}</dd>
         </div>
         <div>
           <dt>Tráfico entrante</dt>
-          <dd>{network[0] ?? 'Sin dato'}</dd>
+          <dd>{network[0] ?? '—'}</dd>
         </div>
         <div>
           <dt>Tráfico saliente</dt>
-          <dd>{network[1] ?? 'Sin dato'}</dd>
+          <dd>{network[1] ?? '—'}</dd>
         </div>
         {details && (
           <>
             <div>
               <dt>Redes</dt>
-              <dd>{networks.join(', ') || 'Sin dato'}</dd>
+              <dd>{networks.join(', ') || '—'}</dd>
             </div>
             <div>
               <dt>Volúmenes y montajes</dt>
@@ -704,13 +735,11 @@ function DockerContainerCard({
             </div>
             <div>
               <dt>Política de reinicio</dt>
-              <dd>{remoteText(details, ['restart_policy'], 'Sin dato')}</dd>
+              <dd>{remoteText(details, ['restart_policy'], '—')}</dd>
             </div>
             <div>
               <dt>Reinicios</dt>
-              <dd>
-                {typeof details.restart_count === 'number' ? details.restart_count : 'Sin dato'}
-              </dd>
+              <dd>{typeof details.restart_count === 'number' ? details.restart_count : '—'}</dd>
             </div>
           </>
         )}
@@ -726,11 +755,6 @@ function DockerContainerCard({
             Inspeccionar
           </button>
         )}
-        {accessUrl && (
-          <a href={accessUrl} target="_blank" rel="noreferrer">
-            Abrir ↗
-          </a>
-        )}
         {typeof container.name === 'string' && (
           <button
             type="button"
@@ -741,21 +765,13 @@ function DockerContainerCard({
             Registros
           </button>
         )}
-        {consoleTarget && enabled && typeof container.name === 'string' && (
-          <ConsoleLink
-            {...consoleTarget}
-            container={container.name}
-            className="button button-small"
-          >
-            Terminal
-          </ConsoleLink>
-        )}
       </footer>
     </article>
   );
 }
 
 function ProjectWorkspace({
+  applicationEnvironment,
   consoleTarget,
   project,
   projectName,
@@ -780,6 +796,7 @@ function ProjectWorkspace({
   canRemove,
   onBack,
 }: {
+  applicationEnvironment?: React.ReactNode;
   consoleTarget?: ConsoleTarget;
   project?: Record<string, unknown>;
   projectName: string;
@@ -811,6 +828,7 @@ function ProjectWorkspace({
   const [notice, setNotice] = useState('');
   const [logContainer, setLogContainer] = useState(initialContainer ?? '');
   const [dirty, setDirty] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const revision = typeof project?.revision === 'number' ? project.revision : undefined;
   const loadedCompose = typeof composeFile?.content === 'string' ? composeText : '';
   const [draftBase, setDraftBase] = useState<{ revision?: number; reference: string }>();
@@ -899,30 +917,38 @@ function ProjectWorkspace({
   return (
     <section className="docker-project-workspace" aria-label={`Proyecto ${projectName}`}>
       <header className="docker-workspace-heading">
-        <button
-          type="button"
-          className="button button-small"
-          onClick={() => {
-            if (!dirty || window.confirm('¿Descartar el borrador Compose?')) onBack();
-          }}
-        >
-          ← Proyectos
-        </button>
         <div className="docker-workspace-title">
-          <span>Administrador de Docker / Proyecto</span>
-          <h3>{projectName}</h3>
-          <p>
+          <h3>Editar proyecto</h3>
+          <span className="docker-project-state">
             {remoteText(runtime, ['status', 'state'], 'Estado no disponible')}
-            {revision === undefined ? '' : ` · Revisión ${revision}`}
-            {typeof composeFile?.name === 'string' ? ` · ${composeFile.name}` : ''}
-          </p>
+          </span>
+          {dirty && <span className="docker-draft-state">Cambios sin guardar</span>}
         </div>
         <div className="docker-workspace-actions">
-          {dirty && <span className="docker-draft-state">Cambios sin guardar</span>}
+          <button
+            type="button"
+            className="hp-deploy-button"
+            disabled={!canApply}
+            onClick={() => void applyDraft()}
+          >
+            Implementar
+          </button>
+          <button
+            type="button"
+            className="hp-cancel-button"
+            onClick={() => {
+              if (dirty && !window.confirm('¿Descartar el borrador Compose?')) return;
+              onBack();
+            }}
+          >
+            Cancelar
+          </button>
           {canRemove && (
             <button
               type="button"
-              className="button button-small button-danger"
+              className="hp-icon-button hp-icon-danger"
+              aria-label="Eliminar"
+              title="Eliminar proyecto"
               disabled={!enabled}
               onClick={() => {
                 if (
@@ -931,37 +957,30 @@ function ProjectWorkspace({
                   void run('removeProject', { name: projectName }).then((ok) => ok && onBack());
               }}
             >
-              Eliminar
+              <Trash2 size={16} aria-hidden="true" />
             </button>
           )}
           <button
             type="button"
-            className="button button-small"
-            disabled={!dirty}
-            onClick={() => {
-              setDirty(false);
-              setDraftBase(undefined);
-              setDraft('');
-              setValidated(undefined);
-              setValidationAttempted(false);
-              setNotice('Se descartaron los cambios locales.');
-            }}
+            className="hp-icon-button hp-history-button"
+            aria-label="Historial"
+            title="Historial y configuración actual"
+            aria-pressed={showHistory}
+            onClick={() => setShowHistory((value) => !value)}
           >
-            Cancelar cambios
-          </button>
-          <button
-            type="button"
-            className="button button-primary button-small"
-            disabled={!canApply}
-            onClick={() => void applyDraft()}
-          >
-            Implementar
+            <ListRestart size={16} aria-hidden="true" />
           </button>
         </div>
       </header>
+      <div className="hp-project-name">
+        <label>
+          Nombre del proyecto
+          <input value={projectName} readOnly />
+        </label>
+      </div>
       {(containers.length > 0 || !inventoryAvailable) && (
         <section className="docker-container-band" aria-label="Contenedores del proyecto">
-          <strong>Contenedores del proyecto</strong>
+          <strong>Detalles del contenedor</strong>
           {containers.length > 0 ? (
             <div className="docker-container-grid">
               {containers.map((container) => (
@@ -1039,7 +1058,7 @@ function ProjectWorkspace({
           </button>
         </p>
       )}
-      {tab !== 'logs' && observedFiles.length > 0 && (
+      {showHistory && observedFiles.length > 0 && (
         <details className="managed-project-environment">
           <summary>
             Compose observado en el invitado
@@ -1051,7 +1070,7 @@ function ProjectWorkspace({
           ))}
         </details>
       )}
-      {tab !== 'logs' && scope?.csrf && project && (
+      {showHistory && scope?.csrf && project && (
         <ProjectHistory
           project={projectName}
           scope={{ ...scope, csrf: scope.csrf }}
@@ -1164,23 +1183,26 @@ function ProjectWorkspace({
           </div>
         </div>
       )}
-      <section className="docker-environment-workspace" hidden={tab === 'logs'}>
-        <h4>Entorno del proyecto</h4>
-        <p>Los valores protegidos solo se muestran cuando los solicitas uno por uno.</p>
-        {scope ? (
-          <ProjectVariables
-            name={projectName}
-            scope={scope}
-            enabled={enabled && scope.canApply}
-            canRevealSecrets={scope.canReveal === true}
-            csrf={scope.csrf}
-            run={run}
-            operation={result}
-          />
-        ) : (
-          <p>Las variables no están disponibles para este proyecto.</p>
-        )}
-      </section>
+      <details className="docker-environment-workspace" open hidden={tab === 'logs'}>
+        <summary>
+          <h4>Entorno</h4>
+          <ChevronDown size={18} aria-hidden="true" />
+        </summary>
+        {applicationEnvironment ??
+          (scope ? (
+            <ProjectVariables
+              name={projectName}
+              scope={scope}
+              enabled={enabled && scope.canApply}
+              canRevealSecrets={scope.canReveal === true}
+              csrf={scope.csrf}
+              run={run}
+              operation={result}
+            />
+          ) : (
+            <p>Las variables no están disponibles para este proyecto.</p>
+          ))}
+      </details>
       {tab === 'logs' && (
         <LogViewer
           key={logContainer}
@@ -1303,6 +1325,7 @@ function VisualComposeEditor({
 }) {
   const [newName, setNewName] = useState('');
   const [newImage, setNewImage] = useState('');
+  const [adding, setAdding] = useState(false);
   const [serviceError, setServiceError] = useState('');
   const [editing, setEditing] = useState<string>();
   if (parsed.error)
@@ -1339,12 +1362,13 @@ function VisualComposeEditor({
     onChange(doc.toString({ lineWidth: 0 }));
     setNewName('');
     setNewImage('');
+    setAdding(false);
   }
   return (
     <section className="docker-visual-editor">
       <div className="docker-editor-intro">
-        <h4>Gestiona los contenedores con el editor visual</h4>
-        <p>Los campos avanzados y no representados se conservan en el YAML original.</p>
+        <h4>Gestiona el contenedor con el editor visual</h4>
+        <p>Puedes crear varios contenedores conectados entre sí.</p>
       </div>
       {parsed.visualLocked && (
         <p role="status">
@@ -1359,31 +1383,36 @@ function VisualComposeEditor({
             <article className="docker-compose-service-card" key={service.name}>
               <header>
                 <div className="docker-service-symbol" aria-hidden="true">
-                  ⬡
+                  <Puzzle size={20} />
                 </div>
                 <div>
                   <strong>{service.name}</strong>
                   <small>{service.image ?? 'Imagen no declarada'}</small>
                 </div>
-                <span>
-                  {runtime
-                    ? remoteText(runtime, ['status', 'state'], 'Estado no disponible')
-                    : 'Sin estado asociado'}
-                </span>
+                {runtime && <span>{remoteText(runtime, ['status', 'state'])}</span>}
+                {mutable && (
+                  <div className="hp-service-actions">
+                    <button
+                      type="button"
+                      className="hp-icon-button"
+                      aria-label="Editar servicio"
+                      title="Editar servicio"
+                      onClick={() => setEditing(service.name)}
+                    >
+                      <Pencil size={15} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="hp-icon-button hp-icon-danger"
+                      aria-label="Quitar del borrador"
+                      title="Quitar del borrador"
+                      onClick={() => removeService(service.name)}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
               </header>
-              <div className="docker-service-facts">
-                <span>
-                  {isSeq(service.ports)
-                    ? `${service.ports.items.length} puertos`
-                    : 'Puertos según Compose'}
-                </span>
-                <span>
-                  {isSeq(service.volumes)
-                    ? `${service.volumes.items.length} volúmenes`
-                    : 'Volúmenes según Compose'}
-                </span>
-                <span>{service.environment ? 'Variables declaradas' : 'Sin entorno inline'}</span>
-              </div>
               {mutable && editing === service.name && (
                 <ComposeServiceEditor
                   key={source}
@@ -1396,26 +1425,6 @@ function VisualComposeEditor({
                   }}
                 />
               )}
-              <footer>
-                {mutable && editing !== service.name && (
-                  <button
-                    type="button"
-                    className="button button-small"
-                    onClick={() => setEditing(service.name)}
-                  >
-                    Editar servicio
-                  </button>
-                )}
-                {mutable && (
-                  <button
-                    type="button"
-                    className="button button-small button-danger"
-                    onClick={() => removeService(service.name)}
-                  >
-                    Quitar del borrador
-                  </button>
-                )}
-              </footer>
             </article>
           );
         })}
@@ -1424,38 +1433,52 @@ function VisualComposeEditor({
         )}
       </div>
       {mutable && (
-        <form className="docker-add-service" onSubmit={addService}>
-          <div>
+        <div className="docker-add-service">
+          <div className="hp-add-row">
+            <span className="hp-key-icon" aria-hidden="true">
+              <Puzzle size={18} />
+            </span>
             <strong>Añadir nuevo contenedor</strong>
-            <span>La configuración se añade al borrador compartido con el editor YAML.</span>
+            <button
+              type="button"
+              className="hp-compose-button"
+              aria-expanded={adding}
+              onClick={() => setAdding((open) => !open)}
+            >
+              + Contenedor
+            </button>
           </div>
-          <label>
-            Nombre del servicio
-            <input
-              value={newName}
-              onChange={(event) => setNewName(event.target.value)}
-              pattern="[a-z0-9][a-z0-9_-]{0,40}"
-              required
-            />
-          </label>
-          <label>
-            Imagen Docker
-            <input
-              value={newImage}
-              onChange={(event) => setNewImage(event.target.value)}
-              placeholder="imagen:tag"
-              required
-            />
-          </label>
-          <button className="button button-primary button-small" type="submit">
-            + Contenedor
-          </button>
-          {serviceError && (
-            <p role="alert" className="form-error">
-              {serviceError}
-            </p>
+          {adding && (
+            <form onSubmit={addService}>
+              <label>
+                Nombre del servicio
+                <input
+                  value={newName}
+                  onChange={(event) => setNewName(event.target.value)}
+                  pattern="[a-z0-9][a-z0-9_\-]{0,40}"
+                  required
+                />
+              </label>
+              <label>
+                Imagen Docker
+                <input
+                  value={newImage}
+                  onChange={(event) => setNewImage(event.target.value)}
+                  placeholder="imagen:tag"
+                  required
+                />
+              </label>
+              <button className="button button-small" type="submit">
+                Agregar
+              </button>
+              {serviceError && (
+                <p role="alert" className="form-error">
+                  {serviceError}
+                </p>
+              )}
+            </form>
           )}
-        </form>
+        </div>
       )}
     </section>
   );
@@ -1523,8 +1546,7 @@ function ProjectVariables({
   );
   const data = query.isSuccess ? { ...query.data.item, available: true } : undefined;
   return (
-    <details className="managed-project-environment">
-      <summary>Variables y secretos del proyecto</summary>
+    <div className="hp-project-environment">
       {query.isPending ? (
         <p role="status">Consultando variables…</p>
       ) : query.isError ? (
@@ -1557,7 +1579,7 @@ function ProjectVariables({
           }
         />
       )}
-    </details>
+    </div>
   );
 }
 

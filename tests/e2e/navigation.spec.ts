@@ -1022,9 +1022,6 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     await expect(mobileNavToggle).toHaveAttribute('aria-expanded', 'false');
   const projectsTable = page.getByRole('table', { name: 'Proyectos de Docker' });
   await expect(projectsTable.getByText('1 contenedor', { exact: false })).toBeVisible();
-  const dockerInventory = page.getByRole('region', { name: 'Inventario de Docker' });
-  await expect(dockerInventory.getByText('1 contenedor', { exact: true })).toBeVisible();
-  await expect(dockerInventory).not.toContainText('1 contenedores');
   await page.screenshot({
     path: testInfo.outputPath('docker-manager-fixture.png'),
   });
@@ -1051,6 +1048,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   });
   await projectsTable.getByRole('button', { name: 'Administrar', exact: true }).click();
   await expect(page.getByText('n8nio/n8n').last()).toBeVisible();
+  await page.getByRole('button', { name: 'Historial' }).click();
   await page.getByText(/Compose observado en el invitado/).click();
   await page
     .locator('summary')
@@ -1069,9 +1067,10 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     .getByLabel('Compose YAML')
     .fill('x-fixture: kept\nservices:\n  app:\n    image: n8nio/n8n');
   await page.getByRole('tab', { name: 'Editor visual' }).click();
+  await page.getByRole('button', { name: '+ Contenedor' }).click();
   await page.getByLabel('Nombre del servicio').fill('worker');
   await page.locator('.docker-add-service').getByLabel('Imagen Docker').fill('redis:7');
-  await page.getByRole('button', { name: '+ Contenedor' }).click();
+  await page.getByRole('button', { name: 'Agregar', exact: true }).click();
   await expect(page.getByText('redis:7', { exact: true })).toBeVisible();
   const worker = page.locator('.docker-compose-service-card').filter({ hasText: 'redis:7' });
   await worker.getByRole('button', { name: 'Editar servicio', exact: true }).click();
@@ -1133,7 +1132,6 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.getByLabel('Buscar en registros').clear();
   await page.screenshot({ path: testInfo.outputPath('compose-logs-fixture.png') });
   await page.getByRole('tab', { name: 'Editor visual' }).click();
-  await page.getByText('Variables y secretos del proyecto', { exact: true }).click();
   await expect(page.getByRole('table', { name: 'Variables' })).toContainText('••••••••');
   const environment = page.getByRole('region', { name: 'Entorno del proyecto' });
   await expect(environment.getByRole('checkbox')).toHaveCount(0);
@@ -1170,7 +1168,9 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Validar Compose', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Implementar', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Cancelar cambios' }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await projectsTable.getByRole('button', { name: 'Administrar', exact: true }).click();
   await page.getByRole('tab', { name: 'Editor .yaml' }).click();
   const startDraft = page.getByRole('button', { name: 'Introducir borrador' });
   if (await startDraft.isVisible()) await startDraft.click();
@@ -1187,12 +1187,10 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   publishedRevision = 4;
   await page.getByRole('button', { name: 'Actualizar', exact: true }).first().click();
   await expect(page.getByText('Cambios aplicados. Revisión 4.')).toBeVisible();
-  await page.getByRole('button', { name: 'Cancelar cambios' }).click();
-  await page.getByRole('button', { name: '← Proyectos' }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
   await page.getByRole('button', { name: 'Actualizar inventario' }).click();
   await expect(projectsTable.getByText('1 contenedor', { exact: false })).toBeVisible();
-  await expandGroup('Sistema operativo y software');
-  await clickNavLink('Variables y secretos');
   await expect(page.getByText('APP_TOKEN')).toBeVisible();
   await page.getByRole('button', { name: 'N8N_LOG_LEVEL' }).click();
   await expect(page.getByRole('option', { name: 'debug' })).toBeAttached();
@@ -1253,8 +1251,6 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
       await viewer.getByLabel('Severidad').selectOption('warn');
       await viewer.getByText('Ver JSON', { exact: true }).click();
     }
-    if (section === 'Monitoring')
-      await expect(page.getByRole('cell', { name: '0%' })).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath(section.toLowerCase().replaceAll(/[^a-z]+/g, '-') + '-fixture.png'),
       fullPage: true,
@@ -1824,10 +1820,10 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
     '/app/resources/instance/' + instanceId + '?connection=' + connectionId + '&section=Monitoring',
   );
   const metrics = page.getByRole('region', { name: 'Métricas de la KVM' });
-  await expect(metrics.locator('dd').getByText('0 %', { exact: true })).toBeVisible();
+  await metrics.getByRole('button', { name: 'Última hora' }).click();
+  await expect(metrics.getByRole('heading', { name: 'Uso de CPU' })).toBeVisible();
+  await expect(metrics.getByRole('heading', { name: 'Uso de RAM' })).toBeVisible();
   await expect(metrics.getByText('80 GB', { exact: true })).toBeVisible();
-  await expect(metrics.getByText('Historial del intervalo')).toBeVisible();
-  await expect(metrics.getByText('No disponible', { exact: true }).first()).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     .toBe(true);
@@ -1858,9 +1854,6 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   );
   const serverRegion = page.getByRole('region', { name: 'Servidor', exact: true });
   await expect(serverRegion).toBeVisible();
-  const serverInfo = serverRegion.getByRole('region', { name: 'Información del servidor' });
-  await serverRegion.getByText('Más información del servidor').click();
-  await expect(serverInfo.locator('.resource-facts')).toBeVisible();
   const topActions = page.getByRole('region', { name: 'Acciones principales del VPS' });
   await expect(topActions.getByRole('button', { name: 'Consola web' })).toBeDisabled();
   await expect(topActions).toContainText('La consola no está disponible para esta conexión.');
@@ -1894,7 +1887,9 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
     metrics.getByText('No hay datos para este intervalo.', { exact: false }),
   ).toBeVisible();
   await metrics.getByRole('button', { name: 'Mes pasado' }).click();
-  await expect(metrics.getByRole('alert')).toHaveText('METRICS_HYPERVISOR_UNAVAILABLE');
+  await expect(metrics.getByRole('alert')).toHaveText(
+    'Las métricas no responden en este momento. Vuelve a intentarlo.',
+  );
   await expect(metrics.getByText('80 GB')).toHaveCount(0);
 
   await openContextNav(page);

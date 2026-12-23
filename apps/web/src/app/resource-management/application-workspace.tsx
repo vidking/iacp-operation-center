@@ -197,7 +197,13 @@ export function ApplicationWorkspace({
               className="button button-small"
               to="/app/resources/$kind/$resourceId"
               params={{ kind, resourceId }}
-              search={{ connection, section, service: serviceId }}
+              search={{
+                connection,
+                // El entorno vive dentro del proyecto Docker cuando lo hay.
+                section:
+                  section === 'Environment Variables' && links.docker ? 'Docker Manager' : section,
+                service: serviceId,
+              }}
             >
               {label}
             </Link>

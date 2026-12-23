@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Cloud, Copy, KeyRound, Network, ShieldCheck, Trash2 } from 'lucide-react';
+import { ArrowDownUp, CircleCheck, CircleDashed, CircleX, Copy } from 'lucide-react';
 import { formatRemoteDate, statusLabel } from '../format';
 
 export function CopyValue({ value, label }: { value?: string; label: string }) {
@@ -23,71 +23,6 @@ export function CopyValue({ value, label }: { value?: string; label: string }) {
       </button>
       {copied && <span role="status">Copiado</span>}
     </>
-  );
-}
-
-/** Ajustes de hPanel para los que IACP todavía no publica ninguna operación. */
-const pendingSettings = [
-  {
-    icon: ShieldCheck,
-    title: 'Restablecer los ajustes del firewall',
-    text: 'Recupera el acceso si las reglas del invitado bloquean tu IP.',
-    action: 'Restablecer',
-  },
-  {
-    icon: KeyRound,
-    title: 'Restablecer ajustes SSH',
-    text: 'Devuelve SSH y el shell de root a sus valores predeterminados.',
-    action: 'Restablecer',
-  },
-  {
-    icon: Cloud,
-    title: 'Nombre de host',
-    text: 'Cambia el nombre de host del VPS.',
-    action: 'Cambiar',
-  },
-  {
-    icon: Trash2,
-    title: 'Eliminar registros innecesarios',
-    text: 'Libera espacio de /var/log sin afectar las aplicaciones.',
-    action: 'Borrar',
-  },
-  {
-    icon: Network,
-    title: 'Solucionadores DNS',
-    text: 'Elige los servidores DNS que usa el VPS.',
-    action: 'Cambiar',
-  },
-];
-
-export function VpsSettingsList({ hostname }: { hostname?: string }) {
-  return (
-    <section className="hp-card" aria-labelledby="hp-vps-settings">
-      <header className="hp-card-header">
-        <h3 id="hp-vps-settings">Ajustes de VPS</h3>
-      </header>
-      <ul className="hp-rows">
-        {pendingSettings.map(({ icon: Icon, title, text, action }) => (
-          <li key={title}>
-            <span className="hp-row-icon">
-              <Icon size={18} aria-hidden="true" />
-            </span>
-            <span className="hp-row-text">
-              <strong>
-                {title} <span className="hp-pill">Pendiente</span>
-              </strong>
-              <small>
-                {text}
-                {title === 'Nombre de host' && hostname ? ` Actual: ${hostname}.` : ''}
-              </small>
-            </span>
-            <button type="button" className="hp-outline" disabled>
-              {action}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -136,6 +71,33 @@ export function IpAddressTable({
   );
 }
 
+const actionNames: Record<string, string> = {
+  docker_inventory: 'Consultar proyectos Docker',
+  docker_compose: 'Consultar proyecto Docker',
+  docker_inspect: 'Consultar contenedor',
+  docker_logs: 'Consultar registros',
+  docker_install: 'Instalar Docker',
+  docker_start: 'Iniciar proyecto Docker',
+  docker_stop: 'Detener proyecto Docker',
+  docker_restart: 'Reiniciar proyecto Docker',
+  docker_recreate: 'Recrear proyecto Docker',
+  docker_pull: 'Actualizar imágenes Docker',
+  docker_redeploy: 'Implementar proyecto Docker',
+};
+
+function actionName(value: unknown) {
+  const action = String(value ?? '');
+  const readable = action.replaceAll(/[_.-]+/g, ' ').trim();
+  return actionNames[action] ?? readable.charAt(0).toUpperCase() + readable.slice(1);
+}
+
+function StateIcon({ status }: { status: string }) {
+  if (/^(succeeded|completed|success)$/.test(status))
+    return <CircleCheck size={18} aria-hidden="true" />;
+  if (/^(failed|cancelled|canceled)$/.test(status)) return <CircleX size={18} aria-hidden="true" />;
+  return <CircleDashed size={18} aria-hidden="true" />;
+}
+
 export function LatestActions({
   operations,
   onInspect,
@@ -145,9 +107,30 @@ export function LatestActions({
 }) {
   const [size, setSize] = useState(10);
   const [page, setPage] = useState(0);
-  const sorted = [...operations].sort(
-    (a, b) => (Date.parse(String(b.created_at)) || 0) - (Date.parse(String(a.created_at)) || 0),
-  );
+  const [sort, setSort] = useState({ key: 'date', descending: true });
+  const sorted = [...operations].sort((a, b) => {
+    const order =
+      sort.key === 'action'
+        ? actionName(a.action).localeCompare(actionName(b.action))
+        : sort.key === 'status'
+          ? statusLabel(a.status).localeCompare(statusLabel(b.status))
+          : (Date.parse(String(a.created_at)) || 0) - (Date.parse(String(b.created_at)) || 0);
+    return sort.descending ? -order : order;
+  });
+  function sortHeader(key: string, label: string) {
+    const active = sort.key === key;
+    return (
+      <th scope="col" aria-sort={!active ? 'none' : sort.descending ? 'descending' : 'ascending'}>
+        <button
+          type="button"
+          className="hp-sort-button"
+          onClick={() => setSort({ key, descending: active && !sort.descending })}
+        >
+          {label} <ArrowDownUp size={14} aria-hidden="true" />
+        </button>
+      </th>
+    );
+  }
   const pages = Math.max(1, Math.ceil(sorted.length / size));
   const current = Math.min(page, pages - 1);
   const first = current * size;
@@ -157,18 +140,19 @@ export function LatestActions({
         <table className="hp-table">
           <thead>
             <tr>
-              <th scope="col">Acción</th>
-              <th scope="col">Estado</th>
-              <th scope="col">Activado el</th>
+              {sortHeader('action', 'Acción')}
+              {sortHeader('status', 'Estado')}
+              {sortHeader('date', 'Activado el')}
               <th scope="col" aria-label="Detalle" />
             </tr>
           </thead>
           <tbody>
             {sorted.slice(first, first + size).map((item, index) => (
               <tr key={String(item.guest_operation_id ?? first + index)}>
-                <td>{String(item.action)}</td>
+                <td>{actionName(item.action)}</td>
                 <td>
                   <span className="hp-state" data-state={String(item.status)}>
+                    <StateIcon status={String(item.status)} />
                     {statusLabel(item.status)}
                   </span>
                 </td>

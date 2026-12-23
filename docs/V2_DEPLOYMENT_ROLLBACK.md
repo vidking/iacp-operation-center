@@ -2,6 +2,10 @@
 
 La candidata QA más reciente es **2.0.0-rc29-qa-0149a3f**. El usuario realizará cualquier redeploy empresarial manual; este documento no modifica ni actualiza Portainer.
 
+## Rollback RC34 a RC33
+
+Imagen anterior: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:e9ae2f9c1638ae56fac00dba0dd45a73fb2a33974c90b7516970483d288d4101`. RC34 no cambia el esquema de SQLite ni el keyring.
+
 ## Rollback RC33 a RC32
 
 Imagen anterior: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:57acbf92c97fd5be1af06c88e8c554839d7a59e4b78251d1cd731c086ef4c87b`. RC33 no cambia el esquema de SQLite ni el keyring.

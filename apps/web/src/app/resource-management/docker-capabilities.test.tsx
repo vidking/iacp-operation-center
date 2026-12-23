@@ -1,25 +1,39 @@
-import { render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
-import { DockerCatalogPanel, DockerRegistryPanel } from './docker-capabilities';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { DockerCatalogPanel } from './docker-capabilities';
 
-it('prepara las credenciales de registro sin presentar datos ni habilitar contratos ausentes', () => {
-  render(<DockerRegistryPanel />);
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children, ...props }: { children: ReactNode; 'aria-label'?: string }) => (
+    <a href="#" aria-label={props['aria-label']}>
+      {children}
+    </a>
+  ),
+}));
+vi.mock('../query', () => ({
+  useApplications: () => ({
+    isSuccess: true,
+    isPending: false,
+    isError: false,
+    data: {
+      items: [
+        { application_id: 'kvm', display_name: 'KVM' },
+        { application_id: 'n8n', display_name: 'n8n' },
+        { application_id: 'openclaw', display_name: 'OpenClaw' },
+        { application_id: 'hermes', display_name: 'Hermes', enabled: false },
+      ],
+    },
+  }),
+}));
 
-  expect(screen.getByRole('table')).toBeVisible();
-  expect(screen.getByText(/Todavía no hay credenciales de registro para este VPS\./)).toBeVisible();
-  expect(screen.getByRole('button', { name: /Agregar registro/ })).toBeDisabled();
-  expect(screen.getByLabelText('Secreto de autenticación')).toBeDisabled();
-});
+afterEach(cleanup);
 
-it('mantiene separado el catálogo de la KVM del Marketplace de aprovisionamiento', () => {
-  render(<DockerCatalogPanel />);
-
-  expect(screen.getByPlaceholderText('Buscar aplicaciones')).toBeDisabled();
-  expect(screen.getByRole('combobox', { name: 'Categoría' })).toBeDisabled();
-  expect(
-    screen.getByText(
-      /El catálogo crea recursos nuevos\. La instalación dentro de este VPS todavía no está disponible\./,
-    ),
-  ).toBeVisible();
-  expect(screen.getByText('Catálogo no disponible')).toBeVisible();
+it('ofrece solo las aplicaciones publicadas y habilitadas, con búsqueda', () => {
+  render(<DockerCatalogPanel connectionId="qa" />);
+  expect(screen.getByRole('button', { name: 'Todo (2)' })).toBeVisible();
+  expect(screen.queryByText('Hermes')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Seleccionar KVM' })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Buscar aplicaciones'), { target: { value: 'open' } });
+  expect(screen.getByRole('link', { name: 'Seleccionar OpenClaw' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Seleccionar n8n' })).toBeNull();
 });

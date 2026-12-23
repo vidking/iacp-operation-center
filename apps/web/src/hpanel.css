@@ -2366,3 +2366,628 @@ html:root[data-theme='light'] .credential-plan-grid .eyebrow {
   gap: 6px;
   min-height: 36px;
 }
+
+/* RC34: Administrador de Docker como referencia funcional de hPanel. */
+.hp-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.hp-icon-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.hp-icon-danger {
+  color: var(--danger);
+}
+.hp-history-button {
+  border-radius: 50%;
+  border-color: var(--accent, #6d3df5);
+}
+.hp-compose-button,
+.hp-cancel-button,
+.hp-deploy-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.hp-compose-button {
+  background: var(--text);
+  color: var(--bg-raised);
+  border-color: transparent;
+}
+.hp-deploy-button {
+  background: #5b34d6;
+  color: #fff;
+  border-color: transparent;
+}
+.hp-deploy-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.hp-cancel-button {
+  background: transparent;
+  color: var(--text);
+}
+.docker-project-expander svg[data-open='false'] {
+  transform: rotate(-90deg);
+}
+.docker-project-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.docker-project-state svg {
+  color: var(--muted);
+}
+.docker-project-state[data-running='true'] svg {
+  color: var(--success);
+}
+.docker-row-links {
+  display: grid;
+  gap: 8px;
+}
+.docker-row-links a,
+.docker-container-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.docker-container-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 4px 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+.docker-expanded-title {
+  margin: 0 0 10px;
+  color: var(--muted-strong);
+  font-size: 13px;
+}
+.docker-container-card dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.docker-container-card dd {
+  margin: 0;
+  text-align: right;
+}
+.hp-project-name label {
+  display: grid;
+  gap: 8px;
+  max-width: 400px;
+  margin: 16px 0;
+  font-weight: 700;
+  font-size: 13px;
+}
+.hp-project-name input {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-strong);
+  color: var(--muted-strong);
+}
+.docker-project-tabs [role='tab'] {
+  border-radius: 999px;
+  padding: 8px 16px;
+}
+.docker-project-tabs [role='tab'][aria-selected='true'] {
+  background: var(--text);
+  color: var(--bg-raised);
+}
+.hp-service-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.docker-compose-service-grid {
+  grid-template-columns: 1fr !important;
+}
+
+/* Entorno: filas Nombre / Valor. */
+.managed-env-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.managed-env-table th {
+  width: 42%;
+}
+.managed-env-table th > code {
+  display: block;
+  min-height: 40px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-raised);
+}
+.managed-env-table th > small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+  color: var(--muted-strong);
+}
+.managed-env-table td,
+.managed-env-table th {
+  border-bottom: 0;
+  padding: 6px;
+  vertical-align: top;
+}
+.managed-env-table .managed-row-actions {
+  flex-wrap: nowrap;
+}
+.managed-env-table .managed-row-actions button {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  justify-content: center;
+}
+.hp-add-env {
+  justify-self: start;
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 700;
+  cursor: pointer;
+}
+.hp-add-env:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Catálogo. */
+.hp-catalog {
+  display: grid;
+  gap: 18px;
+}
+.hp-catalog-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.hp-catalog-search input {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+}
+.hp-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.hp-pills button {
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-strong);
+  color: var(--text);
+  cursor: pointer;
+}
+.hp-pills button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg-raised);
+}
+.hp-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px;
+}
+.hp-catalog-card {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  justify-items: start;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.hp-catalog-card header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hp-catalog-card h3,
+.hp-catalog-card p {
+  margin: 0;
+}
+.hp-catalog-card p,
+.hp-catalog-note {
+  color: var(--muted-strong);
+}
+.ssh-keys-header h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+.hp-key-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hp-key-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hp-key-list li > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+.hp-key-list code {
+  overflow-wrap: anywhere;
+  color: var(--muted-strong);
+  font-size: 12px;
+}
+.hp-key-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface-strong);
+}
+.docker-project-state::before {
+  display: none;
+  content: none;
+}
+.docker-project-state svg {
+  fill: var(--muted);
+  stroke: var(--surface);
+}
+.docker-project-state[data-running='true'] svg {
+  fill: var(--success);
+  stroke: #fff;
+}
+.hp-sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.docker-container-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 290px));
+}
+.docker-container-state[data-running='true'] {
+  border-color: var(--success);
+  color: var(--success);
+}
+.docker-add-service {
+  display: grid;
+  gap: 14px;
+}
+.hp-add-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hp-add-row strong {
+  flex: 1;
+}
+.docker-add-service form {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.docker-environment-workspace {
+  margin: 0 clamp(14px, 2vw, 24px) 24px;
+  padding: 0;
+}
+.docker-environment-workspace > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.docker-environment-workspace > summary h4 {
+  margin: 0;
+  font-size: 16px;
+}
+.docker-environment-workspace[open] > summary svg {
+  transform: rotate(180deg);
+}
+.docker-environment-workspace > :not(summary) {
+  border: 0;
+  padding: 0 14px 14px;
+  background: none;
+}
+.docker-environment-workspace > :not(summary) h3 {
+  display: none;
+}
+/* Uso del servidor */
+.hp-usage-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.instance-metrics-chart {
+  margin-bottom: 16px;
+  padding: 0;
+}
+.instance-metrics-chart > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px;
+  list-style: none;
+}
+.instance-metrics-chart > summary h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.instance-metrics-chart[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+.instance-metrics-chart[open] > summary svg {
+  transform: rotate(180deg);
+}
+.instance-metrics-chart > :is(p, figure) {
+  margin: 0;
+  padding: 16px 14px;
+}
+.instance-metrics-chart > summary svg {
+  width: 18px;
+  height: 18px;
+}
+.hp-chart-plot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+.hp-chart-plot ol {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 56px;
+  margin: -7px 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 11px;
+  list-style: none;
+}
+.instance-metrics-chart figcaption {
+  margin: 10px 68px 0 0;
+  gap: 8px;
+}
+.instance-metrics-chart progress {
+  display: block;
+  width: calc(100% - 28px);
+  height: 6px;
+  margin: 0 14px 16px;
+  accent-color: var(--accent);
+}
+/* Snapshots */
+.hp-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 32px 16px 16px;
+  text-align: center;
+}
+.hp-empty svg {
+  color: var(--muted-strong);
+}
+.hp-empty h3 {
+  margin: 8px 0 0;
+  font-size: 17px;
+}
+.hp-empty p {
+  max-width: 380px;
+  margin: 0;
+  color: var(--muted-strong);
+}
+.hp-snapshot-create {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px;
+}
+.hp-corner {
+  float: right;
+}
+/* Últimas acciones */
+.hp-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.hp-state::before {
+  display: none;
+  content: none;
+}
+.hp-state svg {
+  fill: var(--muted);
+  stroke: var(--surface);
+}
+.hp-state:is([data-state='succeeded'], [data-state='completed'], [data-state='success']) svg {
+  fill: var(--success);
+  stroke: #fff;
+}
+.hp-state[data-state='failed'] svg {
+  fill: var(--danger);
+  stroke: #fff;
+}
+/* Sistema operativo */
+.os-software-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.os-software-overview-grid .os-software-card {
+  min-height: 0;
+}
+.hp-current-system {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 0;
+}
+.hp-system-logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: #56565e;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+.hp-system-logo[data-system='ubuntu'] {
+  background: #c7410e;
+}
+.hp-system-logo[data-system='debian'] {
+  background: #b3063f;
+}
+.hp-system-logo[data-system='rocky'] {
+  background: #0b7a57;
+}
+.hp-system-logo[data-system='alma'] {
+  background: #0b5fae;
+}
+.hp-system-logo[data-system='windows'] {
+  background: #0067b8;
+}
+.hp-change-title {
+  margin: 0 0 16px;
+  font-size: 16px;
+}
+.hp-tabs {
+  gap: 8px;
+  border: 0;
+}
+.hp-tabs button {
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 8px 14px;
+  color: var(--text);
+  font-size: 12px;
+}
+.hp-tabs button[aria-selected='true'] {
+  border-color: var(--hp-ink);
+  background: var(--hp-ink);
+  color: var(--hp-on-ink);
+}
+.hp-image-grid button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  text-align: start;
+}
+.hp-image-grid button em {
+  margin-inline-start: auto;
+}
+.os-software-options .os-available-applications > li {
+  flex-direction: row;
+  padding: 10px 12px;
+  text-align: start;
+}
+.os-software-options .os-available-applications {
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+}
+.os-software-options
+  .os-available-applications
+  > li
+  > span:not(.os-catalog-unavailable, .market-product-logo) {
+  flex: 1;
+}
+.docker-add-service .hp-key-icon {
+  display: grid;
+  color: var(--text);
+}
+/* Inventarios: logotipos iguales y última fila completa */
+.hp-list-page .hp-rows li {
+  grid-template-columns: 44px minmax(160px, 1fr) minmax(0, 160px) auto auto auto;
+}
+.hp-list-page .hp-rows li:last-child {
+  padding-bottom: 14px;
+}
+.hp-list-page .hp-rows .market-product-logo {
+  width: 44px;
+  height: 44px;
+}
+.hp-image-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+}
+.resource-service-selector {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-weight: 600;
+}
+.resource-service-selector select {
+  min-height: 40px;
+  min-width: 240px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+}
+@media (max-width: 720px) {
+  .hp-list-page .hp-rows li {
+    grid-template-columns: 44px 1fr auto;
+  }
+}
+.hp-list-page .hp-rows li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 720px) {
+  .hp-list-page .hp-rows :is(.hp-row-link, .hp-row-action) {
+    grid-column: 2 / -1;
+    justify-self: start;
+    white-space: nowrap;
+  }
+}

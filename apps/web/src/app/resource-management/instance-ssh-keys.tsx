@@ -71,11 +71,14 @@ export function InstanceSshKeys({
   return (
     <section className="ssh-keys-page" aria-label="Claves SSH de root">
       <header className="ssh-keys-header">
-        <p>Entra a tu servidor como root sin contraseña. Solo se guarda la clave pública.</p>
+        <div>
+          <h3>Claves SSH en VPS</h3>
+          <p>Elimina las claves que no reconozcas para evitar accesos no autorizados.</p>
+        </div>
         {canAdd && (
           <button
             type="button"
-            className="button button-primary"
+            className="hp-compose-button"
             disabled={busy || listing.isFetching}
             aria-expanded={adding}
             onClick={() => setAdding((value) => !value)}
@@ -168,47 +171,32 @@ export function InstanceSshKeys({
         </div>
       )}
       {keys.length > 0 && (
-        <div className="resource-table-scroll">
-          <table className="resource-table" aria-label="Claves autorizadas">
-            <thead>
-              <tr>
-                <th>Nombre</th>
-                <th>Tipo</th>
-                <th>Huella</th>
-                <th>
-                  <span className="sr-only">Acciones</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {keys.map((key) => (
-                <tr key={String(key.key_id)}>
-                  <td>
-                    {key.comment ? String(key.comment) : 'Sin nombre'}
-                    {key.restricted === true && <small>Acceso restringido</small>}
-                  </td>
-                  <td>{String(key.type)}</td>
-                  <td>
-                    <code>{String(key.fingerprint)}</code>
-                  </td>
-                  <td>
-                    {canRemove && key.restricted !== true && (
-                      <button
-                        type="button"
-                        className="button button-small button-danger"
-                        aria-label={'Retirar clave ' + String(key.fingerprint)}
-                        disabled={busy || listing.isFetching}
-                        onClick={() => void change(String(key.key_id), String(key.fingerprint))}
-                      >
-                        <Trash2 size={14} aria-hidden="true" /> Retirar
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="hp-key-list" aria-label="Claves autorizadas">
+          {keys.map((key) => (
+            <li key={String(key.key_id)}>
+              <span className="hp-key-icon" aria-hidden="true">
+                <KeyRound size={18} />
+              </span>
+              <div>
+                <strong>{key.comment ? String(key.comment) : String(key.type)}</strong>
+                <code>{String(key.fingerprint)}</code>
+                {key.restricted === true && <small>Acceso restringido</small>}
+              </div>
+              {canRemove && key.restricted !== true && (
+                <button
+                  type="button"
+                  className="hp-icon-button hp-icon-danger"
+                  aria-label={'Retirar clave ' + String(key.fingerprint)}
+                  title="Retirar clave"
+                  disabled={busy || listing.isFetching}
+                  onClick={() => void change(String(key.key_id), String(key.fingerprint))}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );
