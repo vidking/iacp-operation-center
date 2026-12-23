@@ -377,7 +377,9 @@ steps.revisions = async (s) => {
   await page.waitForTimeout(9000);
   await shot('revisions');
   const view = await text();
-  console.log(view.slice(view.search(/Revisiones|Historial/), view.search(/Revisiones|Historial/) + 500));
+  console.log(
+    view.slice(view.search(/Revisiones|Historial/), view.search(/Revisiones|Historial/) + 500),
+  );
   console.log((await main.getByRole('button', { name: /revisión/i }).allInnerTexts()).join(' | '));
 };
 
@@ -403,7 +405,10 @@ steps.restore = async (s) => {
 steps.projectRemove = async (s) => {
   const { page, main, shot, text, until } = s;
   await manage(s);
-  await main.getByRole('button', { name: /Eliminar/ }).first().click();
+  await main
+    .getByRole('button', { name: /Eliminar/ })
+    .first()
+    .click();
   await page.waitForTimeout(1500);
   const confirm = page.getByRole('dialog').getByRole('button', { name: /Eliminar/ });
   if (await confirm.count()) await confirm.first().click();
@@ -414,6 +419,31 @@ steps.projectRemove = async (s) => {
   await shot('project-removed');
   const view = await text();
   console.log('qaweb:', /qaweb/.test(view), '· Instalar Docker:', /Instalar Docker/.test(view));
+};
+
+/** Consola web del VPS: sesión interactiva desde el encabezado. */
+steps.console = async ({ page, main, open, until }) => {
+  await open('Overview');
+  await main.getByText('Consola web').last().click({ timeout: 60_000 });
+  await page.waitForTimeout(3000);
+  const view = page.context().pages().at(-1);
+  const connect = view.getByRole('button', { name: 'Conectar', exact: true });
+  if (await connect.count()) await connect.click();
+  await view.locator('.xterm-rows').waitFor({ timeout: 60_000 });
+  await view.waitForTimeout(5000);
+  await view.locator('.console-terminal-host').click();
+  await view.keyboard.type('echo VPS-$((40+2)); hostname; id -un\n');
+  const screen = () => view.locator('.xterm-rows').innerText();
+  const out = await until(screen, (t) => /VPS-42/.test(t), 20, 1000);
+  console.log(
+    out
+      .replace(/\u00a0/g, ' ')
+      .split('\n')
+      .filter((l) => l.trim())
+      .slice(-4)
+      .join('\n'),
+  );
+  await view.screenshot({ path: '/workspace/state/console.png' });
 };
 
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));

@@ -46,7 +46,7 @@ import {
   PostInstallScripts,
   VpsSettingsList,
 } from './upcoming';
-import { InstanceHostname } from './instance-hostname';
+import { InstanceHostname, useInstanceHostname } from './instance-hostname';
 import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
 import { ResourceLifecycle } from './resource-lifecycle';
@@ -523,6 +523,11 @@ function ResourceWorkspace({
     Boolean(maintenanceConnectionAvailable && instanceId),
   );
   const maintenanceCapabilities = maintenance.isError ? undefined : maintenance.data?.item;
+  const osHostname = useInstanceHostname(
+    connectionId,
+    instanceId,
+    section === 'Overview' && maintenanceCapabilities?.hostname === true,
+  ).data?.item.hostname;
   const showPolicy =
     maintenanceCapabilities?.policy === true &&
     ['Overview', 'OS & Software', 'SSH Access', 'Security', 'Main Settings'].includes(section);
@@ -1638,7 +1643,9 @@ function ResourceWorkspace({
                     <dl>
                       <div>
                         <dt>Nombre de host</dt>
-                        <dd>{instanceItem ? serverName(instanceItem) : 'Sin datos'}</dd>
+                        <dd>
+                          {osHostname ?? (instanceItem ? serverName(instanceItem) : 'Sin datos')}
+                        </dd>
                       </div>
                       <div>
                         <dt>Sistema operativo</dt>

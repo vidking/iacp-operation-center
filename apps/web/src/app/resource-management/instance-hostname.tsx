@@ -4,6 +4,16 @@ import { apiClient } from '@iacoc/api-client';
 
 const pattern = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
+/** Hostname real del sistema operativo; la misma consulta alimenta Resumen y Ajustes. */
+export function useInstanceHostname(connectionId: string, instanceId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['instance-hostname', connectionId, instanceId],
+    queryFn: ({ signal }) => apiClient.getInstanceHostname(connectionId, instanceId, signal),
+    enabled,
+    retry: false,
+  });
+}
+
 /** Fila «Nombre de host» de Ajustes: cambia el hostname del sistema operativo. */
 export function InstanceHostname({
   connectionId,
@@ -18,11 +28,7 @@ export function InstanceHostname({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const key = ['instance-hostname', connectionId, instanceId];
-  const current = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) => apiClient.getInstanceHostname(connectionId, instanceId, signal),
-    retry: false,
-  });
+  const current = useInstanceHostname(connectionId, instanceId, true);
   const change = useMutation({
     mutationFn: (hostname: string) =>
       apiClient.setInstanceHostname(connectionId, instanceId, hostname, csrf!),
