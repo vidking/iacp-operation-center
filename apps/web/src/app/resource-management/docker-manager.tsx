@@ -158,7 +158,6 @@ export function DockerPanel({
   const managedListed = runtimeProjects.some((entry) => entry.kind === 'managed');
   const [expandedProject, setExpandedProject] = useState<string>();
   const [showCreate, setShowCreate] = useState(false);
-  const [logSelection, setLogSelection] = useState<{ project: string; container: string }>();
   const selected = records(projects).find((project) => project.name === selectedProject);
   const selectedMembers = membersFor(selectedProject);
   const selectedRuntime = runtimeFor(selectedProject);
@@ -168,8 +167,6 @@ export function DockerPanel({
   const inspection = result?.action === 'docker_inspect' ? resultRecord(result) : undefined;
   const logsResult = result?.action === 'docker_logs' ? resultRecord(result) : undefined;
   const logs = typeof logsResult?.logs === 'string' ? logsResult.logs : undefined;
-  const initialContainerForProject =
-    logSelection?.project === selectedProject ? logSelection?.container : undefined;
   const requestedInventory = useRef(false);
   const requestedCompose = useRef<string>(undefined);
   useEffect(() => {
@@ -184,7 +181,6 @@ export function DockerPanel({
     if (
       selectedProject &&
       (selected || selectedRuntime) &&
-      !initialContainerForProject &&
       composeProject !== selectedProject &&
       requestedCompose.current !== selectedProject
     ) {
@@ -251,7 +247,6 @@ export function DockerPanel({
         result={result}
         logs={logs}
         logsContainer={logsContainer}
-        initialContainer={initialContainerForProject}
         run={run}
         enabled={enabled}
         canUpdate={canUpdate && Boolean(selected)}
@@ -403,10 +398,7 @@ export function DockerPanel({
                       onToggle={() =>
                         setExpandedProject(isExpanded ? undefined : (project.name as string))
                       }
-                      onManage={() => {
-                        setLogSelection(undefined);
-                        onManageProject(project.name as string);
-                      }}
+                      onManage={() => onManageProject(project.name as string)}
                       onAction={(action) => void run('docker', { action, project: project.name })}
                       onRemove={async () => {
                         if (
@@ -415,11 +407,6 @@ export function DockerPanel({
                           )
                         )
                           await run('removeProject', { name: project.name });
-                      }}
-                      onContainerLogs={(container) => {
-                        if (typeof project.name !== 'string') return;
-                        setLogSelection({ project: project.name, container });
-                        onManageProject(project.name);
                       }}
                     />
                   );
@@ -466,7 +453,6 @@ function ProjectInventoryRows({
   onManage,
   onAction,
   onRemove,
-  onContainerLogs,
 }: {
   consoleTarget?: ConsoleTarget;
   project: Record<string, unknown>;
@@ -486,7 +472,6 @@ function ProjectInventoryRows({
   onManage: () => void;
   onAction: (action: 'start' | 'stop' | 'restart' | 'recreate' | 'pull' | 'redeploy') => void;
   onRemove: () => void;
-  onContainerLogs: (container: string) => void;
 }) {
   const projectName = String(project.name);
   return (
@@ -780,7 +765,6 @@ function ProjectWorkspace({
   result,
   logs,
   logsContainer,
-  initialContainer,
   run,
   enabled,
   canUpdate,
@@ -805,21 +789,18 @@ function ProjectWorkspace({
   result?: Record<string, unknown>;
   logs?: string;
   logsContainer?: string;
-  initialContainer?: string;
   run: ManagementRun;
   enabled: boolean;
   canUpdate: boolean;
   canRemove: boolean;
   onBack: () => void;
 }) {
-  const [tab, setTab] = useState<'visual' | 'yaml' | 'logs' | 'domains'>(
-    initialContainer ? 'logs' : 'visual',
-  );
+  const [tab, setTab] = useState<'visual' | 'yaml' | 'logs' | 'domains'>('visual');
   const [draft, setDraft] = useState('');
   const [validated, setValidated] = useState<string>();
   const [validationAttempted, setValidationAttempted] = useState(false);
   const [notice, setNotice] = useState('');
-  const [logContainer, setLogContainer] = useState(initialContainer ?? '');
+  const [logContainer, setLogContainer] = useState('');
   const [dirty, setDirty] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const revision = typeof project?.revision === 'number' ? project.revision : undefined;
