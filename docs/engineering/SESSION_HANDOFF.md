@@ -2,6 +2,7 @@
 
 ## RC40-QA (2026-12-23)
 
+- Publicada y desplegada: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:17bee6ca88364d360b05cb018209704dfd963ada978df5bff6c690f73103b7b7`. Rollback a RC39: `sha256:9d4c8b0ecd6c485b18de8fd61bc9d6dc29f7b49666269070312c1bb5368454dd`.
 - LIVE desde la GUI de RC39 en DEV `849f408`, kvm-4 propia ya eliminada: aprovisionamiento, métricas, snapshot crear/restaurar/borrar, cortafuegos completo, reinstalación y eliminación: PASS.
 - Sin probar: dominios, cambios de Compose, entrega y credenciales, Nextcloud, Hermes, OpenClaw.
 - Brecha: el registro de operaciones del contrato solo devuelve el aprovisionamiento; reinstalación y snapshots no dejan historial consultable por instancia.
