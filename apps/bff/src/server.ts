@@ -3,6 +3,7 @@ import {
   firewallChange,
   metricInterval,
   reinstallChange,
+  hostnameRequest,
   rootPasswordRequest,
   snapshotChange,
   sshKeyChange,
@@ -136,6 +137,7 @@ import {
   createInstanceConsoleSession,
   listInstanceConsoleSessions,
   closeInstanceConsoleSession,
+  instanceHostname,
   setInstanceRootPassword,
   serviceManagementRequest,
   revealDockerProjectVariable,
@@ -2288,6 +2290,78 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       return remoteError(reply, request, cause);
     }
   });
+
+  for (const method of ['GET', 'PUT'] as const) {
+    app.route({
+      method,
+      url: maintenancePath + '/hostname',
+      handler: async (request, reply) => {
+        const appRequest = request as AppRequest;
+        await requireSession(appRequest, reply, database);
+        if (reply.sent) return;
+        const write = method === 'PUT';
+        if (write && (!originIsAllowed(request, config) || !requireCsrf(appRequest, database)))
+          return error(
+            reply,
+            403,
+            'CSRF_REJECTED',
+            'La protección CSRF rechazó la solicitud.',
+            request,
+          );
+        if (write) await requireAdministrator(appRequest, reply, database);
+        if (reply.sent) return;
+        const params = z.object({ instanceId: z.uuid() }).safeParse(request.params);
+        const query = connectionResourceQuerySchema.strict().safeParse(request.query);
+        const command = write ? hostnameRequest.safeParse(request.body) : undefined;
+        if (!params.success || !query.success || command?.success === false)
+          return error(
+            reply,
+            400,
+            'INVALID_REQUEST',
+            'La solicitud no cumple el contrato.',
+            request,
+          );
+        const { instanceId } = params.data;
+        const { connectionId } = query.data;
+        if (
+          !(await requireResourceAccess(
+            appRequest,
+            reply,
+            database,
+            connectionId,
+            instanceId,
+            write,
+          ))
+        )
+          return;
+        try {
+          const item = await instanceHostname(
+            database,
+            config,
+            connectionId,
+            instanceId,
+            command?.data,
+          );
+          if (write)
+            database
+              .prepare(
+                'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+              )
+              .run(
+                randomUUID(),
+                appRequest.sessionUser?.id ?? null,
+                'instance-hostname-change',
+                'instance:' + instanceId,
+                correlationId(request),
+                new Date().toISOString(),
+              );
+          return reply.header('cache-control', 'no-store').send({ connectionId, item });
+        } catch (cause) {
+          return remoteError(reply, request, cause);
+        }
+      },
+    });
+  }
 
   app.put(maintenancePath + '/root-password', async (request, reply) => {
     const appRequest = request as AppRequest;

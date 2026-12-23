@@ -27,6 +27,8 @@ export const instanceMaintenanceFingerprints = {
   closeConsoleSession: 'd164ab2e4140de03633e244d0edfc0671fbad4d7351425652fde7ece20613224',
   getRootPassword: '118148debed21eb45311b8f48a548b421eb3ad27e79d660414619b48e39f5696',
   setRootPassword: '3bf879cd1dd5e667f9950cb19d927eb309160b584d5dba8a262bcbc9dcdbf7ef',
+  getHostname: 'c533c2430e2e20037bde393a16c6a74c436112c4390562dc63dfa790b9bf2943',
+  setHostname: '1bf28bae8eb81fc1fbd0b47742d86dee07b594b8ae29f07a6bf0194b76245b88',
 } as const;
 
 export const typedFirewallFingerprints: Partial<

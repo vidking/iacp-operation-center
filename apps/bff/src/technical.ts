@@ -12,6 +12,8 @@ import {
   consoleSessionEvidence,
   consoleSessionListEvidence,
   consoleSessionRequest,
+  hostnameEvidence,
+  hostnameRequest,
   rootPasswordEvidence,
   rootPasswordReadEvidence,
   rootPasswordRequest,
@@ -2999,6 +3001,7 @@ export async function requestInstanceMaintenance(
         supported('closeConsoleSession'),
       rootPassword: supported('setRootPassword'),
       rootPasswordRead: supported('getRootPassword'),
+      hostname: supported('getHostname') && supported('setHostname'),
       activity: supported('activity'),
       ...firewallCapabilities(),
     };
@@ -3343,6 +3346,44 @@ export async function closeInstanceConsoleSession(
   )
     throw new UpstreamResponseError(502, { detail: 'CONSOLE_SESSION_INVALID_EVIDENCE' });
   return session.data;
+}
+
+/** Lee o cambia el hostname del sistema operativo; el nombre de la instancia no cambia. */
+export async function instanceHostname(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  instanceId: string,
+  input?: unknown,
+) {
+  const command = input === undefined ? undefined : hostnameRequest.safeParse(input);
+  if (command && !command.success)
+    throw new UpstreamResponseError(400, { detail: 'INSTANCE_HOSTNAME_INVALID' });
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  assertInstanceOwnerConnection(connection);
+  const method = command ? 'PUT' : 'GET';
+  const route = command ? 'setHostname' : 'getHostname';
+  const document = await fetchIacp(config, connection.endpoint, '/openapi.json', bearer);
+  if (
+    !operationPublished(
+      document,
+      method,
+      '/v1/instances/{instance_id}/hostname',
+      instanceMaintenanceFingerprints[route],
+    )
+  )
+    throw new UpstreamResponseError(409, { detail: 'INSTANCE_HOSTNAME_CONTRACT_UNAVAILABLE' });
+  const result = await requestIacpJson(
+    config,
+    connection.endpoint,
+    '/v1/instances/' + encodeURIComponent(instanceId) + '/hostname',
+    bearer,
+    { method, ...(command ? { body: command.data } : {}), timeoutMs: 60_000 },
+  );
+  const evidence = hostnameEvidence.safeParse(result.body);
+  if (!evidence.success || evidence.data.instance_id !== instanceId)
+    throw new UpstreamResponseError(502, { detail: 'INSTANCE_HOSTNAME_INVALID_EVIDENCE' });
+  return evidence.data;
 }
 
 export async function setInstanceRootPassword(

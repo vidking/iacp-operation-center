@@ -30,6 +30,8 @@ export const instanceMaintenanceRoutes = {
   closeConsoleSession: ['DELETE', base + '/console-sessions/{session_id}'],
   getRootPassword: ['GET', base + '/root-password'],
   setRootPassword: ['PUT', base + '/root-password'],
+  getHostname: ['GET', base + '/hostname'],
+  setHostname: ['PUT', base + '/hostname'],
 } as const;
 
 export type InstanceMaintenanceRoute = keyof typeof instanceMaintenanceRoutes;
@@ -75,6 +77,19 @@ export const consoleSessionListEvidence = z.object({
   sessions: z.array(consoleSessionEvidence),
 });
 
+/** RFC 1123 en minúsculas, máximo 64: la misma regla que aplica el orquestador. */
+export const hostnameRequest = z
+  .object({
+    hostname: z
+      .string()
+      .max(64)
+      .regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/),
+  })
+  .strict();
+export const hostnameEvidence = z.object({
+  instance_id: z.string().min(1),
+  hostname: z.string().min(1).max(255),
+});
 export const rootPasswordRequest = z
   .object({ root_password: z.string().min(12).max(256) })
   .strict();

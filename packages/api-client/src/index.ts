@@ -822,6 +822,36 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  getInstanceHostname(connectionId: string, instanceId: string, signal?: AbortSignal) {
+    return this.request<BffResourceItem<{ instance_id: string; hostname: string }>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/hostname',
+        connectionId,
+      ),
+      { signal, cache: 'no-store' },
+    );
+  }
+
+  setInstanceHostname(
+    connectionId: string,
+    instanceId: string,
+    hostname: string,
+    csrfToken: string,
+  ) {
+    return this.request<BffResourceItem<{ instance_id: string; hostname: string }>>(
+      this.resourcePath(
+        '/api/v2/instances/' + encodeURIComponent(instanceId) + '/maintenance/hostname',
+        connectionId,
+      ),
+      {
+        method: 'PUT',
+        headers: { 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ hostname }),
+        cache: 'no-store',
+      },
+    );
+  }
+
   setInstanceRootPassword(
     connectionId: string,
     instanceId: string,

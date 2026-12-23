@@ -318,10 +318,37 @@ steps.terminal = async ({ page, main, open, until }) => {
   await view.locator('.xterm-rows').waitFor({ timeout: 40_000 });
   await view.waitForTimeout(4000);
   await view.locator('.console-terminal-host').click();
-  await view.keyboard.type('echo QA-$((40+2)); nginx -v; echo $SALUDO\n');
+  await view.keyboard.type('echo QA-$((40+2)); nginx -v; echo $SALUDO $QA_EXTRA\n');
   const out = await until(screen, (t) => /QA-42/.test(t), 20, 1000);
-  console.log(out.replace(/\u00a0/g, ' ').split('\n').filter((l) => l.trim()).slice(-5).join('\n'));
+  console.log(
+    out
+      .replace(/\u00a0/g, ' ')
+      .split('\n')
+      .filter((l) => l.trim())
+      .slice(-5)
+      .join('\n'),
+  );
   await view.screenshot({ path: '/workspace/state/terminal.png' });
+};
+
+/** Cambia una variable del proyecto y confirma la revisión nueva. */
+steps.env = async (s) => {
+  const { page, main, shot, text, until } = s;
+  await manage(s);
+  await main.locator('summary', { hasText: 'Entorno' }).click();
+  await page.waitForTimeout(8000);
+  await main.getByRole('button', { name: 'Agregar variable' }).click();
+  await main
+    .getByLabel(/^(Nombre|Variable)/)
+    .last()
+    .fill('QA_EXTRA');
+  await main.getByRole('button', { name: 'Agregar al borrador' }).click();
+  await main.locator('[aria-label*="QA_EXTRA"]:is(input, textarea)').fill('uno');
+  await main.getByRole('button', { name: 'Aplicar y recrear' }).click();
+  const after = await until(text, (t) => /Completada|QA_EXTRA/.test(t), 20, 4000);
+  await page.waitForTimeout(8000);
+  await shot('env-after');
+  console.log(after.split('Entorno').slice(-1)[0].slice(0, 300));
 };
 
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));

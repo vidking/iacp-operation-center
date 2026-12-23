@@ -46,6 +46,7 @@ import {
   PostInstallScripts,
   VpsSettingsList,
 } from './upcoming';
+import { InstanceHostname } from './instance-hostname';
 import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
 import { ResourceLifecycle } from './resource-lifecycle';
@@ -2140,7 +2141,18 @@ function ResourceWorkspace({
                 {!maintenance.isPending && maintenanceCapabilities?.rootPassword !== true && (
                   <Availability reason="El cambio de contraseña root no está disponible para este VPS." />
                 )}
-                <VpsSettingsList hostname={instanceItem ? serverName(instanceItem) : undefined} />
+                <VpsSettingsList
+                  hostname={instanceItem ? serverName(instanceItem) : undefined}
+                  hostnameRow={
+                    maintenanceCapabilities?.hostname === true && instanceItem ? (
+                      <InstanceHostname
+                        connectionId={connectionId}
+                        instanceId={instanceId}
+                        csrf={admin ? (csrf ?? undefined) : undefined}
+                      />
+                    ) : undefined
+                  }
+                />
               </>
             )}
             {section === 'Emergency Mode' && (

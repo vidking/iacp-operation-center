@@ -93,7 +93,13 @@ const settings = [
   },
 ];
 
-export function VpsSettingsList({ hostname }: { hostname?: string }) {
+export function VpsSettingsList({
+  hostname,
+  hostnameRow,
+}: {
+  hostname?: string;
+  hostnameRow?: ReactNode;
+}) {
   return (
     <section className="hp-card hp-settings" aria-labelledby="hp-vps-settings">
       <header className="hp-card-header">
@@ -105,15 +111,21 @@ export function VpsSettingsList({ hostname }: { hostname?: string }) {
             <span className="hp-row-icon">
               <Icon size={18} aria-hidden="true" />
             </span>
-            <span className="hp-row-text">
-              <strong>{title}</strong>
-              <small>
-                {title === 'Nombre de host' && hostname
-                  ? `Tu nombre de host actual es ${hostname}.`
-                  : text}
-              </small>
-            </span>
-            <UpcomingAction label={`${action}: ${title}`}>{action}</UpcomingAction>
+            {title === 'Nombre de host' && hostnameRow ? (
+              hostnameRow
+            ) : (
+              <>
+                <span className="hp-row-text">
+                  <strong>{title}</strong>
+                  <small>
+                    {title === 'Nombre de host' && hostname
+                      ? `Tu nombre de host actual es ${hostname}.`
+                      : text}
+                  </small>
+                </span>
+                <UpcomingAction label={`${action}: ${title}`}>{action}</UpcomingAction>
+              </>
+            )}
           </li>
         ))}
       </ul>

@@ -3694,3 +3694,22 @@ html[data-theme='graphite'] .hp-access-bar a {
   color: var(--portal-on-accent);
   filter: brightness(1.08);
 }
+
+.hp-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.hp-inline-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  min-width: min(100%, 260px);
+}
+
+.hp-inline-form [role='alert'] {
+  flex-basis: 100%;
+}

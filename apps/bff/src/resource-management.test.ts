@@ -198,27 +198,36 @@ it('ignora cambios documentales en huellas y conserva límites estructurales de 
 });
 
 it('comprueba las operaciones de métricas, snapshots y claves SSH publicadas en DEV', () => {
+  const hostnamePublished = JSON.parse(
+    readFileSync(
+      new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-23_f9083f2.json', import.meta.url),
+      'utf8',
+    ),
+  );
   for (const name of Object.keys(
     instanceMaintenanceRoutes,
   ) as (keyof typeof instanceMaintenanceRoutes)[]) {
     const [method, path] = instanceMaintenanceRoutes[name];
+    // Las rutas de nombre de host nacen en f9083f2.
     const document =
-      name === 'reinstallImpact' ||
-      name === 'consoleSessions' ||
-      name === 'consoleSession' ||
-      name === 'closeConsoleSession' ||
-      name === 'setRootPassword' ||
-      name === 'reinstall' ||
-      name === 'reinstallOperation' ||
-      name === 'activity'
-        ? rc26Published
-        : name === 'createConsoleSession' || name === 'getRootPassword'
-          ? currentPublished
-          : name === 'policy'
-            ? rc18Published
-            : name === 'firewall' || name.includes('Firewall')
-              ? maintenancePublished
-              : published;
+      name === 'getHostname' || name === 'setHostname'
+        ? hostnamePublished
+        : name === 'reinstallImpact' ||
+            name === 'consoleSessions' ||
+            name === 'consoleSession' ||
+            name === 'closeConsoleSession' ||
+            name === 'setRootPassword' ||
+            name === 'reinstall' ||
+            name === 'reinstallOperation' ||
+            name === 'activity'
+          ? rc26Published
+          : name === 'createConsoleSession' || name === 'getRootPassword'
+            ? currentPublished
+            : name === 'policy'
+              ? rc18Published
+              : name === 'firewall' || name.includes('Firewall')
+                ? maintenancePublished
+                : published;
     const shape = { ignoreDocumentation: true };
     expect(operationFingerprint(document, method, path, shape)).toBe(
       instanceMaintenanceFingerprints[name],
@@ -239,6 +248,7 @@ it('reconoce todo el mantenimiento contra la revisión 482c7ef, que solo cambió
   );
   for (const [name, [method, path]] of Object.entries(instanceMaintenanceRoutes)) {
     const key = name as keyof typeof instanceMaintenanceRoutes;
+    if (key === 'getHostname' || key === 'setHostname') continue;
     const found = operationFingerprint(current, method, path, { ignoreDocumentation: true });
     expect([instanceMaintenanceFingerprints[key], typedFirewallFingerprints[key]], name).toContain(
       found,
