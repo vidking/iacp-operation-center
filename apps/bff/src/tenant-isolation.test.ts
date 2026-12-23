@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createUser, replaceUserGrants } from './auth';
+import { createUser, replaceUserGrants, replaceUserResourceGrants } from './auth';
 import { openDatabase } from './db';
 import { createApp } from './server';
 
@@ -105,6 +105,60 @@ describe('aislamiento entre tenants y clientes', () => {
     expect((await app.inject({ url: '/api/v2/connections', headers: admin })).json()).toHaveLength(
       1,
     );
+    await app.close();
+  });
+
+  it('niega a un cliente con su propio VPS cada recurso de otro cliente de la misma conexión', async () => {
+    const database = openDatabase(':memory:');
+    const connectionId = randomUUID();
+    await createUser(database, 'owner', password, 'Administrador', 'uno');
+    const client = await createUser(database, 'cliente', password, 'Lector', 'uno');
+    database
+      .prepare(
+        "INSERT INTO connections (id, name, endpoint, kind, status, scope_confirmed, mode, active, tenant_published, dependencies, credential_version, endpoint_fingerprint, updated_at, owner_tenant) VALUES (?, 'DEV', 'https://fixture.invalid', 'controlplane-v2', 'active-partial', 1, 'LIVE', 1, 0, 'x', 1, 'x', ?, 'uno')",
+      )
+      .run(connectionId, new Date().toISOString());
+    const own = '33333333-3333-4333-8333-333333333333';
+    const foreign = '11111111-1111-4111-8111-111111111111';
+    replaceUserGrants(database, client, [{ connectionId, canRead: true, canOperate: true }]);
+    replaceUserResourceGrants(database, client, [
+      { connectionId, instanceId: own, canRead: true, canOperate: true },
+    ]);
+    const app = await createApp({ database });
+    const headers = await session(app, 'cliente');
+    const base = `/api/v2/instances/${foreign}`;
+    const q = `?connectionId=${connectionId}`;
+    const reads = [
+      '',
+      '/maintenance/metrics',
+      '/maintenance/snapshots',
+      '/maintenance/activity',
+      '/maintenance/sshKeys',
+      '/maintenance/root-password',
+      '/manage/management',
+      '/manage/projects',
+      '/manage/projectVariables/web',
+      '/manage/operation/44444444-4444-4444-8444-444444444444',
+    ];
+    const writes = [
+      '/maintenance/console-sessions',
+      '/power/reboot',
+      '/manage/docker',
+      '/manage/createProject',
+      '/manage/projectDefinition',
+      '/manage/dockerRoutes',
+    ];
+    const attempts = [
+      ...reads.map((path) => ['GET', base + path + q] as const),
+      ...writes.map((path) => ['POST', base + path + q] as const),
+      ['DELETE', base + q] as const,
+    ];
+    const statuses: unknown[] = [];
+    for (const [method, url] of attempts) {
+      const response = await app.inject({ method, url, headers, payload: {} });
+      statuses.push([method, url, response.statusCode]);
+    }
+    expect(statuses).toEqual(attempts.map(([method, url]) => [method, url, 403]));
     await app.close();
   });
 
