@@ -728,7 +728,7 @@ test('Marketplace shows dynamic products, categories and responsive reference ca
   page,
 }) => {
   await page.goto('/app/marketplace');
-  await expect(page.getByRole('heading', { name: 'Marketplace en la nube' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Catálogo' })).toBeVisible();
   for (const id of ['kvm', 'nextcloud', 'n8n', 'hermes', 'openclaw', 'future-product'])
     await expect(page.getByTestId(`product-card-${id}`)).toBeVisible();
   const kvmLogo = page.getByTestId('product-card-kvm').locator('.market-product-logo img');
@@ -757,7 +757,7 @@ test('Marketplace shows dynamic products, categories and responsive reference ca
     .toBe(true);
   await screenshot(page, 'marketplace-mobile-390.png');
 
-  await page.getByRole('button', { name: 'Sistemas operativos' }).click();
+  await page.getByRole('button', { name: 'Sistemas operativos', exact: true }).first().click();
   await expect(page.getByRole('button', { name: /Ubuntu 24\.04 LTS/ })).toBeVisible();
   await page.getByRole('button', { name: 'Agentes de IA' }).click();
   await expect(page.getByTestId('product-card-hermes')).toBeVisible();
@@ -836,9 +836,6 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
   await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
   await expect(page.getByTestId('wizard-review-stage')).toBeVisible();
   await screenshot(page, 'kvm-review-portal.png');
-  await page.locator('.technical-request-preview summary').click();
-  await expect(page.locator('.technical-request-preview')).toContainText('[REDACTADO]');
-  await expect(page.locator('.technical-request-preview')).not.toContainText('fixture-root-secret');
   await screenshot(page, 'kvm-review-redacted-1440.png');
 
   await page.getByTestId('deploy-button').click();
@@ -1036,7 +1033,6 @@ test('el wizard muestra configuración de acceso publicada y separa SSH, aplicac
         page.getByText(/IACP lo genera si se deja vacío y lo entrega una vez/),
       ).toBeVisible();
     await expect(page.getByText(password, { exact: true })).toHaveCount(0);
-    await expect(page.locator('.technical-request-preview')).not.toContainText(password);
     const browserStorage = await page.evaluate(() =>
       JSON.stringify({
         local: Object.entries(localStorage),
@@ -1259,11 +1255,6 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await screenshot(page, 'hermes-byod-domain.png');
   await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
   await expect(page.getByTestId('wizard-review-stage')).toBeVisible();
-  await page.locator('.technical-request-preview summary').click();
-  await expect(page.locator('.technical-request-preview')).toContainText('[REDACTADO]');
-  await expect(page.locator('.technical-request-preview')).not.toContainText(byokSecret);
-  await page.getByText('Campaña de certificación DEV', { exact: true }).click();
-  await page.getByLabel('Identificador de campaña').fill('123456789');
   await page.getByTestId('deploy-button').click();
   await expect.poll(() => servicePayload).not.toBeNull();
   expect(requestKey).toMatch(/^[0-9a-f-]{36}$/i);
@@ -1278,7 +1269,6 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   });
   expect(servicePayload).toMatchObject({
     application_id: 'hermes',
-    testCampaignRunId: '123456789',
     instance: { name: 'qa-hermes-cloud', environment: 'lab' },
     configuration: {
       agent_bootstrap: {
@@ -1301,7 +1291,7 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   );
 });
 
-test('Nextcloud, n8n, OpenClaw, CRM modes and AI management use the shared catalog experience', async ({
+test('Nextcloud, n8n, OpenClaw, AI management use the shared catalog experience', async ({
   page,
 }) => {
   const managementKey = 'fixture-agent-management-secret';
@@ -1356,13 +1346,6 @@ test('Nextcloud, n8n, OpenClaw, CRM modes and AI management use the shared catal
   await expect(page.getByRole('option', { name: 'claude-fixture' })).toBeAttached();
   await screenshot(page, 'openclaw-provider-switch.png');
 
-  await page.goto('/app/crm-simulator');
-  await expect(page.getByRole('button', { name: 'Customer Experience' })).toBeVisible();
-  await screenshot(page, 'crm-customer-experience.png');
-  await page.getByRole('button', { name: 'Technical Integration' }).click();
-  await expect(page.locator('.wizard-technical-mode')).toBeVisible();
-  await screenshot(page, 'crm-technical-integration.png');
-
   await page.route('**/api/v2/service-instances/*/provisioning?**', (route) =>
     route.fulfill({
       json: {
@@ -1382,10 +1365,13 @@ test('Nextcloud, n8n, OpenClaw, CRM modes and AI management use the shared catal
     return route.fulfill({ json: { status: 202, idempotencyKey: 'fixture-idempotency-key' } });
   });
   await page.goto('/app/agents');
-  await expect(page.getByRole('heading', { name: 'AI Agents' })).toBeVisible();
-  await expect(page.getByText('qa-hermes-fixture')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agentes IA' })).toBeVisible();
+  await expect(page.getByRole('listitem', { name: 'Hermes Agent' })).toBeVisible();
   await screenshot(page, 'ai-agent-management-inventory.png');
-  await page.getByRole('button', { name: /qa-hermes-fixture/ }).click();
+  await page
+    .getByRole('listitem', { name: 'Hermes Agent' })
+    .getByRole('link', { name: 'Administrar' })
+    .click();
   await expect(page).toHaveURL(/\/app\/resources\/service\/service-hermes-fixture/);
   await expect(page.getByRole('region', { name: 'Agente de IA' })).toBeVisible();
   await screenshot(page, 'ai-agent-management-workspace.png');

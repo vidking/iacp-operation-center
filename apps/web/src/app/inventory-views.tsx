@@ -268,7 +268,7 @@ export function AppsPage({ agentOnly = false }: { agentOnly?: boolean }) {
                 className="hp-row-action"
                 to="/app/resources/$kind/$resourceId"
                 params={{ kind: 'service', resourceId: id }}
-                search={{ connection: connectionId!, section: 'Overview' }}
+                search={{ connection: connectionId!, section: 'Application Settings' }}
               >
                 Administrar
               </Link>

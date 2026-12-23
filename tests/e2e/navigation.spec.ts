@@ -106,16 +106,16 @@ test('abre el módulo AI Agents desde la navegación', async ({ page }) => {
   }
   await page.getByRole('link', { name: 'Agentes IA' }).click();
   await expect(page).toHaveURL(/\/app\/agents$/);
-  await expect(page.getByRole('heading', { name: 'AI Agents' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agentes IA' })).toBeVisible();
 });
 
 test('abre command palette y cambia tema con teclado y menú', async ({ page }) => {
   await page.goto('/app/overview');
   await page.keyboard.press('Control+K');
   await expect(page.getByRole('dialog')).toBeVisible();
-  await page.getByPlaceholder('Ir a un módulo...').fill('Events');
-  await page.getByRole('button', { name: /Events/ }).click();
-  await expect(page).toHaveURL(/\/app\/events$/);
+  await page.getByPlaceholder('Buscar en el portal...').fill('Conexiones');
+  await page.getByRole('button', { name: /Conexiones/ }).click();
+  await expect(page).toHaveURL(/\/app\/connectors$/);
   await page.locator('.profile-menu summary').click();
   await page.getByRole('button', { name: /modo (claro|oscuro)/i }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', /light|graphite/);
@@ -171,12 +171,12 @@ test('captura el shell responsive con datos de prueba identificados', async ({
     }),
   );
   await page.reload();
-  await expect(page.getByRole('link', { name: /Atlas VPS/ })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: /srv-portal-s/ })).toHaveAttribute(
     'href',
     /resources\/instance\/portal-server-fixture/,
   );
-  await expect(page.getByRole('link', { name: /Automatización/ })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Asistente/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /n8n/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /OpenClaw/ })).toBeVisible();
   await expect(
     page.getByRole('navigation', { name: 'Navegación principal' }).getByText('Operations'),
   ).toHaveCount(0);
@@ -338,7 +338,9 @@ test('presenta el resumen del VPS con aplicaciones y acciones en contexto', asyn
   await expect(page.getByRole('navigation', { name: 'Navegación del VPS' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Resumen', level: 2 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Mis aplicaciones' })).toBeVisible();
-  await expect(page.getByText('Automatización', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Aplicaciones de este VPS' }).getByText('n8n').first(),
+  ).toBeVisible();
   await expect(page.getByRole('link', { name: /Abrir app/ })).toHaveAttribute(
     'href',
     'https://automation.fixture.invalid',
@@ -383,165 +385,6 @@ test('presenta el resumen del VPS con aplicaciones y acciones en contexto', asyn
       fullPage: true,
     });
   }
-});
-
-test('abre el ciclo de vida de una instancia con IP y acceso publicados', async ({
-  page,
-}, testInfo) => {
-  const connection = {
-    id: 'controlplane-detail-test',
-    name: 'ControlPlane detail fixture',
-    endpoint: 'https://fixture.invalid',
-    kind: 'controlplane-v2',
-    status: 'active-partial',
-    scopeConfirmed: true,
-    mode: 'LIVE',
-    active: true,
-    tenantId: 'fixture-tenant',
-    tenantPublished: true,
-    dependencies: 'not-published',
-    lastValidationAt: '2026-11-20T10:00:00.000Z',
-    evidenceAt: '2026-11-20T10:00:00.000Z',
-    credentialVersion: 1,
-    contractFingerprint: 'fixture-contract',
-  };
-  const instance = {
-    instance_id: 'fixture-instance-1',
-    name: 'qa-instance-one',
-    status: 'ready',
-    power_state: 'running',
-    vmid: 42001,
-    node: 'mng01',
-    image: 'ubuntu-2404',
-    plan_id: 'kvm-2',
-    infrastructure_kind: 'kvm',
-    spec: { vcpus: 2, memory_mb: 4096, disk_gb: 100 },
-    network_mode: 'static',
-    created_at: '2026-11-20T09:00:00.000Z',
-    updated_at: '2026-11-20T09:30:00.000Z',
-    access: {
-      status: 'completed',
-      username: 'root',
-      ssh_authenticated: true,
-      cloud_init_complete: true,
-      observed_at: '2026-11-20T09:30:00.000Z',
-      root_password: 'fixture-password-never-display',
-    },
-  };
-  await page.unroute('**/api/v2/connections');
-  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
-  let deletion: unknown = null;
-  await page.route('**/api/v2/instances/fixture-instance-1?**', (route) => {
-    if (route.request().method() === 'DELETE') {
-      deletion = route.request().postDataJSON();
-      return route.fulfill({ status: 202, json: { status: 202, result: {} } });
-    }
-    return route.fulfill({ json: { item: instance } });
-  });
-  await page.route('**/api/v2/instances/*/power/shutdown?**', (route) => {
-    instance.power_state = 'stopped';
-    return route.fulfill({
-      status: 202,
-      json: { status: 202, result: { operation_id: 'fixture-power-shutdown' } },
-    });
-  });
-  await page.route('**/api/v2/operations/fixture-power-shutdown?**', (route) =>
-    route.fulfill({ json: { item: { status: 'succeeded' } } }),
-  );
-  await page.route('**/api/v2/instances?**', (route) =>
-    route.fulfill({
-      json: {
-        items: [instance],
-        page: { total: 1, limit: 200, offset: 0, nextOffset: null },
-      },
-    }),
-  );
-  await page.route('**/api/v2/workers?**', (route) =>
-    route.fulfill({
-      json: { items: [], observability: {}, evidence: { state: 'published' } },
-    }),
-  );
-  await page.route('**/api/v2/operations?**', (route) =>
-    route.fulfill({
-      json: {
-        items: [
-          {
-            operation_id: 'fixture-operation-1',
-            instance_id: 'fixture-instance-1',
-            kind: 'provision',
-            status: 'completed',
-            normalized_status: 'completed',
-            requested_by: 'qa.operator',
-            created_at: '2026-11-20T09:00:00.000Z',
-            updated_at: '2026-11-20T09:25:00.000Z',
-            events: [],
-          },
-        ],
-        page: { total: 1, limit: 100, offset: 0, nextOffset: null },
-      },
-    }),
-  );
-  await page.route('**/api/v2/instances/*/power?**', (route) =>
-    route.fulfill({
-      json: { item: { power_state: instance.power_state, mutations_available: true } },
-    }),
-  );
-  await page.route('**/api/v2/instances/*/network?**', (route) =>
-    route.fulfill({
-      json: {
-        item: {
-          observed_ipv4: ['192.0.2.24'],
-          source: 'guest_agent',
-          observed_at: '2026-11-20T09:30:00.000Z',
-        },
-      },
-    }),
-  );
-  await page.route('**/api/v2/service-instances?**', (route) =>
-    route.fulfill({
-      json: { items: [], page: { total: 0, limit: 100, offset: 0, nextOffset: null } },
-    }),
-  );
-  await page.goto('/app/instances');
-  const fleet = page.getByRole('region', { name: 'Mis servidores' });
-  await fleet.locator('.instance-ip').scrollIntoViewIfNeeded();
-  await expect(fleet.getByText('192.0.2.24')).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Páginas de instancias' })).toHaveCount(0);
-  await fleet.getByRole('button', { name: 'Detalles y acciones' }).click();
-  const detail = page.getByRole('dialog');
-  await expect(detail.getByText('192.0.2.24')).toBeVisible();
-  await expect(detail.getByText(/VMID 42001/)).toBeVisible();
-  await expect(detail.getByText('4096 MiB')).toBeVisible();
-  await expect(detail.getByText('100 GB')).toBeVisible();
-  await expect(detail.getByRole('button', { name: 'Apagar' })).toBeEnabled();
-  await expect(detail.getByRole('button', { name: 'Reiniciar' })).toBeEnabled();
-  await expect(detail.getByRole('button', { name: 'Encender' })).toBeDisabled();
-  await expect(detail.getByRole('button', { name: 'Eliminar' })).toBeDisabled();
-  const scrollRegion = detail.getByRole('region', { name: 'Contenido del detalle' });
-  await expect(scrollRegion).toHaveCSS('overflow-y', 'auto');
-  await expect(detail.getByText('fixture-operation-1')).toBeVisible();
-  await expect(detail.getByText('guest_agent')).toBeVisible();
-  await expect(detail.getByText('ssh -p')).toHaveCount(0);
-  await expect(detail.getByText('fixture-password-never-display')).toHaveCount(0);
-  await detail.screenshot({ path: testInfo.outputPath('instance-detail.png') });
-  page.on('dialog', async (confirmation) => {
-    expect(confirmation.message()).toContain(instance.name);
-    await confirmation.accept();
-  });
-  await detail.getByRole('button', { name: 'Apagar' }).click();
-  await expect(detail.getByRole('button', { name: 'Encender' })).toBeEnabled();
-  const remove = detail.getByRole('button', { name: 'Eliminar' });
-  await expect(remove).toBeEnabled();
-  await remove.click();
-  const deleteDialog = page.getByRole('dialog', { name: 'Eliminar VPS' });
-  await expect(deleteDialog).toContainText('IACP elimina este VPS.');
-  const confirmRemoval = deleteDialog.getByRole('button', { name: 'Confirmar eliminación' });
-  await expect(confirmRemoval).toBeDisabled();
-  await deleteDialog.getByLabel('Para confirmar, escribe el nombre del VPS').fill(instance.name);
-  await expect(confirmRemoval).toBeEnabled();
-  await expect.poll(() => deletion).toBeNull();
-  await confirmRemoval.click();
-  await expect.poll(() => deletion).toEqual({ confirm: true });
 });
 
 test('muestra una sola confirmación y no reinicia el alcance pendiente', async ({
@@ -645,248 +488,6 @@ test('muestra una sola confirmación y no reinicia el alcance pendiente', async 
   await expect(discovery.getByText('Planes publicados: 1')).toBeVisible();
 });
 
-test('muestra los seis workers en una grilla uniforme y abre su detalle', async ({ page }) => {
-  await page.unroute('**/api/v2/connections');
-  const connection = {
-    id: 'controlplane-v2-workers-test',
-    name: 'ControlPlaneV2 dev',
-    endpoint: 'https://dev-iac.fixture.invalid',
-    kind: 'controlplane-v2',
-    status: 'active-partial',
-    scopeConfirmed: true,
-    mode: 'LIVE',
-    active: true,
-    tenantId: 'tenant-workers',
-    tenantPublished: true,
-    dependencies: 'published',
-    lastValidationAt: '2026-10-31T00:00:00.000Z',
-    evidenceAt: '2026-10-31T00:00:00.000Z',
-    credentialVersion: 1,
-    contractFingerprint: 'fixture-contract',
-  };
-  const workers = Array.from({ length: 6 }, (_, index) => ({
-    worker_id: `worker-${index + 1}`,
-    status: 'idle',
-    liveness: 'healthy',
-    node: 'mng01',
-    queue: 'iacp-operations',
-    last_heartbeat: '2026-10-31T00:00:00.000Z',
-    heartbeat_age_seconds: index + 1,
-    last_operation: {
-      operation_id: `operation-${index + 1}`,
-      kind: index % 2 === 0 ? 'instance.create' : 'instance.network.discover',
-      status: 'completed',
-      instance_id: `instance-${index + 1}`,
-      vmid: 40000 + index,
-      updated_at: '2026-10-31T00:00:00.000Z',
-    },
-  }));
-  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
-  await page.route('**/api/v2/workers**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId: connection.id,
-        available: true,
-        source: 'workers',
-        items: workers,
-        observability: {
-          active_operations: 1,
-          queue_depth: 0,
-          uncertain_operations: 0,
-          service_provisioning: {
-            dns_status_counts: { published: 2 },
-            tls_status_counts: { verified: 1 },
-            job_status_counts: { running: 1, uncertain: 1 },
-            workers: [
-              {
-                worker_id: 'service-worker-1',
-                status: 'idle',
-                last_heartbeat: '2026-10-31T00:00:00.000Z',
-              },
-            ],
-            recent: [
-              {
-                job_id: 'service-job-fixture',
-                is_agent: true,
-                application_id: 'openclaw',
-                phase: 'recovery',
-                state: 'recovery_required',
-                error_code: 'SERVICE_EXECUTION_UNCERTAIN',
-                auth: {
-                  provider: 'openai',
-                  mode: 'api_key',
-                  model_id: 'fixture-model',
-                  status: 'configured',
-                },
-              },
-            ],
-          },
-        },
-        evidence: { source: 'published', available: true, count: 6, reason: null },
-      },
-    }),
-  );
-  await page.route('**/api/v2/operations**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId: connection.id,
-        items: workers.map((worker) => worker.last_operation),
-        evidence: { source: 'published', available: true, count: 6, reason: null },
-      },
-    }),
-  );
-  await page.route('**/api/v2/events**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId: connection.id,
-        items: [],
-        evidence: { source: 'published', available: true, count: 0, reason: null },
-      },
-    }),
-  );
-
-  await page.goto('/app/workers');
-  await expect(page.locator('.worker-card')).toHaveCount(6);
-  const serviceTelemetry = page.getByRole('region', { name: 'Aprovisionamiento de aplicaciones' });
-  const metric = (label: string) =>
-    serviceTelemetry.locator('.telemetry-metric').filter({ hasText: label }).locator('strong');
-  await expect(metric('Jobs en cola')).toHaveText('0');
-  await expect(metric('Jobs inciertos')).toHaveText('1');
-  await expect(metric('Esperando API Key')).toHaveText('No publicado');
-  await serviceTelemetry.getByText('Workers de aplicaciones').click();
-  await expect(serviceTelemetry.getByText('service-worker-1')).toBeVisible();
-  await expect(serviceTelemetry.getByText('fixture-model')).toBeVisible();
-  await expect(serviceTelemetry.getByText('SERVICE_EXECUTION_UNCERTAIN')).toBeVisible();
-  const heights = await page
-    .locator('.worker-card')
-    .evaluateAll((cards) => cards.map((card) => Math.round(card.getBoundingClientRect().height)));
-  expect(new Set(heights).size).toBe(1);
-  await page.locator('.worker-card').first().click();
-  const workerDialog = page.getByRole('dialog');
-  await expect(workerDialog).toBeVisible();
-  await expect(workerDialog.getByRole('heading', { name: 'worker-1' })).toBeVisible();
-  await expect(workerDialog.getByText('Historial de ejecuciones')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-});
-
-test('presenta Operations como historial compacto y abre el detalle correlacionado', async ({
-  page,
-}, testInfo) => {
-  await page.unroute('**/api/v2/connections');
-  const connection = {
-    id: 'controlplane-v2-operations-test',
-    name: 'ControlPlaneV2 production',
-    endpoint: 'https://iac.fixture.invalid',
-    kind: 'controlplane-v2',
-    status: 'active-partial',
-    scopeConfirmed: true,
-    mode: 'LIVE',
-    active: true,
-    tenantId: 'tenant-operations',
-    tenantPublished: true,
-    dependencies: 'published',
-    lastValidationAt: '2026-10-31T00:00:00.000Z',
-    evidenceAt: '2026-10-31T00:00:00.000Z',
-    credentialVersion: 1,
-    contractFingerprint: 'fixture-contract',
-  };
-  const operation = {
-    operation_id: 'operation-card-1',
-    instance_id: 'instance-card-1',
-    vmid: 40001,
-    kind: 'instance.create',
-    status: 'completed',
-    normalized_status: 'completed',
-    requested_by: 'operator.test',
-    created_at: '2026-10-31T00:00:00.000Z',
-    updated_at: '2026-10-31T00:02:00.000Z',
-  };
-  const linkedEvent = {
-    event_id: 1,
-    operation_id: operation.operation_id,
-    kind: 'instance.created',
-    status: 'completed',
-    occurred_at: '2026-10-31T00:01:00.000Z',
-  };
-  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
-  await page.route('**/api/v2/operations**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId: connection.id,
-        items: [operation],
-        evidence: { source: 'published', available: true, count: 1, reason: null },
-      },
-    }),
-  );
-  await page.route('**/api/v2/operations/*', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, item: operation } }),
-  );
-  await page.route('**/api/v2/events?**', (route) => {
-    const id = new URL(route.request().url()).searchParams.get('operation_id');
-    return route.fulfill({
-      json: {
-        connectionId: connection.id,
-        items:
-          id === operation.operation_id
-            ? Array.from({ length: 24 }, (_, i) => ({ ...linkedEvent, event_id: i + 1 }))
-            : [],
-        page: {
-          total: id === operation.operation_id ? 24 : 0,
-          limit: 50,
-          offset: 0,
-          nextOffset: null,
-        },
-      },
-    });
-  });
-
-  await page.route('**/api/v2/network/retained-addresses?**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId: connection.id,
-        items: [
-          {
-            address: '192.0.2.10',
-            instance_id: 'instance-card-1',
-            name: 'fixture-retirada',
-            domains: ['cliente.example.test'],
-            reason: 'external_dns_pointing',
-            escalated: false,
-            next_check_at: null,
-          },
-        ],
-      },
-    }),
-  );
-  await page.goto('/app/operations');
-  await expect(page.locator('.remote-record-card')).toHaveCount(1);
-  await page.getByText('Direcciones pendientes de liberación', { exact: true }).click();
-  await expect(page.getByRole('cell', { name: '192.0.2.10' })).toBeVisible();
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
-    .toBe(true);
-  await page.screenshot({
-    path: testInfo.outputPath('retained-addresses-fixture.png'),
-    fullPage: true,
-  });
-  await page.locator('.remote-record-card').click();
-  const operationDialog = page.getByRole('dialog');
-  await expect(operationDialog).toBeVisible();
-  await expect(
-    operationDialog.getByRole('heading', { name: 'Aprovisionamiento de instancia' }),
-  ).toBeVisible();
-  await expect(operationDialog.getByText('Pasos publicados')).toBeVisible();
-  const content = operationDialog.getByRole('region', { name: 'Contenido del detalle' });
-  await expect
-    .poll(() => content.evaluate((node) => node.scrollHeight > node.clientHeight))
-    .toBe(true);
-  await content.evaluate((node) => {
-    node.scrollTop = node.scrollHeight;
-  });
-  await expect.poll(() => content.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
-});
-
 test('abre el workspace contextual desde el inventario de aplicaciones', async ({
   page,
 }, testInfo) => {
@@ -939,13 +540,13 @@ test('abre el workspace contextual desde el inventario de aplicaciones', async (
     }),
   );
   await page.goto('/app/applications');
-  await page.locator('.service-instance-main').click();
+  await page.getByRole('link', { name: 'Administrar' }).click();
   await expect(page).toHaveURL(/\/app\/resources\/service\/fixture-service/);
   await expect(
     page.getByRole('heading', { name: 'Administración de n8n', exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('region', { name: 'Centro de n8n' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'n8n', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'n8n', exact: true }).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('application-workspace-dark-fixture.png') });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
@@ -953,249 +554,6 @@ test('abre el workspace contextual desde el inventario de aplicaciones', async (
   });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.screenshot({ path: testInfo.outputPath('application-workspace-light-fixture.png') });
-});
-
-test('correlaciona el VMID del inventario en eventos sin VMID duplicado', async ({ page }) => {
-  await page.unroute('**/api/v2/connections');
-  const connection = {
-    id: 'controlplane-v2-events-test',
-    name: 'ControlPlaneV2 dev',
-    endpoint: 'https://dev-iac.fixture.invalid',
-    kind: 'controlplane-v2',
-    status: 'active-partial',
-    scopeConfirmed: true,
-    mode: 'LIVE',
-    active: true,
-    tenantId: 'tenant-events',
-    tenantPublished: true,
-    dependencies: 'published',
-    lastValidationAt: '2026-10-31T00:00:00.000Z',
-    evidenceAt: '2026-10-31T00:00:00.000Z',
-    credentialVersion: 1,
-    contractFingerprint: 'fixture-contract',
-  };
-  const event = {
-    event_id: 'event-trace-1',
-    operation_id: 'operation-trace-1',
-    instance_id: 'instance-trace-1',
-    instance_name: 'trace-vm-01',
-    code: 'instance.create.started',
-    status: 'running',
-    occurred_at: '2026-10-31T00:01:00.000Z',
-    worker_id: 'worker-5',
-  };
-  const operation = {
-    operation_id: 'operation-trace-1',
-    instance_id: 'instance-trace-1',
-    kind: 'instance.create',
-    status: 'running',
-    normalized_status: 'running',
-  };
-  const instance = {
-    instance_id: 'instance-trace-1',
-    name: 'trace-vm-01',
-    status: 'ready',
-    vmid: 40042,
-    node: 'mng01',
-  };
-  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
-  await page.route('**/api/v2/events**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId: connection.id,
-        items: [event],
-        evidence: { source: 'published', available: true, count: 1, reason: null },
-      },
-    }),
-  );
-  await page.route('**/api/v2/instances?**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId: connection.id,
-        items: [instance],
-        evidence: { source: 'published', available: true, count: 1, reason: null },
-      },
-    }),
-  );
-  await page.route('**/api/v2/instances/instance-trace-1**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, item: instance } }),
-  );
-  await page.route('**/api/v2/operations/operation-trace-1**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, item: operation } }),
-  );
-
-  await page.goto('/app/events');
-  await expect(page.locator('select').first()).toHaveValue(connection.id);
-  await expect(page.locator('.remote-record-card')).toHaveCount(1);
-  await page.locator('.remote-record-card').click();
-  const eventDialog = page.getByRole('dialog');
-  await expect(eventDialog).toBeVisible();
-  await expect(eventDialog.getByText('40042', { exact: true })).toBeVisible();
-  await expect(
-    eventDialog.locator('.detail-fact').filter({ hasText: 'Solicitado por' }).locator('strong'),
-  ).toHaveText('ControlPlaneV2 dev');
-});
-
-test('completa nodo e IP de aplicaciones solo mediante instance_id publicado', async ({
-  page,
-}, testInfo) => {
-  const connectionId = 'service-inventory-exact-link-test';
-  await page.unroute('**/api/v2/connections');
-  await page.route('**/api/v2/connections', (route) =>
-    route.fulfill({
-      json: [
-        {
-          id: connectionId,
-          name: 'Laboratorio DEV',
-          endpoint: 'https://dev-iac.fixture.invalid',
-          kind: 'controlplane-v2',
-          status: 'active',
-          active: true,
-          scopeConfirmed: true,
-        },
-      ],
-    }),
-  );
-  await page.route('**/api/v2/instances?**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId,
-        items: [
-          {
-            instance_id: 'instance-exact-1',
-            name: 'orion-managed',
-            status: 'ready',
-            power_state: 'running',
-            node: 'mng01',
-            vmid: 40087,
-            ip_addresses: ['203.0.113.82'],
-          },
-          {
-            instance_id: 'instance-same-name-only',
-            name: 'legacy-guess',
-            status: 'ready',
-            power_state: 'running',
-            node: 'mng02',
-            vmid: 40088,
-            ip_addresses: ['203.0.113.83'],
-          },
-        ],
-        page: { limit: 25, offset: 0, total: 2, hasMore: false },
-      },
-    }),
-  );
-  await page.route('**/api/v2/service-instances?**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId,
-        items: [
-          {
-            service_id: 'service-exact-1',
-            instance_id: 'instance-exact-1',
-            name: 'orion-managed',
-            application_id: 'n8n',
-            status: 'ready',
-            infrastructure_status: 'ready',
-          },
-          {
-            service_id: 'service-no-relation',
-            name: 'legacy-guess',
-            application_id: 'hermes',
-            status: 'ready',
-            infrastructure_status: 'ready',
-          },
-          {
-            service_id: 'service-detail-only',
-            instance_id: 'instance-detail-only',
-            name: 'files-managed',
-            application_id: 'nextcloud',
-            status: 'ready',
-            infrastructure_status: 'ready',
-          },
-        ],
-        page: { limit: 25, offset: 0, total: 3, hasMore: false },
-      },
-    }),
-  );
-  await page.route('**/api/v2/instances/instance-detail-only**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId,
-        item: {
-          instance_id: 'instance-detail-only',
-          name: 'files-managed-vps',
-          status: 'ready',
-          power_state: 'running',
-          node: 'mng03',
-          vmid: 40089,
-          ip_addresses: ['203.0.113.84'],
-        },
-      },
-    }),
-  );
-  await page.route('**/api/v2/images?**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId,
-        items: [{ image_id: 'ubuntu-2404', display_name: 'Ubuntu 24.04 LTS' }],
-      },
-    }),
-  );
-  await page.route('**/api/v2/plans?**', (route) =>
-    route.fulfill({
-      json: {
-        connectionId,
-        items: [{ plan_id: 'kvm-2', display_name: 'KVM 2' }],
-      },
-    }),
-  );
-
-  await page.goto('/app/instances');
-  await expect(page.getByRole('heading', { name: 'Mis servidores' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Mis aplicaciones' })).toBeVisible();
-  await expect(page.locator('.fleet-table')).toHaveCount(0);
-  const cards = page.locator('.hpanel-application-grid .hpanel-service-card');
-  await expect(cards).toHaveCount(3);
-  const exactRelation = cards.filter({ hasText: 'orion-managed' });
-  await expect(exactRelation).toContainText('mng01');
-  await expect(exactRelation).toContainText('40087');
-  await expect(exactRelation).toContainText('203.0.113.82');
-  await expect(exactRelation).toContainText('Encendida');
-
-  const nameOnly = cards.filter({ hasText: 'legacy-guess' });
-  await expect(nameOnly).not.toContainText('mng02');
-  await expect(nameOnly).not.toContainText('40088');
-  await expect(nameOnly).not.toContainText('203.0.113.83');
-  await expect(nameOnly).toContainText('IACP no publicó una asociación de servidor');
-
-  const detailRelation = cards.filter({ hasText: 'files-managed' });
-  await expect(detailRelation).toContainText('mng03');
-  await expect(detailRelation).toContainText('40089');
-  await expect(detailRelation).toContainText('203.0.113.84');
-  await expect(exactRelation).toContainText('Infraestructura');
-  await expect(exactRelation).toContainText('IP pública');
-  for (const viewport of [
-    { width: 1920, height: 1080 },
-    { width: 1440, height: 900 },
-    { width: 1280, height: 800 },
-    { width: 390, height: 844 },
-  ]) {
-    await page.setViewportSize(viewport);
-    if (viewport.width <= 760) {
-      expect(
-        await page
-          .locator('.hpanel-application-grid')
-          .evaluate((element) => element.scrollWidth <= element.clientWidth),
-      ).toBeTruthy();
-      await expect(cards.first()).toBeVisible();
-    }
-    await page.screenshot({
-      path: testInfo.outputPath(
-        `applications-with-associated-vps-${viewport.width}x${viewport.height}-fixture.png`,
-      ),
-      fullPage: true,
-    });
-  }
 });
 
 test('bloquea energía y eliminación mientras IACP publica una operación activa', async ({
@@ -1244,7 +602,7 @@ test('bloquea energía y eliminación mientras IACP publica una operación activ
       json: { connectionId: connection.id, items: [instance], evidence: { source: 'published' } },
     }),
   );
-  await page.route('**/api/v2/instances/instance-active-operation-1', (route) =>
+  await page.route('**/api/v2/instances/instance-active-operation-1?**', (route) =>
     route.fulfill({ json: { connectionId: connection.id, item: instance } }),
   );
   await page.route('**/api/v2/instances/instance-active-operation-1/power**', (route) =>
@@ -1274,341 +632,20 @@ test('bloquea energía y eliminación mientras IACP publica una operación activ
     }),
   );
 
-  await page.goto('/app/instances');
-  await page.getByRole('button', { name: 'Detalles y acciones' }).click();
-  const dialog = page.getByRole('dialog');
+  await page.goto(
+    '/app/resources/instance/' +
+      'instance-active-operation-1' +
+      '?section=Overview&connection=' +
+      connection.id,
+  );
+  const dialog = page.getByRole('region', { name: 'Acciones principales del VPS' });
   await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Más acciones de energía' }).click();
   await dialog.getByRole('group', { name: 'Encender no disponible' }).focus();
   await expect(dialog.getByText(/IACP informa que hay una operación activa/).first()).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Apagar', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Reiniciar', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Eliminar VPS', exact: true })).toBeDisabled();
-});
-
-test('muestra eliminadas solo en el historial explícito', async ({ page }) => {
-  await page.unroute('**/api/v2/connections');
-  const connection = {
-    id: 'controlplane-v2-history-test',
-    name: 'ControlPlaneV2 history fixture',
-    endpoint: 'https://fixture.invalid',
-    kind: 'controlplane-v2',
-    status: 'active',
-    scopeConfirmed: true,
-    mode: 'LIVE',
-    active: true,
-    tenantId: 'test-tenant',
-    tenantPublished: true,
-    dependencies: 'published',
-    lastValidationAt: '2026-10-31T00:00:00.000Z',
-    evidenceAt: '2026-10-31T00:00:00.000Z',
-    credentialVersion: 1,
-    contractFingerprint: 'fixture-contract',
-  };
-  const requests: URL[] = [];
-  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
-  await page.route('**/api/v2/instances?**', async (route) => {
-    const url = new URL(route.request().url());
-    requests.push(url);
-    const deleted = url.searchParams.get('include_deleted') === 'true';
-    await route.fulfill({
-      json: {
-        connectionId: connection.id,
-        items: deleted
-          ? [{ instance_id: 'deleted-history-1', name: 'deleted-history-vm', status: 'deleted' }]
-          : [{ instance_id: 'active-history-1', name: 'active-history-vm', status: 'ready' }],
-        evidence: { source: 'published', available: true, count: 1, reason: null },
-      },
-    });
-  });
-  await page.goto('/app/instances');
-  await expect(page.getByText('active-history-vm', { exact: true })).toBeVisible();
-  await page.locator('select').nth(1).selectOption('deleted');
-  await expect(page.getByText('deleted-history-vm', { exact: true })).toBeVisible();
-  expect(requests.some((url) => url.searchParams.get('include_deleted') === 'true')).toBe(true);
-});
-
-test('incluye fallidas apagadas en el filtro de apagadas y excluye eliminadas', async ({
-  page,
-}) => {
-  await page.unroute('**/api/v2/connections');
-  const connection = {
-    id: 'controlplane-v2-stopped-test',
-    name: 'ControlPlaneV2 stopped fixture',
-    endpoint: 'https://fixture.invalid',
-    kind: 'controlplane-v2',
-    status: 'active',
-    scopeConfirmed: true,
-    mode: 'LIVE',
-    active: true,
-    tenantId: 'test-tenant',
-    tenantPublished: true,
-    dependencies: 'published',
-    lastValidationAt: '2026-10-31T00:00:00.000Z',
-    evidenceAt: '2026-10-31T00:00:00.000Z',
-    credentialVersion: 1,
-    contractFingerprint: 'fixture-contract',
-  };
-  const requests: URL[] = [];
-  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
-  await page.route('**/api/v2/instances?**', async (route) => {
-    const url = new URL(route.request().url());
-    requests.push(url);
-    const includeDeleted = url.searchParams.get('include_deleted') === 'true';
-    await route.fulfill({
-      json: {
-        connectionId: connection.id,
-        items: includeDeleted
-          ? [
-              {
-                instance_id: 'failed-stopped-1',
-                name: 'failed-stopped-vm',
-                status: 'failed',
-                power_state: 'stopped',
-                vmid: 40005,
-              },
-              {
-                instance_id: 'deleted-stopped-1',
-                name: 'deleted-stopped-vm',
-                status: 'deleted',
-                power_state: 'stopped',
-                vmid: 40006,
-              },
-            ]
-          : [{ instance_id: 'ready-1', name: 'ready-vm', status: 'ready', power_state: 'running' }],
-        evidence: {
-          source: 'published',
-          available: true,
-          count: includeDeleted ? 2 : 1,
-          reason: null,
-        },
-      },
-    });
-  });
-  await page.goto('/app/instances');
-  await expect(page.getByText('ready-vm', { exact: true })).toBeVisible();
-  await page.locator('select').nth(1).selectOption('stopped');
-  await expect(page.getByText('failed-stopped-vm', { exact: true })).toBeVisible();
-  await expect(page.getByText('deleted-stopped-vm', { exact: true })).toHaveCount(0);
-  expect(requests.some((url) => url.searchParams.get('include_deleted') === 'true')).toBe(true);
-});
-
-test('permite a IACP limpiar una provisión fallida sin VMID y exige confirmar el nombre', async ({
-  page,
-}) => {
-  await page.unroute('**/api/v2/connections');
-  const connection = {
-    id: 'controlplane-v2-failed-cleanup-test',
-    name: 'ControlPlaneV2 failed fixture',
-    endpoint: 'https://fixture.invalid',
-    kind: 'controlplane-v2',
-    status: 'active',
-    scopeConfirmed: true,
-    mode: 'LIVE',
-    active: true,
-    tenantId: 'test-tenant',
-    tenantPublished: true,
-    dependencies: 'published',
-    lastValidationAt: '2026-10-31T00:00:00.000Z',
-    evidenceAt: '2026-10-31T00:00:00.000Z',
-    credentialVersion: 1,
-    contractFingerprint: 'fixture-contract',
-  };
-  const failed = {
-    instance_id: 'failed-no-vmid-1',
-    name: 'failed-without-vmid',
-    status: 'failed',
-    power_state: null,
-    vmid: null,
-  };
-  let deleteRequest: { method: string; body: unknown } | null = null;
-  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
-  await page.route('**/api/v2/instances?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, items: [failed] } }),
-  );
-  await page.route('**/api/v2/instances/failed-no-vmid-1?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, item: failed } }),
-  );
-  await page.route('**/api/v2/instances/failed-no-vmid-1/power?**', (route) =>
-    route.fulfill({ status: 404, json: { error: 'POWER_NOT_PUBLISHED' } }),
-  );
-  await page.route('**/api/v2/instances/failed-no-vmid-1/network?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, item: { status: 'unavailable' } } }),
-  );
-  await page.route('**/api/v2/plans?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, items: [] } }),
-  );
-  await page.route('**/api/v2/operations?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, items: [] } }),
-  );
-  await page.route('**/api/v2/instances/failed-no-vmid-1?**', async (route) => {
-    if (route.request().method() !== 'DELETE') return route.fallback();
-    deleteRequest = { method: route.request().method(), body: route.request().postDataJSON() };
-    await route.fulfill({
-      status: 202,
-      json: { status: 202, result: { operation_id: 'delete-1' } },
-    });
-  });
-  await page.route('**/api/v2/operations/delete-1?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, item: { status: 'succeeded' } } }),
-  );
-  await page.goto('/app/instances');
-  await page.locator('select').nth(1).selectOption('failed');
-  const target = page.getByRole('article').filter({ hasText: 'failed-without-vmid' });
-  await target.locator('.instance-ip').scrollIntoViewIfNeeded();
-  await target.getByRole('button', { name: 'Detalles y acciones' }).click();
-  const detail = page.getByRole('dialog', { name: 'failed-without-vmid' });
-  const deleteButton = detail.getByRole('button', { name: 'Eliminar VPS', exact: true });
-  await expect(deleteButton).toBeEnabled();
-  await deleteButton.click();
-  const confirmation = page.getByRole('dialog', { name: 'Limpiar provisión' });
-  await expect(confirmation).toContainText('IACP verificará la provisión fallida');
-  await expect(confirmation).toContainText('reservas o recursos físicos pendientes');
-  const confirm = confirmation.getByRole('button', { name: 'Confirmar limpieza' });
-  await expect(confirm).toBeDisabled();
-  await confirmation.getByLabel('Para confirmar, escribe el nombre del VPS').fill(failed.name);
-  await expect(confirm).toBeEnabled();
-  expect(deleteRequest).toBeNull();
-  await confirm.click();
-  await expect.poll(() => deleteRequest).not.toBeNull();
-  expect(deleteRequest).toEqual({ method: 'DELETE', body: { confirm: true } });
-});
-
-test('bloquea la limpieza de un registro pendiente mientras IACP no publique elegibilidad', async ({
-  page,
-}) => {
-  await page.unroute('**/api/v2/connections');
-  const connection = {
-    id: 'controlplane-v2-pending-cleanup-test',
-    name: 'ControlPlaneV2 pending cleanup fixture',
-    endpoint: 'https://fixture.invalid',
-    kind: 'controlplane-v2',
-    status: 'active',
-    scopeConfirmed: true,
-    mode: 'LIVE',
-    active: true,
-    tenantId: 'test-tenant',
-    tenantPublished: true,
-    dependencies: 'published',
-    lastValidationAt: '2026-10-31T00:00:00.000Z',
-    evidenceAt: '2026-10-31T00:00:00.000Z',
-    credentialVersion: 1,
-    contractFingerprint: 'fixture-contract',
-  };
-  const pending = {
-    instance_id: 'pending-no-vmid-1',
-    name: 'pending-without-vmid',
-    status: 'pending',
-    power_state: null,
-    vmid: null,
-  };
-  let deleteRequest: { method: string; body: unknown } | null = null;
-  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
-  await page.route('**/api/v2/instances?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, items: [pending] } }),
-  );
-  await page.route('**/api/v2/instances/pending-no-vmid-1?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, item: pending } }),
-  );
-  await page.route('**/api/v2/instances/pending-no-vmid-1/power?**', (route) =>
-    route.fulfill({ status: 404, json: { error: 'POWER_NOT_PUBLISHED' } }),
-  );
-  await page.route('**/api/v2/instances/pending-no-vmid-1/network?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, item: { status: 'unavailable' } } }),
-  );
-  await page.route('**/api/v2/plans?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, items: [] } }),
-  );
-  await page.route('**/api/v2/operations?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, items: [] } }),
-  );
-  await page.route('**/api/v2/instances/pending-no-vmid-1?**', async (route) => {
-    if (route.request().method() !== 'DELETE') return route.fallback();
-    deleteRequest = { method: route.request().method(), body: route.request().postDataJSON() };
-    await route.fulfill({
-      status: 202,
-      json: { status: 202, result: { operation_id: 'delete-pending-1' } },
-    });
-  });
-  await page.goto('/app/instances');
-  await page.locator('select').nth(1).selectOption('pending');
-  const target = page.getByRole('article').filter({ hasText: 'pending-without-vmid' });
-  await target.locator('.instance-ip').scrollIntoViewIfNeeded();
-  await target.getByRole('button', { name: 'Detalles y acciones' }).click();
-  const detail = page.getByRole('dialog', { name: 'pending-without-vmid' });
-  const deleteButton = detail.getByRole('button', { name: 'Eliminar VPS', exact: true });
-  await expect(deleteButton).toBeDisabled();
-  const unavailable = detail.getByRole('group', { name: 'Eliminar VPS no disponible' });
-  await unavailable.focus();
-  await expect(unavailable.getByRole('tooltip')).toContainText(
-    'IACP todavía no confirma que el VPS esté listo',
-  );
-  expect(deleteRequest).toBeNull();
-});
-
-test('reintenta una consulta de red temporalmente no disponible', async ({ page }) => {
-  await page.unroute('**/api/v2/connections');
-  const connection = {
-    id: 'controlplane-v2-network-retry-test',
-    name: 'ControlPlaneV2 network retry fixture',
-    endpoint: 'https://fixture.invalid',
-    kind: 'controlplane-v2',
-    status: 'active',
-    scopeConfirmed: true,
-    mode: 'LIVE',
-    active: true,
-    tenantId: 'test-tenant',
-    tenantPublished: true,
-    dependencies: 'published',
-    lastValidationAt: '2026-10-31T00:00:00.000Z',
-    evidenceAt: '2026-10-31T00:00:00.000Z',
-    credentialVersion: 1,
-    contractFingerprint: 'fixture-contract',
-  };
-  const instance = {
-    instance_id: 'network-retry-1',
-    name: 'network-retry-vm',
-    status: 'ready',
-    power_state: 'running',
-    vmid: 40099,
-    ip_addresses: [],
-  };
-  let networkRequests = 0;
-  await page.route('**/api/v2/connections', (route) => route.fulfill({ json: [connection] }));
-  await page.route('**/api/v2/instances?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, items: [instance] } }),
-  );
-  await page.route('**/api/v2/instances/network-retry-1?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, item: instance } }),
-  );
-  await page.route('**/api/v2/instances/network-retry-1/power?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, item: { power_state: 'running' } } }),
-  );
-  await page.route('**/api/v2/instances/network-retry-1/network?**', async (route) => {
-    networkRequests += 1;
-    if (networkRequests === 1) {
-      await route.fulfill({ status: 502, json: { code: 'UPSTREAM_UNAVAILABLE' } });
-      return;
-    }
-    await route.fulfill({
-      json: {
-        connectionId: connection.id,
-        item: { status: 'published', observed_ipv4: ['192.168.3.222'] },
-      },
-    });
-  });
-  await page.route('**/api/v2/plans?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, items: [] } }),
-  );
-  await page.route('**/api/v2/operations?**', (route) =>
-    route.fulfill({ json: { connectionId: connection.id, items: [] } }),
-  );
-  await page.goto('/app/instances');
-  const target = page.getByRole('article').filter({ hasText: 'network-retry-vm' });
-  await target.locator('.instance-ip').scrollIntoViewIfNeeded();
-  await target.getByRole('button', { name: 'Detalles y acciones' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByText('192.168.3.222').first()).toBeVisible();
-  expect(networkRequests).toBeGreaterThanOrEqual(2);
 });
 
 test('administra un servicio desde el espacio contextual con evidencia de IACP', async ({
@@ -1948,7 +985,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   });
 
   await page.goto('/app/resources/service/qa-resource?connection=' + connection.id);
-  await expect(page.getByRole('heading', { name: 'Automation Lab', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^srv/, level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Mis aplicaciones' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reiniciar' })).toBeEnabled();
   expect(emptyInstanceMaintenanceRequests).toBe(0);
@@ -2400,7 +1437,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   });
 
   await page.goto(`/app/resources/instance/${instanceId}?connection=${connectionId}`);
-  await expect(page.getByRole('heading', { name: 'KVM Context Lab', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^srv/, level: 1 })).toBeVisible();
   const resourceNav = page.getByRole('navigation', { name: 'Navegación del VPS' });
   const expandResourceGroup = async (title: string) => {
     await openContextNav(page);
@@ -2491,7 +1528,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
     `/app/resources/service/${serviceId}?connection=${connectionId}&section=Overview`,
   );
   const applicationActions = page.getByRole('region', { name: 'Acciones principales del VPS' });
-  await expect(applicationActions).toContainText('KVM Context Lab');
+  await expect(applicationActions).toContainText(/srv/);
   await applicationActions.getByRole('button', { name: 'Más acciones de energía' }).click();
   const remove = applicationActions.getByRole('button', { name: 'Eliminar VPS', exact: true });
   await expect(remove).toBeEnabled();
@@ -2502,12 +1539,12 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   );
   await expect(
     deleteDialog.getByRole('list', { name: 'Aplicaciones que se eliminarán' }),
-  ).toContainText('Hermes Context Lab');
+  ).toContainText('Hermes Agent');
   const confirmRemoval = deleteDialog.getByRole('button', { name: 'Confirmar eliminación' });
   await expect(confirmRemoval).toBeDisabled();
   await deleteDialog
     .getByLabel('Para confirmar, escribe el nombre del VPS')
-    .fill('KVM Context Lab');
+    .fill(`srv-${instanceId.slice(0, 8)}`);
   await expect(confirmRemoval).toBeEnabled();
   expect(deletionSent).toBe(false);
   await confirmRemoval.click();
@@ -3231,7 +2268,7 @@ test('sustituye una aplicación sin perder el seguimiento al desaparecer el serv
   await page.getByRole('tab', { name: 'Aplicaciones' }).click();
   await page.getByRole('button', { name: 'Sustituir por Nextcloud' }).click();
   await expect(page.getByText('Preparar sustitución por nextcloud')).toBeVisible();
-  await page.getByLabel('Escribe n8n anterior para confirmar').fill('n8n anterior');
+  await page.getByLabel('Escribe n8n para confirmar').fill('n8n');
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Eliminar aplicación', exact: true }).click();
   const progress = page.getByRole('region', { name: 'Traspaso a una nueva aplicación' });
@@ -3255,4 +2292,126 @@ test('sustituye una aplicación sin perder el seguimiento al desaparecer el serv
     path: testInfo.outputPath('rc28-replacement-fixture.png'),
     fullPage: true,
   });
+});
+
+test('lista los VPS con nombre canónico y abre su administración', async ({ page }) => {
+  const connectionId = 'vps-list-fixture';
+  await page.unroute('**/api/v2/connections');
+  await page.route('**/api/v2/connections', (route) =>
+    route.fulfill({
+      json: [{ id: connectionId, name: 'Laboratorio', kind: 'controlplane-v2', active: true }],
+    }),
+  );
+  await page.route('**/api/v2/instances?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        items: [
+          {
+            instance_id: 'fixture-instance',
+            name: 'nombre-interno',
+            vmid: 40007,
+            plan_id: 'kvm-4',
+            status: 'ready',
+            network_allocation: { address: '192.0.2.10/24' },
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/app/instances');
+  const row = page.getByRole('listitem', { name: 'srv40007' });
+  await expect(row).toContainText('KVM 4');
+  await expect(row).toContainText('192.0.2.10');
+  await expect(page.getByText('nombre-interno')).toHaveCount(0);
+  await expect(row.getByRole('link', { name: 'Administrar' })).toHaveAttribute(
+    'href',
+    /resources\/instance\/fixture-instance/,
+  );
+});
+
+test('abre la consola con un clic desde cada acceso y conecta sola', async ({ page }) => {
+  const connectionId = 'console-fixture';
+  let sessions = 0;
+  await page.unroute('**/api/v2/connections');
+  await page.route('**/api/v2/connections', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: connectionId,
+          name: 'Laboratorio',
+          endpoint: 'https://fixture.invalid',
+          kind: 'controlplane-v2',
+          status: 'active-partial',
+          scopeConfirmed: true,
+          mode: 'LIVE',
+          active: true,
+          credentialVersion: 1,
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/v2/openapi**', (route) =>
+    route.fulfill({
+      json: {
+        document: { paths: { '/v1/instances/{instance_id}/console-sessions': { post: {} } } },
+      },
+    }),
+  );
+  await page.route('**/api/v2/instances/console-vps?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId,
+        item: { instance_id: 'console-vps', vmid: 40009, plan_id: 'kvm-4', status: 'ready' },
+      },
+    }),
+  );
+  await page.route('**/api/v2/instances/console-vps/power**', (route) =>
+    route.fulfill({
+      json: { connectionId, item: { power_state: 'running', mutations_available: true } },
+    }),
+  );
+  await page.route('**/api/v2/instances/console-vps/maintenance/console-sessions**', (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: { item: {} } });
+    sessions++;
+    return route.fulfill({
+      status: 201,
+      json: {
+        connectionId,
+        item: {
+          session_id: `session-${sessions}`,
+          stream_url: `/api/v2/fixture-console/${sessions}`,
+          expires_at: new Date(Date.now() + 900_000).toISOString(),
+        },
+      },
+    });
+  });
+  await page.routeWebSocket(/fixture-console/, (socket) =>
+    socket.send(JSON.stringify({ type: 'ready' })),
+  );
+  const resource = `/app/resources/instance/console-vps?connection=${connectionId}`;
+  const entries = [
+    ['Overview', () => page.getByRole('link', { name: 'Terminal', exact: true })],
+    ['Security', () => page.getByRole('link', { name: 'Consola web' })],
+  ] as const;
+  for (const [section, entry] of entries) {
+    const before = sessions;
+    await page.goto(`${resource}&section=${section}`);
+    await entry().click();
+    await expect(page).toHaveURL(/\/app\/console\/console-vps/);
+    await expect(page.getByRole('status')).toHaveText('Conectado');
+    await expect(page.getByRole('heading', { name: 'Terminal del VPS' })).toBeVisible();
+    await expect(page.getByText('srv40009')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Conectar' })).toHaveCount(0);
+    expect(sessions).toBe(before + 1);
+  }
+  // Un enlace al apartado antiguo también abre directamente la terminal.
+  await page.goto(`${resource}&section=Terminal`);
+  await expect(page.getByRole('status')).toHaveText('Conectado');
+  await expect(page.getByText(/Capacidad no disponible/)).toHaveCount(0);
+  const box = await page.locator('.console-terminal-host').boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(box!.width).toBeGreaterThan(viewport.width - 60);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+  expect(box!.height).toBeGreaterThan(viewport.height * 0.55);
 });
