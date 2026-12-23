@@ -2206,15 +2206,14 @@ html:root[data-theme='light'] .credential-plan-grid .eyebrow {
   > button {
   background: var(--bg-raised);
   color: var(--text);
-  opacity: 1;
 }
 .portal-overview-actions
   .resource-action-buttons[data-menu-open='true']
   > :is([data-action='start'], [data-action='shutdown'], .resource-destructive-action)
   > button:disabled {
-  background: var(--bg-raised);
+  background: var(--surface-strong);
   color: var(--muted-strong);
-  opacity: 1;
+  opacity: 0.76;
 }
 
 /* Inicio y Dominios con el mismo margen que las listas. */
