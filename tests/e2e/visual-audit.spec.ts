@@ -114,7 +114,6 @@ const screens: [string, string][] = [
   ['vps', '/app/instances'],
   ['aplicaciones', '/app/applications'],
   ['agentes', '/app/agents'],
-  ['dominios', '/app/domains'],
   ['catalogo', '/app/marketplace'],
   ['asistente', `/app/provisioning?product=kvm&source=instances&mode=customer`],
   ['conexiones', '/app/connectors'],

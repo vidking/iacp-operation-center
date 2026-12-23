@@ -3,7 +3,6 @@ import {
   Bot,
   Boxes,
   CodeXml,
-  Globe,
   LayoutDashboard,
   LayoutGrid,
   PlugZap,
@@ -16,7 +15,6 @@ export const portalNavigation = [
   { label: 'VPS', to: '/app/instances', icon: Boxes },
   { label: 'Aplicaciones', to: '/app/applications', icon: AppWindow },
   { label: 'Agentes IA', to: '/app/agents', icon: Bot },
-  { label: 'Dominios', to: '/app/domains', icon: Globe },
   { label: 'Marketplace', to: '/app/marketplace', icon: LayoutGrid },
 ] as const;
 

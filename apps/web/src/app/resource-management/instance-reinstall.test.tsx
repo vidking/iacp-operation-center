@@ -234,11 +234,11 @@ describe('workspace de reinstalación', () => {
     });
     fireEvent.change(screen.getByLabelText('Aplicación'), { target: { value: 'n8n' } });
     fireEvent.change(
-      await screen.findByLabelText('Correo del propietario', { exact: false }, { timeout: 5000 }),
+      await screen.findByLabelText('Correo del propietario', { exact: false }, { timeout: 15_000 }),
       { target: { value: 'qa@example.invalid' } },
     );
     fireEvent.change(
-      await screen.findByLabelText(/Contraseña de aplicación/u, {}, { timeout: 5000 }),
+      await screen.findByLabelText(/Contraseña de aplicación/u, {}, { timeout: 15_000 }),
       {
         target: { value: 'temporary-test-only-password' },
       },
@@ -296,7 +296,7 @@ describe('workspace de reinstalación', () => {
     expect(screen.getByText(/se solicita desde el VPS/i)).toBeVisible();
     serviceView.unmount();
     // Espera un formulario remoto; con la máquina cargada supera los 5 s por defecto.
-  }, 20_000);
+  }, 45_000);
 
   it('mantiene el secreto solo en el formulario y borra el campo tras un envío', async () => {
     vi.mocked(useApplications).mockReturnValue({
@@ -324,11 +324,11 @@ describe('workspace de reinstalación', () => {
     fireEvent.change(screen.getByLabelText(/Llave pública SSH/u), { target: { value: sshKey } });
     fireEvent.change(screen.getByLabelText('Aplicación'), { target: { value: 'n8n' } });
     fireEvent.change(
-      await screen.findByLabelText('Correo del propietario', { exact: false }, { timeout: 5000 }),
+      await screen.findByLabelText('Correo del propietario', { exact: false }, { timeout: 15_000 }),
       { target: { value: 'qa@example.invalid' } },
     );
     fireEvent.change(
-      await screen.findByLabelText(/Contraseña de aplicación/u, {}, { timeout: 5000 }),
+      await screen.findByLabelText(/Contraseña de aplicación/u, {}, { timeout: 15_000 }),
       {
         target: { value: 'temporary-test-only-password' },
       },

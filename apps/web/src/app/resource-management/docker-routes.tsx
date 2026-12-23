@@ -195,7 +195,6 @@ export function DockerRoutes({
           <select value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
             <option value="managed">Automática</option>
             <option value="subdomain">Subdominio propio</option>
-            <option value="domain">Mi dominio</option>
           </select>
         </label>
         {kind !== 'managed' && (

@@ -1211,6 +1211,8 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
   await page.getByRole('button', { name: 'Actualizar inventario' }).click();
   await expect(projectsTable.getByText('1 contenedor', { exact: false })).toBeVisible();
+  // La aplicación que el inventario no lista se muestra como un proyecto más, con su entorno dentro.
+  await projectsTable.getByRole('button', { name: /n8n/i }).click();
   await expect(page.getByText('APP_TOKEN')).toBeVisible();
   await page.getByRole('button', { name: 'Agregar variable', exact: true }).click();
   await page.getByLabel('Nombre', { exact: true }).fill('N8N_LOG_LEVEL');
@@ -1253,7 +1255,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
       await expect(page.getByRole('region', { name: 'Centro de n8n' })).toBeVisible();
     }
     if (section === 'Domains & TLS') {
-      await expect(page.getByRole('heading', { name: 'Certificado TLS observado' })).toBeVisible();
+      await expect(page.getByText('Certificado válido hasta')).toBeVisible();
       await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
       await page.screenshot({
         path: testInfo.outputPath('rc22-domains-tls-dark-fixture.png'),
@@ -1263,9 +1265,8 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
         path: testInfo.outputPath('rc22-domains-tls-light-fixture.png'),
       });
       await page.locator('html').evaluate((html) => html.setAttribute('data-theme', 'graphite'));
-      page.once('dialog', (dialog) => dialog.accept());
-      await page.getByRole('button', { name: 'Activar alias', exact: true }).click();
-      await expect(page.getByText('fixture-domain-operation', { exact: false })).toHaveCount(0);
+      // Sin registrador ni zonas, la pantalla solo informa: no ofrece gestionar dominios.
+      await expect(page.getByRole('button', { name: 'Activar alias' })).toHaveCount(0);
     }
     if (section === 'Logs') {
       const viewer = page.getByRole('region', { name: 'Visor de registros' });
@@ -1484,11 +1485,9 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expandResourceGroup('Seguridad');
   await openContextNav(page);
   await page.getByRole('link', { name: 'Dominios y TLS', exact: true }).click();
-  await expect(page.getByLabel('Estado de la publicación')).toContainText(
-    'hermes-context.example.test',
-  );
-  await expect(page.getByLabel('Estado de la publicación')).toContainText('TLS');
-  await expect(page.getByText(/no acredita acceso seguro listo/i)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'hermes-context.example.test' })).toBeVisible();
+  await expect(page.getByText('Todavía se está preparando el acceso.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Administrador de DNS' })).toHaveCount(0);
 
   await expandResourceGroup('Sistema operativo y software');
   await openContextNav(page);

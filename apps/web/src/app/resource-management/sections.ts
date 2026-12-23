@@ -16,7 +16,6 @@ export const resourceSections = [
   'Security',
   'Malware Scanner',
   'DDoS Events',
-  'DNS Manager',
   'SSH Access',
   'Terminal',
   'Backups & Snapshots',

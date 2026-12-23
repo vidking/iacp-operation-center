@@ -1,39 +1,35 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DomainPublicationOverview } from './domain-publication';
-import { issuerLabel, presentDomainPublication } from './domain-publication-model';
+import { issuerLabel } from './domain-publication-model';
 
 afterEach(cleanup);
 
 describe('presentación de publicación de dominios', () => {
-  it('separa la CA efectiva de IACP del emisor programado en ACME', () => {
-    const publication = {
-      fqdn: 'agent.example.net',
-      dns_status: 'verified',
-      tls_status: 'valid',
-      acme_schedule: {
-        issuer: 'zerossl',
-        next_attempt_at: '2026-12-18T10:00:00Z',
-        action: 'retry',
-        deferred_count: 2,
-        reason: 'issuer_unavailable',
-      },
-    };
-    const view = presentDomainPublication(publication);
-    expect(view.fqdn).toBe('agent.example.net');
-    expect(view.acmeSchedule?.issuer).toBe('zerossl');
-
-    render(<DomainPublicationOverview publication={publication} />);
-    expect(screen.getAllByText('No disponible')[0]).toBeVisible();
-    expect(screen.getByText('ZeroSSL')).toBeVisible();
-    expect(screen.getByText(/próximo intento.*no identifica necesariamente la CA/i)).toBeVisible();
+  it('dice si el acceso está listo y hasta cuándo vale el certificado', () => {
+    render(
+      <DomainPublicationOverview
+        publication={{
+          fqdn: 'agent.example.net',
+          tls_status: 'valid',
+          tls_observation: { valid_until: '2027-03-23T15:58:08Z' },
+        }}
+        appUrl="https://agent.example.net/"
+      />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Listo para acceder.');
+    expect(screen.getByRole('link', { name: 'Abrir' })).toHaveAttribute(
+      'href',
+      'https://agent.example.net/',
+    );
+    expect(screen.getByText(/2027/)).toBeVisible();
   });
 
-  it('muestra ausencia de observaciones sin inventar vencimiento ni programación', () => {
+  it('no ofrece abrir ni inventa un vencimiento mientras se prepara', () => {
     render(<DomainPublicationOverview publication={{ tls_status: 'unknown' }} />);
-    expect(screen.getAllByText('Sin datos').length).toBeGreaterThan(0);
-    expect(screen.getByText('Sin renovación programada.')).toBeVisible();
-    expect(screen.getAllByText('No disponible').length).toBeGreaterThan(0);
+    expect(screen.getByRole('status')).toHaveTextContent('Todavía se está preparando');
+    expect(screen.queryByRole('link', { name: 'Abrir' })).toBeNull();
+    expect(screen.getAllByText('Pendiente')).toHaveLength(2);
   });
 
   it('nombra emisores conocidos solo en el contexto de la programación publicada', () => {

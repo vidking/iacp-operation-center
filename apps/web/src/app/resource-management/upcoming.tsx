@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react';
 import {
   Cloud,
   FileKey2,
-  Globe,
   KeyRound,
   Network,
   ScrollText,
@@ -229,67 +228,5 @@ export function DdosEvents() {
       title="El registro de eventos DDoS todavía no está disponible"
       text="Cuando lo esté, los eventos de filtrado y enrutamiento nulo aparecerán aquí."
     />
-  );
-}
-
-export function DnsManager({
-  domains,
-  connectionId,
-}: {
-  domains: { serviceId: string; domain: string; application: string }[];
-  connectionId: string;
-}) {
-  return (
-    <>
-      <section className="hp-card" aria-labelledby="hp-add-domain">
-        <header className="hp-card-header">
-          <h3 id="hp-add-domain">Añadir dominio</h3>
-        </header>
-        <p>Añade un dominio para administrar sus registros DNS.</p>
-        <div className="hp-add-domain">
-          <input aria-label="Dominio" placeholder="midominio.com" />
-          <UpcomingAction className="hp-deploy-button">Añadir</UpcomingAction>
-        </div>
-        <Link to="/app/domains">Ver los dominios de mis aplicaciones</Link>
-      </section>
-      <section className="hp-card hp-table-card" aria-label="Dominios de este VPS">
-        <div className="hp-table-wrap">
-          <table className="hp-table">
-            <thead>
-              <tr>
-                <th scope="col">Nombre de dominio</th>
-                <th scope="col">Aplicación</th>
-                <th scope="col" aria-label="Acciones" />
-              </tr>
-            </thead>
-            <tbody>
-              {domains.map(({ serviceId, domain, application }) => (
-                <tr key={serviceId}>
-                  <td>{domain}</td>
-                  <td>{application}</td>
-                  <td>
-                    <Link
-                      className="hp-outline"
-                      to="/app/resources/$kind/$resourceId"
-                      params={{ kind: 'service', resourceId: serviceId }}
-                      search={{ connection: connectionId, section: 'Domains & TLS' }}
-                    >
-                      Editar DNS
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-              {!domains.length && (
-                <tr>
-                  <td colSpan={3}>
-                    <Globe size={16} aria-hidden="true" /> Este VPS no tiene dominios.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </>
   );
 }

@@ -4,6 +4,7 @@ import { apiClient } from '@iacoc/api-client';
 import {
   Info,
   ChevronDown,
+  ChevronRight,
   ArrowDownUp,
   CircleCheck,
   ExternalLink,
@@ -34,6 +35,7 @@ type ConsoleTarget = { connectionId: string; instanceId: string };
 
 export function DockerPanel({
   applicationEnvironment,
+  application,
   consoleTarget,
   projectScope,
   inventory,
@@ -62,6 +64,8 @@ export function DockerPanel({
 }: {
   /** Variables de la aplicación administrada; se editan dentro de su proyecto. */
   applicationEnvironment?: React.ReactNode;
+  /** Aplicación del VPS que el inventario todavía no lista: se muestra como un proyecto más. */
+  application?: { name: string; status: string };
   consoleTarget?: ConsoleTarget;
   projectScope?: {
     connectionId: string;
@@ -156,6 +160,8 @@ export function DockerPanel({
     );
   }
   const managedListed = runtimeProjects.some((entry) => entry.kind === 'managed');
+  const unlisted = !managedListed && !inventoryPending ? application : undefined;
+  const [showUnlisted, setShowUnlisted] = useState(false);
   const [expandedProject, setExpandedProject] = useState<string>();
   const [showCreate, setShowCreate] = useState(false);
   const selected = records(projects).find((project) => project.name === selectedProject);
@@ -325,7 +331,7 @@ export function DockerPanel({
               )}
           </div>
         )}
-        {visibleProjects.length === 0 && projectsStatus !== 'unavailable' && (
+        {visibleProjects.length === 0 && !unlisted && projectsStatus !== 'unavailable' && (
           <p className="docker-empty-state" role={inventoryFailed ? 'alert' : 'status'}>
             {inventoryFailed
               ? 'No se pudo consultar el inventario Docker. Puedes actualizar para volver a intentarlo.'
@@ -342,7 +348,7 @@ export function DockerPanel({
                         : 'Aún no hay un inventario Docker disponible para este servidor.'}
           </p>
         )}
-        {visibleProjects.length > 0 && (
+        {(visibleProjects.length > 0 || unlisted) && (
           <div
             className="docker-project-table-wrap"
             role="region"
@@ -360,6 +366,36 @@ export function DockerPanel({
                 </tr>
               </thead>
               <tbody>
+                {unlisted && (
+                  <>
+                    <tr>
+                      <td>
+                        <button
+                          type="button"
+                          className="hp-sort-button"
+                          aria-expanded={showUnlisted}
+                          onClick={() => setShowUnlisted((open) => !open)}
+                        >
+                          {showUnlisted ? (
+                            <ChevronDown size={16} aria-hidden="true" />
+                          ) : (
+                            <ChevronRight size={16} aria-hidden="true" />
+                          )}
+                          <strong>{unlisted.name}</strong>
+                        </button>
+                      </td>
+                      <td>{unlisted.status}</td>
+                      <td />
+                      <td />
+                      <td />
+                    </tr>
+                    {showUnlisted && (
+                      <tr>
+                        <td colSpan={5}>{applicationEnvironment}</td>
+                      </tr>
+                    )}
+                  </>
+                )}
                 {sortedProjects.map((project) => {
                   if (typeof project.name !== 'string') return null;
                   const members = membersFor(project.name);
@@ -416,7 +452,7 @@ export function DockerPanel({
           </div>
         )}
       </section>
-      {!managedListed && !inventoryPending && applicationEnvironment}
+      {!application && !managedListed && !inventoryPending && applicationEnvironment}
     </>
   );
 }

@@ -612,15 +612,6 @@ export function useServiceProvisioning(
   });
 }
 
-export function useServiceDomains(connectionId: string, serviceId: string) {
-  return useRemoteQuery({
-    queryKey: ['service-domains', connectionId, serviceId],
-    queryFn: () => apiClient.serviceDomains(connectionId, serviceId),
-    refetchInterval: 10_000,
-    retry: false,
-  });
-}
-
 export function useServiceJob(connectionId: string | null, jobId: string) {
   return useRemoteQuery({
     queryKey: ['service-job', connectionId, jobId],

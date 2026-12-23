@@ -34,11 +34,6 @@ const overviewRoute = createRoute({
   path: 'overview',
   component: PortalHome,
 });
-const domainsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: 'domains',
-  component: () => <PortalHome domainsOnly />,
-});
 const instancesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'instances',
@@ -147,7 +142,6 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
     overviewRoute,
-    domainsRoute,
     instancesRoute,
     resourceRoute,
     consoleRoute,

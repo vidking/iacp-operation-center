@@ -14,94 +14,23 @@ function domainOf(item: Record<string, unknown>) {
   return typeof domain === 'string' && domain ? domain : undefined;
 }
 
-/** Como la lista de dominios de hPanel, solo con los datos que publica el contrato. */
-function DomainTable({
-  connectionId,
-  apps,
-  failed,
-  query,
-  onQuery,
-}: {
-  connectionId: string;
-  apps: Record<string, unknown>[];
-  failed: boolean;
-  query: string;
-  onQuery: (value: string) => void;
-}) {
-  if (failed) return <p role="alert">No se pudo cargar este inventario.</p>;
-  const term = query.trim().toLowerCase();
-  const rows = apps.filter((item) => domainOf(item)?.toLowerCase().includes(term));
-  return (
-    <>
-      <input
-        type="search"
-        className="hp-domain-search"
-        aria-label="Buscar dominio"
-        placeholder="Buscar…"
-        value={query}
-        onChange={(event) => onQuery(event.target.value)}
-      />
-      {rows.length === 0 ? (
-        <p>{term ? 'Ningún dominio coincide.' : 'Todavía no tienes dominios publicados.'}</p>
-      ) : (
-        <div className="hp-table-wrap hp-table-card">
-          <table className="hp-table hp-domain-table" aria-label="Dominios">
-            <thead>
-              <tr>
-                <th>Nombre de dominio</th>
-                <th>Estado</th>
-                <th>Aplicación</th>
-                <th aria-label="Administrar" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((item) => (
-                <tr key={String(item.service_id)}>
-                  <td>
-                    <strong>{domainOf(item)}</strong>
-                  </td>
-                  <td>{statusLabel(item.normalized_status ?? item.status)}</td>
-                  <td>{productName(item.application_id)}</td>
-                  <td>
-                    <Link
-                      className="hp-outline"
-                      to="/app/resources/$kind/$resourceId"
-                      params={{ kind: 'service', resourceId: String(item.service_id) }}
-                      search={{ connection: connectionId, section: 'Domains & TLS' }}
-                    >
-                      Administrar
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </>
-  );
-}
-
 function greeting(hour = new Date().getHours()) {
   if (hour >= 5 && hour < 12) return '¡Buenos días!';
   return hour >= 12 && hour < 19 ? '¡Buenas tardes!' : '¡Buenas noches!';
 }
 
-export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = {}) {
+export function PortalHome() {
   const session = useSession();
   const connections = useConnections(Boolean(session.data?.authenticated));
   const [selected, setSelected] = useState('');
-  const [offsets, setOffsets] = useState([0]);
   const [tab, setTab] = useState('VPS');
-  const [query, setQuery] = useState('');
   const sources = (connections.isError ? [] : (connections.data ?? [])).filter(
     (item) => item.active,
   );
   const connection = sources.find((item) => item.id === selected) ?? sources[0];
   const connectionId = connection?.id ?? null;
-  const instances = useInstances(domainsOnly ? null : connectionId, !domainsOnly, { limit: 100 });
-  const services = useServiceInstances(connectionId, true, domainsOnly ? (offsets.at(-1) ?? 0) : 0);
-  const next = services.data?.page?.nextOffset;
+  const instances = useInstances(connectionId, true, { limit: 100 });
+  const services = useServiceInstances(connectionId, true, 0);
   const servers = instances.isError ? [] : (instances.data?.items ?? []);
   const apps = services.isError ? [] : (services.data?.items ?? []);
   const isAgent = (item: Record<string, unknown>) =>
@@ -136,8 +65,7 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
     <div className="portal-home">
       <section className="portal-welcome">
         <div>
-          <h1>{domainsOnly ? 'Dominios' : greeting()}</h1>
-          {domainsOnly && <p>Abre la configuración DNS y TLS de tus aplicaciones.</p>}
+          <h1>{greeting()}</h1>
         </div>
       </section>
       {sources.length > 1 && (
@@ -147,7 +75,6 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
             value={connection?.id ?? ''}
             onChange={(event) => {
               setSelected(event.target.value);
-              setOffsets([0]);
             }}
           >
             {sources.map((item) => (
@@ -180,41 +107,30 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
           )}
         </div>
       )}
-      {connectionId && ((instances.isLoading && !domainsOnly) || services.isLoading) && (
+      {connectionId && (instances.isLoading || services.isLoading) && (
         <LoadingState label="Consultando tus recursos…" />
       )}
-      {!domainsOnly && (
-        <div className="hp-home-bar">
-          <div className="hp-home-tabs" role="tablist" aria-label="Tus servicios">
-            {groups.map(({ title }) => (
-              <button
-                key={title}
-                type="button"
-                role="tab"
-                aria-selected={tab === title}
-                onClick={() => setTab(title)}
-              >
-                {title}
-              </button>
-            ))}
-          </div>
-          <Link className="hp-compose-button" to="/app/marketplace">
-            <Plus size={16} aria-hidden="true" /> Agregar servicios
-          </Link>
+      <div className="hp-home-bar">
+        <div className="hp-home-tabs" role="tablist" aria-label="Tus servicios">
+          {groups.map(({ title }) => (
+            <button
+              key={title}
+              type="button"
+              role="tab"
+              aria-selected={tab === title}
+              onClick={() => setTab(title)}
+            >
+              {title}
+            </button>
+          ))}
         </div>
-      )}
-      {domainsOnly && connectionId && !services.isLoading && (
-        <DomainTable
-          connectionId={connectionId}
-          failed={services.isError}
-          apps={apps}
-          query={query}
-          onQuery={setQuery}
-        />
-      )}
+        <Link className="hp-compose-button" to="/app/marketplace">
+          <Plus size={16} aria-hidden="true" /> Agregar servicios
+        </Link>
+      </div>
       <div className="hp-home-list">
         {groups
-          .filter(({ title }) => !domainsOnly && title === tab)
+          .filter(({ title }) => title === tab)
           .map(({ title, items, kind, destination, failed }) => (
             <section key={title} className="portal-collection">
               {failed ? (
@@ -266,29 +182,6 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
             </section>
           ))}
       </div>
-      {domainsOnly && connectionId && (offsets.length > 1 || typeof next === 'number') && (
-        <nav className="portal-domain-pagination" aria-label="Páginas de dominios">
-          <button
-            className="button"
-            type="button"
-            disabled={services.isFetching || offsets.length === 1}
-            onClick={() => setOffsets((previous) => previous.slice(0, -1))}
-          >
-            Anterior
-          </button>
-          <span>Página {offsets.length}</span>
-          <button
-            className="button"
-            type="button"
-            disabled={services.isFetching || typeof next !== 'number'}
-            onClick={() => {
-              if (typeof next === 'number') setOffsets((previous) => [...previous, next]);
-            }}
-          >
-            Siguiente
-          </button>
-        </nav>
-      )}
     </div>
   );
 }

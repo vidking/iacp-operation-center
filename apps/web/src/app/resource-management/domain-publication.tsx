@@ -1,7 +1,7 @@
-import { issuerLabel, presentDomainPublication, textValue } from './domain-publication-model';
+import { presentDomainPublication } from './domain-publication-model';
 import { ApiError, apiClient } from '@iacoc/api-client';
 import { useState } from 'react';
-import { formatRemoteDate, statusLabel } from '../format';
+import { formatRemoteDate } from '../format';
 
 export function ServicePilotCa({
   connectionId,
@@ -62,15 +62,6 @@ export function ServicePilotCa({
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="domain-publication-fact">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </div>
-  );
-}
-
 export function DomainPublicationOverview({
   publication,
   appUrl,
@@ -79,130 +70,35 @@ export function DomainPublicationOverview({
   appUrl?: string;
 }) {
   const view = presentDomainPublication(publication);
-  const observation = view.tlsObservation;
-  const schedule = view.acmeSchedule;
+  const validUntil = view.tlsObservation?.valid_until;
+  const secure = view.tlsStatus === 'valid';
+  const ready = Boolean(appUrl) && secure;
 
   return (
-    <section className="domain-publication-panel" aria-labelledby="domain-publication-title">
+    <section className="hp-card domain-publication-panel" aria-labelledby="domain-title">
       <header className="domain-publication-heading">
         <div>
-          <span className="eyebrow">DOMINIOS Y MULTI-CA</span>
-          <h3 id="domain-publication-title">Publicación de la aplicación</h3>
-          <p>Estado del DNS y del certificado.</p>
-        </div>
-        <span className="state-chip state-neutral">Estado verificado</span>
-      </header>
-
-      <div className="domain-publication-grid" aria-label="Estado de la publicación">
-        <Fact label="Dominio" value={view.fqdn ?? 'No disponible'} />
-        <Fact label="DNS" value={view.dnsStatus ? statusLabel(view.dnsStatus) : 'Sin datos'} />
-        <Fact label="TLS" value={view.tlsStatus ? statusLabel(view.tlsStatus) : 'Sin datos'} />
-        <Fact
-          label="Acceso HTTPS"
-          value={
-            appUrl ??
-            (view.publicUrl ? 'Publicado, no validado como acceso listo' : 'No disponible')
-          }
-        />
-        <Fact
-          label="Acceso web"
-          value={view.webAccessStatus ? statusLabel(view.webAccessStatus) : 'Sin datos'}
-        />
-        <Fact
-          label="Autenticación"
-          value={view.authenticationStatus ? statusLabel(view.authenticationStatus) : 'Sin datos'}
-        />
-      </div>
-
-      <div className="domain-publication-details">
-        <section aria-label="Observación del certificado">
-          <h4>Certificado TLS observado</h4>
-          <dl>
-            <div>
-              <dt>Última comprobación</dt>
-              <dd>{formatRemoteDate(observation?.observed_at)}</dd>
-            </div>
-            <div>
-              <dt>Resultado de la comprobación</dt>
-              <dd>
-                {typeof observation?.last_probe_ok === 'boolean'
-                  ? observation.last_probe_ok
-                    ? 'Correcta'
-                    : 'Fallida'
-                  : 'Sin datos'}
-              </dd>
-            </div>
-            <div>
-              <dt>Válido hasta</dt>
-              <dd>{formatRemoteDate(observation?.valid_until)}</dd>
-            </div>
-            <div>
-              <dt>Renovación observada</dt>
-              <dd>{formatRemoteDate(observation?.renewed_at)}</dd>
-            </div>
-            <div>
-              <dt>Huella del certificado</dt>
-              <dd>{textValue(observation?.fingerprint) ?? 'No disponible'}</dd>
-            </div>
-            <div>
-              <dt>Comprobaciones fallidas</dt>
-              <dd>
-                {typeof observation?.failures === 'number' ? observation.failures : 'Sin datos'}
-              </dd>
-            </div>
-            <div>
-              <dt>Próxima comprobación TLS</dt>
-              <dd>{formatRemoteDate(observation?.next_probe_at)}</dd>
-            </div>
-            <div>
-              <dt>Verificación de staging</dt>
-              <dd>{formatRemoteDate(view.stagingVerifiedAt)}</dd>
-            </div>
-          </dl>
-        </section>
-
-        <section className="domain-ca-policy" aria-label="Autoridad certificadora y failover">
-          <h4>Autoridad certificadora efectiva</h4>
-          <strong>No disponible</strong>
-          <p>No se puede confirmar qué autoridad emitió el certificado instalado.</p>
-        </section>
-      </div>
-
-      <section className="domain-acme-schedule" aria-label="Programación ACME">
-        <div>
-          <h4>Programación ACME</h4>
-          <p>
-            Esta programación describe el próximo intento. No identifica necesariamente la CA del
-            certificado vigente.
+          <h3 id="domain-title">{view.fqdn ?? 'Sin dominio'}</h3>
+          <p role="status">
+            {ready ? 'Listo para acceder.' : 'Todavía se está preparando el acceso.'}
           </p>
         </div>
-        {schedule ? (
-          <dl>
-            <div>
-              <dt>Emisor programado</dt>
-              <dd>{issuerLabel(schedule.issuer)}</dd>
-            </div>
-            <div>
-              <dt>Próximo intento</dt>
-              <dd>{formatRemoteDate(schedule.next_attempt_at)}</dd>
-            </div>
-            <div>
-              <dt>Acción</dt>
-              <dd>{statusLabel(schedule.action)}</dd>
-            </div>
-            <div>
-              <dt>Intentos diferidos</dt>
-              <dd>{schedule.deferred_count}</dd>
-            </div>
-            <div>
-              <dt>Motivo</dt>
-              <dd>{statusLabel(schedule.reason)}</dd>
-            </div>
-          </dl>
-        ) : (
-          <p className="domain-acme-empty">Sin renovación programada.</p>
+        {ready && (
+          <a className="hp-outline" href={appUrl} target="_blank" rel="noreferrer">
+            Abrir
+          </a>
         )}
-      </section>
+      </header>
+      <dl className="domain-publication-summary">
+        <div>
+          <dt>HTTPS</dt>
+          <dd>{secure ? 'Activo' : 'Pendiente'}</dd>
+        </div>
+        <div>
+          <dt>Certificado válido hasta</dt>
+          <dd>{secure && validUntil ? formatRemoteDate(validUntil) : 'Pendiente'}</dd>
+        </div>
+      </dl>
     </section>
   );
 }

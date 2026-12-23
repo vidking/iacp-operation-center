@@ -3744,3 +3744,20 @@ html[data-theme='graphite'] .hp-access-bar a {
 .portal-shell details.managed-project-environment {
   margin: 14px 24px 0;
 }
+
+.portal-shell .domain-publication-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+}
+
+.portal-shell .domain-publication-summary dt {
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.portal-shell .domain-publication-summary dd {
+  margin: 4px 0 0;
+  font-weight: 700;
+}

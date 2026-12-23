@@ -6,7 +6,6 @@ import {
   BookOpen,
   ChevronDown,
   ChevronRight,
-  Globe,
   History,
   LayoutDashboard,
   Monitor,
@@ -24,7 +23,6 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
 import { EvidenceState } from '../components';
 import { AgentOAuthContinuation } from '../agent-oauth-continuation';
-import { ServiceDomainsPanel } from '../domains';
 import { DomainPublicationOverview, ServicePilotCa } from './domain-publication';
 import { statusLabel } from '../format';
 import { objectValue, remoteText } from '../provisioning/model';
@@ -38,7 +36,6 @@ import { ApplicationWorkspace, ApplicationReleases } from './application-workspa
 import { ImageGrid, SystemTabs, SystemLogo } from './system-picker';
 import {
   DdosEvents,
-  DnsManager,
   DockerCredentials,
   EmergencyMode,
   Licenses,
@@ -164,7 +161,6 @@ const resourceLabels: Partial<Record<ResourceSection, string>> = {
   Licenses: 'Licencias',
   'Malware Scanner': 'Escáner de malware',
   'DDoS Events': 'Eventos anti-DDoS',
-  'DNS Manager': 'Administrador de DNS',
   'Application Settings': 'Configuración de la aplicación',
   'Environment Variables': 'Variables y secretos',
   Terminal: 'Consola web',
@@ -343,6 +339,24 @@ function Availability({ reason, choose }: { reason: string; choose?: boolean }) 
       reason={choose ? 'Elige el servicio asociado en el selector de arriba.' : reason}
       title={choose ? 'Selecciona un servicio' : 'No disponible'}
     />
+  );
+}
+
+const requestProblems: Record<string, string> = {
+  GUEST_OPERATION_ACTIVE: 'Hay otra operación en curso. Espera a que termine.',
+  INSTANCE_OPERATION_ACTIVE: 'Hay otra operación en curso. Espera a que termine.',
+  SERVICE_OPERATION_ACTIVE: 'Hay otra operación en curso. Espera a que termine.',
+  GUEST_AGENT_UNAVAILABLE: 'El servidor no responde. Comprueba que esté encendido.',
+};
+
+/** Nunca muestra al cliente el código interno del orquestador. */
+function requestProblem(cause: unknown) {
+  if (!(cause instanceof ApiError)) return 'Respuesta incierta. Consulta la actividad del recurso.';
+  return (
+    requestProblems[cause.code] ??
+    (cause.status < 500
+      ? 'No se aceptó la solicitud. Revisa los datos y el estado del VPS.'
+      : 'Respuesta incierta. Consulta la actividad del recurso.')
   );
 }
 
@@ -857,11 +871,7 @@ function ResourceWorkspace({
       return true;
     } catch (cause) {
       if (cause instanceof ApiError && cause.status < 500) intent.current = undefined;
-      setNotice(
-        cause instanceof ApiError
-          ? cause.code
-          : 'Respuesta incierta. Consulta la actividad del recurso.',
-      );
+      setNotice(requestProblem(cause));
       return false;
     } finally {
       submitting.current = false;
@@ -1191,19 +1201,6 @@ function ResourceWorkspace({
                 <SquareTerminal size={17} aria-hidden="true" /> API
                 <ArrowUpRight size={14} aria-hidden="true" />
               </a>
-              <Link
-                to="/app/resources/$kind/$resourceId"
-                params={{ kind, resourceId: id }}
-                search={{
-                  connection: connectionId,
-                  section: 'DNS Manager',
-                  service: serviceId || undefined,
-                }}
-                aria-current={section === 'DNS Manager' ? 'page' : undefined}
-                onClick={() => setMobileNavigationOpen(false)}
-              >
-                <Globe size={17} aria-hidden="true" /> Administrador de DNS
-              </Link>
             </div>
           </nav>
           <section className="resource-workspace-panel">
@@ -2170,26 +2167,6 @@ function ResourceWorkspace({
             {section === 'Licenses' && <Licenses />}
             {section === 'Malware Scanner' && <MalwareScanner />}
             {section === 'DDoS Events' && <DdosEvents />}
-            {section === 'DNS Manager' && (
-              <DnsManager
-                connectionId={connectionId}
-                domains={(isService && serviceItem ? [serviceItem] : relatedApplications).flatMap(
-                  (app) => {
-                    const domain = (app.configuration as Record<string, unknown> | undefined)
-                      ?.domain;
-                    return typeof app.service_id === 'string' && typeof domain === 'string'
-                      ? [
-                          {
-                            serviceId: app.service_id,
-                            domain,
-                            application: productTitle(app.application_id),
-                          },
-                        ]
-                      : [];
-                  },
-                )}
-              />
-            )}
             {section === 'IP Address' && (
               <IpAddressTable assigned={assignedAddress} observed={observedAddresses} />
             )}
@@ -2226,30 +2203,6 @@ function ResourceWorkspace({
                       serviceId={serviceId}
                     />
                   )}
-                  <ServiceDomainsPanel
-                    connectionId={connectionId}
-                    serviceId={serviceId}
-                    canOperate={admin}
-                    canManageDelegations={admin}
-                    managed={managed}
-                    operationPending={Boolean(pending || busy)}
-                    onApply={
-                      canRequest && capabilities.applyDomain && hasScope('domain-management')
-                        ? (domainId, change) => void run('applyDomain', { domainId, change })
-                        : undefined
-                    }
-                  />
-                  {(!appUrl || publication?.tls_status !== 'valid') && (
-                    <EvidenceState
-                      title="El dominio todavía no acredita acceso seguro listo"
-                      tone="warning"
-                      reason={
-                        appUrl
-                          ? 'El certificado todavía no es válido. La dirección no está lista.'
-                          : 'El dominio todavía no tiene un acceso seguro listo.'
-                      }
-                    />
-                  )}
                 </>
               ) : (
                 <Availability
@@ -2267,6 +2220,14 @@ function ResourceWorkspace({
             {section === 'Docker Manager' &&
               (dockerCapabilityVisible && capabilities.projects ? (
                 <DockerPanel
+                  application={
+                    serviceItem && !terminalServiceState(serviceItem)
+                      ? {
+                          name: productTitle(serviceItem.application_id),
+                          status: statusLabel(serviceItem.status),
+                        }
+                      : undefined
+                  }
                   applicationEnvironment={
                     serviceId && environmentCapabilityVisible ? environmentNode : undefined
                   }

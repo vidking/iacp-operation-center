@@ -10,6 +10,10 @@
 - Los rechazos de Compose se explican en español.
 - Cambio del nombre de host del VPS desde «Ajustes» (IACP `f9083f2`); «Resumen» muestra el real.
 - Historial de revisiones ordenado y sin jerga interna.
+- «Dominios y TLS» muestra solo la dirección, si está lista, HTTPS y vigencia del certificado.
+- Retirados «Dominios», «Administrador de DNS», la vinculación de dominios externos y «Mi dominio»: todavía no hay registrador ni zonas.
+- En Docker, la aplicación que aún se instala aparece como un proyecto con su entorno dentro.
+- Retiradas las listas de capacidades internas del panel del agente y los códigos internos en avisos.
 - Docker en un VPS apagado u ocupado explica el motivo publicado por IACP en lugar de un mensaje genérico.
 - Pruebas: cobertura contractual de todas las operaciones ofrecidas y aislamiento entre clientes de una misma conexión.
 

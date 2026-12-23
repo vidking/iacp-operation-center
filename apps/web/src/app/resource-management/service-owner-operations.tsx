@@ -104,10 +104,6 @@ export function ServiceOwnerOperations({
   const item: ServiceDelegations | undefined = delegations.isError
     ? undefined
     : delegations.data?.item;
-  const capabilityEntries = Object.entries(item?.capabilities ?? {});
-  const unavailable = Array.isArray(item?.capabilities.unavailable)
-    ? item.capabilities.unavailable
-    : [];
   const backups = useMemo(
     () =>
       (item?.delegations ?? []).map(backupId).filter((value): value is string => Boolean(value)),
@@ -258,8 +254,7 @@ export function ServiceOwnerOperations({
       aria-label="Acciones del propietario"
     >
       <div className="detail-section-heading">
-        <span className="eyebrow">CONSENTIMIENTO DEL PROPIETARIO</span>
-        <strong>Acciones del agente propietario</strong>
+        <strong>Acciones de tu agente</strong>
       </div>
       <p className="muted-copy">Elige una acción; tu agente la valida y la ejecuta.</p>
       {delegations.isPending && <p role="status">Consultando acciones…</p>}
@@ -463,36 +458,6 @@ export function ServiceOwnerOperations({
       )}
       {notice && <p role="status">{notice}</p>}
       {failure && <p role="alert">{failure}</p>}
-      {unavailable.length > 0 && (
-        <details>
-          <summary>Capacidades no disponibles</summary>
-          <ul>
-            {unavailable.map((raw, index) => {
-              const entry = object(raw);
-              return (
-                <li key={String(entry?.scope ?? index)}>
-                  {String(entry?.reason ?? 'Sin más información.')}
-                </li>
-              );
-            })}
-          </ul>
-        </details>
-      )}
-      {capabilityEntries.length > 0 && !delegations.isError && (
-        <details>
-          <summary>Detalle</summary>
-          <ul>
-            {capabilityEntries.map(([name, raw]) => {
-              const capability = object(raw);
-              return (
-                <li key={name}>
-                  {name.replaceAll('_', ' ')} · {statusLabel(capability?.status)}
-                </li>
-              );
-            })}
-          </ul>
-        </details>
-      )}
     </section>
   );
 }
