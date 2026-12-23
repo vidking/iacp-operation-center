@@ -4,7 +4,7 @@ import { ProvisioningPage } from '../pages';
 export function ProvisioningRoutePage() {
   const search = useSearch({ from: '/app/provisioning' });
   const source = (search.source ?? 'provisioning') as
-    'provisioning' | 'marketplace' | 'instances' | 'applications' | 'agents' | 'crm';
+    'provisioning' | 'marketplace' | 'instances' | 'applications' | 'agents';
   return (
     <ProvisioningPage
       initialProduct={search.product ?? ''}
@@ -15,8 +15,4 @@ export function ProvisioningRoutePage() {
       preferredConnectionId={search.connection}
     />
   );
-}
-
-export function CrmSimulatorRoutePage() {
-  return <ProvisioningPage source="crm" />;
 }

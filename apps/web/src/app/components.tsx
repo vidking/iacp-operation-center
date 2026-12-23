@@ -23,8 +23,8 @@ import { Link, Outlet, useNavigate } from '@tanstack/react-router';
 import { GlassSurface } from '@iacoc/ui';
 import { apiClient } from '@iacoc/api-client';
 import { useQueryClient } from '@tanstack/react-query';
-import { advancedNavigation, navigationItems, portalNavigation } from './navigation';
-import { clearSessionScopedQueryState, useConnections, useSession, useSettings } from './query';
+import { accountNavigation, portalNavigation } from './navigation';
+import { clearSessionScopedQueryState, useSession, useSettings } from './query';
 
 export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -128,17 +128,6 @@ function Topbar({
   onToggle: () => void;
   onNavigate: () => void;
 }) {
-  const { data } = useSession();
-  const connections = useConnections(Boolean(data?.authenticated));
-  const active = connections.data?.filter((item) => item.active) ?? [];
-  const environment =
-    active.length === 1
-      ? active[0]?.kind === 'controlplane-v2'
-        ? 'DEV'
-        : 'PROD'
-      : active.length > 1
-        ? `${active.length} conexiones`
-        : undefined;
   return (
     <header className="portal-header">
       <div className="portal-header-inner">
@@ -157,11 +146,6 @@ function Topbar({
           <strong>Cyberfuel Cloud</strong>
         </Link>
         <div className="portal-tools">
-          {environment && (
-            <Link className="portal-environment" to="/app/connectors">
-              {environment}
-            </Link>
-          )}
           <button
             className="portal-search"
             type="button"
@@ -224,12 +208,11 @@ function ProfileMenu() {
           <strong>{data?.user?.username ?? 'Sesión local'}</strong>
           <span>{data?.user?.role ?? 'Autenticación requerida'}</span>
         </div>
-        <Link className="portal-account-link" to="/app/settings">
-          Configuración
-        </Link>
-        <Link className="portal-account-link" to={advancedNavigation[0].to}>
-          Administración avanzada
-        </Link>
+        {accountNavigation.map(({ label, to }) => (
+          <Link key={to} className="portal-account-link" to={to}>
+            {label}
+          </Link>
+        ))}
         <button className="popover-action" onClick={() => void toggleTheme()}>
           {theme === 'graphite' ? <Sun size={15} /> : <Moon size={15} />}
           {theme === 'graphite' ? 'Activar modo claro' : 'Activar modo oscuro'}
@@ -254,7 +237,7 @@ function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const navigate = useNavigate();
-  const items = navigationItems.filter((item) =>
+  const items = [...portalNavigation, ...accountNavigation].filter((item) =>
     item.label.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
   );
 
@@ -289,7 +272,7 @@ function CommandPalette() {
           <input
             autoFocus
             value={search}
-            placeholder="Ir a un módulo..."
+            placeholder="Buscar en el portal..."
             onChange={(event) => setSearch(event.target.value)}
           />
           <kbd>ESC</kbd>
@@ -313,7 +296,7 @@ function CommandPalette() {
               </button>
             );
           })}
-          {items.length === 0 ? <p className="empty-inline">No hay módulos coincidentes.</p> : null}
+          {items.length === 0 ? <p className="empty-inline">Sin coincidencias.</p> : null}
         </div>
       </div>
     </div>

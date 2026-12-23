@@ -6,7 +6,7 @@ import {
   lazyRouteComponent,
 } from '@tanstack/react-router';
 import { Outlet } from '@tanstack/react-router';
-import { PortalHome, AdvancedWorkspace } from './app/portal-home';
+import { PortalHome } from './app/portal-home';
 import { AppShell } from './app/components';
 const loadPages = () => import('./app/pages');
 const loadProvisioning = () => import('./app/provisioning/route-page');
@@ -32,16 +32,6 @@ const overviewRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'overview',
   component: PortalHome,
-});
-const advancedRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: 'advanced',
-  component: AdvancedWorkspace,
-});
-const legacyOverviewRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: 'advanced/overview',
-  component: lazyRouteComponent(loadPages, 'HomeRedirect'),
 });
 const domainsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -100,8 +90,7 @@ const provisioningRoute = createRoute({
       search.source === 'marketplace' ||
       search.source === 'instances' ||
       search.source === 'applications' ||
-      search.source === 'agents' ||
-      search.source === 'crm'
+      search.source === 'agents'
         ? search.source
         : ('provisioning' as const),
     mode: search.mode === 'technical' ? ('technical' as const) : ('customer' as const),
@@ -130,40 +119,10 @@ const agentsRoute = createRoute({
   path: 'agents',
   component: lazyRouteComponent(loadPages, 'AgentsPage'),
 });
-const crmSimulatorRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: 'crm-simulator',
-  component: lazyRouteComponent(loadProvisioning, 'CrmSimulatorRoutePage'),
-});
 const apiExplorerRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'api-explorer',
   component: lazyRouteComponent(loadPages, 'ApiExplorerPage'),
-});
-const operationsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: 'operations',
-  component: lazyRouteComponent(loadPages, 'OperationsPage'),
-});
-const testCampaignsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: 'test-campaigns',
-  component: lazyRouteComponent(() => import('./app/campaigns'), 'TestCampaignsPage'),
-});
-const eventsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: 'events',
-  component: lazyRouteComponent(loadPages, 'EventsPage'),
-});
-const workersRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: 'workers',
-  component: lazyRouteComponent(loadPages, 'WorkersPage'),
-});
-const incidentsRoute = createRoute({
-  getParentRoute: () => appRoute,
-  path: 'incidents',
-  component: lazyRouteComponent(loadPages, 'IncidentsPage'),
 });
 const connectorsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -186,8 +145,6 @@ const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
     overviewRoute,
-    advancedRoute,
-    legacyOverviewRoute,
     domainsRoute,
     instancesRoute,
     resourceRoute,
@@ -196,13 +153,7 @@ const routeTree = rootRoute.addChildren([
     provisioningRoute,
     applicationsRoute,
     agentsRoute,
-    crmSimulatorRoute,
     apiExplorerRoute,
-    operationsRoute,
-    testCampaignsRoute,
-    eventsRoute,
-    workersRoute,
-    incidentsRoute,
     connectorsRoute,
     usersRoute,
     settingsRoute,

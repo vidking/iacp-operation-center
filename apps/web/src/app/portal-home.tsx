@@ -3,7 +3,6 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { LoginRequired, LoadingState } from './components';
 import { statusLabel } from './format';
-import { advancedNavigation } from './navigation';
 import { ProductLogo } from './provisioning/catalog-components';
 import { remoteText } from './provisioning/model';
 import { useConnections, useInstances, useServiceInstances, useSession } from './query';
@@ -217,31 +216,6 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
           </button>
         </nav>
       )}
-    </div>
-  );
-}
-
-export function AdvancedWorkspace() {
-  const session = useSession();
-  if (session.isPending) return <LoadingState label="Verificando sesión…" />;
-  if (!session.data?.authenticated) return <LoginRequired />;
-  return (
-    <div className="portal-home">
-      <header className="portal-welcome">
-        <h1>Administración avanzada</h1>
-      </header>
-      <div className="portal-admin-grid">
-        <Link to="/app/overview">
-          Centro de mando <ArrowRight size={17} />
-        </Link>
-        {advancedNavigation.slice(1).map(({ to, label, icon: Icon }) => (
-          <Link key={to} to={to as never}>
-            <Icon size={19} />
-            {label}
-            <ArrowRight size={17} />
-          </Link>
-        ))}
-      </div>
     </div>
   );
 }

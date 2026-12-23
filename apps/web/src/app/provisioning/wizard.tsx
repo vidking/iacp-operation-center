@@ -16,7 +16,6 @@ import {
   Server,
   ShieldCheck,
   Sparkles,
-  TerminalSquare,
   XCircle,
 } from 'lucide-react';
 import { AgentModelPicker } from '../agent-model-picker';
@@ -72,10 +71,8 @@ import {
   getServiceCreateIdempotencyKey,
   objectValue,
   publishedRecords,
-  redactRequestPayload,
   remoteText,
   setPayloadPath,
-  shellQuote,
   stringOptions,
   type CatalogField,
 } from './model';
@@ -89,8 +86,7 @@ import {
 import type { CatalogCategory } from './catalog-types';
 
 type PresentationMode = 'customer' | 'technical';
-type WizardSource =
-  'provisioning' | 'marketplace' | 'instances' | 'applications' | 'agents' | 'crm';
+type WizardSource = 'provisioning' | 'marketplace' | 'instances' | 'applications' | 'agents';
 type StepId =
   'product' | 'plan' | 'image' | 'infrastructure' | 'application' | 'agent' | 'domain' | 'review';
 type WizardStep = { id: StepId; title: string; subtitle: string };
@@ -1294,55 +1290,6 @@ function CredentialPlanSummary({
   );
 }
 
-function RequestPreview({
-  payload,
-  endpoint,
-  method,
-  idempotencyKey,
-  catalogVersion,
-}: {
-  payload: unknown;
-  endpoint: string;
-  method: 'POST';
-  idempotencyKey: string;
-  catalogVersion?: number;
-}) {
-  const redacted = redactRequestPayload(payload);
-  const json = JSON.stringify(redacted, null, 2);
-  const curl = `curl -X ${method} "$IACOC_URL${endpoint}" -H "Content-Type: application/json" -H "X-CSRF-Token: [authenticated session]"${idempotencyKey ? ` -H "Idempotency-Key: ${idempotencyKey}"` : ''} --data ${shellQuote(json)}`;
-  return (
-    <details className="technical-request-preview">
-      <summary>
-        <TerminalSquare size={15} /> Technical request preview
-      </summary>
-      <div className="technical-request-meta">
-        <span>
-          <b>Method</b>
-          {method}
-        </span>
-        <span>
-          <b>Endpoint</b>
-          {endpoint}
-        </span>
-        <span>
-          <b>Environment</b>DEV / lab
-        </span>
-        <span>
-          <b>Catalog version</b>
-          {catalogVersion ?? 'Not published'}
-        </span>
-        <span>
-          <b>Idempotency key</b>
-          {idempotencyKey || 'Created when this request is reviewed'}
-        </span>
-      </div>
-      <pre>{json}</pre>
-      <pre>{curl}</pre>
-      <p>Secrets are redacted in this preview. The Control Plane Bearer remains in the BFF.</p>
-    </details>
-  );
-}
-
 function actualTimeline(value: unknown): Record<string, unknown>[] {
   const record = objectValue(value);
   if (!record) return [];
@@ -1781,7 +1728,6 @@ export function UnifiedProvisioningWizard({
   } = publishedServiceManagement(contract.isError ? undefined : contract.data?.document);
   const [managementMode, setManagementMode] = useState('');
   const [selectedManagementScopes, setSelectedManagementScopes] = useState<string[]>([]);
-  const [campaignRunId, setCampaignRunId] = useState('');
   const [productId, setProductId] = useState(initialProduct);
   const [category, setCategory] = useState<CatalogCategory>('All products');
   const [search, setSearch] = useState('');
@@ -1795,11 +1741,11 @@ export function UnifiedProvisioningWizard({
   const [startOnCreate, setStartOnCreate] = useState(true);
   const [accessMode, setAccessMode] = useState('domain');
   const [catalogValues, setCatalogValues] = useState<Record<string, unknown>>({});
-  const [presentation, setPresentation] = useState<PresentationMode>(presentationMode);
+  const presentation = presentationMode;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [idempotencyKey, setIdempotencyKey] = useState('');
+  const [, setIdempotencyKey] = useState('');
   const [tracking, setTracking] = useState<TrackingRecord | null>(() =>
     loadTracking(connectionId, existingInstanceId, replacementId),
   );
@@ -2336,10 +2282,8 @@ export function UnifiedProvisioningWizard({
     if (!installingOnExistingInstance && (!selectedPlan || !selectedImage || !selectedProfile))
       return null;
     if (installingOnExistingInstance && !existingInstallEligible) return null;
-    const campaign = isDevConnection && campaignRunId ? { testCampaignRunId: campaignRunId } : {};
     if (isKvm) {
       return {
-        ...campaign,
         name,
         planId,
         imageId: String(selectedImage?.image_id ?? ''),
@@ -2357,7 +2301,6 @@ export function UnifiedProvisioningWizard({
           configuration: { access_mode: selectedAccessMode || 'domain' },
         }
       : {
-          ...campaign,
           connectionId,
           application_id: productId,
           instance: {
@@ -2499,10 +2442,6 @@ export function UnifiedProvisioningWizard({
       (!installingOnExistingInstance && (!selectedImage || !selectedPlan || !selectedProfile))
     )
       return;
-    if (campaignRunId && !/^[0-9]{1,14}$/u.test(campaignRunId)) {
-      setError('El identificador de campaña debe contener de 1 a 14 dígitos.');
-      return;
-    }
     const payload = currentPayload();
     if (!payload) return;
     setBusy(true);
@@ -2672,13 +2611,6 @@ export function UnifiedProvisioningWizard({
     valueForPath(catalogValues, 'configuration.agent_bootstrap.model.auth_mode') ?? '',
   );
   const summaryValid = Boolean(validity.review);
-  const request = currentPayload();
-  const endpoint =
-    installingOnExistingInstance && existingInstanceId
-      ? `/api/v2/instances/${existingInstanceId}/applications`
-      : isKvm
-        ? '/api/v2/instances'
-        : '/api/v2/service-instances';
   const filteredProfileLabel = remoteText(selectedProfile, ['label', 'profile_id'], 'Not selected');
   const selectedImageName = remoteText(selectedImage, ['tag', 'image_id'], 'Not selected');
   const selectedPlanName = remoteText(selectedPlan, ['plan_id'], 'Not selected');
@@ -2692,7 +2624,7 @@ export function UnifiedProvisioningWizard({
       <PageFrame
         eyebrow="CLOUD PROVISIONING"
         title="Provisioning Studio"
-        description="Configure resources through the active IACP connection."
+        description="Configure resources through the active Conexión."
       >
         <LoginRequired />
       </PageFrame>
@@ -2766,21 +2698,13 @@ export function UnifiedProvisioningWizard({
 
   return (
     <PageFrame
-      eyebrow={
-        source === 'crm'
-          ? 'CRM SIMULATOR'
-          : source === 'marketplace'
-            ? 'CLOUD MARKETPLACE'
-            : 'CLOUD PROVISIONING'
-      }
+      eyebrow=""
       title={
         installingOnExistingInstance
           ? 'Instalar aplicación en VPS existente'
           : source === 'marketplace'
-            ? 'Marketplace en la nube'
-            : source === 'crm'
-              ? 'Provisioning Simulator'
-              : 'Despliega un recurso'
+            ? 'Catálogo'
+            : 'Crear VPS'
       }
       description={
         installingOnExistingInstance
@@ -2788,48 +2712,24 @@ export function UnifiedProvisioningWizard({
           : 'Elige un producto publicado por IACP y configura sus opciones disponibles.'
       }
     >
-      {source === 'crm' ? (
-        <div className="crm-experience-switch" role="group" aria-label="CRM Simulator presentation">
-          <span>
-            <strong>Shared provisioning engine</strong>
-            <small>Both views use the same live catalog, validation and request path.</small>
-          </span>
-          <div>
-            <button
-              type="button"
-              className={presentation === 'customer' ? 'selected' : ''}
-              onClick={() => setPresentation('customer')}
-            >
-              Customer Experience
-            </button>
-            <button
-              type="button"
-              className={presentation === 'technical' ? 'selected' : ''}
-              onClick={() => setPresentation('technical')}
-            >
-              Technical Integration
-            </button>
-          </div>
-        </div>
-      ) : null}
       <details
         className="portal-wizard-source"
-        open={source === 'crm' || connections.filter((item) => item.active).length > 1}
+        open={connections.filter((item) => item.active).length > 1}
       >
         <summary>{connection ? 'Conexión · ' + connection.name : 'Seleccionar conexión'}</summary>
         <div className="wizard-connection-strip">
           <label>
-            IACP connection
+            Conexión
             <select
               value={connectionId ?? ''}
               onChange={(event) => onConnectionChange(event.target.value)}
             >
-              <option value="">Select an active connection</option>
+              <option value="">Selecciona una conexión</option>
               {connections
                 .filter((item) => item.active)
                 .map((item) => (
                   <option value={item.id} key={item.id}>
-                    {item.name} · {item.kind === 'controlplane-v2' ? 'DEV' : 'PROD'}
+                    {item.name}
                   </option>
                 ))}
             </select>
@@ -2842,13 +2742,7 @@ export function UnifiedProvisioningWizard({
               ].join(' ')}
             >
               <span />
-              {connection.kind === 'controlplane-v2' ? 'DEV' : 'PROD'} · {connection.status} ·{' '}
-              {connection.mode}
-            </span>
-          ) : null}
-          {source === 'crm' && presentation === 'technical' ? (
-            <span className="technical-mode-label">
-              <TerminalSquare size={14} /> Technical Integration
+              {connectionReady ? 'Conectada' : 'Sin conexión activa'}
             </span>
           ) : null}
         </div>
@@ -2857,25 +2751,25 @@ export function UnifiedProvisioningWizard({
         <EvidenceState
           title={
             !isDevConnection
-              ? 'Mutation locked outside DEV'
-              : 'Connection is not ready for LIVE requests'
+              ? 'Esta conexión no admite cambios'
+              : 'La conexión todavía no está lista'
           }
           reason={
             !isDevConnection
-              ? 'Provisioning certification is restricted to the controlplane-v2 DEV connection. PROD requests remain disabled.'
+              ? 'Los cambios no están habilitados para esta conexión.'
               : !connection?.active || connection.mode !== 'LIVE'
-                ? 'Activate the DEV connection in Connectors after a successful validation.'
+                ? 'Activa la conexión en Conexiones después de validarla.'
                 : !connection.scopeConfirmed
-                  ? 'An Administrator must confirm the single remote scope in Connectors before provisioning.'
-                  : 'The DEV connection is not in a validated active state. Revalidate it in Connectors before provisioning.'
+                  ? 'Un administrador debe confirmar el alcance en Conexiones.'
+                  : 'Vuelve a validar la conexión en Conexiones.'
           }
           tone="warning"
         />
       ) : null}
       {!isAdmin ? (
         <EvidenceState
-          title="Administrator role required to deploy"
-          reason="Viewer and Operator identities can inspect the catalog but cannot submit a mutating request."
+          title="Necesitas permiso de administrador"
+          reason="Tu cuenta puede consultar el catálogo, pero no crear recursos."
         />
       ) : null}
       {catalogError ? (
@@ -3097,7 +2991,7 @@ export function UnifiedProvisioningWizard({
                 />
                 <span>
                   <strong>{remoteText(selectedProduct, ['display_name', 'application_id'])}</strong>
-                  <small>Plans shown here are published by the active IACP connection.</small>
+                  <small>Plans shown here are published by the active Conexión.</small>
                 </span>
               </div>
               <PlanSelector
@@ -3635,12 +3529,6 @@ export function UnifiedProvisioningWizard({
                 rootPasswordProvided={Boolean(rootPassword)}
                 sshKeyProvided={Boolean(sshKey.trim())}
               />
-              {source === 'crm' && presentation === 'customer' ? (
-                <div className="crm-customer-note">
-                  Customer Experience mode keeps the same validation and request path; it does not
-                  create CRM orders or billing data.
-                </div>
-              ) : null}
               {!isKvm && ownerAdministrationDefault && (
                 <EvidenceState
                   title="Administración desde el portal"
@@ -3743,31 +3631,6 @@ export function UnifiedProvisioningWizard({
                     Self-managed o continuar cuando IACP publique el alcance.
                   </p>
                 )}
-              {isAdmin && isDevConnection && (
-                <details>
-                  <summary>Campaña de certificación DEV</summary>
-                  <label>
-                    Identificador de campaña
-                    <input
-                      value={campaignRunId}
-                      onChange={(event) => setCampaignRunId(event.target.value.trim())}
-                      inputMode="numeric"
-                      maxLength={14}
-                    />
-                  </label>
-                  <p>
-                    Usa una campaña admitida desde Administración avanzada y el nombre reservado
-                    para este producto.
-                  </p>
-                </details>
-              )}
-              <RequestPreview
-                payload={request ? redactRequestPayload(request) : {}}
-                endpoint={endpoint}
-                method="POST"
-                idempotencyKey={idempotencyKey}
-                catalogVersion={applications.data?.catalogVersion}
-              />
               {error ? (
                 <p className="form-error" role="alert">
                   {error}
