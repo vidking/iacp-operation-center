@@ -384,6 +384,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/service-instances\/[^/]+\/environment\/[A-Za-z_][A-Za-z0-9_]{0,127}\/reveal$/,
     /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}\/environment\/[A-Za-z_][A-Za-z0-9_]{0,127}\/reveal$/,
     /^\/v1\/instances\/[^/]+\/root-password$/,
+    /^\/v1\/instances\/[^/]+\/hostname$/,
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/access-link\/[0-9a-f-]{36}$/i,
     /^\/v1\/service-instances\/[0-9a-f-]{36}\/releases$/i,
     /^\/v1\/guest-operations\/[^/]+$/,
@@ -406,6 +407,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/(?:service-instances|instances)\/[^/]+\/docker\/projects\/[a-z][a-z0-9-]{0,30}$/,
     /^\/v1\/instances\/[^/]+\/firewall(?:\/rules\/[0-9a-f]{12})?$/,
     /^\/v1\/instances\/[^/]+\/root-password$/,
+    /^\/v1\/instances\/[^/]+\/hostname$/,
   ],
   PATCH: [
     /^\/v1\/service-instances\/[^/]+\/environment$/,

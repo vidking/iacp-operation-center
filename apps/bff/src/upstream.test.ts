@@ -36,3 +36,13 @@ describe('allowlist de impacto para reinstalación', () => {
     );
   });
 });
+
+describe('nombre de host', () => {
+  it('permite leer y cambiar, sin abrir otros métodos', () => {
+    const path = '/v1/instances/00000000-0000-4000-8000-000000000001/hostname';
+    expect(isDocumentedIacpPath(path, 'GET')).toBe(true);
+    expect(isDocumentedIacpPath(path, 'PUT')).toBe(true);
+    expect(isDocumentedIacpPath(path, 'POST')).toBe(false);
+    expect(isDocumentedIacpPath(path + '/otro', 'GET')).toBe(false);
+  });
+});

@@ -351,6 +351,20 @@ steps.env = async (s) => {
   console.log(after.split('Entorno').slice(-1)[0].slice(0, 300));
 };
 
+/** Cambia el nombre de host desde Ajustes. */
+steps.hostname = async ({ page, main, open, shot, text, until }) => {
+  await open('Main Settings');
+  const change = main.getByRole('button', { name: 'Cambiar: Nombre de host' });
+  await change.click({ timeout: 60_000 });
+  await main.getByLabel('Nuevo nombre de host').fill(args[0]);
+  await main.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await until(text, (t) => t.includes(`actual es ${args[0]}.`) || /No se pudo/.test(t), 20, 3000);
+  await page.reload();
+  const done = await until(text, (t) => /actual es [a-z0-9]/.test(t), 20, 3000);
+  console.log(done.match(/Tu nombre de host actual es [^ ]+/)?.[0]);
+  await shot('hostname');
+};
+
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
 const s = await session();
 try {
