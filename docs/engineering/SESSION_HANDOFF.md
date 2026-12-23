@@ -1,5 +1,14 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC31-QA publicada (2026-12-22)
+
+- Commit `ca75946`, tag `2.0.0-rc31-qa-ca75946`.
+- Imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:e554b405499b89e9757186e13d9a816ad156163ab5e6e6402d407f897a328f93`.
+- `validate.sh` y `validate-persistence.sh` en verde: 66 BFF, 93 web, 13, 14 y 93 escenarios Chromium.
+- Laboratorio local `:5183` actualizado conservando SQLite y keyring. Rollback: digest RC30 en `docs/V2_DEPLOYMENT_ROLLBACK.md`.
+- Textos visibles reescritos en lenguaje de cliente; asistente en español; estado `ready` se muestra «Funcionando».
+- QA, no certificación comercial: LIVE solo cubre la consola (host y contenedor) en una KVM n8n `kvm-4` sobre una revisión anterior a los cambios de texto.
+
 ## RC31 · migración a hPanel y consola web · 22 de diciembre de 2026
 
 - Rama `feat/iacoc-hpanel-visual-rebuild`. Contrato DEV `387d3f2` sin cambios respecto a la línea base de IACoC.
