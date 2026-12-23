@@ -160,7 +160,7 @@ export function DockerPanel({
     );
   }
   const managedListed = runtimeProjects.some((entry) => entry.kind === 'managed');
-  const unlisted = !managedListed && !inventoryPending ? application : undefined;
+  const unlisted = managedListed ? undefined : application;
   const [showUnlisted, setShowUnlisted] = useState(false);
   const [expandedProject, setExpandedProject] = useState<string>();
   const [showCreate, setShowCreate] = useState(false);

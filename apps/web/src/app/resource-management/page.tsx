@@ -1288,26 +1288,6 @@ function ResourceWorkspace({
                   </select>
                 </label>
               )}
-            {section !== 'Overview' && !isService && serviceContext.selected && serviceItem && (
-              <div className="resource-service-context" aria-label="Servicio asociado">
-                <ProductLogo
-                  productId={remoteText(serviceItem, ['application_id'])}
-                  label={productTitle(serviceItem?.application_id)}
-                />
-                <span>
-                  <strong>{productTitle(serviceItem?.application_id)}</strong>
-                  <small>
-                    {statusLabel(serviceItem.normalized_status ?? serviceItem.status)} ·{' '}
-                    {serviceItem.management_mode === 'self_managed' ||
-                    policy?.mode === 'self_managed'
-                      ? 'Autoadministrada'
-                      : managed
-                        ? 'Administrada'
-                        : 'Modalidad sin confirmar'}
-                  </small>
-                </span>
-              </div>
-            )}
             {section === 'Overview' && (
               <>
                 {serviceItem?.application_id === 'openclaw' &&

@@ -19,6 +19,7 @@ import {
   rootPasswordRequest,
   snapshotInventory,
   snapshotOperation,
+  isPlatformSshKey,
   sshKeyInventory,
   type InstanceMaintenanceRoute,
 } from './instance-maintenance';
@@ -3045,6 +3046,19 @@ export async function requestInstanceMaintenance(
     if (route !== 'removeFirewallRule' || firewallInput?.action !== 'removeRule')
       throw new UpstreamResponseError(400, { detail: 'FIREWALL_REQUEST_INVALID' });
   }
+  if (route === 'removeSshKey') {
+    const current = sshKeyInventory.safeParse(
+      await fetchIacp(
+        config,
+        connection.endpoint,
+        '/v1/instances/' + encodeURIComponent(instanceId) + '/ssh-keys',
+        bearer,
+      ),
+    );
+    const target = current.data?.keys.find((key) => key.key_id === options.keyId);
+    if (!target || isPlatformSshKey(target.comment))
+      throw new UpstreamResponseError(409, { detail: 'INSTANCE_SSH_KEY_PROTECTED' });
+  }
   let body: unknown;
   try {
     ({ body } = await requestIacpJson(
@@ -3164,6 +3178,7 @@ export async function requestInstanceMaintenance(
       throw new UpstreamResponseError(502, { detail: 'INSTANCE_MAINTENANCE_INVALID_EVIDENCE' });
     return {
       ...parsed.data,
+      keys: parsed.data.keys.filter((key) => !isPlatformSshKey(key.comment)),
       capabilities: { add: supported('addSshKey'), remove: supported('removeSshKey') },
     };
   }

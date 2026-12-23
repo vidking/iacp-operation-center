@@ -301,6 +301,10 @@ export const sshKeyChange = z.discriminatedUnion('action', [
     .object({ action: z.literal('removeSshKey'), keyId: sshKeyId, confirm: z.literal(true) })
     .strict(),
 ]);
+/** Claves que la plataforma usa para instalar y mantener el VPS; el cliente no las ve ni las borra. */
+export const isPlatformSshKey = (comment: string) =>
+  ['iacp-installer', 'iacp-maintenance', 'iacp-console'].includes(comment);
+
 export const sshKeyInventory = z.object({
   instance_id: z.uuid(),
   user: z.literal('root'),

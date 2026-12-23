@@ -28,7 +28,15 @@ export function CopyValue({ value, label }: { value?: string; label: string }) {
 }
 
 export function IpAddressTable({ assigned, observed }: { assigned?: string; observed: string[] }) {
-  const addresses = [...new Set([assigned, ...observed].filter(Boolean) as string[])];
+  // Sin las redes internas de Docker ni la misma dirección repetida con máscara.
+  const internal = /^(127\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|fe80:|::1$)/i;
+  const addresses = [
+    ...new Set(
+      [assigned, ...observed.filter((address) => !internal.test(address))]
+        .filter(Boolean)
+        .map((address) => String(address).split('/')[0]!),
+    ),
+  ];
   return (
     <section className="hp-card" aria-label="Direcciones IP del VPS">
       <div className="hp-table-wrap">

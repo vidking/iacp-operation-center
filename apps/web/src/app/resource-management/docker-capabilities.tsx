@@ -106,7 +106,11 @@ export function DockerCatalogPanel({
         })}
       </div>
       {items.length > 0 && (
-        <p className="hp-catalog-note">Cada aplicación se instala en un servidor nuevo.</p>
+        <p className="hp-catalog-note">
+          {instanceId
+            ? 'La aplicación se instala en este servidor.'
+            : 'La aplicación se instala en un servidor nuevo.'}
+        </p>
       )}
     </section>
   );
