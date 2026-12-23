@@ -1066,7 +1066,7 @@ function ProjectWorkspace({
       {showHistory && observedFiles.length > 0 && (
         <details className="managed-project-environment">
           <summary>
-            Compose observado en el invitado
+            Compose en el servidor
             {revision === undefined ? '' : ' · revisión registrada ' + revision}
           </summary>
           <p>La copia actual oculta los secretos. El borrador se muestra por separado.</p>

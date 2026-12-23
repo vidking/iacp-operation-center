@@ -1066,7 +1066,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await projectsTable.getByRole('button', { name: 'Administrar', exact: true }).click();
   await expect(page.getByText('n8nio/n8n').last()).toBeVisible();
   await page.getByRole('button', { name: 'Historial' }).click();
-  await page.getByText(/Compose observado en el invitado/).click();
+  await page.getByText(/Compose en el servidor/).click();
   await page
     .locator('summary')
     .filter({ hasText: /^compose\.json$/ })
@@ -1076,7 +1076,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.screenshot({
     path: testInfo.outputPath('compose-observed-rebuild.png'),
   });
-  await page.getByText(/Compose observado en el invitado/).click();
+  await page.getByText(/Compose en el servidor/).click();
   await page.getByRole('tab', { name: 'Editor .yaml' }).click();
   await expect(page.getByLabel('Compose YAML')).toContainText('n8nio/n8n');
   await page.getByRole('button', { name: 'Introducir borrador' }).click();

@@ -3713,3 +3713,34 @@ html[data-theme='graphite'] .hp-access-bar a {
 .hp-inline-form [role='alert'] {
   flex-basis: 100%;
 }
+
+/* Historial de revisiones del proyecto */
+.portal-shell ul[aria-label='Revisiones'] {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 1px solid var(--hp-border);
+  border-radius: 12px;
+}
+
+.portal-shell ul[aria-label='Revisiones'] li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px 16px;
+}
+
+.portal-shell ul[aria-label='Revisiones'] li + li {
+  border-top: 1px solid var(--hp-border);
+}
+
+.portal-shell ul[aria-label='Revisiones'] li strong {
+  margin-right: auto;
+}
+
+.portal-shell .docker-project-history,
+.portal-shell details.managed-project-environment {
+  margin: 14px 24px 0;
+}

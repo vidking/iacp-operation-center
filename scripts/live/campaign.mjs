@@ -365,6 +365,57 @@ steps.hostname = async ({ page, main, open, shot, text, until }) => {
   await shot('hostname');
 };
 
+/** Estado del entorno y del historial de revisiones del proyecto. */
+steps.revisions = async (s) => {
+  const { page, main, shot, text } = s;
+  await manage(s);
+  await main.locator('summary', { hasText: 'Entorno' }).click();
+  await page.waitForTimeout(9000);
+  await shot('env-now');
+  await main.getByRole('button', { name: 'Historial', exact: true }).click();
+  await main.getByRole('button', { name: 'Ver historial de revisiones' }).click();
+  await page.waitForTimeout(9000);
+  await shot('revisions');
+  const view = await text();
+  console.log(view.slice(view.search(/Revisiones|Historial/), view.search(/Revisiones|Historial/) + 500));
+  console.log((await main.getByRole('button', { name: /revisión/i }).allInnerTexts()).join(' | '));
+};
+
+/** Restaura la revisión 1 como borrador, la valida y la implementa. */
+steps.restore = async (s) => {
+  const { page, main, shot, text } = s;
+  await manage(s);
+  await main.getByRole('button', { name: 'Historial', exact: true }).click();
+  await main.getByRole('button', { name: 'Ver historial de revisiones' }).click();
+  await main.getByRole('button', { name: 'Comparar revisión 1' }).click({ timeout: 60_000 });
+  await main.getByRole('region', { name: 'Comparación de revisiones' }).waitFor();
+  await shot('compare');
+  await main.getByRole('button', { name: 'Restaurar revisión 1' }).click();
+  await main.getByRole('button', { name: 'Validar Compose', exact: true }).first().click();
+  await page.waitForTimeout(9000);
+  await main.getByRole('button', { name: 'Implementar', exact: true }).first().click();
+  await page.waitForTimeout(20_000);
+  await shot('restored');
+  console.log((await text()).match(/(Completada|Falló|Revisión [0-9] cargada)[^·]*/g)?.join(' / '));
+};
+
+/** Elimina el proyecto qaweb y comprueba la lista resultante. */
+steps.projectRemove = async (s) => {
+  const { page, main, shot, text, until } = s;
+  await manage(s);
+  await main.getByRole('button', { name: /Eliminar/ }).first().click();
+  await page.waitForTimeout(1500);
+  const confirm = page.getByRole('dialog').getByRole('button', { name: /Eliminar/ });
+  if (await confirm.count()) await confirm.first().click();
+  await page.waitForTimeout(25_000);
+  await s.open('Docker Manager');
+  await until(text, (t) => /iacp-edge|Todavía no tienes/.test(t), 20, 3000);
+  await page.waitForTimeout(5000);
+  await shot('project-removed');
+  const view = await text();
+  console.log('qaweb:', /qaweb/.test(view), '· Instalar Docker:', /Instalar Docker/.test(view));
+};
+
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
 const s = await session();
 try {
