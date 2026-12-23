@@ -1,5 +1,9 @@
 # Changelog V2
 
+## 2.0.0-rc42-qa (2026-12-23)
+
+- El Administrador de Docker vuelve a estar disponible en un VPS sin aplicación, como en hPanel: la respuesta del BFF omitía la modalidad y la interfaz lo daba por no disponible.
+
 ## 2.0.0-rc41-qa (2026-12-23)
 
 - Los contenedores de proyectos propios se muestran sin el prefijo interno (`qaweb-web-1`).

@@ -2303,7 +2303,8 @@ export async function serviceManagementRequest(
     throw new UpstreamResponseError(502, { detail: 'MANAGEMENT_RESOURCE_MISMATCH' });
   if (route === 'management') {
     return {
-      ...(listing ?? management),
+      // Un VPS sin aplicación lo administra su propietario: IACP no publica modalidad.
+      ...(listing ? { ...listing, mode: 'managed' } : management),
       ...(management
         ? {
             actions: availableApplicationActions(management),

@@ -1254,10 +1254,10 @@ it('autoriza comandos fijos, preserva idempotencia y oculta evidencia tras revoc
     };
     expect((await app.inject(bareInstall)).statusCode).toBe(409);
     bareDocker = true;
+    // La interfaz solo ofrece Docker con modalidad administrada y disponibilidad.
     expect(
-      (await app.inject({ url: bareRoot + 'management' + query, headers: admin })).json().item
-        .capabilities.docker,
-    ).toBe(true);
+      (await app.inject({ url: bareRoot + 'management' + query, headers: admin })).json().item,
+    ).toMatchObject({ mode: 'managed', available: true, capabilities: { docker: true } });
     expect((await app.inject({ ...bareInstall, headers: operator })).statusCode).toBe(403);
     expect(
       (await app.inject({ ...bareInstall, headers: { ...admin, 'x-csrf-token': 'bad' } }))
