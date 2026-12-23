@@ -1955,10 +1955,12 @@ function ResourceWorkspace({
                 )}
               </>
             )}
-            {section === 'Docker Catalog' && <DockerCatalogPanel
+            {section === 'Docker Catalog' && (
+              <DockerCatalogPanel
                 connectionId={apiConnection}
                 instanceId={instanceId || undefined}
-              />}
+              />
+            )}
             {section === 'Main Settings' && (
               <>
                 {maintenanceConnectionAvailable &&
