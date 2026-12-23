@@ -168,6 +168,18 @@ describe('acciones principales del VPS', () => {
     expect(remove.mock.calls[0]?.[4]).toMatch(/^[0-9a-f-]{36}$/u);
   });
 
+  it('deja de consultar la energía del VPS al aceptarse la eliminación', async () => {
+    vi.spyOn(apiClient, 'deleteInstance').mockResolvedValue({
+      status: 202,
+      result: { operation_id: 'operation-123' },
+    });
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar VPS' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'qa-vps' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
+    await waitFor(() => expect(vi.mocked(useInstancePower).mock.lastCall?.[2]).toBe(false));
+  });
+
   it('mantiene las acciones visibles, pero bloqueadas para una identidad sin permiso', () => {
     show({ csrf: undefined });
     expect(screen.getByRole('button', { name: 'Encender' })).toBeDisabled();

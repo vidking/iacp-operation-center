@@ -48,7 +48,14 @@ export function InstancePowerActions({
 }) {
   const queryClient = useQueryClient();
   const instance = useInstance(connectionId, instanceId, connectionAllowed, true);
-  const power = useInstancePower(connectionId, instanceId, connectionAllowed);
+  // Un VPS en eliminación ya no tiene estado de energía: consultarlo devolvería 403.
+  const [deletionRequested, setDeletionRequested] = useState(false);
+  const removed =
+    deletionRequested ||
+    ['deleting', 'deleted'].includes(
+      String(instance.data?.item.status ?? instanceStatus ?? '').toLowerCase(),
+    );
+  const power = useInstancePower(connectionId, instanceId, connectionAllowed && !removed);
   const contract = useOpenApiDocument(connectionId, connectionAllowed);
   const related = useServiceInstancesForInstance(connectionId, instanceId, connectionAllowed);
   const [operationId, setOperationId] = useState<string | null>(null);
@@ -112,6 +119,7 @@ export function InstancePowerActions({
     if (!settled) return;
     setPendingAction('');
     setUncertain(false);
+    if (operationStatus === 'failed') setDeletionRequested(false);
     setNotice(
       operationStatus === 'failed'
         ? 'IACP informó que la operación no se completó. Revisa el detalle y el estado actual del VPS.'
@@ -252,12 +260,13 @@ export function InstancePowerActions({
       const id = findRemoteIdentifier(response.result, ['operation_id', 'job_id']);
       setOperationId(id);
       setUncertain(!id);
+      setDeletionRequested(true);
       setDeleteOpen(false);
       setConfirmName('');
       if (!id) setPendingAction('');
+      await queryClient.cancelQueries({ queryKey: ['instance-power', connectionId, instanceId] });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['instance', connectionId, instanceId] }),
-        queryClient.invalidateQueries({ queryKey: ['instance-power', connectionId, instanceId] }),
         queryClient.invalidateQueries({ queryKey: ['instances', connectionId] }),
         queryClient.invalidateQueries({ queryKey: ['operations', connectionId] }),
         queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] }),

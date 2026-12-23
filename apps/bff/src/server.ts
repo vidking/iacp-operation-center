@@ -346,7 +346,72 @@ async function requireAdministrator(
       'La acción requiere Administrador del tenant.',
       request,
     );
+    return;
   }
+  // Rutas que identifican la conexión y no pasan por requireConnectionAccess.
+  const { id } = (request.params ?? {}) as { id?: unknown };
+  const target = request.url.startsWith('/api/v2/connections/')
+    ? id
+    : (request.query as { connectionId?: unknown } | undefined)?.connectionId;
+  if (
+    typeof target === 'string' &&
+    getConnection(database, target) &&
+    !hasConnectionAccess(database, request.sessionUser, target)
+  ) {
+    await error(
+      reply,
+      403,
+      'CONNECTION_ACCESS_DENIED',
+      'La conexión pertenece a otro tenant.',
+      request,
+    );
+  }
+}
+
+const TENANT_BOUNDARY_MESSAGE = 'La identidad o la conexión pertenece a otro tenant.';
+
+function grantsAreOwn(
+  database: Database,
+  admin: NonNullable<AppRequest['sessionUser']>,
+  grants: Array<{ connectionId: string }>,
+): boolean {
+  return grants.every(
+    (grant) =>
+      !getConnection(database, grant.connectionId) ||
+      hasConnectionAccess(database, admin, grant.connectionId),
+  );
+}
+
+function tenantIsOccupied(database: Database, tenant: string): boolean {
+  return Boolean(
+    database
+      .prepare(
+        "SELECT 1 FROM users WHERE role = 'Administrador' AND tenant = ? UNION SELECT 1 FROM connections WHERE owner_tenant = ?",
+      )
+      .get(tenant, tenant),
+  );
+}
+
+/**
+ * Un Administrador gestiona identidades de su tenant y clientes sin permisos fuera de sus
+ * conexiones. Nunca otro Administrador de un tenant distinto: cambiar su contraseña daría
+ * acceso a las conexiones de ese tenant.
+ */
+function canManageUser(
+  database: Database,
+  admin: NonNullable<AppRequest['sessionUser']>,
+  targetId: string,
+): boolean {
+  if (targetId === admin.id) return true;
+  const target = getUser(database, targetId);
+  if (!target) return true; // La ruta responde «no encontrado».
+  if (target.role === 'Administrador') return target.tenant === admin.tenant;
+  const grants = database
+    .prepare('SELECT connection_id FROM connection_grants WHERE user_id = ?')
+    .all(targetId) as Array<{ connection_id: string }>;
+  if (grants.some((grant) => !hasConnectionAccess(database, admin, grant.connection_id)))
+    return false;
+  return grants.length > 0 || target.tenant === admin.tenant;
 }
 
 async function requireConnectionAccess(
@@ -1037,7 +1102,11 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     const appRequest = request as AppRequest;
     await requireAdministrator(appRequest, reply, database);
     if (reply.sent) return;
-    return reply.send(listUsers(database));
+    return reply.send(
+      listUsers(database).filter((user) =>
+        canManageUser(database, appRequest.sessionUser!, user.id),
+      ),
+    );
   });
 
   app.post('/api/v2/users', async (request, reply) => {
@@ -1057,6 +1126,14 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     if (!parsed.success) {
       return error(reply, 400, 'INVALID_REQUEST', 'La identidad no cumple el contrato.', request);
     }
+    const admin = appRequest.sessionUser!;
+    if (
+      (parsed.data.role === 'Administrador' &&
+        parsed.data.tenant !== admin.tenant &&
+        tenantIsOccupied(database, parsed.data.tenant)) ||
+      !grantsAreOwn(database, admin, [...parsed.data.grants, ...parsed.data.resourceGrants])
+    )
+      return error(reply, 403, 'TENANT_BOUNDARY', TENANT_BOUNDARY_MESSAGE, request);
     try {
       const id = await createUser(
         database,
@@ -1105,6 +1182,22 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         request,
       );
     }
+    const admin = appRequest.sessionUser!;
+    const targetId = String((request.params as { id: string }).id);
+    const target = getUser(database, targetId);
+    if (
+      !canManageUser(database, admin, targetId) ||
+      // Nadie mueve a un Administrador (tampoco a sí mismo) fuera del tenant propio.
+      (target &&
+        (parsed.data.role ?? target.role) === 'Administrador' &&
+        (parsed.data.tenant ?? target.tenant) !== admin.tenant) ||
+      (targetId === admin.id && (parsed.data.tenant ?? admin.tenant) !== admin.tenant) ||
+      !grantsAreOwn(database, admin, [
+        ...(parsed.data.grants ?? []),
+        ...(parsed.data.resourceGrants ?? []),
+      ])
+    )
+      return error(reply, 403, 'TENANT_BOUNDARY', TENANT_BOUNDARY_MESSAGE, request);
     try {
       const user = await updateUser(
         database,
@@ -1124,9 +1217,10 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     const appRequest = request as AppRequest;
     await requireAdministrator(appRequest, reply, database);
     if (reply.sent) return;
-    return reply.send(
-      listResourceAssignments(database, String((request.params as { id: string }).id)),
-    );
+    const targetId = String((request.params as { id: string }).id);
+    if (!canManageUser(database, appRequest.sessionUser!, targetId))
+      return error(reply, 403, 'TENANT_BOUNDARY', TENANT_BOUNDARY_MESSAGE, request);
+    return reply.send(listResourceAssignments(database, targetId));
   });
 
   app.put('/api/v2/users/:id/resources', async (request, reply) => {
@@ -1158,6 +1252,15 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
         item.instanceId.length > 0 &&
         (item.canRead || item.canOperate),
     );
+    if (
+      !canManageUser(
+        database,
+        appRequest.sessionUser!,
+        String((request.params as { id: string }).id),
+      ) ||
+      !grantsAreOwn(database, appRequest.sessionUser!, parsed)
+    )
+      return error(reply, 403, 'TENANT_BOUNDARY', TENANT_BOUNDARY_MESSAGE, request);
     if (!valid)
       return error(
         reply,
@@ -1230,7 +1333,12 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     }
     try {
       validateEndpoint(config, parsed.data.endpoint);
-      const connection = createConnection(database, config.keyringFile, parsed.data);
+      const connection = createConnection(
+        database,
+        config.keyringFile,
+        parsed.data,
+        appRequest.sessionUser?.tenant,
+      );
       const validation = await validateConnection(database, config, connection.id);
       if (!validation.ok) {
         return error(reply, 422, validation.code, validation.error, request);
@@ -3776,7 +3884,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
 
   app.get('/api/v2/test-campaigns', async (request, reply) => {
     const appRequest = request as AppRequest;
-    await requireSession(appRequest, reply, database);
+    await requireAdministrator(appRequest, reply, database);
     if (reply.sent) return;
     const connectionId = connectionIdFromQuery(request);
     if (!connectionId)
@@ -3798,7 +3906,7 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
 
   app.get('/api/v2/test-campaigns/:runId', async (request, reply) => {
     const appRequest = request as AppRequest;
-    await requireSession(appRequest, reply, database);
+    await requireAdministrator(appRequest, reply, database);
     if (reply.sent) return;
     const connectionId = connectionIdFromQuery(request);
     if (!connectionId)

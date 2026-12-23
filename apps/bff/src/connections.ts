@@ -67,6 +67,23 @@ function mapConnection(row: ConnectionRow): Connection {
   };
 }
 
+/**
+ * Un Administrador no usa permisos explícitos por conexión, así que su frontera es el tenant.
+ * Una conexión sin propietario solo es utilizable mientras exista un único tenant administrador.
+ */
+function administratorOwns(database: Database, userId: string, connectionId: string): boolean {
+  return Boolean(
+    database
+      .prepare(
+        `SELECT 1 FROM connections c WHERE c.id = ? AND (
+          c.owner_tenant = (SELECT tenant FROM users WHERE id = ?)
+          OR (c.owner_tenant IS NULL
+            AND (SELECT COUNT(DISTINCT tenant) FROM users WHERE role = 'Administrador') <= 1))`,
+      )
+      .get(connectionId, userId),
+  );
+}
+
 export function listConnections(
   database: Database,
   subject?: ConnectionAccessSubject,
@@ -80,7 +97,11 @@ export function listConnections(
     : database
         .prepare('SELECT * FROM connections ORDER BY name')
         .all()) as unknown as ConnectionRow[];
-  return rows.map(mapConnection);
+  const visible =
+    subject?.role === 'Administrador'
+      ? rows.filter((row) => administratorOwns(database, subject.id, row.id))
+      : rows;
+  return visible.map(mapConnection);
 }
 
 export function hasConnectionAccess(
@@ -89,7 +110,8 @@ export function hasConnectionAccess(
   connectionId: string,
   operation = false,
 ): boolean {
-  if (subject.role === 'Administrador') return Boolean(getConnection(database, connectionId));
+  if (subject.role === 'Administrador')
+    return administratorOwns(database, subject.id, connectionId);
   const row = database
     .prepare(
       'SELECT can_read, can_operate FROM connection_grants WHERE connection_id = ? AND user_id = ?',
@@ -109,6 +131,7 @@ export function createConnection(
   database: Database,
   keyringFile: string,
   input: ConnectionCreateRequest,
+  ownerTenant: string | null = null,
 ): Connection {
   const id = randomUUID();
   const endpoint = new URL(input.endpoint).origin;
@@ -136,6 +159,7 @@ export function createConnection(
     );
   const connection = getConnection(database, id);
   if (!connection) throw new Error('La conexión no pudo persistirse.');
+  database.prepare('UPDATE connections SET owner_tenant = ? WHERE id = ?').run(ownerTenant, id);
   return connection;
 }
 

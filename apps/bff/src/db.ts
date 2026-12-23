@@ -46,6 +46,13 @@ export function openDatabase(filename: string): Database {
       database.exec(`ALTER TABLE connections ADD COLUMN ${column} TEXT`);
     }
   }
+  if (!existing.has('owner_tenant')) {
+    // Las conexiones anteriores a la frontera de tenant pasan al del primer Administrador.
+    database.exec('ALTER TABLE connections ADD COLUMN owner_tenant TEXT');
+    database.exec(
+      "UPDATE connections SET owner_tenant = (SELECT tenant FROM users WHERE role = 'Administrador' ORDER BY created_at, id LIMIT 1)",
+    );
+  }
   const settingsColumns = database.prepare('PRAGMA table_info(user_settings)').all() as Array<{
     name: string;
   }>;
