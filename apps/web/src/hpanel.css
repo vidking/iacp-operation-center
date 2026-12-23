@@ -3631,3 +3631,32 @@ html[data-theme='graphite'] .hp-access-bar a {
   flex: 0 0 auto;
   width: auto;
 }
+
+.hp-domain-search {
+  width: 100%;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 640px) {
+  .hp-domain-table,
+  .hp-domain-table tbody,
+  .hp-domain-table tr,
+  .hp-domain-table td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .hp-domain-table thead {
+    display: none;
+  }
+
+  .hp-domain-table td {
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .hp-domain-table tr {
+    border-bottom: 1px solid var(--border);
+  }
+}

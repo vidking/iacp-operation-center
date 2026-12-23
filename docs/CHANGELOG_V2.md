@@ -3,6 +3,7 @@
 ## 2.0.0-rc43-qa (2026-12-23)
 
 - «Reinstalar SO» es una tarjeta aparte bajo el selector de sistema operativo, como en hPanel.
+- Dominios se lista en una tabla con buscador, como en hPanel.
 - Docker en un VPS apagado u ocupado explica el motivo publicado por IACP en lugar de un mensaje genérico.
 - Pruebas: cobertura contractual de todas las operaciones ofrecidas y aislamiento entre clientes de una misma conexión.
 
