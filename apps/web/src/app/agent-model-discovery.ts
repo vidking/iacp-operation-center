@@ -81,7 +81,7 @@ export function useAgentModelDiscovery({
             ? 'El proveedor limitó las consultas. Intenta más tarde.'
             : code === 'PROVIDER_UNAVAILABLE'
               ? 'El proveedor no respondió. Verifica el servicio o vuelve a intentar más tarde.'
-              : 'IACP no pudo consultar los modelos. Revisa el proveedor o vuelve a intentar.';
+              : 'No se pudieron consultar los modelos. Revisa el proveedor o vuelve a intentar.';
       setResult({ scope, error });
     } finally {
       if (controller.current === active) setPending(undefined);

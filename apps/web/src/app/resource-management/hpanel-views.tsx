@@ -4,7 +4,7 @@ import { formatRemoteDate, statusLabel } from '../format';
 
 export function CopyValue({ value, label }: { value?: string; label: string }) {
   const [copied, setCopied] = useState(false);
-  if (!value) return <span className="hp-muted">Sin evidencia</span>;
+  if (!value) return <span className="hp-muted">Sin datos</span>;
   return (
     <>
       <span>{value}</span>
@@ -74,7 +74,7 @@ export function VpsSettingsList({ hostname }: { hostname?: string }) {
             </span>
             <span className="hp-row-text">
               <strong>
-                {title} <span className="hp-pill">Pendiente en IACP</span>
+                {title} <span className="hp-pill">Pendiente</span>
               </strong>
               <small>
                 {text}
@@ -110,7 +110,7 @@ export function IpAddressTable({
               <th scope="col">Tipo</th>
               <th scope="col">Dirección IP</th>
               <th scope="col">Origen</th>
-              <th scope="col">Nombre publicado</th>
+              <th scope="col">Nombre</th>
             </tr>
           </thead>
           <tbody>
@@ -120,13 +120,13 @@ export function IpAddressTable({
                 <td>
                   <CopyValue value={address} label={`la dirección ${address}`} />
                 </td>
-                <td>{observed.includes(address) ? 'Observada por IACP' : 'Asignada por IACP'}</td>
-                <td>{hostname ?? 'Sin evidencia'}</td>
+                <td>{observed.includes(address) ? 'Detectada' : 'Asignada'}</td>
+                <td>{hostname ?? 'Sin datos'}</td>
               </tr>
             ))}
             {!addresses.length && (
               <tr>
-                <td colSpan={4}>IACP no publica direcciones para este VPS.</td>
+                <td colSpan={4}>Sin direcciones para este VPS.</td>
               </tr>
             )}
           </tbody>
@@ -188,7 +188,7 @@ export function LatestActions({
             ))}
             {!sorted.length && (
               <tr>
-                <td colSpan={4}>IACP no publica acciones para este recurso.</td>
+                <td colSpan={4}>No hay acciones para este recurso.</td>
               </tr>
             )}
           </tbody>

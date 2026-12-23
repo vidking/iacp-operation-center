@@ -34,22 +34,22 @@ export function ApplicationReplacementProgress({
       {operation.isError ? (
         <p role="alert">
           {operation.error instanceof ApiError && operation.error.status === 429
-            ? 'IACP limitó las consultas. Espera y actualiza el seguimiento.'
+            ? 'Demasiadas consultas. Espera y actualiza.'
             : 'No se pudo confirmar la eliminación. Consulta el estado antes de intentar otra acción.'}
         </p>
       ) : (
         <p role="status">
           {failed
-            ? 'IACP informó que la retirada falló.'
+            ? 'No se pudo retirar la aplicación.'
             : success
-              ? 'IACP confirmó la retirada conservando el VPS.'
-              : 'Esperando el resultado publicado de la retirada.'}
+              ? 'Aplicación retirada; el VPS se conserva.'
+              : 'Esperando el resultado…'}
         </p>
       )}
       {failed && (
         <p>
           {item?.error === 'SERVICE_DNS_WITHDRAW_PENDING'
-            ? 'La retirada DNS continúa en cuarentena. Espera la reconciliación de IACP antes de repetir.'
+            ? 'La retirada del DNS sigue en curso. Espera antes de repetir.'
             : 'Revisa el resultado de la retirada antes de repetir.'}
         </p>
       )}
@@ -70,7 +70,7 @@ export function ApplicationReplacementProgress({
                 ? 'Conservada: ' + verification.address
                 : verification?.addressMatches === false
                   ? 'Cambió respecto a la inicial'
-                  : 'Sin comparación publicada'}
+                  : 'Sin comparación disponible'}
             </p>
           </div>
           <div>

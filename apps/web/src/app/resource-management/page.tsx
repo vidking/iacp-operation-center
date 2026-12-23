@@ -678,7 +678,7 @@ function ResourceWorkspace({
         void queryClient.invalidateQueries({
           queryKey: ['service-detail', connectionId, managementResourceId],
         });
-        setNotice('IACP confirmó el traspaso a administración del propietario.');
+        setNotice('Ahora administras este servicio.');
         return true;
       }
       if (typeof item.guest_operation_id === 'string') {
@@ -716,17 +716,14 @@ function ResourceWorkspace({
       }
       if (command.startsWith('validate')) {
         if (command === 'validateProject') setComposeValidation({ ...item, project: body.name });
-        else
-          setNotice(
-            item.valid ? 'Validación aceptada por IACP.' : 'IACP no confirmó la validación.',
-          );
+        else setNotice(item.valid ? 'Validación aceptada.' : 'No se confirmó la validación.');
         return item.valid === true;
       }
       const inspection =
         (command === 'application' && ['logs', 'status'].includes(String(body.action))) ||
         (command === 'docker' &&
           ['logs', 'inventory', 'compose', 'inspect'].includes(String(body.action)));
-      if (!inspection) setNotice('Solicitud aceptada por IACP.');
+      if (!inspection) setNotice('Solicitud aceptada.');
       return true;
     } catch (cause) {
       if (cause instanceof ApiError && cause.status < 500) intent.current = undefined;
@@ -893,12 +890,12 @@ function ResourceWorkspace({
             !connection
               ? 'Selecciona una conexión activa desde el inventario.'
               : resourceError instanceof ApiError && resourceError.status === 404
-                ? 'El recurso solicitado ya no figura en el inventario activo de IACP.'
+                ? 'El recurso ya no existe.'
                 : resourceError instanceof ApiError && [401, 403].includes(resourceError.status)
                   ? 'La conexión no tiene permiso para consultar este recurso.'
                   : resourceError
                     ? 'No se pudo consultar el recurso. Vuelve al inventario y actualiza la conexión.'
-                    : 'Cargando el recurso desde IACP.'
+                    : 'Cargando…'
           }
         />
       ) : (
@@ -1052,14 +1049,12 @@ function ResourceWorkspace({
               ) : (
                 <p role="status">Resolviendo el VPS de este servicio…</p>
               ))}
-            {!isService && relatedServices.isPending && (
-              <p role="status">Resolviendo las aplicaciones asociadas publicadas por IACP…</p>
-            )}
+            {!isService && relatedServices.isPending && <p role="status">Buscando aplicaciones…</p>}
             {!isService && relatedServices.isError && (
               <EvidenceState
                 title="No se pudo comprobar la relación de aplicaciones"
                 tone="warning"
-                reason="IACP no devolvió el inventario paginado de servicios. Las aplicaciones no se asociarán por nombre, IP ni dominio."
+                reason="No se pudo cargar la lista de aplicaciones."
               />
             )}
             {management.isError &&
@@ -1068,14 +1063,14 @@ function ResourceWorkspace({
                 <EvidenceState
                   title="Consultas temporalmente limitadas"
                   tone="warning"
-                  reason="IACP devolvió HTTP 429. Las acciones de administración esperan una nueva comprobación autorizada."
+                  reason="Demasiadas solicitudes. Espera un momento."
                 />
               )}
             {!isService && serviceContext.selectionInvalid && (
               <EvidenceState
                 title="La selección de servicio ya no está asociada"
                 tone="warning"
-                reason="Actualiza el inventario o elige uno de los servicios que IACP relaciona con esta instancia."
+                reason="Actualiza o elige otro servicio de este VPS."
               />
             )}
             {!isService &&
@@ -1097,7 +1092,7 @@ function ResourceWorkspace({
                     }
                   >
                     <option value="" disabled>
-                      Selecciona un servicio publicado
+                      Selecciona un servicio
                     </option>
                     {serviceContext.services.map((item) => (
                       <option key={String(item.service_id)} value={String(item.service_id)}>
@@ -1371,12 +1366,12 @@ function ResourceWorkspace({
                     <dl>
                       <div>
                         <dt>Plan actual</dt>
-                        <dd>{planLabel || 'Sin evidencia'}</dd>
+                        <dd>{planLabel || 'Sin datos'}</dd>
                       </div>
                       <div>
                         <dt>Sistema operativo</dt>
                         <dd>
-                          {imageLabel || 'Sin evidencia'}
+                          {imageLabel || 'Sin datos'}
                           <Link
                             to="/app/resources/$kind/$resourceId"
                             params={{ kind, resourceId: id }}
@@ -1429,8 +1424,8 @@ function ResourceWorkspace({
                         values={[
                           ['Ambiente', instanceItem?.environment],
                           ['Usuario SSH', username],
-                          ['IP asignada por IACP', assignedAddress],
-                          ['IP observada por IACP', observedAddresses.join(', ') || undefined],
+                          ['IP asignada', assignedAddress],
+                          ['IP detectada', observedAddresses.join(', ') || undefined],
                           ['Sistema operativo', imageLabel],
                           ['Plan', planLabel || undefined],
                           [
@@ -1525,11 +1520,9 @@ function ResourceWorkspace({
                     </span>
                     <ChevronDown size={18} aria-hidden="true" />
                   </summary>
-                  <p>
-                    Consulta las guías y el contrato de los servicios que administra este portal.
-                  </p>
+                  <p>Consulta las guías de tus servicios.</p>
                   <a href="https://dev-iac.cyberfuel.com/docs" target="_blank" rel="noreferrer">
-                    Documentación de IACP
+                    Documentación
                   </a>
                 </details>
               </>
@@ -1585,11 +1578,11 @@ function ResourceWorkspace({
                           })}
                       </ul>
                     ) : relatedServices.isPending && !isService ? (
-                      <p role="status">Consultando aplicaciones asociadas en IACP…</p>
+                      <p role="status">Buscando aplicaciones…</p>
                     ) : relatedServices.isError && !isService ? (
                       <p role="alert">No se pudo verificar qué aplicaciones están instaladas.</p>
                     ) : (
-                      <p>IACP no publica aplicaciones instaladas en este VPS.</p>
+                      <p>No tienes aplicaciones instaladas en este VPS.</p>
                     )}
                   </section>
 
@@ -1603,7 +1596,7 @@ function ResourceWorkspace({
                       values={[
                         ['Distribución', publishedImage?.distribution],
                         ['Versión', publishedImage?.version],
-                        ['Imagen publicada', publishedImage?.display_name],
+                        ['Imagen', publishedImage?.display_name],
                         [
                           'Estado del VPS',
                           statusLabel(instanceItem?.normalized_status ?? instanceItem?.status),
@@ -1637,17 +1630,13 @@ function ResourceWorkspace({
                           onSelect={setPickedImage}
                         />
                         {maintenanceConnectionAvailable && maintenance.isPending ? (
-                          <p role="status">Verificando compatibilidad y permisos con IACP…</p>
+                          <p role="status">Comprobando compatibilidad y permisos…</p>
                         ) : maintenance.isError ? (
-                          <p role="alert">
-                            No se pudo verificar si IACP permite reinstalar este VPS.
-                          </p>
+                          <p role="alert">No se pudo comprobar si puedes reinstalar este VPS.</p>
                         ) : !maintenanceConnectionAvailable ? (
-                          <p>La reinstalación requiere una conexión IACP DEV validada.</p>
+                          <p>La reinstalación necesita una conexión validada.</p>
                         ) : maintenanceCapabilities?.reinstall !== true ? (
-                          <p>
-                            IACP no publica una operación compatible de reinstalación para este VPS.
-                          </p>
+                          <p>La reinstalación no está disponible para este VPS.</p>
                         ) : isService ? (
                           <p>
                             La reinstalación se administra desde el contexto del VPS. La operación
@@ -1678,20 +1667,15 @@ function ResourceWorkspace({
                     applications={
                       <article className="portal-server-card os-operation-card">
                         <div>
-                          <span className="eyebrow">CATÁLOGO IACP</span>
+                          <span className="eyebrow">CATÁLOGO</span>
                           <h3>Instalar o cambiar aplicación</h3>
-                          <p>
-                            IACP puede instalar aplicaciones sobre una KVM existente sin crear otra
-                            instancia. La compatibilidad y los permisos se validan al enviar la
-                            solicitud.
-                          </p>
+                          <p>Puedes instalar aplicaciones en este VPS sin crear otro.</p>
                         </div>
                         {isService || relatedApplications.length > 0 ? (
                           <>
                             <p role="status">
-                              IACP admite una aplicación de catálogo activa por VPS. Retira primero
-                              la aplicación mediante el flujo de eliminación que conserva el VPS y
-                              su IP.
+                              Cada VPS admite una aplicación del catálogo. Retira la actual para
+                              instalar otra.
                             </p>
                             {serviceId && serviceItem ? (
                               <Link
@@ -1722,12 +1706,10 @@ function ResourceWorkspace({
                           <p role="status">Verificando aplicaciones asociadas…</p>
                         )}
                         {installationContract.isPending && (
-                          <p role="status">Consultando contrato de instalación…</p>
+                          <p role="status">Comprobando disponibilidad…</p>
                         )}
                         {!installationContract.isPending && !installPublished && (
-                          <p role="status">
-                            La conexión no confirmó un contrato de instalación compatible.
-                          </p>
+                          <p role="status">La instalación no está disponible en esta conexión.</p>
                         )}
                         <label className="schema-field">
                           Buscar aplicación
@@ -1739,7 +1721,7 @@ function ResourceWorkspace({
                           />
                         </label>
                         {applications.isPending ? (
-                          <p role="status">Consultando catálogo de IACP…</p>
+                          <p role="status">Consultando el catálogo…</p>
                         ) : applications.isError ? (
                           <p role="alert">No se pudo consultar el catálogo de aplicaciones.</p>
                         ) : (
@@ -1796,7 +1778,7 @@ function ResourceWorkspace({
                                               ? 'Abre el contexto del VPS para instalar o sustituir'
                                               : relatedApplications.length > 0
                                                 ? 'La sustitución requiere autorización e impacto confirmado'
-                                                : 'IACP no confirmó el aprovisionamiento del VPS';
+                                                : 'El VPS todavía no está listo';
                                 return (
                                   <li key={product}>
                                     <ProductLogo productId={product} label={label} />
@@ -1807,7 +1789,7 @@ function ResourceWorkspace({
                                           ? compatibleImage
                                             ? 'Publicado en el catálogo'
                                             : 'Compatibilidad con la imagen sin confirmar'
-                                          : 'No disponible en IACP'}
+                                          : 'No disponible'}
                                       </small>
                                     </span>
                                     {eligible ? (
@@ -1961,10 +1943,10 @@ function ResourceWorkspace({
                     />
                   )}
                 {maintenanceConnectionAvailable && maintenance.isPending && (
-                  <p role="status">Verificando el contrato de acceso con IACP…</p>
+                  <p role="status">Comprobando el acceso…</p>
                 )}
                 {!maintenance.isPending && maintenanceCapabilities?.rootPassword !== true && (
-                  <Availability reason="IACP no publica el cambio de contraseña root para este VPS." />
+                  <Availability reason="El cambio de contraseña root no está disponible para este VPS." />
                 )}
                 <VpsSettingsList hostname={instanceItem ? serverName(instanceItem) : undefined} />
               </>
@@ -1980,8 +1962,8 @@ function ResourceWorkspace({
               <Facts
                 values={[
                   ['Sistema operativo', imageLabel],
-                  ['IP asignada por IACP', assignedAddress],
-                  ['IP observada por IACP', observedAddresses.join(', ') || undefined],
+                  ['IP asignada', assignedAddress],
+                  ['IP detectada', observedAddresses.join(', ') || undefined],
                   ['vCPU', publishedResourceValue(instanceItem, publishedPlan, 'vcpus')],
                   ['RAM (MB)', publishedResourceValue(instanceItem, publishedPlan, 'memory_mb')],
                   ['Disco (GB)', publishedResourceValue(instanceItem, publishedPlan, 'disk_gb')],
@@ -2019,9 +2001,9 @@ function ResourceWorkspace({
                   values={[
                     ['IP observada', address],
                     ['IP asignada', assignedAddress],
-                    ['Usuario publicado', username],
+                    ['Usuario', username],
                     [
-                      'Puerto publicado',
+                      'Puerto',
                       Number.isInteger(port) && port >= 1 && port <= 65535 ? port : undefined,
                     ],
                     ['Observación de red', formatRemoteDate(networkItem?.observed_at)],
@@ -2046,8 +2028,8 @@ function ResourceWorkspace({
                 ) : (
                   <p role="status">
                     {network.isPending
-                      ? 'Consultando la red observada por IACP…'
-                      : 'IACP debe publicar la IP observada, el usuario y el puerto para construir el comando SSH.'}
+                      ? 'Consultando la red…'
+                      : 'El comando SSH aparecerá cuando haya IP, usuario y puerto.'}
                   </p>
                 )}
               </section>
@@ -2071,18 +2053,16 @@ function ResourceWorkspace({
               )}
             {section === 'SSH Access' &&
               maintenanceConnectionAvailable &&
-              maintenance.isPending && (
-                <p role="status">Verificando el contrato de acceso SSH con IACP…</p>
-              )}
+              maintenance.isPending && <p role="status">Comprobando el acceso SSH…</p>}
             {section === 'SSH Access' && maintenanceConnectionAvailable && maintenance.isError && (
-              <Availability reason="IACoC no pudo verificar si IACP publica la gestión de claves SSH para esta conexión." />
+              <Availability reason="No se pudo comprobar la gestión de claves SSH." />
             )}
             {section === 'SSH Access' &&
               maintenanceConnectionAvailable &&
               !maintenance.isPending &&
               !maintenance.isError &&
               maintenanceCapabilities?.sshKeys !== true && (
-                <Availability reason="IACP no publica un contrato compatible de gestión de claves SSH para esta conexión." />
+                <Availability reason="La gestión de claves SSH no está disponible." />
               )}
             {section === 'Domains & TLS' &&
               (serviceId && serviceItem ? (
@@ -2114,8 +2094,8 @@ function ResourceWorkspace({
                       tone="warning"
                       reason={
                         appUrl
-                          ? 'IACP publica el dominio, pero no reporta TLS como válido. La URL no se presenta como lista.'
-                          : 'IACP publica un nombre DNS, pero no una URL de aplicación HTTPS lista. El dominio por sí solo no confirma el bootstrap ni la autenticación.'
+                          ? 'El certificado todavía no es válido. La dirección no está lista.'
+                          : 'El dominio todavía no tiene un acceso seguro listo.'
                       }
                     />
                   )}
@@ -2124,12 +2104,12 @@ function ResourceWorkspace({
                 <Availability
                   reason={
                     relatedServices.isError
-                      ? 'No se pudo consultar el inventario de servicios de IACP; no se inferirá un servicio usando IP o dominio.'
+                      ? 'No se pudo consultar la lista de servicios.'
                       : relatedServices.isPending
                         ? 'Consultando servicios asociados a la instancia…'
                         : serviceContext.selectionRequired
                           ? 'Selecciona el servicio asociado para consultar su publicación y dominios.'
-                          : 'IACP no publica un servicio asociado ni un contrato de dominios para esta instancia.'
+                          : 'Este VPS no tiene un servicio con dominios.'
                   }
                 />
               ))}
@@ -2253,7 +2233,7 @@ function ResourceWorkspace({
                 <Availability
                   reason={String(
                     policy?.unavailable_reason ??
-                      'IACP requiere una aplicación administrada y un contrato Docker compatible.',
+                      'Requiere una aplicación administrada compatible con Docker.',
                   )}
                 />
               ))}
@@ -2280,11 +2260,11 @@ function ResourceWorkspace({
             {section === 'Environment Variables' &&
               (environmentCapabilityVisible ? (
                 environment.isPending ? (
-                  <p role="status">Consultando el entorno publicado por IACP…</p>
+                  <p role="status">Consultando variables…</p>
                 ) : environment.isError ? (
                   <EvidenceState
                     title="No se pudo consultar el entorno"
-                    reason="IACP no devolvió una lectura válida de las variables para este servicio. No se interpreta como una lista vacía."
+                    reason="No se pudieron leer las variables de este servicio."
                     tone="warning"
                   />
                 ) : (
@@ -2330,7 +2310,7 @@ function ResourceWorkspace({
                 <Availability
                   reason={String(
                     policy?.unavailable_reason ??
-                      'IACP no publica el alcance de entorno para este recurso.',
+                      'Las variables no están disponibles para este recurso.',
                   )}
                 />
               ))}
@@ -2338,7 +2318,7 @@ function ResourceWorkspace({
               (section === 'Application Settings' ? (
                 <>
                   {serviceProvisioning.isPending && (
-                    <p role="status">Consultando el estado de instalación publicado por IACP…</p>
+                    <p role="status">Consultando el estado de la instalación…</p>
                   )}
                   {!serviceProvisioning.isError && serviceProvisioning.data?.item && (
                     <Facts
@@ -2361,14 +2341,14 @@ function ResourceWorkspace({
                   )}
                   {provisioningErrorCode && (
                     <EvidenceState
-                      title="IACP reporta una condición que bloquea la aplicación"
+                      title="La aplicación está bloqueada"
                       tone="warning"
-                      reason="La infraestructura puede estar lista mientras el bootstrap de la aplicación permanece detenido. Consulta el código publicado en los detalles técnicos."
+                      reason="El servidor puede estar listo mientras la aplicación sigue detenida."
                     />
                   )}
                   {provisioningErrorCode && (
                     <details>
-                      <summary>Detalle técnico publicado por IACP</summary>
+                      <summary>Detalle técnico</summary>
                       <code>{provisioningErrorCode}</code>
                     </details>
                   )}
@@ -2376,7 +2356,7 @@ function ResourceWorkspace({
                     <EvidenceState
                       title="Estado de instalación desconocido"
                       tone="warning"
-                      reason="IACP no devolvió la traza de bootstrap. No se infiere readiness a partir de la infraestructura o el dominio."
+                      reason="Todavía no hay detalle de la instalación."
                     />
                   )}
                   {serviceItem && (
@@ -2487,10 +2467,9 @@ function ResourceWorkspace({
                     capabilities.application &&
                     applicationSchema.data?.item &&
                     !applicationSchema.isError && (
-                      <section aria-label="Configuración publicada">
+                      <section aria-label="Configuración">
                         <h3>
-                          Configuración publicada de{' '}
-                          {String(applicationSchema.data.item.application_id)}
+                          Configuración de {String(applicationSchema.data.item.application_id)}
                         </h3>
                         <Facts
                           values={[
@@ -2519,7 +2498,7 @@ function ResourceWorkspace({
                             service: serviceId || undefined,
                           }}
                         >
-                          Administrar variables publicadas
+                          Administrar variables
                         </Link>
                       </section>
                     )}
@@ -2535,7 +2514,7 @@ function ResourceWorkspace({
                     <Facts
                       values={[
                         ['Aplicación', result?.application_id ?? resource.application_id],
-                        ['Estado publicado', result?.application_status ?? result?.status],
+                        ['Estado', result?.application_status ?? result?.status],
                         ['Docker', result?.docker_available],
                         [
                           'Contenedores',
@@ -2546,9 +2525,7 @@ function ResourceWorkspace({
                       ]}
                     />
                   )}
-                  {management.isPending && (
-                    <p role="status">Verificando los permisos publicados por IACP…</p>
-                  )}
+                  {management.isPending && <p role="status">Comprobando permisos…</p>}
                   {management.isError && (
                     <EvidenceState
                       title="No se pudo verificar la administración de la aplicación"
@@ -2565,7 +2542,7 @@ function ResourceWorkspace({
                           ? 'Administración pausada temporalmente'
                           : policy?.mode === 'self_managed'
                             ? 'Servicio autoadministrado'
-                            : 'Administración no confirmada por IACP'
+                            : 'Administración sin confirmar'
                       }
                     />
                   )}
@@ -2674,7 +2651,7 @@ function ResourceWorkspace({
                 <Availability
                   reason={String(
                     policy?.unavailable_reason ??
-                      'Los registros requieren permiso de administración de aplicación publicado por IACP.',
+                      'Los registros requieren permiso de administración.',
                   )}
                 />
               ))}
@@ -2728,7 +2705,7 @@ function ResourceWorkspace({
                 <Facts
                   values={[
                     [
-                      'Alcance de administración publicado',
+                      'Permisos de administración',
                       effectiveScope?.length
                         ? effectiveScope
                             .map((scope) => String(scope).replaceAll('-', ' '))
@@ -2760,18 +2737,16 @@ function ResourceWorkspace({
                 {section === 'Security' &&
                   maintenanceConnectionAvailable &&
                   maintenanceAvailable &&
-                  maintenance.isPending && (
-                    <p role="status">Verificando firewall y acceso invitado con IACP…</p>
-                  )}
+                  maintenance.isPending && <p role="status">Comprobando firewall y acceso…</p>}
                 {maintenanceConnectionAvailable && maintenanceAvailable && maintenance.isError && (
-                  <Availability reason="No se pudo verificar el contrato de seguridad de la instancia." />
+                  <Availability reason="No se pudo comprobar la seguridad del VPS." />
                 )}
                 {maintenanceConnectionAvailable &&
                   maintenanceAvailable &&
                   !maintenance.isPending &&
                   !maintenance.isError &&
                   maintenanceCapabilities?.firewall !== true && (
-                    <Availability reason="IACP todavía no publica un contrato de firewall compatible para esta instancia." />
+                    <Availability reason="El firewall no está disponible para este VPS." />
                   )}
                 {maintenanceConnectionAvailable &&
                   maintenanceAvailable &&
@@ -2783,12 +2758,12 @@ function ResourceWorkspace({
                           ? 'El propietario administra el sistema operativo y sus reglas. IACoC no enviará solicitudes de firewall para esta modalidad.'
                           : serviceContext.selectionRequired
                             ? 'Selecciona el servicio asociado para verificar su modalidad antes de consultar el firewall.'
-                            : 'IACP debe confirmar la administración del invitado para este recurso.'
+                            : 'Falta confirmar la administración del servidor.'
                       }
                     />
                   )}
                 {!maintenanceConnectionAvailable && (
-                  <Availability reason="El firewall del invitado requiere una conexión DEV de IACP validada y autorizada." />
+                  <Availability reason="El firewall necesita una conexión validada y autorizada." />
                 )}
                 {managed &&
                   capabilities.revokeManagement &&
@@ -2804,7 +2779,7 @@ function ResourceWorkspace({
                       onClick={() => {
                         if (
                           window.confirm(
-                            `¿Traspasar la administración de ${title} al propietario? IACP perderá la custodia de variables y proyectos registrados. Los servicios seguirán en la instancia y el traspaso es definitivo.`,
+                            `¿Traspasar la administración de ${title} al propietario? Dejaremos de gestionar variables y proyectos. Los servicios siguen en el VPS y el traspaso es definitivo.`,
                           )
                         )
                           void run('revokeManagement', { confirm: true });
@@ -2829,7 +2804,7 @@ function ResourceWorkspace({
                 <Facts
                   values={[
                     ['Copias externas', 'Fuera del alcance actual'],
-                    ['Protección disponible', 'Snapshots administrados por IACP'],
+                    ['Protección disponible', 'Snapshots'],
                   ]}
                 />
               </section>
@@ -2838,14 +2813,14 @@ function ResourceWorkspace({
               maintenanceAvailable &&
               maintenance.isPending && <p role="status">Verificando capacidades de la KVM…</p>}
             {section === 'Monitoring' && maintenanceAvailable && maintenance.isError && (
-              <Availability reason="No se pudieron verificar las capacidades de métricas de IACP." />
+              <Availability reason="No se pudieron consultar las métricas." />
             )}
             {section === 'Backups & Snapshots' &&
               !showSnapshots &&
               !(maintenanceAvailable && maintenance.isPending) && (
-                <Availability reason="Esta sección requiere un contrato compatible y una KVM disponible." />
+                <Availability reason="Esta sección no está disponible para este VPS." />
               )}
-            {notice && !(section === 'Logs' && notice === 'Solicitud aceptada por IACP.') && (
+            {notice && !(section === 'Logs' && notice === 'Solicitud aceptada.') && (
               <p role="status">{notice}</p>
             )}
             {operationId && (managed || dockerAvailable) && (
@@ -2857,7 +2832,7 @@ function ResourceWorkspace({
                     : undefined
                 }
               >
-                <summary>Diagnóstico de IACP</summary>
+                <summary>Detalles de la operación</summary>
                 <strong>
                   {operationItem?.action === 'docker_apply'
                     ? 'Operación Docker: aplicar configuración'
@@ -2901,7 +2876,7 @@ function ResourceWorkspace({
                       })
                     }
                   >
-                    Actualizar evidencia
+                    Actualizar
                   </button>
                 )}
               </details>

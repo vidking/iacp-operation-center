@@ -184,7 +184,7 @@ function firstRemoteValue(item: Record<string, unknown>, keys: string[]): unknow
   return null;
 }
 
-function remoteText(item: Record<string, unknown>, keys: string[], fallback = 'No publicado') {
+function remoteText(item: Record<string, unknown>, keys: string[], fallback = 'No disponible') {
   const value = firstRemoteValue(item, keys);
   if (Array.isArray(value)) return value.length > 0 ? value.join(', ') : fallback;
   if (value && typeof value === 'object') return JSON.stringify(value);
@@ -427,7 +427,7 @@ export function AgentManagementPanel({
         request,
         session.data?.csrfToken ?? '',
       );
-      setNotice('La solicitud de autenticación fue aceptada por IACP. Sigue la fase publicada.');
+      setNotice('Solicitud de autenticación aceptada.');
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ['service-provisioning', connectionId, serviceId],
@@ -436,7 +436,7 @@ export function AgentManagementPanel({
         queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] }),
       ]);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'IACP no aceptó la solicitud.');
+      setError(cause instanceof ApiError ? cause.message : 'No se aceptó la solicitud.');
     } finally {
       setApiKey('');
       setBusy(false);
@@ -453,7 +453,7 @@ export function AgentManagementPanel({
         <EvidenceState
           title="Estado de aprovisionamiento no disponible"
           tone="warning"
-          reason="IACP no publicó la traza actual del servicio. No se completa con una suposición local."
+          reason="El progreso todavía no está disponible."
         />
       ) : null}
       <div className="detail-fact-grid">
@@ -470,29 +470,26 @@ export function AgentManagementPanel({
           label="Autenticación"
           value={statusLabel(remoteText(auth, ['status'], 'unknown'))}
         />
-        <DetailFact label="Proveedor" value={remoteText(auth, ['provider'], 'No publicado')} />
-        <DetailFact label="Modelo" value={remoteText(auth, ['model_id'], 'No publicado')} />
+        <DetailFact label="Proveedor" value={remoteText(auth, ['provider'], 'No disponible')} />
+        <DetailFact label="Modelo" value={remoteText(auth, ['model_id'], 'No disponible')} />
         <DetailFact
           label="Salud funcional del agente"
           value={
-            typeof functionalStatus === 'string'
-              ? statusLabel(functionalStatus)
-              : 'No publicada por IACP'
+            typeof functionalStatus === 'string' ? statusLabel(functionalStatus) : 'No disponible'
           }
         />
         <DetailFact
-          label="Progreso publicado"
+          label="Progreso"
           value={
             typeof record(trace.progress).percent === 'number'
               ? `${String(record(trace.progress).percent)}%`
-              : 'No publicado'
+              : 'No disponible'
           }
         />
       </div>
       <p className="muted-copy">
-        Una KVM lista o un bootstrap completado no certifican que el agente haya respondido a una
-        inferencia. Esa evidencia se mantiene como desconocida mientras IACP no publique una prueba
-        funcional.
+        Que el servidor esté listo no garantiza que el agente ya responda. Haz una prueba de
+        conversación para confirmarlo.
       </p>
       {canOperate ? (
         <form className="form-grid" onSubmit={reauthenticate}>
@@ -556,10 +553,10 @@ export function AgentManagementPanel({
           {!canApplyModel ? (
             <p className="muted-copy form-wide" role="status">
               {mode === 'subscription'
-                ? 'La continuación de OAuth solo está disponible cuando IACP publica la acción de autorización pendiente.'
+                ? 'La autorización OAuth se muestra cuando hay un paso pendiente.'
                 : apiKeyRecoveryAvailable
-                  ? 'Valida la clave y selecciona un modelo devuelto por IACP para continuar.'
-                  : 'IACP no publicó una acción de cambio de proveedor para el estado actual del agente.'}
+                  ? 'Valida la clave y selecciona un modelo para continuar.'
+                  : 'El agente no admite cambiar de proveedor en su estado actual.'}
             </p>
           ) : null}
           {mode === 'api_key' && apiKeyRecoveryAvailable ? (
@@ -654,7 +651,7 @@ export function AgentManagementPanel({
             type="submit"
             disabled={busy || !canApplyModel}
           >
-            {busy ? 'Enviando…' : 'Solicitar reautenticación a IACP'}
+            {busy ? 'Enviando…' : 'Volver a autenticar'}
           </button>
         </form>
       ) : (
@@ -758,7 +755,7 @@ export function UsersPage() {
       setNewGrants([]);
       setNewResourceGrants([]);
       await users.refetch();
-      setMessage('Identidad creada. Sus conectores asignados quedan limitados por el BFF.');
+      setMessage('Usuario creado. Sus conexiones asignadas quedan limitadas a lo que definas.');
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'No fue posible crear la identidad.');
     } finally {
@@ -830,7 +827,7 @@ export function UsersPage() {
       >
         <EvidenceState
           title="Permiso de administrador requerido"
-          reason="La administración de identidades requiere Administrador del tenant."
+          reason="Solo un administrador puede gestionar usuarios."
         />
       </PageFrame>
     );
@@ -838,7 +835,7 @@ export function UsersPage() {
     <PageFrame
       eyebrow="ADMINISTRATION"
       title="Users & Access"
-      description="Lector y Operador observan los recursos asignados. Solo Administrador solicita acciones y administra el tenant."
+      description="Lector y Operador consultan los recursos asignados. Solo Administrador hace cambios."
       onRefresh={() => {
         setSourceRefreshKey(String(Date.now()));
         return queryClient.invalidateQueries({
@@ -1072,7 +1069,7 @@ function ResourceGrantEditor({
       </span>
       {options.length === 0 ? (
         <span className="muted-copy">
-          No hay inventario publicado para asignar todavía. Activa un conector y actualiza la vista.
+          Todavía no hay recursos para asignar. Activa una conexión y actualiza.
         </span>
       ) : null}
       {options.map((option) => {
@@ -1249,7 +1246,7 @@ export function SettingsPage() {
             </span>
           </label>
           <label className="setting-control">
-            Refresco de evidencia
+            Actualización de datos
             <select
               value={refreshIntervalSeconds}
               onChange={(event) =>
@@ -1402,7 +1399,7 @@ export function ConnectorsPage() {
   function startDevRegistration() {
     startNewConnection();
     reset({
-      name: 'IACP DEV · MNG',
+      name: 'Cyberfuel · Laboratorio',
       endpoint: 'https://dev-iac.cyberfuel.com',
       bearer: '',
       kind: 'controlplane-v2',
@@ -1437,11 +1434,11 @@ export function ConnectorsPage() {
         reset({ ...values, bearer: '' });
         await connections.refetch();
         setMessage(
-          'Conector actualizado. Un Bearer vacío conserva la credencial; cambiar el endpoint o Bearer requiere validar el nuevo alcance.',
+          'Conexión actualizada. Un token vacío conserva el actual; cambiar la dirección o el token requiere validar de nuevo.',
         );
       } else {
         if (!bearer) {
-          setError('El Bearer es obligatorio al registrar una fuente nueva.');
+          setError('El token es obligatorio al registrar una conexión.');
           return;
         }
         const connection = await apiClient.createConnection(
@@ -1453,9 +1450,7 @@ export function ConnectorsPage() {
         setEditingConnectionId(null);
         setSelectedEnvironment(values.kind);
         await connections.refetch();
-        setMessage(
-          'Validación correcta. Confirma el alcance single-tenant para activar la conexión.',
-        );
+        setMessage('Validación correcta. Confirma el alcance para activar la conexión.');
       }
       setConfirmSingleTenant(false);
     } catch (cause) {
@@ -1475,9 +1470,7 @@ export function ConnectorsPage() {
       await connections.refetch();
       setSelectedId(connection.id);
       setConfirmSingleTenant(false);
-      setMessage(
-        'Validación correcta. Confirma el alcance single-tenant para activar la conexión.',
-      );
+      setMessage('Validación correcta. Confirma el alcance para activar la conexión.');
     } catch (cause) {
       showError(cause);
     } finally {
@@ -1500,7 +1493,7 @@ export function ConnectorsPage() {
         connections.refetch(),
         queryClient.invalidateQueries({ queryKey: ['overview'] }),
       ]);
-      setMessage('Alcance single-tenant confirmado. La conexión quedó activa');
+      setMessage('Alcance confirmado. La conexión quedó activa');
       void result;
     } catch (cause) {
       showError(cause);
@@ -1538,7 +1531,7 @@ export function ConnectorsPage() {
   async function removeConnection(connection: Connection) {
     if (!csrfToken) return;
     const confirmed = window.confirm(
-      `¿Eliminar la conexión “${connection.name}” (${connection.endpoint})? Se borrará su credencial cifrada y los permisos asignados en Operation Center. No se modifican recursos en IACP.`,
+      `¿Eliminar la conexión “${connection.name}” (${connection.endpoint})? Se borrarán su credencial cifrada y los permisos asignados en el portal. No se modifica ningún recurso.`,
     );
     if (!confirmed) return;
     setBusy(true);
@@ -1585,7 +1578,7 @@ export function ConnectorsPage() {
     <PageFrame
       eyebrow="ADMINISTRATION"
       title="Connectors"
-      description="Fuentes IACP seleccionables, validadas y protegidas por el BFF."
+      description="Conexiones del portal, validadas y protegidas."
     >
       {!session.data?.authenticated && !session.isPending ? (
         <LoginRequired />
@@ -1610,20 +1603,17 @@ export function ConnectorsPage() {
                   </button>
                 ) : null}
               </div>
-              <h2>{editingConnection ? 'Editar fuente IACP' : 'Registrar fuente IACP'}</h2>
+              <h2>{editingConnection ? 'Editar conexión' : 'Nueva conexión'}</h2>
               <p>
-                Cada conexión apunta a una API independiente y conserva su endpoint, Bearer y
-                estado. Cada API mantiene su contrato independiente, con la misma forma de consumo.
-                IaCoC usa el mismo flujo para ambas; el Bearer se cifra en backend y nunca vuelve al
-                navegador.
+                Cada conexión guarda su propia dirección, token y estado. El token se cifra y nunca
+                vuelve al navegador.
               </p>
               {!editingConnection && (
-                <div className="detail-callout" aria-label="Registro DEV para certificación">
-                  <strong>Certificación GUI en DEV</strong>
+                <div className="detail-callout" aria-label="Registro de laboratorio">
+                  <strong>Conexión de laboratorio</strong>
                   <p>
-                    Usa una credencial Bearer de integración aprobada para el alcance de laboratorio
-                    MNG. El flujo valida TLS, autenticación y catálogo, y muestra el alcance antes
-                    de que confirmes la activación LIVE.
+                    Usa un token de integración aprobado. Se valida la seguridad, el acceso y el
+                    catálogo antes de activar.
                   </p>
                   <button
                     className="button button-secondary button-small"
@@ -1631,7 +1621,7 @@ export function ConnectorsPage() {
                     disabled={busy}
                     onClick={startDevRegistration}
                   >
-                    Preparar conexión DEV
+                    Preparar conexión de laboratorio
                   </button>
                 </div>
               )}
@@ -1660,7 +1650,7 @@ export function ConnectorsPage() {
                   />
                 </label>
                 <label>
-                  {editingConnection ? 'Bearer nuevo (opcional al editar)' : 'Bearer temporal'}
+                  {editingConnection ? 'Token nuevo (opcional al editar)' : 'Token de acceso'}
                   <input {...register('bearer')} type="password" autoComplete="new-password" />
                 </label>
                 <button className="button button-primary" disabled={busy} type="submit">
@@ -1694,7 +1684,7 @@ export function ConnectorsPage() {
             {(connections.data?.length ?? 0) === 0 ? (
               <div className="empty-inline">
                 <PlugZap size={18} />
-                <span>No hay una conexión IACP configurada.</span>
+                <span>No hay una conexión configurada.</span>
               </div>
             ) : (
               connections.data?.map((connection) => (
@@ -1777,25 +1767,24 @@ export function ConnectorsPage() {
               ))
             )}
             {isAdmin && activeDev && (
-              <section className="detail-callout" aria-label="Descubrimiento DEV">
-                <strong>Descubrimiento tras activar DEV</strong>
+              <section className="detail-callout" aria-label="Recursos disponibles">
+                <strong>Recursos disponibles al activar</strong>
                 <p>
                   Ambientes:{' '}
                   {discoveredEnvironments.isError
                     ? 'Consulta rechazada por la fuente'
                     : discoveredEnvironments.data?.environments
                         .map((item) => remoteText(item, ['environment', 'id', 'name']))
-                        .join(', ') || 'Pendiente de evidencia'}
+                        .join(', ') || 'Pendiente'}
                 </p>
                 <p>
-                  Planes publicados:{' '}
+                  Planes disponibles:{' '}
                   {discoveredPlans.isError
                     ? 'Consulta rechazada por la fuente'
-                    : (discoveredPlans.data?.items.length ?? 'Pendiente de evidencia')}
+                    : (discoveredPlans.data?.items.length ?? 'Pendiente')}
                 </p>
                 <p className="muted-copy">
-                  IACP decide los permisos de ejecución y la disponibilidad al solicitar cada
-                  operación.
+                  Los permisos y la disponibilidad se confirman al solicitar cada operación.
                 </p>
               </section>
             )}
@@ -1826,9 +1815,7 @@ export function ConnectorsPage() {
                   Guardar entorno
                 </button>
                 <p className="muted-copy">
-                  Cada API mantiene su propio contrato y conexión, con la misma forma de consumo.
-                  Esta etiqueta solo identifica el entorno; cambiar endpoint o Bearer exige validar
-                  de nuevo.
+                  Cambiar la dirección o el token exige validar la conexión de nuevo.
                 </p>
               </div>
             ) : null}
@@ -1837,7 +1824,7 @@ export function ConnectorsPage() {
                 <div>
                   <span className="eyebrow">VALIDACIÓN COMPLETA</span>
                   <strong>Confirma el único alcance remoto autorizado</strong>
-                  <p>La API no publica tenant_id; esta confirmación explícita es necesaria.</p>
+                  <p>Confirma que esta conexión corresponde a tu organización.</p>
                 </div>
                 <label className="confirmation-check">
                   <input

@@ -30,8 +30,8 @@ export function ServicePilotCa({
     } catch (cause) {
       setNotice(
         cause instanceof ApiError && cause.code === 'SERVICE_NOT_USING_PILOT_CA'
-          ? 'IACP indica que este servicio ya no usa la CA del piloto.'
-          : 'No se pudo descargar la CA del piloto desde IACP.',
+          ? 'Este servicio ya no usa el certificado de pruebas.'
+          : 'No se pudo descargar el certificado.',
       );
     } finally {
       setBusy(false);
@@ -88,30 +88,29 @@ export function DomainPublicationOverview({
         <div>
           <span className="eyebrow">DOMINIOS Y MULTI-CA</span>
           <h3 id="domain-publication-title">Publicación de la aplicación</h3>
-          <p>Estado DNS y TLS observado por IACP para este servicio.</p>
+          <p>Estado del DNS y del certificado.</p>
         </div>
-        <span className="state-chip state-neutral">Evidencia IACP</span>
+        <span className="state-chip state-neutral">Estado verificado</span>
       </header>
 
       <div className="domain-publication-grid" aria-label="Estado de la publicación">
-        <Fact label="Dominio" value={view.fqdn ?? 'No publicado'} />
-        <Fact label="DNS" value={view.dnsStatus ? statusLabel(view.dnsStatus) : 'Sin evidencia'} />
-        <Fact label="TLS" value={view.tlsStatus ? statusLabel(view.tlsStatus) : 'Sin evidencia'} />
+        <Fact label="Dominio" value={view.fqdn ?? 'No disponible'} />
+        <Fact label="DNS" value={view.dnsStatus ? statusLabel(view.dnsStatus) : 'Sin datos'} />
+        <Fact label="TLS" value={view.tlsStatus ? statusLabel(view.tlsStatus) : 'Sin datos'} />
         <Fact
           label="Acceso HTTPS"
           value={
-            appUrl ?? (view.publicUrl ? 'Publicado, no validado como acceso listo' : 'No publicado')
+            appUrl ??
+            (view.publicUrl ? 'Publicado, no validado como acceso listo' : 'No disponible')
           }
         />
         <Fact
           label="Acceso web"
-          value={view.webAccessStatus ? statusLabel(view.webAccessStatus) : 'Sin evidencia'}
+          value={view.webAccessStatus ? statusLabel(view.webAccessStatus) : 'Sin datos'}
         />
         <Fact
           label="Autenticación"
-          value={
-            view.authenticationStatus ? statusLabel(view.authenticationStatus) : 'Sin evidencia'
-          }
+          value={view.authenticationStatus ? statusLabel(view.authenticationStatus) : 'Sin datos'}
         />
       </div>
 
@@ -130,7 +129,7 @@ export function DomainPublicationOverview({
                   ? observation.last_probe_ok
                     ? 'Correcta'
                     : 'Fallida'
-                  : 'Sin evidencia'}
+                  : 'Sin datos'}
               </dd>
             </div>
             <div>
@@ -143,12 +142,12 @@ export function DomainPublicationOverview({
             </div>
             <div>
               <dt>Huella del certificado</dt>
-              <dd>{textValue(observation?.fingerprint) ?? 'No publicada'}</dd>
+              <dd>{textValue(observation?.fingerprint) ?? 'No disponible'}</dd>
             </div>
             <div>
               <dt>Comprobaciones fallidas</dt>
               <dd>
-                {typeof observation?.failures === 'number' ? observation.failures : 'Sin evidencia'}
+                {typeof observation?.failures === 'number' ? observation.failures : 'Sin datos'}
               </dd>
             </div>
             <div>
@@ -164,11 +163,8 @@ export function DomainPublicationOverview({
 
         <section className="domain-ca-policy" aria-label="Autoridad certificadora y failover">
           <h4>Autoridad certificadora efectiva</h4>
-          <strong>No publicada por IACP</strong>
-          <p>
-            IACoC no puede confirmar qué autoridad emitió el certificado instalado. La selección de
-            CA y el failover se aplican según la política de IACP.
-          </p>
+          <strong>No disponible</strong>
+          <p>No se puede confirmar qué autoridad emitió el certificado instalado.</p>
         </section>
       </div>
 
@@ -199,12 +195,12 @@ export function DomainPublicationOverview({
               <dd>{schedule.deferred_count}</dd>
             </div>
             <div>
-              <dt>Motivo publicado</dt>
+              <dt>Motivo</dt>
               <dd>{statusLabel(schedule.reason)}</dd>
             </div>
           </dl>
         ) : (
-          <p className="domain-acme-empty">IACP no publica una programación ACME.</p>
+          <p className="domain-acme-empty">Sin renovación programada.</p>
         )}
       </section>
     </section>

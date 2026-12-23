@@ -19,7 +19,7 @@ describe('etiquetas de estado del portal', () => {
 
   it('traduce estados publicados de publicación, configuración y certificados', () => {
     expect(statusLabel('configured')).toBe('Configurada');
-    expect(statusLabel('not_reported')).toBe('Sin evidencia publicada');
+    expect(statusLabel('not_reported')).toBe('Sin datos');
     expect(statusLabel('not_configured')).toBe('Sin configurar');
     expect(statusLabel('pending_verification')).toBe('Pendiente de verificación');
     expect(statusLabel('valid')).toBe('Válido');

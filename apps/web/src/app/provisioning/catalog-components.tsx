@@ -93,7 +93,7 @@ export function ProductCard({
 }) {
   const id = String(product.application_id ?? '');
   const name = remoteText(product, ['display_name', 'label', 'name', 'application_id']);
-  const description = remoteText(product, ['description'], 'Descripción no publicada por IACP.');
+  const description = remoteText(product, ['description'], 'Sin descripción.');
   const capabilities = [product.capabilities, product.components, product.features]
     .flatMap((value) => (Array.isArray(value) ? value : []))
     .map((value) => {
@@ -123,7 +123,7 @@ export function ProductCard({
       <span className="market-feature-list">
         {id === 'kvm' ? (
           <>
-            <span>{planCount} planes publicados por IACP</span>
+            <span>{planCount} planes disponibles</span>
             <span>{imageCount} imágenes compatibles</span>
           </>
         ) : (
@@ -204,11 +204,7 @@ export function PlanSelector({
   onChange: (id: string) => void;
 }) {
   if (plans.length === 0)
-    return (
-      <p className="market-empty-state">
-        IACP no publica planes disponibles para esta combinación.
-      </p>
-    );
+    return <p className="market-empty-state">No hay planes disponibles para esta combinación.</p>;
   return (
     <div className="market-plan-grid" data-testid="plan-selector">
       {plans.map((plan, index) => {
@@ -245,7 +241,7 @@ export function PlanSelector({
                 })}
               </span>
             ) : (
-              <span className="market-plan-unpublished">IACP no publica recursos detallados.</span>
+              <span className="market-plan-unpublished">Sin detalle de recursos.</span>
             )}
             {typeof plan.description === 'string' ? (
               <span className="market-plan-description">{plan.description}</span>

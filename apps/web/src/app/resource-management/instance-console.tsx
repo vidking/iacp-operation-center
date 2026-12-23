@@ -17,14 +17,14 @@ function consoleError(cause: unknown): string {
   if (!(cause instanceof ApiError)) return 'No se pudo abrir la sesión de consola.';
   const labels: Record<string, string> = {
     INSTANCE_NOT_RUNNING: 'Enciende el VPS antes de abrir la consola.',
-    INSTANCE_NOT_READY: 'IACP todavía no confirma que el VPS esté listo.',
-    INSTANCE_PROTECTED: 'IACP protege esta instancia y no permite abrir su consola.',
+    INSTANCE_NOT_READY: 'El VPS todavía no está listo.',
+    INSTANCE_PROTECTED: 'Este VPS está protegido y no permite abrir la consola.',
     SERVICE_MANAGEMENT_NOT_GRANTED:
       'El servicio no tiene administración autorizada por su propietario.',
     CONSOLE_OUT_OF_SCOPE: 'El alcance concedido a este servicio no incluye la consola del VPS.',
     GUEST_OPERATION_OUT_OF_SCOPE: 'El alcance concedido no permite abrir esta sesión.',
-    CONSOLE_SESSION_LIMIT: 'IACP alcanzó el límite de sesiones de consola para este VPS.',
-    CONSOLE_CONTRACT_UNAVAILABLE: 'El contrato de consola no está disponible en esta conexión.',
+    CONSOLE_SESSION_LIMIT: 'Se alcanzó el límite de consolas abiertas para este VPS.',
+    CONSOLE_CONTRACT_UNAVAILABLE: 'La consola no está disponible en esta conexión.',
   };
   return labels[cause.code] ?? `${cause.message}${cause.code ? ` · ${cause.code}` : ''}`;
 }
@@ -222,10 +222,10 @@ export function ConsoleTerminal({
         } else if (message.type === 'exit') {
           terminal?.writeln(`\r\n[Sesión terminada: ${String(message.reason ?? 'desconocida')}]`);
           failed = true;
-          finish('Sesión terminada por IACP');
+          finish('Sesión terminada');
         } else if (message.type === 'error') {
           const code = typeof message.code === 'string' ? message.code : 'CONSOLE_STREAM_FAILED';
-          fail(`IACP cerró la sesión (${code}).`, 'Conexión cerrada');
+          fail(`Se cerró la sesión (${code}).`, 'Conexión cerrada');
         }
       });
       stream.addEventListener('error', () => {

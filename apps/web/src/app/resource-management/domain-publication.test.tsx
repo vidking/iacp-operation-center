@@ -24,16 +24,16 @@ describe('presentación de publicación de dominios', () => {
     expect(view.acmeSchedule?.issuer).toBe('zerossl');
 
     render(<DomainPublicationOverview publication={publication} />);
-    expect(screen.getByText('No publicada por IACP')).toBeVisible();
+    expect(screen.getAllByText('No disponible')[0]).toBeVisible();
     expect(screen.getByText('ZeroSSL')).toBeVisible();
     expect(screen.getByText(/próximo intento.*no identifica necesariamente la CA/i)).toBeVisible();
   });
 
   it('muestra ausencia de observaciones sin inventar vencimiento ni programación', () => {
     render(<DomainPublicationOverview publication={{ tls_status: 'unknown' }} />);
-    expect(screen.getAllByText('Sin evidencia').length).toBeGreaterThan(0);
-    expect(screen.getByText('IACP no publica una programación ACME.')).toBeVisible();
-    expect(screen.getAllByText('No publicado').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Sin datos').length).toBeGreaterThan(0);
+    expect(screen.getByText('Sin renovación programada.')).toBeVisible();
+    expect(screen.getAllByText('No disponible').length).toBeGreaterThan(0);
   });
 
   it('nombra emisores conocidos solo en el contexto de la programación publicada', () => {

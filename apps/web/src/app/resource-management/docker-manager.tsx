@@ -165,19 +165,16 @@ export function DockerPanel({
           </button>
         </header>
         {projectsStatus === 'pending' ? (
-          <p role="status">Consultando el proyecto publicado por IACP…</p>
+          <p role="status">Consultando el proyecto…</p>
         ) : projectsStatus === 'error' ? (
-          <p role="alert">No se pudo consultar el proyecto Docker en IACP.</p>
+          <p role="alert">No se pudo consultar el proyecto Docker.</p>
         ) : projectsStatus === 'unavailable' ? (
           <div className="docker-empty-state" role="status">
-            <p>
-              {projectsStatusMessage ??
-                'IACP no puede consultar este proyecto en su estado actual.'}
-            </p>
+            <p>{projectsStatusMessage ?? 'El proyecto no se puede consultar en este momento.'}</p>
             {typeof projectsDiagnostic === 'string' &&
               /^[A-Z][A-Z0-9_]+$/.test(projectsDiagnostic) && (
                 <details className="resource-diagnostic-details">
-                  <summary>Diagnóstico de IACP</summary>
+                  <summary>Detalles de la operación</summary>
                   <code>{projectsDiagnostic}</code>
                 </details>
               )}
@@ -273,12 +270,12 @@ export function DockerPanel({
           <div className="docker-empty-state" role="status">
             <p>
               {projectsStatusMessage ??
-                'IACP no puede consultar el inventario Docker en el estado actual. Esta respuesta no confirma que el servidor carezca de proyectos.'}
+                'El inventario Docker no se puede consultar en este momento.'}
             </p>
             {typeof projectsDiagnostic === 'string' &&
               /^[A-Z][A-Z0-9_]+$/.test(projectsDiagnostic) && (
                 <details className="resource-diagnostic-details">
-                  <summary>Diagnóstico de IACP</summary>
+                  <summary>Detalles de la operación</summary>
                   <code>{projectsDiagnostic}</code>
                 </details>
               )}
@@ -289,15 +286,15 @@ export function DockerPanel({
             {inventoryFailed
               ? 'No se pudo consultar el inventario Docker. Puedes actualizar para volver a intentarlo.'
               : projectsStatus === 'pending'
-                ? 'Consultando proyectos publicados por IACP…'
+                ? 'Consultando proyectos…'
                 : projectsStatus === 'error'
-                  ? 'No se pudo consultar la lista de proyectos Docker de IACP.'
+                  ? 'No se pudo consultar la lista de proyectos Docker.'
                   : projectsStatus === 'available'
-                    ? 'IACP confirma que este servidor no tiene proyectos Docker administrados registrados.'
+                    ? 'Todavía no tienes proyectos Docker en este servidor.'
                     : inventoryPending
-                      ? 'Consultando proyectos y contenedores en IACP…'
+                      ? 'Consultando proyectos y contenedores…'
                       : inventory
-                        ? 'IACP no devolvió proyectos para este servidor.'
+                        ? 'No se encontraron proyectos.'
                         : 'Aún no hay un inventario Docker disponible para este servidor.'}
           </p>
         )}
@@ -334,7 +331,7 @@ export function DockerPanel({
                   );
                   const status = runtime
                     ? statusLabel(remoteText(runtime, ['status', 'state']))
-                    : 'Estado sin publicar';
+                    : 'Estado no disponible';
                   return (
                     <ProjectInventoryRows
                       consoleTarget={consoleTarget}
@@ -365,7 +362,7 @@ export function DockerPanel({
                       onRemove={async () => {
                         if (
                           window.confirm(
-                            `¿Eliminar el proyecto ${project.name}? IACP validará el impacto sobre sus recursos persistentes.`,
+                            `¿Eliminar el proyecto ${project.name}? Se comprobará el impacto sobre los datos persistentes.`,
                           )
                         )
                           await run('removeProject', { name: project.name });
@@ -492,7 +489,7 @@ function ProjectInventoryRows({
               Abrir ↗
             </a>
           ) : (
-            <span className="docker-unpublished">Sin acceso publicado</span>
+            <span className="docker-unpublished">Sin acceso web</span>
           )}
         </td>
         <td>
@@ -501,7 +498,7 @@ function ProjectInventoryRows({
               Documentación ↗
             </a>
           ) : (
-            <span className="docker-unpublished">Sin guía publicada</span>
+            <span className="docker-unpublished">Sin guía</span>
           )}
         </td>
         <td>
@@ -557,7 +554,7 @@ function ProjectInventoryRows({
             <div className="docker-expanded-heading">
               <div>
                 <strong>Detalles del contenedor</strong>
-                <span>Los accesos y métricas aparecen solo si IACP los publica.</span>
+                <span>Los accesos y las métricas aparecen cuando están disponibles.</span>
               </div>
               <button
                 type="button"
@@ -583,9 +580,7 @@ function ProjectInventoryRows({
                 ))}
               </div>
             ) : (
-              <p className="docker-empty-state">
-                IACP no publicó contenedores asociados a este proyecto.
-              </p>
+              <p className="docker-empty-state">Este proyecto no tiene contenedores.</p>
             )}
           </td>
         </tr>
@@ -656,7 +651,7 @@ function DockerContainerCard({
         <span className="docker-container-state">
           {container.status || container.state
             ? statusLabel(container.status ?? container.state)
-            : 'Estado sin publicar'}
+            : 'Estado no disponible'}
         </span>
       </header>
       <dl>
@@ -665,7 +660,7 @@ function DockerContainerCard({
           <dd>{remoteText(container, ['health'], 'Sin dato')}</dd>
         </div>
         <div>
-          <dt>Puertos publicados</dt>
+          <dt>Puertos</dt>
           <dd>{ports ?? 'Sin dato'}</dd>
         </div>
         <div>
@@ -720,7 +715,7 @@ function DockerContainerCard({
         )}
         {accessUrl && (
           <a href={accessUrl} target="_blank" rel="noreferrer">
-            Abrir acceso publicado ↗
+            Abrir ↗
           </a>
         )}
         {typeof container.name === 'string' && (
@@ -872,7 +867,7 @@ function ProjectWorkspace({
     if (!canApply || draftBase?.revision === undefined) return;
     if (
       !window.confirm(
-        `¿Aplicar Compose al proyecto ${projectName}? IACP puede recrear sus servicios.`,
+        `¿Aplicar Compose al proyecto ${projectName}? Se pueden recrear sus servicios.`,
       )
     )
       return;
@@ -883,9 +878,7 @@ function ProjectWorkspace({
       (id) => setSubmission({ id, revision: expectedRevision + 1 }),
     );
     if (accepted) {
-      setNotice(
-        'IACP aceptó la solicitud. La revisión aplicada y los contenedores se confirmarán con evidencia actualizada.',
-      );
+      setNotice('Solicitud aceptada. Los contenedores se actualizarán en breve.');
       setValidated(undefined);
     }
   }
@@ -906,7 +899,7 @@ function ProjectWorkspace({
           <span>Administrador de Docker / Proyecto</span>
           <h3>{projectName}</h3>
           <p>
-            {remoteText(runtime, ['status', 'state'], 'Estado sin publicar')}
+            {remoteText(runtime, ['status', 'state'], 'Estado no disponible')}
             {revision === undefined ? '' : ` · Revisión ${revision}`}
             {typeof composeFile?.name === 'string' ? ` · ${composeFile.name}` : ''}
           </p>
@@ -920,9 +913,7 @@ function ProjectWorkspace({
               disabled={!enabled}
               onClick={() => {
                 if (
-                  window.confirm(
-                    `¿Eliminar el proyecto ${projectName}? IACP validará la operación.`,
-                  )
+                  window.confirm(`¿Eliminar el proyecto ${projectName}? Se validará la operación.`)
                 )
                   void run('removeProject', { name: projectName }).then((ok) => ok && onBack());
               }}
@@ -1017,14 +1008,14 @@ function ProjectWorkspace({
       </div>
       {composePending && (
         <p className="docker-workspace-message" role="status">
-          Consultando la copia observada de Compose en IACP…
+          Consultando el archivo Compose…
         </p>
       )}
       {!composePending && observedFiles.length === 0 && (
         <p className="docker-workspace-message" role={composeFailed ? 'alert' : 'status'}>
           {composeFailed
             ? 'No se pudo consultar la copia observada de Compose.'
-            : 'IACP todavía no publicó el archivo Compose para este proyecto.'}
+            : 'Todavía no hay un archivo Compose para este proyecto.'}
           <button
             type="button"
             className="button button-small"
@@ -1041,10 +1032,7 @@ function ProjectWorkspace({
             Compose observado en el invitado
             {revision === undefined ? '' : ' · revisión registrada ' + revision}
           </summary>
-          <p>
-            IACP devuelve una copia redactada. El borrador de edición y su revisión base se muestran
-            por separado.
-          </p>
+          <p>La copia actual oculta los secretos. El borrador se muestra por separado.</p>
           {observedFiles.map((file, index) => (
             <ObservedFile key={index} file={file} />
           ))}
@@ -1124,28 +1112,27 @@ function ProjectWorkspace({
           <div className="docker-validation-row">
             <div>
               {validation?.valid === true && validated === draft && (
-                <span role="status">Compose validado por IACP</span>
+                <span role="status">Compose validado</span>
               )}
               {validation?.valid === false && (
                 <span className="form-error" role="alert">
                   {[validation.code, validation.path]
                     .filter((part) => typeof part === 'string')
-                    .join(' · ') || 'IACP no confirmó la validación.'}
+                    .join(' · ') || 'No se confirmó la validación.'}
                 </span>
               )}
               {applied ? (
-                <span role="status">IACP confirmó la revisión Compose {revision}.</span>
+                <span role="status">Cambios de Compose aplicados {revision}.</span>
               ) : (
                 notice && <span role="status">{notice}</span>
               )}
               {draftOutdated && !applied && (
                 <span role="status">
-                  La revisión cambió en IACP. Descarta el borrador y vuelve a consultar antes de
-                  editar.
+                  El proyecto cambió. Descarta el borrador y vuelve a consultar.
                 </span>
               )}
               {revision === undefined && (
-                <span>IACP no publicó una revisión para aplicar cambios.</span>
+                <span>No hay una revisión sobre la que aplicar cambios.</span>
               )}
             </div>
             <button
@@ -1168,10 +1155,7 @@ function ProjectWorkspace({
       )}
       <section className="docker-environment-workspace" hidden={tab === 'logs'}>
         <h4>Entorno del proyecto</h4>
-        <p>
-          Las variables se consultan y guardan por el contrato de entorno de proyectos de IACP; los
-          valores protegidos solo se muestran mediante una solicitud individual autorizada.
-        </p>
+        <p>Los valores protegidos solo se muestran cuando los solicitas uno por uno.</p>
         {scope ? (
           <ProjectVariables
             name={projectName}
@@ -1183,7 +1167,7 @@ function ProjectWorkspace({
             operation={result}
           />
         ) : (
-          <p>IACP no publica un adaptador de variables para este alcance.</p>
+          <p>Las variables no están disponibles para este proyecto.</p>
         )}
       </section>
       {tab === 'logs' && (
@@ -1220,7 +1204,7 @@ function ProjectWorkspace({
 
 function ObservedFile({ file }: { file: Record<string, unknown> }) {
   const [open, setOpen] = useState(false);
-  const name = typeof file.name === 'string' ? file.name : 'Archivo publicado';
+  const name = typeof file.name === 'string' ? file.name : 'Archivo actual';
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>{name}</summary>
@@ -1229,7 +1213,7 @@ function ObservedFile({ file }: { file: Record<string, unknown> }) {
           {typeof file.content === 'string' ? (
             <ObservedComposeViewer content={file.content} name={name} />
           ) : (
-            <p>IACP no publicó el contenido del archivo.</p>
+            <p>No se pudo leer el contenido del archivo.</p>
           )}
         </Suspense>
       )}
@@ -1321,7 +1305,7 @@ function VisualComposeEditor({
   function removeService(name: string) {
     if (
       !window.confirm(
-        `¿Quitar ${name} del borrador Compose? El cambio no se aplica hasta que IACP lo valide y se implemente.`,
+        `¿Quitar ${name} del borrador Compose? El cambio no se aplica hasta validarlo e implementarlo.`,
       )
     )
       return;
@@ -1372,7 +1356,7 @@ function VisualComposeEditor({
                 </div>
                 <span>
                   {runtime
-                    ? remoteText(runtime, ['status', 'state'], 'Estado sin publicar')
+                    ? remoteText(runtime, ['status', 'state'], 'Estado no disponible')
                     : 'Sin estado asociado'}
                 </span>
               </header>
@@ -1425,7 +1409,7 @@ function VisualComposeEditor({
           );
         })}
         {parsed.services.length === 0 && (
-          <p className="docker-empty-state">No hay servicios Compose en el archivo publicado.</p>
+          <p className="docker-empty-state">El archivo no tiene servicios.</p>
         )}
       </div>
       {mutable && (
@@ -1690,7 +1674,7 @@ function ProjectForm({
         <p className="form-error" role="alert">
           {[currentValidation.code, currentValidation.path]
             .filter((part) => typeof part === 'string')
-            .join(' · ') || 'IACP no confirmó la validación.'}
+            .join(' · ') || 'No se confirmó la validación.'}
         </p>
       )}
       <div className="resource-actions">

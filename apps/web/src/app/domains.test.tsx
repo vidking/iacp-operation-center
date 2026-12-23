@@ -165,7 +165,7 @@ describe('dominios de servicios', () => {
     expect(reconcile).not.toHaveBeenCalled();
     consent.mockReturnValue(true);
     fireEvent.click(button);
-    expect(await screen.findByRole('status')).toHaveTextContent('Estado publicado por IACP');
+    expect(await screen.findByRole('status')).toHaveTextContent('Estado actual:');
     expect(reconcile).toHaveBeenCalledWith(
       connectionId,
       serviceId,

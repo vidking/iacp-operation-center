@@ -704,7 +704,7 @@ for (const ownerDefault of [false, true]) {
       await expect(page.getByLabel('Modalidad de administración')).toHaveValue('');
       await expect(page.getByTestId('deploy-button')).toBeDisabled();
       await page.getByLabel('Modalidad de administración').selectOption('self_managed');
-      await expect(page.getByText(/IACP no podrá administrar Docker/)).toBeVisible();
+      await expect(page.getByText(/Tú administras la aplicación\. No podremos gestionar Docker, variables, secretos ni registros dentro del servidor\. No se puede volver a la administración por Cyberfuel\./)).toBeVisible();
       await page.getByLabel('Modalidad de administración').selectOption('managed');
       const scopePicker = page.getByTestId('management-scope-picker');
       await expect(scopePicker.getByRole('checkbox')).toHaveCount(3);
@@ -906,8 +906,8 @@ test('a model field without IACP-published choices never becomes free text', asy
   await expect(page.getByTestId('wizard-application-stage')).toBeVisible();
   const modelChoice = page.getByLabel('Modelo de IA');
   await expect(modelChoice).toBeDisabled();
-  await expect(modelChoice.locator('option')).toHaveText('Modelos no publicados');
-  await expect(page.getByText(/No se acepta un identificador personalizado/)).toBeVisible();
+  await expect(modelChoice.locator('option')).toHaveText('Sin modelos disponibles');
+  await expect(page.getByText(/No hay modelos compatibles para esta selección\./)).toBeVisible();
 });
 
 test('el wizard muestra configuración de acceso publicada y separa SSH, aplicación y proveedor', async ({
@@ -1026,11 +1026,11 @@ test('el wizard muestra configuración de acceso publicada y separa SSH, aplicac
     ).toBeVisible();
     await expect(page.getByText('ACCESO AL VPS · SSH')).toBeVisible();
     await expect(page.getByText('ACCESO A LA APLICACIÓN')).toBeVisible();
-    await expect(page.getByText(/Entrega de credenciales publicada por IACP/)).toBeVisible();
+    await expect(page.getByText(/Entrega de credenciales incluida/)).toBeVisible();
     await expect(page.getByTestId('deploy-button')).toBeEnabled();
     if (productId === 'hermes')
       await expect(
-        page.getByText(/IACP lo genera si se deja vacío y lo entrega una vez/),
+        page.getByText(/Si lo dejas vacío se genera automáticamente y se entrega una sola vez\./),
       ).toBeVisible();
     await expect(page.getByText(password, { exact: true })).toHaveCount(0);
     const browserStorage = await page.evaluate(() =>
@@ -1223,7 +1223,7 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await expect(page.locator('.agent-model-picker select')).toHaveValue('');
   await secret.fill('k');
   await validate.click();
-  await expect(page.getByText(/IACP no pudo verificar la lista/)).toBeVisible();
+  await expect(page.getByText(/No se pudo verificar la lista\. Las recomendaciones no garantizan acceso a tu cuenta\./)).toBeVisible();
   await expect(page.getByRole('option', { name: 'gemini-fixture', exact: true })).toHaveCount(1);
   await expect(
     page.getByRole('option', { name: 'unverified-account-model', exact: true }),
@@ -1384,7 +1384,7 @@ test('Nextcloud, n8n, OpenClaw, AI management use the shared catalog experience'
     page.getByText('Clave aceptada. Modelos disponibles para esta cuenta.'),
   ).toBeVisible();
   await page.locator('.agent-model-picker select').selectOption('gpt-5.4-mini');
-  await page.getByRole('button', { name: 'Solicitar reautenticación a IACP' }).click();
+  await page.getByRole('button', { name: 'Volver a autenticar' }).click();
   await expect.poll(() => reauthenticationPayload).not.toBeNull();
   expect(reauthenticationPayload).toMatchObject({
     mode: 'api_key',

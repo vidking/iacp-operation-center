@@ -5,12 +5,12 @@ import { Copy, Eye, EyeOff, KeyRound } from 'lucide-react';
 const tokenName = 'OPENCLAW_GATEWAY_TOKEN';
 
 function tokenError(cause: unknown) {
-  if (!(cause instanceof ApiError)) return 'IACP no pudo revelar el Gateway Token.';
+  if (!(cause instanceof ApiError)) return 'No se pudo mostrar el Gateway Token.';
   if (cause.code === 'SERVICE_MANAGEMENT_NOT_GRANTED')
-    return 'IACP no concedió la administración de credenciales para este servicio.';
+    return 'No tienes permiso para administrar credenciales de este servicio.';
   if (cause.code === 'ENVIRONMENT_SECRET_NOT_AUTHORIZED')
-    return 'IACP no concedió el permiso para revelar este secreto.';
-  return 'IACP no pudo revelar el Gateway Token.';
+    return 'No tienes permiso para revelar este secreto.';
+  return 'No se pudo mostrar el Gateway Token.';
 }
 
 function environmentVariables(data?: Record<string, unknown>) {
@@ -99,7 +99,7 @@ export function OpenClawGatewayToken({
         response.item.sensitive !== true ||
         !response.item.value
       )
-        throw new Error('IACP no devolvió evidencia válida del Gateway Token.');
+        throw new Error('No se recibió un Gateway Token válido.');
       setToken(response.item.value);
       setMessage('Token en memoria temporal; se oculta y elimina en 30 segundos.');
     } catch (cause) {
@@ -130,13 +130,13 @@ export function OpenClawGatewayToken({
         </div>
       </div>
       {loading ? (
-        <p role="status">Consultando el estado publicado por IACP…</p>
+        <p role="status">Consultando el estado…</p>
       ) : failed ? (
         <p role="status">IACoC no pudo consultar las variables de este servicio.</p>
       ) : !published ? (
-        <p role="status">IACP no publica este campo en el entorno administrado.</p>
+        <p role="status">Este campo no está disponible.</p>
       ) : !sensitive ? (
-        <p role="status">IACP publica el campo, pero no lo clasifica como secreto recuperable.</p>
+        <p role="status">Este campo no se puede recuperar.</p>
       ) : (
         <>
           {token ? (

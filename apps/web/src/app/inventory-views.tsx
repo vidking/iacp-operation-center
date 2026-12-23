@@ -141,7 +141,7 @@ export function VpsListPage() {
   const imageName = (id: unknown) => {
     const image = (images.data?.items ?? []).find((entry) => entry.image_id === id) as
       Item | undefined;
-    return String(image?.display_name ?? image?.name ?? id ?? 'Sistema sin publicar');
+    return String(image?.display_name ?? image?.name ?? id ?? 'Sistema no disponible');
   };
   const needle = search.trim().toLowerCase();
   const servers = (instances.data?.items ?? []).filter(

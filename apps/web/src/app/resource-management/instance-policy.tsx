@@ -7,7 +7,7 @@ const restrictionLabels: Record<string, string> = {
   INSTANCE_SNAPSHOT_IN_PROGRESS: 'Hay una operación de snapshot en curso.',
   SERVICE_MANAGEMENT_NOT_GRANTED: 'Hay una aplicación administrada por su propietario.',
   INSTANCE_HAS_APPLICATION: 'La instancia tiene aplicaciones asociadas.',
-  INSTANCE_PROTECTED: 'IACP protege esta instancia contra reinstalación.',
+  INSTANCE_PROTECTED: 'Este VPS está protegido contra reinstalación.',
 };
 
 type PolicyPurpose = 'guest' | 'reinstall';
@@ -40,17 +40,15 @@ export function InstancePolicyPanel({
       {pending ? (
         <p role="status">Consultando las restricciones del servidor…</p>
       ) : failed || !reasons ? (
-        <p>Restricciones de IACP sin verificar.</p>
+        <p>Restricciones sin verificar.</p>
       ) : reasons.length > 0 ? (
         <ul>
           {reasons.map((reason) => (
-            <li key={reason}>
-              {restrictionLabels[reason] ?? 'IACP publicó una restricción adicional.'}
-            </li>
+            <li key={reason}>{restrictionLabels[reason] ?? 'Hay una restricción adicional.'}</li>
           ))}
         </ul>
       ) : (
-        <p>IACP no reporta restricciones de inventario para esta operación.</p>
+        <p>No hay restricciones para esta operación.</p>
       )}
       {purpose === 'guest' && evidence && (
         <Facts
@@ -67,12 +65,7 @@ export function InstancePolicyPanel({
           ]}
         />
       )}
-      {purpose === 'reinstall' && (
-        <p>
-          La ejecución desde el portal queda pendiente de validar el flujo DEV de reemplazo,
-          credenciales nuevas y recuperación ante fallo.
-        </p>
-      )}
+      {purpose === 'reinstall' && <p>Esta operación todavía no está habilitada desde el portal.</p>}
     </section>
   );
 }

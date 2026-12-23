@@ -362,7 +362,9 @@ export function ComposeServiceEditor({
           <label>
             Nombre del contenedor
             <input readOnly value="Asignado por Docker" />
-            <small>IACP administra el nombre del contenedor para proteger el proyecto.</small>
+            <small>
+              El nombre del contenedor se gestiona automáticamente para proteger el proyecto.
+            </small>
           </label>
         </div>
       </section>
@@ -378,7 +380,7 @@ export function ComposeServiceEditor({
       <section className="compose-service-section" aria-labelledby="compose-service-runtime">
         <header>
           <h4 id="compose-service-runtime">Entorno y ejecución</h4>
-          <p>Valores no sensibles, etiquetas y límites publicados por la política de IACP.</p>
+          <p>Valores no sensibles, etiquetas y límites permitidos.</p>
         </header>
         <div className="compose-field-grid">
           {renderFields(['environment', 'labels', 'restart', 'cpus', 'mem_limit'])}
@@ -405,8 +407,8 @@ export function ComposeServiceEditor({
         </div>
       </details>
       <p>
-        Los secretos se administran en Entorno. La política de IACP no permite definirlos inline ni
-        asignar un nombre de contenedor personalizado.
+        Los secretos se gestionan en Variables. No se pueden escribir aquí ni fijar un nombre de
+        contenedor.
       </p>
       {error && (
         <p role="alert" className="form-error">

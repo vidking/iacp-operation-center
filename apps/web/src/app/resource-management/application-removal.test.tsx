@@ -48,7 +48,7 @@ it('confirma el impacto y solicita conservar el VPS al eliminar solo la aplicaci
     />,
   );
 
-  expect(screen.getByText(/IACP indica que la KVM no se destruye/u)).toBeVisible();
+  expect(screen.getByText(/· El VPS no se elimina\./u)).toBeVisible();
   expect(screen.getByText(/el registro DNS se retira/u)).toBeVisible();
   expect(screen.getByText(/admite una instalación nueva/u)).toBeVisible();
 
@@ -83,6 +83,6 @@ it('mantiene bloqueada la eliminación cuando IACP no publicó alcance o permiso
     />,
   );
 
-  expect(screen.getByText(/IACP no concedió el permiso/u)).toBeVisible();
+  expect(screen.getByText(/No tienes permiso para eliminar esta aplicación\./u)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Eliminar aplicación' })).toBeDisabled();
 });

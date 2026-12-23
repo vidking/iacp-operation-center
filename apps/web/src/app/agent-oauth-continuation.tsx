@@ -93,9 +93,7 @@ export function AgentOAuthContinuation({
       });
     } catch (cause) {
       setChallenge(undefined);
-      setError(
-        cause instanceof ApiError ? cause.code : 'No se pudo consultar la autorización en IACP.',
-      );
+      setError(cause instanceof ApiError ? cause.code : 'No se pudo consultar la autorización.');
     } finally {
       setBusy(false);
     }
@@ -103,12 +101,7 @@ export function AgentOAuthContinuation({
 
   async function retryAfterAuthorization() {
     if (!connectionId || !csrf || !authorized || challenge?.status !== 'authorized' || busy) return;
-    if (
-      !window.confirm(
-        'La cuenta ya fue autorizada. ¿Reintentar el mismo trabajo de instalación en IACP?',
-      )
-    )
-      return;
+    if (!window.confirm('La cuenta ya fue autorizada. ¿Reintentar la instalación?')) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -116,7 +109,7 @@ export function AgentOAuthContinuation({
       setChallenge(undefined);
       onChanged();
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.code : 'IACP no confirmó el reintento.');
+      setError(cause instanceof ApiError ? cause.code : 'No se confirmó el reintento.');
     } finally {
       setBusy(false);
     }
@@ -129,14 +122,10 @@ export function AgentOAuthContinuation({
         <strong>Conecta la cuenta para continuar</strong>
       </div>
       <p>
-        IACP dejó este trabajo en espera de autorización del proveedor. El código es temporal y solo
-        se consulta al solicitarlo.
+        La instalación espera la autorización del proveedor. El código es temporal y solo se
+        consulta al solicitarlo.
       </p>
-      {!authorized && (
-        <p role="status">
-          Se requieren permisos de administración publicados por IACP para continuar.
-        </p>
-      )}
+      {!authorized && <p role="status">Necesitas permisos de administración para continuar.</p>}
       <button
         className="button button-small"
         type="button"
@@ -149,7 +138,7 @@ export function AgentOAuthContinuation({
         <div className="agent-device-challenge">
           <p>Abre la página oficial de autorización y escribe el código:</p>
           <code aria-label="Código temporal de autorización">
-            {challenge.user_code ?? 'Código no publicado'}
+            {challenge.user_code ?? 'Código no disponible'}
           </code>
           {challenge.verification_uri && (
             <a href={challenge.verification_uri} target="_blank" rel="noreferrer">
@@ -182,8 +171,8 @@ export function AgentOAuthContinuation({
           {challenge.status === 'expired'
             ? 'El código venció. Solicita otro código antes de continuar.'
             : challenge.status === 'starting'
-              ? 'IACP está iniciando la autorización. Actualiza el estado en unos segundos.'
-              : 'IACP no pudo publicar un desafío de autorización utilizable.'}
+              ? 'Iniciando la autorización. Actualiza el estado en unos segundos.'
+              : 'No se pudo generar un código de autorización.'}
         </p>
       )}
       {error && <p role="alert">{error}</p>}

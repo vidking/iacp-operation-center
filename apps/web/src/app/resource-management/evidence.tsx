@@ -4,9 +4,7 @@ export function Facts({ values }: { values: [string, unknown][] }) {
       {values.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd>
-            {typeof value === 'string' || typeof value === 'number' ? value : 'Sin evidencia'}
-          </dd>
+          <dd>{typeof value === 'string' || typeof value === 'number' ? value : 'Sin datos'}</dd>
         </div>
       ))}
     </dl>

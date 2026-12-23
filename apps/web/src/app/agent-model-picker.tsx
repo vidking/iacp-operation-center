@@ -44,9 +44,9 @@ export function AgentModelPicker({
               ? 'Clave aceptada. Modelos disponibles para esta cuenta.'
               : 'La cuenta no devolvió modelos disponibles.'
             : lookup.data
-              ? 'IACP no pudo verificar la lista. Las recomendaciones no acreditan acceso a tu cuenta.'
-              : 'Las recomendaciones de IACP no acreditan acceso a tu cuenta.'
-          : 'Modelos publicados por IACP para esta modalidad de acceso.'}
+              ? 'No se pudo verificar la lista. Las recomendaciones no garantizan acceso a tu cuenta.'
+              : 'Las recomendaciones no garantizan acceso a tu cuenta.'
+          : 'Modelos disponibles para esta forma de acceso.'}
       </p>
       {models.length > 0 && (
         <>
@@ -74,7 +74,7 @@ export function AgentModelPicker({
               )}
               {remaining.length > 0 && (
                 <optgroup
-                  label={lookup.data?.verified ? 'Disponibles en tu cuenta' : 'Catálogo de IACP'}
+                  label={lookup.data?.verified ? 'Disponibles en tu cuenta' : 'Catálogo de modelos'}
                 >
                   {remaining.map((id) => (
                     <option key={id}>{id}</option>

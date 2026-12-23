@@ -50,7 +50,7 @@ export function InstanceFirewall({
     submitting.current = true;
     setBusy(true);
     setError('');
-    setNotice('IACP está aplicando el cambio al firewall del sistema operativo…');
+    setNotice('Aplicando el cambio al firewall…');
     try {
       const response = await apiClient.changeFirewall(connectionId, instanceId, input, csrf);
       queryClient.setQueryData(
@@ -61,10 +61,10 @@ export function InstanceFirewall({
       setDefaultDraft(undefined);
       setNotice(
         response.item.changed === true
-          ? 'IACP confirmó el cambio del firewall.'
+          ? 'Firewall actualizado.'
           : response.item.changed === false
-            ? 'IACP confirmó que la configuración ya coincidía con la solicitud.'
-            : 'IACP devolvió el estado del firewall. Revisa la configuración publicada.',
+            ? 'La configuración ya estaba aplicada.'
+            : 'Revisa la configuración del firewall.',
       );
       return true;
     } catch (cause) {
@@ -107,7 +107,7 @@ export function InstanceFirewall({
         </span>
       </header>
 
-      {listing.isPending && <p role="status">Consultando reglas publicadas por IACP…</p>}
+      {listing.isPending && <p role="status">Consultando reglas…</p>}
       {listing.isError && (
         <div className="ssh-keys-denied" role="alert">
           <strong>
@@ -116,10 +116,10 @@ export function InstanceFirewall({
               ? 'El propietario administra el sistema operativo de este servicio.'
               : listing.error instanceof ApiError &&
                   listing.error.code === 'GUEST_FIREWALL_UNSUPPORTED'
-                ? 'IACP no admite firewall para el sistema operativo de esta instancia.'
+                ? 'El sistema operativo de este VPS no admite firewall.'
                 : listing.error instanceof ApiError && listing.error.status === 403
                   ? 'Tu sesión no tiene permiso para consultar el firewall de este recurso.'
-                  : 'No se pudo consultar el firewall de IACP.'}
+                  : 'No se pudo consultar el firewall.'}
           </strong>
           {listing.error instanceof ApiError && <code>{listing.error.code}</code>}
         </div>
@@ -149,9 +149,9 @@ export function InstanceFirewall({
               <dd>{state.rules.length}</dd>
             </div>
             <div>
-              <dt>Puertos protegidos por IACP</dt>
+              <dt>Puertos protegidos</dt>
               <dd>
-                {state.protected_ports.length ? state.protected_ports.join(', ') : 'Sin evidencia'}
+                {state.protected_ports.length ? state.protected_ports.join(', ') : 'Sin datos'}
               </dd>
             </div>
           </dl>
@@ -169,7 +169,7 @@ export function InstanceFirewall({
                   defaultInbound: nextDefault,
                   confirm: true,
                 },
-                '¿Aplicar la política de firewall solicitada? SSH y los puertos web protegidos por IACP se conservarán.',
+                '¿Aplicar la política de firewall? SSH y los puertos web se conservan.',
               );
             }}
           >
@@ -212,15 +212,15 @@ export function InstanceFirewall({
 
           {state.enabled && state.default_inbound === 'drop' && (
             <p className="instance-firewall-note">
-              IACP protege SSH y HTTP/HTTPS y muestra los puertos protegidos de esta instancia. Los
-              puertos publicados por Docker también obedecen la política entrante.
+              SSH y HTTP/HTTPS están siempre protegidos. Los puertos de Docker también siguen la
+              política entrante.
             </p>
           )}
 
           <div className="instance-firewall-rules-heading">
             <div>
               <h4>Reglas de entrada</h4>
-              <p>IACP evalúa las reglas en el orden mostrado.</p>
+              <p>Las reglas se evalúan en el orden mostrado.</p>
             </div>
             <button
               type="button"
@@ -233,7 +233,7 @@ export function InstanceFirewall({
           </div>
 
           {state.rules.length === 0 ? (
-            <p className="instance-firewall-empty">IACP no reporta reglas personalizadas.</p>
+            <p className="instance-firewall-empty">No hay reglas personalizadas.</p>
           ) : (
             <div
               className="resource-table-scroll"
@@ -285,7 +285,7 @@ export function InstanceFirewall({
                                       rule: draft,
                                       confirm: true,
                                     },
-                                    `¿Actualizar la regla ${index + 1}? IACP puede tardar mientras aplica y verifica el cambio.`,
+                                    `¿Actualizar la regla ${index + 1}? Puede tardar mientras se aplica y verifica.`,
                                   )
                                 }
                               />
@@ -299,7 +299,7 @@ export function InstanceFirewall({
                               onClick={() =>
                                 void change(
                                   { action: 'removeRule', ruleId: rule.rule_id, confirm: true },
-                                  `¿Eliminar la regla ${index + 1} de IACP?`,
+                                  `¿Eliminar la regla ${index + 1} ?`,
                                 )
                               }
                             >
@@ -336,9 +336,7 @@ export function InstanceFirewall({
           )}
           <small className="instance-firewall-observed">
             Consulta actualizada:{' '}
-            {listing.dataUpdatedAt
-              ? new Date(listing.dataUpdatedAt).toLocaleString()
-              : 'Sin evidencia'}
+            {listing.dataUpdatedAt ? new Date(listing.dataUpdatedAt).toLocaleString() : 'Sin datos'}
           </small>
         </>
       )}
@@ -461,8 +459,8 @@ function FirewallRuleForm({
       </label>
       {touchesProtected && (
         <p className="form-error" role="alert">
-          Esta regla bloquearía un puerto protegido por IACP ({protectedPorts.join(', ')}). Cambia
-          el rango o permite el tráfico.
+          Esta regla bloquearía un puerto protegido ({protectedPorts.join(', ')}). Cambia el rango o
+          permite el tráfico.
         </p>
       )}
       <button
@@ -488,21 +486,19 @@ function FirewallRuleForm({
 
 function firewallMessage(code: string): string {
   const messages: Record<string, string> = {
-    FIREWALL_PROTECTED_PORT: 'IACP rechazó la regla porque afectaría un puerto protegido.',
-    FIREWALL_ROLLED_BACK: 'IACP revirtió el cambio al detectar que SSH dejó de responder.',
-    FIREWALL_APPLY_FAILED:
-      'El sistema operativo rechazó la regla; IACP conservó la configuración anterior.',
+    FIREWALL_PROTECTED_PORT: 'No se aceptó la regla porque afecta un puerto protegido.',
+    FIREWALL_ROLLED_BACK: 'Se revirtió el cambio porque SSH dejó de responder.',
+    FIREWALL_APPLY_FAILED: 'El sistema rechazó la regla; se conservó la configuración anterior.',
     GUEST_FIREWALL_UNSUPPORTED: 'El sistema operativo de esta instancia no admite este firewall.',
-    GUEST_FIREWALL_RULE_INVALID: 'IACP rechazó el rango, origen o protocolo de la regla.',
-    GUEST_FIREWALL_RULE_NOT_FOUND: 'IACP ya no encuentra esa regla. Actualiza el inventario.',
+    GUEST_FIREWALL_RULE_INVALID: 'El rango, origen o protocolo no es válido.',
+    GUEST_FIREWALL_RULE_NOT_FOUND: 'La regla ya no existe. Actualiza.',
     INSTANCE_SNAPSHOT_IN_PROGRESS:
       'Hay una operación de snapshot activa; vuelve a intentar después de su cierre.',
-    INSTANCE_PROTECTED: 'IACP protege esta instancia frente a cambios de firewall.',
+    INSTANCE_PROTECTED: 'Este VPS está protegido frente a cambios de firewall.',
     FIREWALL_RESPONSE_UNCERTAIN:
       'La respuesta no confirmó el resultado. Actualiza el estado antes de volver a intentar.',
   };
   return (
-    messages[code] ??
-    `IACP no confirmó el cambio (${code}). Actualiza el estado antes de reintentar.`
+    messages[code] ?? `No se confirmó el cambio (${code}). Actualiza el estado antes de reintentar.`
   );
 }

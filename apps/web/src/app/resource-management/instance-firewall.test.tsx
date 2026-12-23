@@ -77,13 +77,13 @@ describe('firewall de la instancia', () => {
         return { connectionId, item: current };
       });
     show();
-    expect(await screen.findByText('Puertos protegidos por IACP')).toBeInTheDocument();
+    expect(await screen.findByText('Puertos protegidos')).toBeInTheDocument();
     expect(screen.getByText('22, 80, 443')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Estado del firewall'), { target: { value: 'true' } });
     fireEvent.click(screen.getByRole('button', { name: 'Aplicar política' }));
     await waitFor(() => expect(change).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Activo')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('IACP confirmó el cambio del firewall.');
+    expect(screen.getByRole('status')).toHaveTextContent('Firewall actualizado.');
   });
 
   it('impide proponer una regla que bloquee un puerto protegido', async () => {
@@ -139,7 +139,7 @@ describe('firewall de la instancia', () => {
       ),
     );
     await waitFor(() =>
-      expect(screen.getByText('IACP no reporta reglas personalizadas.')).toBeInTheDocument(),
+      expect(screen.getByText('No hay reglas personalizadas.')).toBeInTheDocument(),
     );
   });
 });

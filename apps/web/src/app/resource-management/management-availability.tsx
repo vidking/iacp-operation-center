@@ -27,7 +27,7 @@ export function ManagementAvailabilityNotice({
       />
       {code && (
         <details className="resource-diagnostic-details">
-          <summary>Diagnóstico de IACP</summary>
+          <summary>Detalles de la operación</summary>
           <code>{code}</code>
         </details>
       )}

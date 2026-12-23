@@ -5,13 +5,13 @@ import { Check, Copy, Eye, EyeOff, KeyRound, RefreshCw } from 'lucide-react';
 import { generateSecret } from './secret-value';
 
 function passwordError(cause: unknown) {
-  if (!(cause instanceof ApiError)) return 'No se pudo confirmar el cambio con IACP.';
+  if (!(cause instanceof ApiError)) return 'No se pudo confirmar el cambio.';
   const labels: Record<string, string> = {
-    INSTANCE_PROTECTED: 'IACP protege esta instancia y rechazó el cambio.',
+    INSTANCE_PROTECTED: 'Este VPS está protegido y no aceptó el cambio.',
     SERVICE_MANAGEMENT_NOT_GRANTED:
       'El servicio no tiene la administración que requiere este cambio.',
     ROOT_PASSWORD_UNAVAILABLE: 'El agente invitado no está disponible para cambiar la contraseña.',
-    ROOT_PASSWORD_INVALID: 'La contraseña incumple la política de IACP.',
+    ROOT_PASSWORD_INVALID: 'La contraseña no cumple la política.',
   };
   return labels[cause.code] ?? `${cause.message}${cause.code ? ` · ${cause.code}` : ''}`;
 }
@@ -65,16 +65,16 @@ export function InstanceRootPassword({
       const response = await apiClient.getInstanceRootPassword(connectionId, instanceId);
       const item = response.item;
       if (item.instance_id !== instanceId || item.user !== 'root')
-        throw new Error('La respuesta de IACP no corresponde a este VPS.');
+        throw new Error('La respuesta no corresponde a este VPS.');
       if (!item.root_password_known || !item.root_password) {
         setMessage(
-          'IACP no conserva la contraseña actual. Puede cambiarse dentro del VPS sin que IACP conozca el nuevo valor.',
+          'No tenemos la contraseña actual. Si la cambias dentro del VPS, no la conoceremos.',
         );
         return;
       }
       setStoredPassword(item.root_password);
       setMessage(
-        'Última contraseña aplicada por IACP. Un cambio hecho dentro del VPS puede no estar reflejado aquí.',
+        'Última contraseña aplicada desde el portal. Los cambios hechos dentro del VPS no se reflejan.',
       );
     } catch (cause) {
       setError(passwordError(cause));
@@ -87,7 +87,7 @@ export function InstanceRootPassword({
     event.preventDefault();
     if (!csrf || !valid || busy || saved) return;
     const confirmed = window.confirm(
-      `¿Cambiar la contraseña de root del VPS ${instanceName}? IACP puede conservar y permitir consultar la última contraseña aplicada; un cambio manual dentro del VPS puede no aparecer aquí. Este cambio no habilita ni deshabilita SSH por contraseña.`,
+      `¿Cambiar la contraseña de root del VPS ${instanceName}? Podrás consultar la última contraseña aplicada desde el portal. No habilita ni deshabilita SSH por contraseña.`,
     );
     if (!confirmed) return;
     setBusy(true);
@@ -101,17 +101,17 @@ export function InstanceRootPassword({
         csrf,
       );
       if (response.item.instance_id !== instanceId || response.item.changed !== true)
-        throw new Error('La respuesta de IACP no confirma qué VPS fue actualizado.');
+        throw new Error('No se confirmó qué VPS se actualizó.');
       setStoredPassword(undefined);
       setStoredPasswordVisible(false);
       setSaved(true);
       const auth = response.item.ssh_password_authentication;
       setMessage(
         auth === null
-          ? 'IACP confirmó el cambio; no publicó si SSH admite autenticación por contraseña.'
+          ? 'Contraseña cambiada.'
           : auth
-            ? 'IACP confirmó el cambio. SSH informa que acepta autenticación por contraseña; la política no fue modificada.'
-            : 'IACP confirmó el cambio. SSH informa que no admite autenticación por contraseña; usa una clave pública autorizada.',
+            ? 'Contraseña cambiada. SSH acepta autenticación por contraseña.'
+            : 'Contraseña cambiada. SSH no admite contraseña; usa una clave pública.',
       );
     } catch (cause) {
       setError(passwordError(cause));
@@ -123,9 +123,7 @@ export function InstanceRootPassword({
   async function copyPassword() {
     try {
       await navigator.clipboard.writeText(password);
-      setMessage(
-        'Contraseña copiada. Guárdala en tu gestor seguro; la consulta posterior depende de lo que IACP conserve.',
-      );
+      setMessage('Contraseña copiada. Guárdala en un lugar seguro.');
     } catch {
       setError(
         'El navegador no permitió copiarla. Puedes mostrarla y guardarla en tu gestor seguro.',
@@ -153,10 +151,7 @@ export function InstanceRootPassword({
         </div>
         <div>
           <h3 id="root-password-title">Contraseña de root</h3>
-          <p>
-            Cambio directo por IACP. Puedes consultar la última contraseña aplicada si el contrato
-            la conserva; cambios manuales dentro del VPS pueden no aparecer aquí.
-          </p>
+          <p>Puedes consultar la última contraseña aplicada desde el portal.</p>
         </div>
       </div>
       <form onSubmit={(event) => void submit(event)}>
@@ -184,16 +179,15 @@ export function InstanceRootPassword({
           </div>
         </label>
         <small id="root-password-policy">
-          12–256 caracteres; no puede contener dos puntos ni caracteres de control. IACP aplica su
-          política efectiva.
+          12–256 caracteres; sin dos puntos ni caracteres de control.
         </small>
         {canReadStoredPassword && csrf && (
           <div className="root-password-stored">
-            <strong>Contraseña más reciente guardada por IACP</strong>
+            <strong>Contraseña más reciente</strong>
             {storedPassword ? (
               <div className="root-password-input-row">
                 <input
-                  aria-label="Última contraseña guardada por IACP"
+                  aria-label="Última contraseña"
                   type={storedPasswordVisible ? 'text' : 'password'}
                   value={storedPassword}
                   readOnly

@@ -25,7 +25,7 @@ export function DockerRegistryPanel() {
           <Plus size={15} aria-hidden="true" /> Agregar registro
         </button>
       </header>
-      <PendingStatus>Contrato de IACP pendiente · acciones deshabilitadas</PendingStatus>
+      <PendingStatus>Función no disponible todavía</PendingStatus>
       <div className="docker-capability-grid">
         <section aria-label="Registros vinculados">
           <h4>Registros vinculados</h4>
@@ -42,10 +42,7 @@ export function DockerRegistryPanel() {
               </thead>
               <tbody>
                 <tr>
-                  <td colSpan={5}>
-                    IACP todavía no publica un inventario de credenciales de registro para esta
-                    instancia.
-                  </td>
+                  <td colSpan={5}>Todavía no hay credenciales de registro para este VPS.</td>
                 </tr>
               </tbody>
             </table>
@@ -70,7 +67,7 @@ export function DockerRegistryPanel() {
           <button className="button button-small" type="button" disabled>
             Guardar credencial
           </button>
-          <p>Los secretos solo se enviarán cuando IACP publique un contrato seguro de escritura.</p>
+          <p>El guardado de secretos todavía no está disponible.</p>
         </section>
       </div>
     </section>
@@ -86,7 +83,7 @@ export function DockerCatalogPanel() {
           <h3>Catálogo de aplicaciones</h3>
           <p>Instalación de aplicaciones dentro de esta instancia VPS.</p>
         </div>
-        <PendingStatus>Catálogo de instancia no publicado</PendingStatus>
+        <PendingStatus>Catálogo no disponible</PendingStatus>
       </header>
       <div className="docker-catalog-toolbar" aria-label="Filtros del catálogo preparados">
         <label>
@@ -99,10 +96,10 @@ export function DockerCatalogPanel() {
       </div>
       <div className="docker-catalog-empty" role="status">
         <PackageSearch size={28} aria-hidden="true" />
-        <h4>IACP todavía no publica aplicaciones para instalar en esta KVM</h4>
+        <h4>Todavía no hay aplicaciones para instalar en este VPS</h4>
         <p>
-          El Marketplace aprovisiona recursos nuevos. Esta sección se habilitará únicamente para
-          instalaciones dentro de la instancia actual cuando exista un contrato compatible.
+          El catálogo crea recursos nuevos. La instalación dentro de este VPS todavía no está
+          disponible.
         </p>
       </div>
     </section>

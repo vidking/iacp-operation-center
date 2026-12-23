@@ -96,10 +96,10 @@ export function ServiceDeliveryAction({
   const canRetrieve = credentialsAvailable === true;
   const canRecover = credentialsRecoveryPossible === true && retrievalKeyPresent;
   const noRecoveryReason = delivered
-    ? 'IACP no conservó las credenciales de esta entrega. Sustitúyelas desde Variables y secretos.'
+    ? 'Las credenciales de esta entrega no se guardaron. Cámbialas en Variables y secretos.'
     : credentialReceiptRequired
-      ? 'IACP indica que se requiere un recibo, pero la ventana de recuperación no está disponible en esta pestaña.'
-      : 'IACP no publica credenciales listas para consultar en el estado actual del servicio.';
+      ? 'Las credenciales ya no se pueden recuperar en esta pestaña.'
+      : 'Las credenciales todavía no están listas.';
 
   async function retrieve() {
     if (!administrator || !csrfToken || busy || accepted || (!canRetrieve && !canRecover)) return;
@@ -120,8 +120,8 @@ export function ServiceDeliveryAction({
       setSavedByUser(false);
       setNotice(
         delivered
-          ? 'Credenciales vigentes recibidas desde IACP. Puedes volver a consultarlas cuando lo necesites.'
-          : 'Credenciales recibidas desde IACP. Guárdalas de forma segura antes de completar la entrega.',
+          ? 'Estas son tus credenciales vigentes. Puedes consultarlas cuando quieras.'
+          : 'Guarda estas credenciales de forma segura antes de completar la entrega.',
       );
       await queryClient.invalidateQueries({
         queryKey: ['service-detail', connectionId, serviceId],
@@ -130,8 +130,8 @@ export function ServiceDeliveryAction({
     } catch (cause) {
       setNotice(
         cause instanceof ApiError
-          ? `IACP no entregó las credenciales (${cause.code}).`
-          : 'No se pudo confirmar la consulta. Puedes recuperar la misma solicitud durante la ventana publicada por IACP.',
+          ? `No se pudieron obtener las credenciales (${cause.code}).`
+          : 'No se confirmó la consulta. Puedes repetirla en unos minutos.',
       );
     } finally {
       setBusy(false);
@@ -140,11 +140,7 @@ export function ServiceDeliveryAction({
 
   async function deliver() {
     if (!administrator || !csrfToken || !credentials || !savedByUser || busy || accepted) return;
-    if (
-      !window.confirm(
-        '¿Completar la entrega al propietario? IACP retirará el acceso temporal de instalación y registrará la entrega del servicio.',
-      )
-    )
+    if (!window.confirm('¿Completar la entrega? Se retirará el acceso temporal de instalación.'))
       return;
     setBusy(true);
     setNotice('');
@@ -164,8 +160,8 @@ export function ServiceDeliveryAction({
       removeAttemptKey('delivery', serviceId);
       setNotice(
         response.status === 202
-          ? 'IACP aceptó la entrega. El estado cambiará cuando finalice el trabajo de traspaso.'
-          : 'IACP respondió. Comprueba el estado publicado del servicio antes de considerarlo entregado.',
+          ? 'Entrega aceptada. El estado cambiará en breve.'
+          : 'Comprueba el estado del servicio.',
       );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['service-detail', connectionId, serviceId] }),
@@ -182,8 +178,8 @@ export function ServiceDeliveryAction({
       setRevealed({});
       setNotice(
         definitivelyRejected
-          ? `IACP rechazó la entrega (${cause.code}). El recibo puede recuperarse con la misma clave idempotente si IACP aún lo permite.`
-          : 'No se pudo confirmar la respuesta de entrega. No se repetirá automáticamente; actualiza el estado del servicio en IACP.',
+          ? `No se aceptó la entrega (${cause.code}). Puedes volver a intentar recuperar las credenciales.`
+          : 'No se confirmó la entrega. Actualiza el estado del servicio.',
       );
     } finally {
       setBusy(false);
@@ -212,8 +208,7 @@ export function ServiceDeliveryAction({
         <strong>{delivered ? 'Credenciales de acceso' : 'Credenciales y entrega'}</strong>
       </div>
       <p className="muted-copy">
-        Las credenciales de acceso a la aplicación son distintas de las claves SSH del VPS y de las
-        credenciales del proveedor de IA. IACP las conserva y las muestra solo cuando las solicitas.
+        Son las credenciales de la aplicación, distintas de las del VPS y del proveedor de IA.
       </p>
       {!administrator ? (
         <p className="muted-copy">Se requiere el rol Administrador para consultar credenciales.</p>
@@ -228,7 +223,7 @@ export function ServiceDeliveryAction({
           >
             <KeyRound size={16} />
             {busy
-              ? 'Consultando IACP…'
+              ? 'Consultando…'
               : canRecover
                 ? 'Recuperar credenciales'
                 : 'Consultar credenciales'}
@@ -236,9 +231,7 @@ export function ServiceDeliveryAction({
           {!canRetrieve && !canRecover ? <p className="muted-copy">{noRecoveryReason}</p> : null}
           {credentialsRecoveryPossible && !retrievalKeyPresent && !canRetrieve ? (
             <p className="form-error" role="status">
-              IACP permite recuperar el recibo, pero esta pestaña no conserva la clave idempotente
-              original. No se generará otra clave porque eso no recuperaría las credenciales
-              previas.
+              Esta pestaña ya no puede recuperar las credenciales anteriores.
             </p>
           ) : null}
         </div>
@@ -320,8 +313,7 @@ export function ServiceDeliveryAction({
                   checked={savedByUser}
                   onChange={(event) => setSavedByUser(event.target.checked)}
                 />
-                Guardé estas credenciales en un gestor seguro y entiendo que IACP puede retirar el
-                acceso temporal al completar la entrega.
+                Guardé estas credenciales en un lugar seguro.
               </label>
               <button
                 className="button button-primary"
@@ -329,7 +321,7 @@ export function ServiceDeliveryAction({
                 disabled={!administrator || !csrfToken || !savedByUser || busy || accepted}
                 onClick={() => void deliver()}
               >
-                {busy ? 'Enviando a IACP…' : 'Completar entrega al propietario'}
+                {busy ? 'Enviando…' : 'Completar entrega al propietario'}
               </button>
             </>
           )}
@@ -350,7 +342,7 @@ export function ServiceDeliveryAction({
             void queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] });
           }}
         >
-          Actualizar estado publicado
+          Actualizar
         </button>
       ) : null}
     </section>

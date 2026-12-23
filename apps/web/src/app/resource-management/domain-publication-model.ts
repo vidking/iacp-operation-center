@@ -28,7 +28,7 @@ export function textValue(value: unknown): string | undefined {
 
 export function issuerLabel(value: unknown): string {
   const issuer = textValue(value);
-  if (!issuer) return 'No publicado';
+  if (!issuer) return 'No disponible';
   const normalized = issuer.toLowerCase().replace(/[_\s]+/gu, '-');
   const labels: Record<string, string> = {
     letsencrypt: "Let's Encrypt",

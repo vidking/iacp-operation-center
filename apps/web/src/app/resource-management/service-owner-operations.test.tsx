@@ -72,7 +72,7 @@ describe('autorizaciones del propietario publicadas por IACP', () => {
     });
     show();
 
-    fireEvent.change(await screen.findByLabelText('Acción disponible en IACP'), {
+    fireEvent.change(await screen.findByLabelText('Acción disponible'), {
       target: { value: 'set-model' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Crear autorización temporal' }));
@@ -98,7 +98,7 @@ describe('autorizaciones del propietario publicadas por IACP', () => {
 
   it('no permite solicitar una acción con una sesión que no es Administrador', async () => {
     show(false);
-    expect(await screen.findByLabelText('Acción disponible en IACP')).toBeDisabled();
+    expect(await screen.findByLabelText('Acción disponible')).toBeDisabled();
     expect(screen.getByText(/Se requiere el rol Administrador/u)).toBeVisible();
   });
 });

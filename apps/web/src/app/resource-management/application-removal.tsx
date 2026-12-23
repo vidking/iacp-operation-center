@@ -21,17 +21,16 @@ function record(value: unknown): Record<string, unknown> {
 
 function unavailableText(reason: unknown) {
   const labels: Record<string, string> = {
-    SERVICE_MANAGEMENT_NOT_GRANTED:
-      'IACP no concedió el permiso de ciclo de vida para esta aplicación.',
-    SERVICE_OPERATION_ACTIVE: 'IACP está atendiendo otra operación de esta aplicación.',
+    SERVICE_MANAGEMENT_NOT_GRANTED: 'No tienes permiso para retirar esta aplicación.',
+    SERVICE_OPERATION_ACTIVE: 'Hay otra operación en curso para esta aplicación.',
     SERVICE_NOT_READY: 'La aplicación todavía no está lista para eliminarse.',
-    INSTANCE_HAS_APPLICATION: 'IACP informa que la instancia aún tiene una aplicación asociada.',
+    INSTANCE_HAS_APPLICATION: 'El VPS todavía tiene una aplicación asociada.',
   };
   const code = text(reason);
   return (
     (code && labels[code]) ||
     (code && !/^[A-Z][A-Z0-9_]+$/.test(code) ? code : undefined) ||
-    'IACP no permite eliminar esta aplicación en el estado actual.'
+    'No se puede eliminar la aplicación en su estado actual.'
   );
 }
 
@@ -80,7 +79,7 @@ export function ApplicationRemovalPanel({
     if (!canSubmit) return;
     if (
       !window.confirm(
-        `Se eliminará la aplicación ${applicationName}. El VPS, su disco, IP, acceso SSH y snapshots se conservarán según el impacto publicado por IACP. ¿Continuar?`,
+        `Se eliminará la aplicación ${applicationName}. El VPS, su disco, IP, acceso SSH y snapshots se conservan. ¿Continuar?`,
       )
     )
       return;
@@ -99,26 +98,17 @@ export function ApplicationRemovalPanel({
         </div>
         <span className="state-chip state-warn">Acción destructiva</span>
       </header>
-      <p>
-        Elimina el servicio de aplicación. Esta operación no elimina la KVM asociada; IACP conserva
-        el VPS y los recursos de infraestructura que enumera en el impacto.
-      </p>
+      <p>Elimina solo la aplicación. El VPS y sus recursos se conservan.</p>
 
-      {loading ? <p role="status">Consultando el impacto efectivo en IACP…</p> : null}
+      {loading ? <p role="status">Calculando el impacto…</p> : null}
       {failed ? (
         <p role="alert">
           No fue posible verificar el alcance de eliminación. No se enviará la acción.
         </p>
       ) : null}
-      {!supported ? (
-        <p role="status">
-          La conexión no publica un contrato de eliminación de aplicaciones compatible.
-        </p>
-      ) : null}
+      {!supported ? <p role="status">Esta conexión no permite eliminar aplicaciones.</p> : null}
       {supported && !permissionGranted ? (
-        <p role="status">
-          IACP no concedió el permiso `application-lifecycle` para esta aplicación.
-        </p>
+        <p role="status">No tienes permiso para eliminar esta aplicación.</p>
       ) : null}
       {supported && permissionGranted && impact && !available ? (
         <p role="status">{unavailableText(impact.unavailable_reason)}</p>
@@ -129,7 +119,7 @@ export function ApplicationRemovalPanel({
           <div className="application-removal-warning">
             <AlertTriangle size={18} aria-hidden="true" />
             <span>
-              <strong>{applicationName}</strong> · IACP indica que la KVM no se destruye.
+              <strong>{applicationName}</strong> · El VPS no se elimina.
             </span>
           </div>
           {[
@@ -172,8 +162,7 @@ export function ApplicationRemovalPanel({
             />
             Eliminar datos de la aplicación
             <small>
-              {text(options.when_true) ??
-                'IACP eliminará los datos administrados junto con el servicio.'}
+              {text(options.when_true) ?? 'Los datos se eliminarán junto con la aplicación.'}
             </small>
           </label>
           <label>
@@ -186,7 +175,7 @@ export function ApplicationRemovalPanel({
             Conservar datos
             <small>
               {text(options.when_false) ??
-                'IACP conservará los datos, sin asociarlos a una futura instalación.'}
+                'Los datos se conservarán, sin asociarse a otra instalación.'}
             </small>
           </label>
         </fieldset>
@@ -212,9 +201,7 @@ export function ApplicationRemovalPanel({
         <Trash2 size={16} aria-hidden="true" /> Eliminar aplicación
       </button>
       {inProgress ? (
-        <p role="status">
-          IACP está procesando la eliminación. El estado se actualizará automáticamente.
-        </p>
+        <p role="status">Eliminando la aplicación. El estado se actualiza solo.</p>
       ) : null}
       {terminal ? (
         <p role={operationStatus === 'failed' ? 'alert' : 'status'}>
@@ -223,7 +210,7 @@ export function ApplicationRemovalPanel({
       ) : null}
       {terminal ? (
         <details className="application-removal-diagnostics">
-          <summary>Detalles confirmados por IACP</summary>
+          <summary>Detalles</summary>
           <dl>
             <div>
               <dt>Operación</dt>

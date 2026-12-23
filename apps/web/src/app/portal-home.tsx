@@ -34,7 +34,7 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
   const groups = domainsOnly
     ? [
         {
-          title: 'Dominios publicados',
+          title: 'Dominios',
           icon: Globe,
           items: apps.filter(domainOf),
           kind: 'service',
@@ -117,7 +117,7 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
             <h2>Sin fuentes activas</h2>
             <p>
               {admin
-                ? 'Conecta una fuente IACP para consultar tus recursos.'
+                ? 'Conecta una fuente para consultar tus recursos.'
                 : 'Tu cuenta todavía no tiene una conexión activa asignada.'}
             </p>
           </div>
@@ -144,7 +144,9 @@ export function PortalHome({ domainsOnly = false }: { domainsOnly?: boolean } = 
               <p role="alert">No se pudo cargar este inventario.</p>
             ) : items.length === 0 ? (
               <p>
-                {connectionId ? 'Sin recursos publicados.' : 'Conecta IACP para ver tus recursos.'}
+                {connectionId
+                  ? 'Todavía no tienes recursos.'
+                  : 'Añade una conexión para ver tus recursos.'}
               </p>
             ) : (
               <ul>

@@ -29,11 +29,7 @@ export function ResourceLifecycle({
     >
       <span className="eyebrow">VPS Y APLICACIONES</span>
       <h3>Administración del recurso</h3>
-      <p>
-        Las acciones del servidor están en la barra superior de este workspace. La eliminación, el
-        encendido y el reinicio se gobiernan por el estado publicado y los permisos efectivos de
-        IACP.
-      </p>
+      <p>Las acciones del servidor están en la barra superior.</p>
 
       <div className="resource-lifecycle-destinations">
         <Link
@@ -60,12 +56,12 @@ export function ResourceLifecycle({
               <strong>
                 Administrar {String(service?.display_name ?? service?.name ?? 'aplicación')}
               </strong>
-              <small>Configuración y capacidades publicadas para este servicio.</small>
+              <small>Configuración y funciones de este servicio.</small>
             </span>
             <ArrowUpRight size={17} />
           </Link>
         ) : (
-          <p>IACP no publica una aplicación asociada confirmada para este VPS.</p>
+          <p>No hay una aplicación asociada a este VPS.</p>
         )}
 
         {mode === 'managed' && hasApplication ? (
@@ -77,14 +73,13 @@ export function ResourceLifecycle({
           >
             <span>
               <strong>Traspasar a administración propia</strong>
-              <small>El cambio depende de la autorización y la política publicada por IACP.</small>
+              <small>El cambio depende de tus permisos.</small>
             </span>
             <ShieldCheck size={17} />
           </Link>
         ) : mode === 'self_managed' ? (
           <p>
-            Esta aplicación es autoadministrada. IACP no publica reactivación de Managed para este
-            recurso.
+            Tú administras esta aplicación; no se puede volver a la administración por Cyberfuel.
           </p>
         ) : null}
       </div>

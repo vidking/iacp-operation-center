@@ -24,13 +24,15 @@ it('no interpreta como inventario vacío una respuesta de proyectos no disponibl
     <DockerPanel
       {...baseProps}
       projectsStatus="unavailable"
-      projectsStatusMessage="IACP está atendiendo otra operación para este servicio."
+      projectsStatusMessage="Hay otra operación en curso. Podrás hacer cambios cuando termine."
       projectsDiagnostic="SERVICE_OPERATION_ACTIVE"
     />,
   );
 
-  expect(screen.getByText(/atendiendo otra operación/)).toBeVisible();
-  expect(screen.queryByText(/no tiene proyectos Docker administrados registrados/)).toBeNull();
+  expect(
+    screen.getByText(/Hay otra operación en curso\. Podrás hacer cambios cuando termine\./),
+  ).toBeVisible();
+  expect(screen.queryByText(/Todavía no tienes proyectos Docker en este servidor\./)).toBeNull();
   expect(screen.getByText('SERVICE_OPERATION_ACTIVE').closest('details')).not.toHaveAttribute(
     'open',
   );
@@ -42,7 +44,7 @@ it('no presenta un editor de proyecto cuando la lectura del proyecto está tempo
       {...baseProps}
       selectedProject="hermes-agent"
       projectsStatus="unavailable"
-      projectsStatusMessage="IACP está atendiendo otra operación para este servicio."
+      projectsStatusMessage="Hay otra operación en curso. Podrás hacer cambios cuando termine."
     />,
   );
 

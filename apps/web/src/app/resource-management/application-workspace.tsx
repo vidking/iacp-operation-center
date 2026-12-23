@@ -26,7 +26,7 @@ const products: Record<
     settings: 'Entorno del agente',
     domain: 'Publicación de Hermes',
     center: 'Centro de Hermes Agent',
-    summary: 'Proveedor, modelo, autenticación e inferencia publicados para este agente.',
+    summary: 'Proveedor, modelo y autenticación de este agente.',
   },
   openclaw: {
     name: 'OpenClaw',
@@ -35,7 +35,7 @@ const products: Record<
     settings: 'Entorno del gateway',
     domain: 'Publicación del gateway',
     center: 'Centro de OpenClaw',
-    summary: 'Estado del gateway y configuración publicada por IACP para este servicio.',
+    summary: 'Estado y configuración del gateway.',
   },
   n8n: {
     name: 'n8n',
@@ -44,7 +44,7 @@ const products: Record<
     settings: 'Entorno de automatización',
     domain: 'Dominios y TLS de n8n',
     center: 'Centro de n8n',
-    summary: 'Disponibilidad del servicio, acceso web y publicación TLS observados por IACP.',
+    summary: 'Disponibilidad, acceso web y certificado.',
   },
   nextcloud: {
     name: 'Nextcloud',
@@ -53,7 +53,7 @@ const products: Record<
     settings: 'Entorno de Nextcloud',
     domain: 'Dominios y TLS de Nextcloud',
     center: 'Centro de Nextcloud',
-    summary: 'Disponibilidad del servicio, acceso web, versión y publicación observados por IACP.',
+    summary: 'Disponibilidad, acceso web, versión y publicación.',
   },
 };
 
@@ -98,16 +98,16 @@ export function ApplicationWorkspace({
     settings: 'Configuración y secretos',
     domain: 'Dominios y TLS',
     center: 'Centro de administración',
-    summary: 'Estado de la aplicación y capacidades publicadas por IACP.',
+    summary: 'Estado y funciones de la aplicación.',
   };
   const agent = productId === 'hermes' || productId === 'openclaw';
   const ownershipRestricted = policy?.mode === 'self_managed';
   const managementMessage = ownershipRestricted
-    ? 'Este recurso es autoadministrado. El propietario administra Docker, entorno y registros dentro del servidor. IACP no tiene autorización para hacerlo.'
+    ? 'Tú administras este servidor: Docker, variables y registros se gestionan desde dentro.'
     : policyState === 'loading'
-      ? 'Consultando la modalidad de administración y el contrato de IACP…'
+      ? 'Consultando la administración…'
       : policyState === 'error'
-        ? 'No se pudo consultar la autorización de IACP. Las capacidades de administración quedan deshabilitadas hasta verificarla.'
+        ? 'No se pudo comprobar la autorización. La administración queda pausada.'
         : policy?.available === false
           ? managementUnavailableMessage(policy.unavailable_reason, policy.mode)
           : undefined;
@@ -115,9 +115,9 @@ export function ApplicationWorkspace({
   function unavailableDetail(capability: string) {
     if (ownershipRestricted) return 'Restringido por la modalidad autoadministrada del recurso.';
     if (contractCapabilities?.[capability] === false)
-      return 'El contrato de la conexión no es compatible con esta capacidad.';
+      return 'Esta conexión no admite esta función.';
     if (managementMessage) return managementMessage;
-    return 'IACP no confirmó disponibilidad para esta acción en el recurso.';
+    return 'La acción no está disponible para este recurso.';
   }
 
   const availableChannels = records(catalog?.channels).filter((item) => item.enabled === true);
@@ -151,7 +151,7 @@ export function ApplicationWorkspace({
               ['Servicio', statusLabel(service.normalized_status ?? service.status)],
               ['Aplicación', statusLabel(publication?.application_status)],
               ['Editor web', statusLabel(publication?.web_access_status)],
-              ['Dominio publicado', publication?.fqdn],
+              ['Dominio', publication?.fqdn],
               ['TLS', statusLabel(publication?.tls_status)],
               ['Versión o receta', service.recipe_version],
             ]
@@ -160,7 +160,7 @@ export function ApplicationWorkspace({
                 ['Servicio', statusLabel(service.normalized_status ?? service.status)],
                 ['Aplicación', statusLabel(publication?.application_status)],
                 ['Acceso web', statusLabel(publication?.web_access_status)],
-                ['Dominio publicado', publication?.fqdn],
+                ['Dominio', publication?.fqdn],
                 ['TLS', statusLabel(publication?.tls_status)],
                 ['Versión o receta', service.recipe_version],
                 ['Almacenamiento', publication?.storage_summary],
@@ -216,7 +216,7 @@ export function ApplicationWorkspace({
           typeof policy.unavailable_reason === 'string' &&
           /^[A-Z][A-Z0-9_]+$/.test(policy.unavailable_reason) && (
             <details className="resource-diagnostic-details">
-              <summary>Diagnóstico de IACP</summary>
+              <summary>Detalles de la operación</summary>
               <code>{policy.unavailable_reason}</code>
             </details>
           )}
@@ -234,7 +234,7 @@ export function ApplicationWorkspace({
               paused: links.environment && policy?.available === false,
               detail: links.environment
                 ? ((policy?.available === false ? managementMessage : undefined) ??
-                  'El contrato permite consultar esta configuración.')
+                  'Puedes consultar esta configuración.')
                 : unavailableDetail('environment'),
             },
             {
@@ -243,7 +243,7 @@ export function ApplicationWorkspace({
               paused: links.docker && policy?.available === false,
               detail: links.docker
                 ? ((policy?.available === false ? managementMessage : undefined) ??
-                  'El workspace Docker está disponible con autorización IACP.')
+                  'El administrador de Docker está disponible.')
                 : unavailableDetail('docker'),
             },
             {
@@ -252,14 +252,14 @@ export function ApplicationWorkspace({
               paused: links.logs && policy?.available === false,
               detail: links.logs
                 ? ((policy?.available === false ? managementMessage : undefined) ??
-                  'Consulta de registros disponible mediante IACP.')
+                  'Puedes consultar los registros.')
                 : unavailableDetail('application'),
             },
             {
               name: product.domain,
               available: links.domains,
               detail: links.domains
-                ? 'El estado de dominio y TLS proviene de IACP.'
+                ? 'Estado del dominio y del certificado.'
                 : 'La publicación de dominio no está disponible para este servicio.',
             },
             {
@@ -267,7 +267,7 @@ export function ApplicationWorkspace({
               available: links.releases,
               paused: links.releases && policy?.available === false,
               detail: links.releases
-                ? 'IACP publica transiciones autorizadas de versión.'
+                ? 'Actualizaciones disponibles.'
                 : ownershipRestricted
                   ? unavailableDetail('releases')
                   : 'No hay transiciones de versión disponibles para este recurso.',
@@ -311,7 +311,7 @@ export function ApplicationWorkspace({
       </div>
       {agent && catalog && availableChannels.length > 0 && (
         <details>
-          <summary>Canales publicados en el catálogo</summary>
+          <summary>Canales disponibles</summary>
           <ul>
             {availableChannels
               .filter((item) => typeof item.label === 'string')
@@ -319,7 +319,7 @@ export function ApplicationWorkspace({
                 <li key={String(item.id)}>{String(item.label)}</li>
               ))}
           </ul>
-          <small>Los canales activos requieren evidencia del agente.</small>
+          <small>Los canales activos se confirman desde el agente.</small>
         </details>
       )}
     </section>
@@ -356,7 +356,7 @@ export function ApplicationReleases({
     >
       <h3>Versiones administradas</h3>
       {checking ? (
-        <p role="status">Consultando versiones en IACP…</p>
+        <p role="status">Consultando versiones…</p>
       ) : failed ? (
         <p role="alert">No se pudieron consultar las versiones autorizadas.</p>
       ) : (
@@ -367,9 +367,7 @@ export function ApplicationReleases({
               ['Versión instalada', transitions[0]?.source_version],
             ]}
           />
-          {transitions.length === 0 && (
-            <p>IACP no publica transiciones desde la receta instalada.</p>
-          )}
+          {transitions.length === 0 && <p>No hay actualizaciones para la versión instalada.</p>}
           {transitions.length > 0 && (
             <ul className="application-release-list">
               {transitions.map((transition) => {
@@ -384,9 +382,7 @@ export function ApplicationReleases({
                       <small>
                         Receta {recipe} · {label}
                       </small>
-                      {transition.available !== true && (
-                        <small>Precondición pendiente en IACP.</small>
-                      )}
+                      {transition.available !== true && <small>Falta un requisito previo.</small>}
                       {transition.permitted !== true && (
                         <small>El alcance de administración no autoriza este cambio.</small>
                       )}
@@ -400,7 +396,7 @@ export function ApplicationReleases({
                       onClick={() => {
                         if (
                           window.confirm(
-                            `¿${label.toLowerCase()} ${productName} a ${version}? IACP reemplazará la versión del servicio y verificará su arranque.`,
+                            `¿${label.toLowerCase()} ${productName} a ${version}? Se reemplazará la versión y se comprobará el arranque.`,
                           )
                         )
                           void run('releaseChange', { action, target_recipe: recipe }, (id) =>
@@ -420,9 +416,9 @@ export function ApplicationReleases({
       {submitted && (
         <p role="status">
           {confirmed
-            ? 'IACP confirmó la receta instalada.'
+            ? 'Versión instalada confirmada.'
             : tracked?.status === 'succeeded'
-              ? 'Operación completada. Esperando evidencia de la receta instalada.'
+              ? 'Operación completada. Confirmando la versión instalada.'
               : tracked
                 ? 'Operación de versión · ' + statusLabel(tracked.status)
                 : 'Solicitud de versión registrada. Consulta la actividad del recurso.'}

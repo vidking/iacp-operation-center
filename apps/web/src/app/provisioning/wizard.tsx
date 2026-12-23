@@ -111,11 +111,11 @@ const kvmNetworkProfiles = ['lab_dhcp', 'prod_static'];
 const managementScopeLabels: Record<string, { label: string; description: string }> = {
   'update-application': {
     label: 'Actualizaciones de aplicaciones',
-    description: 'Aplicar versiones publicadas por IACP.',
+    description: 'Actualiza a las versiones disponibles.',
   },
   rollback: {
     label: 'Reversión',
-    description: 'Volver a una revisión anterior cuando IACP lo permita.',
+    description: 'Vuelve a una revisión anterior.',
   },
   restart: { label: 'Ciclo de vida', description: 'Iniciar, detener y reiniciar el servicio.' },
   recreate: {
@@ -124,11 +124,11 @@ const managementScopeLabels: Record<string, { label: string; description: string
   },
   'credential-rotation': {
     label: 'Rotación de credenciales',
-    description: 'Rotar credenciales mediante operaciones protegidas de IACP.',
+    description: 'Rota credenciales de forma segura.',
   },
   'application-configuration': {
     label: 'Configuración de la aplicación',
-    description: 'Consultar o cambiar ajustes publicados por el producto.',
+    description: 'Consulta o cambia los ajustes del producto.',
   },
   'environment-management': {
     label: 'Variables y secretos',
@@ -136,7 +136,7 @@ const managementScopeLabels: Record<string, { label: string; description: string
   },
   'docker-management': {
     label: 'Docker y Compose',
-    description: 'Administrar proyectos y contenedores permitidos por IACP.',
+    description: 'Administra proyectos y contenedores.',
   },
   'domain-management': {
     label: 'Dominios y TLS',
@@ -145,12 +145,12 @@ const managementScopeLabels: Record<string, { label: string; description: string
   logs: { label: 'Registros', description: 'Consultar los registros autorizados del servicio.' },
   monitoring: {
     label: 'Estado y monitorización',
-    description: 'Consultar estado, salud y telemetría publicados.',
+    description: 'Consulta estado, salud y métricas.',
   },
 };
 
 const stepLabels: Record<StepId, WizardStep> = {
-  product: { id: 'product', title: 'Producto', subtitle: 'Elige un servicio publicado' },
+  product: { id: 'product', title: 'Producto', subtitle: 'Elige un servicio' },
   plan: { id: 'plan', title: 'Plan', subtitle: 'Compara los recursos disponibles' },
   image: { id: 'image', title: 'Sistema operativo', subtitle: 'Elige una imagen compatible' },
   infrastructure: {
@@ -164,11 +164,11 @@ const stepLabels: Record<StepId, WizardStep> = {
     title: 'Configuración de IA',
     subtitle: 'Proveedor, acceso e integraciones',
   },
-  domain: { id: 'domain', title: 'Dominio', subtitle: 'Opciones de publicación de IACP' },
+  domain: { id: 'domain', title: 'Dominio', subtitle: 'Opciones de dominio' },
   review: {
     id: 'review',
     title: 'Revisar y desplegar',
-    subtitle: 'Confirma la solicitud enviada a IACP',
+    subtitle: 'Confirma la solicitud',
   },
 };
 
@@ -574,13 +574,10 @@ function CatalogFieldInput({
         <label className="schema-field">
           {title}
           <select aria-label={title} disabled value="">
-            <option value="">Modelos no publicados</option>
+            <option value="">Sin modelos disponibles</option>
           </select>
         </label>
-        <p role="status">
-          IACP no publicó modelos compatibles para esta selección. No se acepta un identificador
-          personalizado sin respaldo explícito del contrato.
-        </p>
+        <p role="status">No hay modelos compatibles para esta selección.</p>
       </fieldset>
     );
 
@@ -811,8 +808,8 @@ function CatalogFieldInput({
                   (source === 'auth_modes'
                     ? authModeDescription(option.id)
                     : source === 'providers'
-                      ? 'Opción publicada en el catálogo'
-                      : 'Publicado por IACP')}
+                      ? 'Opción del catálogo'
+                      : 'Incluido')}
               </small>
             </button>
           ))}
@@ -907,7 +904,7 @@ function CatalogFieldInput({
           <LockKeyhole size={12} /> El valor se conserva solo en memoria durante esta configuración,
           se excluye de la vista previa y se borra al enviar la solicitud.
           {field.generate_if_empty === true
-            ? ' Si lo dejas vacío, IACP generará uno y lo entregará mediante el recibo del servicio.'
+            ? ' Si lo dejas vacío, se generará uno y lo recibirás con las credenciales.'
             : ''}
         </small>
       ) : null}
@@ -934,11 +931,10 @@ function optionStatusLabel(status: unknown) {
 }
 
 function authModeDescription(value: string) {
-  if (/oauth|subscription/i.test(value))
-    return 'IACP continuará el flujo de autorización publicado después del despliegue.';
+  if (/oauth|subscription/i.test(value)) return 'La autorización continúa después del despliegue.';
   if (/api[_-]?key|byok/i.test(value))
     return 'Envía la credencial del proveedor mediante este formulario protegido.';
-  return 'Modalidad de autenticación publicada por IACP.';
+  return 'Forma de autenticación.';
 }
 
 function WizardStepper({
@@ -994,7 +990,7 @@ function WizardStepper({
         })}
       </nav>
       <div className="wizard-stepper-footnote">
-        <ShieldCheck size={14} /> IACP validates admission and resource access.
+        <ShieldCheck size={14} /> La disponibilidad y los permisos se confirman al crear.
       </div>
     </aside>
   );
@@ -1071,8 +1067,8 @@ function DeploymentSummary({
       <div className="deployment-summary-environment">
         <span className="summary-env-dot" />
         <span>
-          <strong>DEV · laboratorio</strong>
-          <small>{connection?.name ?? 'Sin conexión IACP activa'}</small>
+          <strong>Laboratorio</strong>
+          <small>{connection?.name ?? 'Sin conexión activa'}</small>
         </span>
       </div>
       <div className={['deployment-summary-validity', valid ? 'summary-ready' : ''].join(' ')}>
@@ -1102,15 +1098,11 @@ export function PublishedFieldGroup({
 }) {
   const visible = fields.filter((field) => catalogFieldIsVisible(field, values));
   if (!visible.length)
-    return (
-      <p className="catalog-no-fields">
-        El catálogo no publica campos adicionales para esta configuración.
-      </p>
-    );
+    return <p className="catalog-no-fields">No hay más campos para esta configuración.</p>;
   return (
     <div className="published-field-group">
       <div className="published-field-heading">
-        <span className="eyebrow">PUBLICADO POR IACP</span>
+        <span className="eyebrow">CATÁLOGO</span>
         <h3>{title}</h3>
       </div>
       <div className="schema-field-grid">
@@ -1191,10 +1183,7 @@ function CredentialPlanSummary({
         <LockKeyhole size={18} />
         <div>
           <strong>Cómo accederás a tu VPS y a la aplicación</strong>
-          <small>
-            El resumen no muestra contraseñas ni claves. Los valores sensibles solo viajan al
-            contrato publicado de IACP.
-          </small>
+          <small>El resumen no muestra contraseñas ni claves.</small>
         </div>
       </div>
       <div className="credential-plan-grid">
@@ -1228,7 +1217,7 @@ function CredentialPlanSummary({
             <span className="eyebrow">ACCESO A LA APLICACIÓN</span>
             <strong>
               {hasCredentialReceipt
-                ? 'Entrega de credenciales publicada por IACP'
+                ? 'Entrega de credenciales incluida'
                 : 'Entrega de credenciales no confirmada'}
             </strong>
             <ul>
@@ -1237,12 +1226,12 @@ function CredentialPlanSummary({
                 const configured = field ? valueForPath(values, field.path) : undefined;
                 const state =
                   name === 'access_url'
-                    ? 'Se mostrará cuando IACP confirme que la instalación está lista.'
+                    ? 'Se mostrará cuando la instalación esté lista.'
                     : typeof configured === 'string' && configured.length > 0
                       ? 'Ingresado por ti; el valor no aparece en el resumen.'
                       : field?.generate_if_empty === true
-                        ? 'El contrato indica que IACP lo genera si se deja vacío y lo entrega una vez.'
-                        : 'El valor y su forma de entrega se rigen por el esquema de IACP.';
+                        ? 'Si lo dejas vacío se genera automáticamente y se entrega una sola vez.'
+                        : 'El valor y su entrega dependen del producto.';
                 return (
                   <li key={name}>
                     <span>{credentialFieldLabel(name, fields)}</span>
@@ -1257,10 +1246,7 @@ function CredentialPlanSummary({
                 esta aplicación. La entrega al propietario requerirá ese recibo.
               </p>
             ) : (
-              <p>
-                El catálogo actual no publica una ruta de entrega validada; no se promete la
-                recuperación desde el portal.
-              </p>
+              <p>Este producto no permite recuperar la credencial desde el portal.</p>
             )}
           </article>
         ) : null}
@@ -1278,11 +1264,8 @@ function CredentialPlanSummary({
         {isApplication && webFields.length === 0 ? (
           <article>
             <span className="eyebrow">ACCESO A LA APLICACIÓN</span>
-            <strong>Entrega no publicada en el catálogo</strong>
-            <p>
-              IACP no declara campos de entrega para este producto; el portal no promete
-              credenciales que el contrato no publique.
-            </p>
+            <strong>Sin entrega automática</strong>
+            <p>Este producto no entrega credenciales desde el portal.</p>
           </article>
         ) : null}
       </div>
@@ -1364,7 +1347,7 @@ function ProvisioningExperience({
     delivered: 'Entregada',
     recovering: 'Recuperación automática en curso',
     recovery: 'Recuperación en curso',
-    blocked: 'Instalación bloqueada; IACP puede reconciliarla',
+    blocked: 'Instalación bloqueada; se puede reparar',
     waiting_tls: 'Esperando certificado TLS',
     staging_tls_verified: 'TLS de staging verificado; esperando certificado público',
     waiting_dns: 'Esperando validación DNS',
@@ -1452,7 +1435,7 @@ function ProvisioningExperience({
           </h2>
           <p>
             {terminal
-              ? 'This view reflects the latest status published by IACP.'
+              ? 'Aquí verás el estado más reciente.'
               : 'Progress updates appear when the Control Plane publishes new operation or service evidence.'}
           </p>
         </div>
@@ -1471,13 +1454,13 @@ function ProvisioningExperience({
           {percent !== undefined && (
             <div className="provisioning-health-facts">
               <label>
-                Progreso publicado <progress max={100} value={percent} /> {percent}%
+                Progreso <progress max={100} value={percent} /> {percent}%
               </label>
             </div>
           )}
           {recovery?.automatic_retry_scheduled === true && (
             <p role="status">
-              IACP programó recuperación automática.{' '}
+              Se programó una recuperación automática.{' '}
               {typeof recovery.next_attempt_at === 'string'
                 ? 'Próximo intento: ' + formatRemoteDate(recovery.next_attempt_at)
                 : ''}{' '}
@@ -1560,8 +1543,8 @@ function ProvisioningExperience({
             </div>
           ) : (
             <p className="muted-copy">
-              Infrastructure, application, authentication, domain and TLS status are shown only when
-              IACP publishes them.
+              Aquí verás el estado del servidor, la aplicación, la autenticación, el dominio y el
+              certificado.
             </p>
           )}
         </div>
@@ -1578,7 +1561,7 @@ function ProvisioningExperience({
             <SummaryRow label="Operation ID" value={tracking.operationId ?? 'Not published'} />
             <SummaryRow
               label="HTTP idempotency key"
-              value={tracking.idempotencyKey ?? 'Managed by BFF'}
+              value={tracking.idempotencyKey ?? 'Automático'}
             />
           </details>
           {tracking.targetInstanceId && (
@@ -1594,7 +1577,7 @@ function ProvisioningExperience({
                     ? 'Conservada'
                     : addressMatch === false
                       ? 'Cambió respecto a la inicial'
-                      : 'Sin comparación publicada'
+                      : 'Sin comparación disponible'
                 }
               />
             </div>
@@ -1651,7 +1634,7 @@ function ProvisioningExperience({
             <input
               value={resumeId}
               onChange={(event) => setResumeId(event.target.value)}
-              placeholder="Paste an IACP operation ID"
+              placeholder="Pega el identificador de la operación"
             />
           </label>
           <button className="button button-secondary" type="submit" disabled={!resumeId.trim()}>
@@ -2415,7 +2398,7 @@ export function UnifiedProvisioningWizard({
       .trim()
       .toLowerCase();
     if (!currentSubdomain) {
-      setDomainCheckError('Enter a managed subdomain before checking availability.');
+      setDomainCheckError('Escribe un subdominio antes de comprobar la disponibilidad.');
       return;
     }
     setDomainCheckBusy(true);
@@ -2426,7 +2409,7 @@ export function UnifiedProvisioningWizard({
       setDomainCheck(result.item as unknown as Record<string, unknown>);
     } catch (cause) {
       setDomainCheckError(
-        cause instanceof ApiError ? cause.message : 'IACP did not return availability evidence.',
+        cause instanceof ApiError ? cause.message : 'No se pudo comprobar la disponibilidad.',
       );
     } finally {
       setDomainCheckBusy(false);
@@ -2526,7 +2509,7 @@ export function UnifiedProvisioningWizard({
         else clearServiceCreateIdempotencyKey(generatedKey);
       }
       setNotice(
-        `IACP accepted the request with HTTP ${responseStatus}. The following panel uses published operation evidence.`,
+        `Solicitud aceptada con HTTP ${responseStatus}. The following panel uses published operation evidence.`,
       );
       setRootPassword('');
       setSshKey('');
@@ -2635,7 +2618,7 @@ export function UnifiedProvisioningWizard({
       <PageFrame
         eyebrow="PROVISIONING"
         title="Deployment"
-        description="Follow the operation or application state published by IACP."
+        description="Sigue el estado de la operación o de la aplicación."
       >
         {notice ? (
           <p className="form-success" role="status">
@@ -2708,8 +2691,8 @@ export function UnifiedProvisioningWizard({
       }
       description={
         installingOnExistingInstance
-          ? `Selecciona una aplicación para ${existingInstanceName}. IACP conserva la decisión final de compatibilidad y permisos.`
-          : 'Elige un producto publicado por IACP y configura sus opciones disponibles.'
+          ? `Selecciona una aplicación para ${existingInstanceName}. La compatibilidad y los permisos se confirman al instalar.`
+          : 'Elige un producto y configúralo.'
       }
     >
       <details
@@ -2775,13 +2758,13 @@ export function UnifiedProvisioningWizard({
       {catalogError ? (
         <EvidenceState
           title="Live catalog evidence is incomplete"
-          reason="One or more IACP catalog reads failed. No local fixtures are substituted for runtime data."
+          reason="No se pudo cargar el catálogo."
           tone="error"
         />
       ) : null}
       {catalogLoading ? (
         <div className="wizard-catalog-loading" role="status">
-          Loading the IACP catalog and compatible resources…
+          Cargando el catálogo…
         </div>
       ) : null}
       <div
@@ -2812,23 +2795,21 @@ export function UnifiedProvisioningWizard({
                   <Server size={20} aria-hidden="true" />
                   <span>
                     <strong>{existingInstanceName}</strong>
-                    <small>
-                      VPS existente · IACP instalará la aplicación sin crear otra instancia.
-                    </small>
+                    <small>VPS existente · La aplicación se instala sin crear otro servidor.</small>
                   </span>
                 </div>
               ) : null}
               {installingOnExistingInstance && !applicationInstallPublished ? (
                 <EvidenceState
                   title="Instalación en VPS existente no disponible"
-                  reason="El OpenAPI efectivo de esta conexión no publica POST /v1/instances/{instance_id}/applications. No se enviará una solicitud de instalación."
+                  reason="Esta conexión no permite instalar aplicaciones en un VPS existente."
                   tone="warning"
                 />
               ) : null}
               {installingOnExistingInstance && !existingInstallEligible ? (
                 <EvidenceState
                   title="No se pudo comprobar el VPS seleccionado"
-                  reason="Es necesario confirmar que la instancia está lista y no tiene aplicaciones asociadas. IACP decide la elegibilidad definitiva."
+                  reason="El VPS debe estar listo y sin aplicaciones asociadas."
                   tone="error"
                 />
               ) : null}
@@ -2886,7 +2867,7 @@ export function UnifiedProvisioningWizard({
                   })}
                   {!eligibleOsImages.length ? (
                     <p className="market-empty-state">
-                      IACP has not published an authorized image matching this search.
+                      No hay imágenes que coincidan con la búsqueda.
                     </p>
                   ) : null}
                 </div>
@@ -2919,9 +2900,7 @@ export function UnifiedProvisioningWizard({
                             existingInstallEligible
                           : itemImages.length > 0);
                     const reason =
-                      item.enabled === false
-                        ? 'Unavailable in IACP'
-                        : 'Request contract not supported';
+                      item.enabled === false ? 'No disponible' : 'Request contract not supported';
                     return (
                       <ProductCard
                         key={id}
@@ -3027,12 +3006,12 @@ export function UnifiedProvisioningWizard({
                     pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?"
                     required
                   />
-                  <small>Lowercase letters, numbers and hyphens. This name is sent to IACP.</small>
+                  <small>Minúsculas, números y guiones.</small>
                 </label>
                 <div className="wizard-readonly-field">
                   <span>Environment</span>
-                  <strong>DEV · lab</strong>
-                  <small>Resolved by the selected DEV connection.</small>
+                  <strong>Laboratorio</strong>
+                  <small>Según la conexión seleccionada.</small>
                 </div>
                 <label className="wizard-field">
                   Network profile
@@ -3095,7 +3074,7 @@ export function UnifiedProvisioningWizard({
                       />
                       <span>
                         <strong>Start after provisioning</strong>
-                        <small>Applied through the IACP instance request contract.</small>
+                        <small>Se aplica al crear el servidor.</small>
                       </span>
                     </label>
                   </details>
@@ -3149,10 +3128,7 @@ export function UnifiedProvisioningWizard({
                 </span>
                 <span>
                   <strong>Conecta el agente con tu proveedor de IA</strong>
-                  <small>
-                    Proveedores, modelos y canales disponibles según el catálogo de IACP para este
-                    agente.
-                  </small>
+                  <small>Proveedores, modelos y canales disponibles para este agente.</small>
                 </span>
               </div>
               {applicationFields.length ? (
@@ -3174,7 +3150,7 @@ export function UnifiedProvisioningWizard({
               ) : (
                 <EvidenceState
                   title="No agent configuration schema is published"
-                  reason="IACP does not currently expose fields for this product. The deployment request remains unavailable."
+                  reason="Este producto todavía no está disponible."
                   tone="warning"
                 />
               )}
@@ -3199,7 +3175,7 @@ export function UnifiedProvisioningWizard({
                       {/oauth|subscription/i.test(selectedAuth)
                         ? 'Conectarás tu cuenta después del despliegue'
                         : /api[_-]?key|byok/i.test(selectedAuth)
-                          ? 'La clave se valida mediante IACP antes de desplegar'
+                          ? 'La clave se valida antes de desplegar'
                           : 'Modalidad de acceso seleccionada'}
                     </strong>
                     <small>
@@ -3244,7 +3220,7 @@ export function UnifiedProvisioningWizard({
                         <small>
                           {mode === 'ip'
                             ? 'Use the published instance address.'
-                            : 'Use domain routing when supported by IACP.'}
+                            : 'Usa enrutamiento por dominio cuando esté disponible.'}
                         </small>
                       </button>
                     ))}
@@ -3283,7 +3259,7 @@ export function UnifiedProvisioningWizard({
                           <Globe2 size={18} />
                           <strong>Automatic subdomain</strong>
                           <small>
-                            {option.detail || 'IACP assigns a managed hostname after deployment.'}
+                            {option.detail || 'Se asigna un dominio después del despliegue.'}
                           </small>
                         </button>
                       ))}
@@ -3349,7 +3325,7 @@ export function UnifiedProvisioningWizard({
                             >
                               <Cloud size={18} />
                               <strong>Use instance name</strong>
-                              <small>Publish the instance name as its managed subdomain.</small>
+                              <small>Publica el nombre como subdominio.</small>
                             </button>
                           ) : null}
                         </div>
@@ -3383,7 +3359,7 @@ export function UnifiedProvisioningWizard({
                           <strong>Bring your own domain</strong>
                           <small>
                             {option.detail ||
-                              'Connect an external domain using the DNS instructions returned by IACP.'}
+                              'Conecta un dominio externo con las instrucciones DNS que recibirás.'}
                           </small>
                         </button>
                       ))}
@@ -3431,8 +3407,8 @@ export function UnifiedProvisioningWizard({
                   <small>
                     {String(valueForPath(catalogValues, 'publication.mode') ?? '') ===
                     'managed_auto'
-                      ? 'IACP will return the assigned domain after deployment.'
-                      : 'Requested value; DNS and TLS states remain pending until IACP reports evidence.'}
+                      ? 'Recibirás el dominio asignado después del despliegue.'
+                      : 'El DNS y el certificado quedan pendientes hasta que se confirmen.'}
                   </small>
                 </div>
               ) : null}
@@ -3446,7 +3422,7 @@ export function UnifiedProvisioningWizard({
                     disabled={domainCheckBusy}
                   >
                     <RefreshCw size={13} />
-                    {domainCheckBusy ? 'Checking with IACP…' : 'Check subdomain availability'}
+                    {domainCheckBusy ? 'Comprobando…' : 'Check subdomain availability'}
                   </button>
                   {domainCheck ? (
                     <span className="domain-check-result" role="status">
@@ -3482,8 +3458,8 @@ export function UnifiedProvisioningWizard({
                   </strong>
                   <small>
                     {installingOnExistingInstance
-                      ? 'IACP instala solo la aplicación sobre la KVM confirmada. No se solicita una segunda VM; el orquestador valida elegibilidad y permisos.'
-                      : 'IACoC envía esta solicitud por la conexión seleccionada. IACP decide admisión, capacidad y resultado final.'}
+                      ? 'Se instala solo la aplicación en el VPS seleccionado; no se crea otro.'
+                      : 'La disponibilidad y el resultado se confirman al enviar la solicitud.'}
                   </small>
                 </span>
               </div>
@@ -3512,9 +3488,7 @@ export function UnifiedProvisioningWizard({
                 ) : null}
                 <SummaryRow
                   label="Ambiente"
-                  value={
-                    installingOnExistingInstance ? 'Publicado con el VPS' : 'DEV · laboratorio'
-                  }
+                  value={installingOnExistingInstance ? 'Publicado con el VPS' : 'Laboratorio'}
                 />
               </div>
               <CredentialPlanSummary
@@ -3529,13 +3503,13 @@ export function UnifiedProvisioningWizard({
               {!isKvm && ownerAdministrationDefault && (
                 <EvidenceState
                   title="Administración desde el portal"
-                  reason="IACP asignará el alcance de administración del producto. Las acciones disponibles se consultarán al abrir el recurso."
+                  reason="La administración del producto queda activada. Verás las acciones disponibles al abrirlo."
                 />
               )}
               {!isKvm && !ownerAdministrationDefault && managementModes.length === 0 && (
                 <EvidenceState
                   title="Modalidad de administración sin confirmar"
-                  reason="El contrato consultado no permite seleccionar una modalidad. IACP aplicará su política de entrega. La administración posterior de Docker, entorno y registros no está garantizada."
+                  reason="La administración posterior de Docker, variables y registros depende del producto."
                   tone="warning"
                 />
               )}
@@ -3555,17 +3529,17 @@ export function UnifiedProvisioningWizard({
                     {managementModes.map((mode) => (
                       <option key={mode} value={mode}>
                         {mode === 'managed'
-                          ? 'Administrada por IACP'
+                          ? 'Administrada por Cyberfuel'
                           : 'Administrada por el propietario'}
                       </option>
                     ))}
                   </select>
                   <small>
                     {managementMode === 'managed'
-                      ? 'IACP podrá ejecutar únicamente los permisos que confirmes aquí. El producto y cada acción siguen sujetos a las reglas de IACP.'
+                      ? 'Cyberfuel solo podrá hacer lo que confirmes aquí.'
                       : managementMode === 'self_managed'
-                        ? 'El propietario administra la aplicación. IACP no podrá administrar Docker, variables, secretos ni registros del invitado. El traspaso desde Managed es irreversible mediante el contrato actual.'
-                        : 'Selecciona quién administrará la aplicación antes de desplegarla. El modo Managed requiere autorización explícita. El modo autoadministrado restringe Docker, variables, secretos y registros del invitado.'}
+                        ? 'Tú administras la aplicación. No podremos gestionar Docker, variables, secretos ni registros dentro del servidor. No se puede volver a la administración por Cyberfuel.'
+                        : 'Elige quién administrará la aplicación antes de desplegarla.'}
                   </small>
                 </label>
               )}
@@ -3577,12 +3551,8 @@ export function UnifiedProvisioningWizard({
                     className="management-scope-picker"
                     data-testid="management-scope-picker"
                   >
-                    <legend>Permisos de administración para IACP</legend>
-                    <p>
-                      Selecciona las capacidades que autorizas para esta aplicación. IACP valida el
-                      producto, el estado y cada acción. Este alcance no habilita capacidades que el
-                      producto no publique.
-                    </p>
+                    <legend>Permisos para Cyberfuel</legend>
+                    <p>Selecciona lo que autorizas para esta aplicación.</p>
                     <div className="management-scope-grid">
                       {managementScopes.map((scope) => {
                         const presentation = managementScopeLabels[scope];
@@ -3603,9 +3573,7 @@ export function UnifiedProvisioningWizard({
                             />
                             <span>
                               <strong>{presentation?.label ?? scope.replaceAll('-', ' ')}</strong>
-                              <small>
-                                {presentation?.description ?? 'Capacidad publicada por IACP.'}
-                              </small>
+                              <small>{presentation?.description ?? 'Permiso disponible.'}</small>
                             </span>
                           </label>
                         );
@@ -3614,7 +3582,7 @@ export function UnifiedProvisioningWizard({
                     {selectedManagementScopes.filter((scope) => managementScopes.includes(scope))
                       .length === 0 && (
                       <p className="form-error" role="alert">
-                        Selecciona al menos un permiso para solicitar modalidad Managed.
+                        Selecciona al menos un permiso.
                       </p>
                     )}
                   </fieldset>
@@ -3624,8 +3592,7 @@ export function UnifiedProvisioningWizard({
                 managementMode === 'managed' &&
                 managementScopes.length === 0 && (
                   <p className="form-warning" role="status">
-                    El contrato de esta conexión no publica permisos Managed. Puedes elegir
-                    Self-managed o continuar cuando IACP publique el alcance.
+                    No hay permisos de administración disponibles. Puedes administrarla tú.
                   </p>
                 )}
               {error ? (
@@ -3647,7 +3614,7 @@ export function UnifiedProvisioningWizard({
               {connection && !isDevConnection ? (
                 <EvidenceState
                   title="Production deployment blocked"
-                  reason="This certification build permits provisioning only through the IACP DEV connection."
+                  reason="La creación no está habilitada para esta conexión."
                   tone="warning"
                 />
               ) : null}
@@ -3673,7 +3640,7 @@ export function UnifiedProvisioningWizard({
             <span>
               {selectedProduct
                 ? `${remoteText(selectedProduct, ['display_name', 'application_id'])} · ${steps.length - activeStepIndex - 1} steps remaining`
-                : 'Start with a product from IACP catalog'}
+                : 'Empieza eligiendo un producto del catálogo'}
             </span>
             {effectiveStep === 'review' ? (
               <button
@@ -3683,7 +3650,7 @@ export function UnifiedProvisioningWizard({
                 data-testid="deploy-button"
                 onClick={() => void submit()}
               >
-                {busy ? 'Submitting to IACP…' : isKvm ? 'Deploy instance' : 'Deploy service'}{' '}
+                {busy ? 'Enviando…' : isKvm ? 'Deploy instance' : 'Deploy service'}{' '}
                 <ArrowRight size={15} />
               </button>
             ) : (
@@ -3712,7 +3679,7 @@ export function UnifiedProvisioningWizard({
       </div>
       <details className="provisioning-history">
         <summary>
-          <Activity size={14} /> Recent IACP KVM requests ({progressHistory.length})
+          <Activity size={14} /> Solicitudes recientes ({progressHistory.length})
         </summary>
         <div className="provisioning-history-list">
           {progressHistory.slice(0, 5).map((item) => (

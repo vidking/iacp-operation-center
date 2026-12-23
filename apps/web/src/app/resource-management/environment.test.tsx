@@ -27,7 +27,7 @@ it('no presenta un entorno no disponible como una lista vacía ni como revisión
   expect(
     screen.getByRole('heading', { name: 'Variables y secretos' }).parentElement,
   ).toHaveTextContent('Revisión reportada 0 · contenido no verificable');
-  expect(screen.queryByText(/IACP no registra variables administradas en este ámbito/)).toBeNull();
+  expect(screen.queryByText(/No hay variables definidas aquí\./)).toBeNull();
   expect(screen.getByText('SERVICE_OPERATION_ACTIVE').closest('details')).not.toHaveAttribute(
     'open',
   );
@@ -44,7 +44,7 @@ it('solo afirma que no hay variables cuando la lectura publicada está disponibl
     />,
   );
 
-  expect(screen.getByText(/IACP no registra variables administradas en este ámbito/)).toBeVisible();
+  expect(screen.getByText(/No hay variables definidas aquí\./)).toBeVisible();
   expect(screen.queryByText('Lectura de entorno no disponible')).toBeNull();
 });
 
@@ -92,7 +92,9 @@ it('explica el scope ausente y no ofrece revelar secretos', () => {
     />,
   );
 
-  expect(screen.getByText(/IACP no concedió el permiso individual/)).toBeVisible();
+  expect(
+    screen.getByText(/No tienes permiso para revelar secretos de este servicio\./),
+  ).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Revelar API_SECRET' })).toBeNull();
 });
 
@@ -129,9 +131,7 @@ it('presenta la reconciliación LIVE de IACP y mantiene el borrador bloqueado ha
       result: { applied: true, rolled_back: false, reconciled: true },
     };
     rerender(<EnvironmentPanel {...props} operation={operation} />);
-    expect(
-      screen.getByText(/IACP verificó mediante una observación de solo lectura/),
-    ).toBeVisible();
+    expect(screen.getByText(/La configuración quedó aplicada y en buen estado\./)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Agregar variable' })).toBeDisabled();
 
     rerender(<EnvironmentPanel {...props} data={{ ...data, revision: 5 }} operation={operation} />);
@@ -140,7 +140,7 @@ it('presenta la reconciliación LIVE de IACP y mantiene el borrador bloqueado ha
         screen.getByRole('heading', { name: 'Variables y secretos' }).parentElement,
       ).toHaveTextContent('Revisión aplicada 5'),
     );
-    expect(screen.getByRole('status')).toHaveTextContent('Revisión actual publicada: 5.');
+    expect(screen.getByRole('status')).toHaveTextContent('Versión actual: 5.');
   } finally {
     confirm.mockRestore();
   }

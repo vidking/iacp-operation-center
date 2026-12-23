@@ -10,7 +10,7 @@ const operationalDate = new Intl.DateTimeFormat('es-CR', {
 });
 
 export function formatRemoteDate(value: unknown): string {
-  if (typeof value !== 'string' || !value) return 'No publicado';
+  if (typeof value !== 'string' || !value) return 'No disponible';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : operationalDate.format(date);
 }
@@ -20,7 +20,7 @@ export function statusLabel(value: unknown): string {
   const labels: Record<string, string> = {
     ready: 'Lista',
     configured: 'Configurada',
-    not_reported: 'Sin evidencia publicada',
+    not_reported: 'Sin datos',
     not_configured: 'Sin configurar',
     configuration_pending: 'Configuración pendiente',
     stopped: 'Apagada',

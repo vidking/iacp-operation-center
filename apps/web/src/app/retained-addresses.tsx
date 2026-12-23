@@ -15,10 +15,7 @@ export function RetainedAddresses({ connectionId }: { connectionId: string }) {
       <summary>Direcciones pendientes de liberación</summary>
       {open && (
         <>
-          <p>
-            IACP publica las retenciones vigentes. La ausencia de un registro requiere contrastar la
-            eliminación y la reserva del recurso de la campaña.
-          </p>
+          <p>Direcciones IP retenidas actualmente.</p>
           <button
             className="button button-small"
             type="button"
@@ -32,15 +29,13 @@ export function RetainedAddresses({ connectionId }: { connectionId: string }) {
             <p role="alert">
               {retained.error instanceof ApiError
                 ? retained.error.code
-                : 'IACP no devolvió evidencia de retenciones.'}
+                : 'No se pudo consultar las retenciones.'}
             </p>
           )}
-          {addresses?.length === 0 && (
-            <p>IACP no reporta direcciones retenidas para esta conexión.</p>
-          )}
+          {addresses?.length === 0 && <p>No hay direcciones retenidas.</p>}
           {addresses && addresses.length > 0 && (
             <div className="resource-table-scroll">
-              <table className="resource-table" aria-label="Retenciones de IP publicadas por IACP">
+              <table className="resource-table" aria-label="Direcciones IP retenidas">
                 <thead>
                   <tr>
                     <th>IP</th>
@@ -59,7 +54,7 @@ export function RetainedAddresses({ connectionId }: { connectionId: string }) {
                         <br />
                         <small>{item.instance_id}</small>
                       </td>
-                      <td>{item.domains.join(', ') || 'No publicado'}</td>
+                      <td>{item.domains.join(', ') || 'No disponible'}</td>
                       <td>
                         {item.reason}
                         {item.escalated ? ' · Escalada' : ''}

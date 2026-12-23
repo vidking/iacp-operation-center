@@ -571,7 +571,7 @@ export function UnavailableState({ reason }: { reason: string }) {
 }
 
 export function EvidenceState({
-  title = 'Sin evidencia publicada',
+  title = 'Sin datos',
   reason,
   tone = 'neutral',
 }: {

@@ -83,19 +83,18 @@ function catalogOptionId(value: Record<string, unknown>, source: string) {
 
 const reinstallRestrictionLabels: Record<string, string> = {
   INSTANCE_NOT_READY: 'El VPS todavía no está listo para reinstalarse.',
-  INSTANCE_NOT_RUNNING: 'IACP requiere que el VPS esté encendido para iniciar la reinstalación.',
+  INSTANCE_NOT_RUNNING: 'El VPS debe estar encendido para reinstalar.',
   INSTANCE_SNAPSHOT_IN_PROGRESS: 'Hay un snapshot en curso; espera a que termine.',
-  SERVICE_MANAGEMENT_NOT_GRANTED: 'La aplicación no está bajo administración autorizada de IACP.',
-  INSTANCE_HAS_APPLICATION:
-    'IACP requiere retirar explícitamente la aplicación asociada antes de reconstruir el VPS.',
-  INSTANCE_PROTECTED: 'IACP protege este VPS y no permite reinstalarlo.',
+  SERVICE_MANAGEMENT_NOT_GRANTED: 'La aplicación no está bajo administración autorizada.',
+  INSTANCE_HAS_APPLICATION: 'Retira la aplicación antes de reinstalar el VPS.',
+  INSTANCE_PROTECTED: 'Este VPS está protegido y no permite reinstalarlo.',
   GUEST_OPERATION_OUT_OF_SCOPE:
     'La aplicación asociada no concede el permiso de ciclo de vida requerido para reconstruir el VPS.',
 };
 
 function remoteError(cause: unknown): string {
   if (cause instanceof ApiError) return cause.code;
-  return 'No se pudo confirmar la respuesta de IACP. La operación podría seguir en curso.';
+  return 'No se confirmó la respuesta. La operación podría seguir en curso.';
 }
 
 export function InstanceReinstall({
@@ -312,7 +311,7 @@ export function InstanceReinstall({
     applicationImageCompatible,
   );
   const unavailableReason = !capabilityAvailable
-    ? 'IACP no publica una operación compatible de reinstalación para esta conexión.'
+    ? 'La reinstalación no está disponible para esta conexión.'
     : !accessGranted || !csrf
       ? 'Tu usuario no tiene permiso para solicitar una reinstalación.'
       : isService
@@ -320,14 +319,14 @@ export function InstanceReinstall({
         : !targetReady
           ? 'El estado actual del VPS no permite solicitar una reinstalación.'
           : impactQuery.isPending
-            ? 'Consultando con IACP el impacto y la elegibilidad de la reconstrucción…'
+            ? 'Calculando el impacto de la reinstalación…'
             : impactQuery.isError || !impactReady
-              ? 'No se pudo verificar el impacto con IACP; el formulario destructivo permanece cerrado.'
+              ? 'No se pudo calcular el impacto; el formulario permanece cerrado.'
               : impact?.available !== true || restrictions.length > 0
                 ? (reinstallRestrictionLabels[String(restrictions[0])] ??
-                  'IACP publicó una restricción que impide reconstruir este VPS.')
+                  'Este VPS no se puede reinstalar.')
                 : !confirmedName
-                  ? 'IACP no publicó el nombre exacto necesario para confirmar la operación.'
+                  ? 'Falta el nombre necesario para confirmar.'
                   : undefined;
 
   useEffect(() => {
@@ -390,16 +389,16 @@ export function InstanceReinstall({
         )}
         {impact && (
           <details>
-            <summary>Impacto publicado por IACP</summary>
+            <summary>Impacto</summary>
             <p>
               {strings(objectAt(impactDetails)?.destroyed).length
                 ? `Se eliminará: ${strings(objectAt(impactDetails)?.destroyed).join(', ')}.`
-                : 'IACP no publicó el detalle de datos afectados.'}
+                : 'Sin detalle de los datos afectados.'}
             </p>
             <p>
               {strings(objectAt(impactDetails)?.preserved).length
                 ? `Se conservará: ${strings(objectAt(impactDetails)?.preserved).join(', ')}.`
-                : 'IACP no publicó la lista de datos preservados.'}
+                : 'Sin lista de datos conservados.'}
             </p>
           </details>
         )}
@@ -478,7 +477,7 @@ export function InstanceReinstall({
       setSshPublicKey('');
       setRootPassword('');
       setApplicationValues((current) => withoutSecrets(current));
-      setNotice('Solicitud aceptada por IACP; consultando la operación y la evidencia del VPS.');
+      setNotice('Solicitud aceptada; comprobando la operación.');
       intent.current = null;
     } catch (cause) {
       setError(remoteError(cause));
@@ -496,14 +495,14 @@ export function InstanceReinstall({
         <div>
           <span className="eyebrow">SISTEMA OPERATIVO</span>
           <h3 id="instance-reinstall-title">Reinstalar sistema operativo</h3>
-          <p>La operación reemplaza el disco de arranque y retira los snapshots de IACP.</p>
+          <p>La operación reemplaza el disco y elimina los snapshots.</p>
         </div>
         <span className="state-chip state-warn">Acción destructiva</span>
       </header>
 
       <div className="instance-reinstall-warning" role="note">
         <strong>La reconstrucción reemplaza el disco y puede retirar la aplicación actual.</strong>
-        <span>El VPS conserva su identidad e IP según el impacto publicado por IACP.</span>
+        <span>El VPS conserva su identidad e IP.</span>
       </div>
 
       {impactQuery.isPending && (
@@ -511,14 +510,11 @@ export function InstanceReinstall({
       )}
       {impactQuery.isError && (
         <p className="form-error" role="alert">
-          No se pudo consultar el impacto de IACP.
+          No se pudo calcular el impacto.
         </p>
       )}
       {impact && (
-        <div
-          className="instance-reinstall-impact"
-          aria-label="Impacto de la reconstrucción publicado por IACP"
-        >
+        <div className="instance-reinstall-impact" aria-label="Impacto de la reinstalación">
           <div>
             <strong>Se eliminará</strong>
             <ul>
@@ -537,11 +533,11 @@ export function InstanceReinstall({
           </div>
           <p>
             <strong>Dominio:</strong> {text(impactDomain?.fqdn) ?? 'Sin dominio publicado'} ·{' '}
-            {text(impactDomain?.effect) ?? 'Sin efecto publicado'}
+            {text(impactDomain?.effect) ?? 'Sin efecto'}
           </p>
           <p>
             <strong>Rollback:</strong>{' '}
-            {text(impactDetails?.rollback) ?? 'IACP no publicó el mecanismo de rollback.'}
+            {text(impactDetails?.rollback) ?? 'No hay forma de revertirlo.'}
           </p>
           <small>VPS eliminado: no · aplicación viva: {impactApplications.length}</small>
         </div>
@@ -552,7 +548,7 @@ export function InstanceReinstall({
           {impactApplications
             .map((item) => text(item.display_name ?? item.application_id) ?? 'Aplicación')
             .join(', ')}
-          . IACP requiere retirarla para continuar con esta reconstrucción.
+          . Debes retirarla para continuar.
         </p>
       )}
       {impactApplications.length > 0 && retireRequired && (
@@ -565,7 +561,7 @@ export function InstanceReinstall({
           />
           <span>
             <strong>Confirmo retirar la aplicación actual y sus volúmenes</strong>
-            <small>Este consentimiento se enviará como `retire_application: true` a IACP.</small>
+            <small>Este consentimiento retirará la aplicación.</small>
           </span>
         </label>
       )}
@@ -577,12 +573,12 @@ export function InstanceReinstall({
             autoComplete="off"
             value={confirmName}
             onChange={(event) => setConfirmName(event.target.value)}
-            placeholder={typedName ?? 'Nombre no publicado'}
+            placeholder={typedName ?? 'Nombre no disponible'}
             disabled={!canRequest || pending || busy}
           />
         </label>
         <label>
-          Sistema operativo publicado por IACP
+          Sistema operativo
           <select
             value={imageId}
             onChange={(event) => setImageId(event.target.value)}
@@ -603,9 +599,9 @@ export function InstanceReinstall({
               );
             })}
           </select>
-          <small>IACP valida la compatibilidad final antes de encolar la operación.</small>
+          <small>La compatibilidad se valida antes de iniciar.</small>
           <small>
-            Imagen actual: {text(impactImage?.current) ?? currentImageId ?? 'No publicada'}.
+            Imagen actual: {text(impactImage?.current) ?? currentImageId ?? 'No disponible'}.
           </small>
         </label>
       </div>
@@ -637,9 +633,7 @@ export function InstanceReinstall({
             maxLength={256}
             disabled={!canRequest || pending || busy}
           />
-          <small>
-            Se transmite solo a IACP por HTTPS y se borra de la memoria del formulario al enviar.
-          </small>
+          <small>Se envía cifrada y se borra del formulario.</small>
         </label>
       </fieldset>
 
@@ -648,7 +642,7 @@ export function InstanceReinstall({
         aria-label="Aplicación posterior a la reconstrucción"
       >
         <div>
-          <span className="eyebrow">CATÁLOGO IACP</span>
+          <span className="eyebrow">CATÁLOGO</span>
           <h4>Aplicación después de reinstalar (opcional)</h4>
           <p>La aplicación se instalará en la misma KVM después de validar el nuevo acceso.</p>
         </div>
@@ -676,10 +670,10 @@ export function InstanceReinstall({
           </select>
         </label>
         {applicationsQuery.isError && (
-          <p role="alert">No se pudo consultar el catálogo de aplicaciones de IACP.</p>
+          <p role="alert">No se pudo consultar el catálogo de aplicaciones.</p>
         )}
         {applicationId && !selectedApplication && !applicationsQuery.isPending && (
-          <p role="status">El catálogo no publica esta aplicación para la conexión activa.</p>
+          <p role="status">Esta aplicación no está disponible para la conexión.</p>
         )}
         {selectedApplication && (
           <>
@@ -703,7 +697,7 @@ export function InstanceReinstall({
                 </select>
               </label>
             )}
-            <Suspense fallback={<p role="status">Cargando el formulario publicado…</p>}>
+            <Suspense fallback={<p role="status">Cargando el formulario…</p>}>
               <PublishedFieldGroup
                 title={`Configuración de ${text(selectedApplication.display_name ?? selectedApplication.application_id) ?? 'la aplicación'}`}
                 fields={applicationFields.filter((field) => field.path !== modelPath)}
@@ -769,7 +763,7 @@ export function InstanceReinstall({
           }}
         >
           {busy
-            ? 'Solicitando a IACP…'
+            ? 'Enviando solicitud…'
             : pending
               ? 'Reinstalación en curso'
               : 'Reinstalar y borrar datos'}
@@ -805,9 +799,9 @@ export function InstanceReinstall({
         <div className="instance-reinstall-result" aria-label="Resultado de reinstalación">
           <strong>
             {status === 'succeeded'
-              ? 'IACP confirmó la operación'
+              ? 'Operación confirmada'
               : status === 'failed'
-                ? 'IACP reportó un fallo'
+                ? 'La operación falló'
                 : 'Estado de la operación'}
           </strong>
           <span>{statusLabel(status)}</span>
@@ -815,17 +809,12 @@ export function InstanceReinstall({
           {text(result.finished_at) && (
             <small>Finalizada {formatRemoteDate(text(result.finished_at))}</small>
           )}
-          {text(result.error) && <small>Código publicado: {String(result.error)}</small>}
+          {text(result.error) && <small>Código: {String(result.error)}</small>}
           {status === 'succeeded' && (
-            <p>
-              La operación terminó en IACP. El estado del nuevo sistema se actualizará cuando su
-              inventario vuelva a publicarse.
-            </p>
+            <p>Operación terminada. El nuevo sistema aparecerá en unos minutos.</p>
           )}
           {text(result.application_service_id) && (
-            <p>
-              Aplicación encadenada: IACP creó el servicio {String(result.application_service_id)}.
-            </p>
+            <p>Aplicación encadenada: servicio creado {String(result.application_service_id)}.</p>
           )}
           {text(result.application_error) && (
             <p role="alert">

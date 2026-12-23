@@ -11,11 +11,11 @@ type Scope = { connectionId: string; instanceId: string };
 const number = new Intl.NumberFormat('es-CR', { maximumFractionDigits: 2 });
 
 function quantity(value: unknown, unit: string) {
-  return typeof value === 'number' ? number.format(value) + ' ' + unit : 'No publicado';
+  return typeof value === 'number' ? number.format(value) + ' ' + unit : 'No disponible';
 }
 
 function bytes(value: unknown, rate = false) {
-  if (typeof value !== 'number') return 'No publicado';
+  if (typeof value !== 'number') return 'No disponible';
   const units = ['B', 'kB', 'MB', 'GB', 'TB'];
   const index = Math.min(units.length - 1, Math.floor(Math.log10(Math.max(1, value)) / 3));
   return quantity(value / 1000 ** index, units[index] + (rate ? '/s' : ''));
@@ -131,7 +131,7 @@ export function InstanceMetrics({ connectionId, instanceId }: Scope) {
           Actualizar métricas
         </button>
       </div>
-      {metrics.isPending && <p role="status">Consultando métricas de IACP…</p>}
+      {metrics.isPending && <p role="status">Consultando métricas…</p>}
       {metrics.isError && (
         <p role="alert">
           {metrics.error instanceof ApiError ? metrics.error.code : 'Consulta de métricas fallida.'}
@@ -159,13 +159,12 @@ export function InstanceMetrics({ connectionId, instanceId }: Scope) {
           {late && ' · Datos desactualizados'}
         </p>
       )}
-      {item && !hasHistory && <p>IACP no publicó muestras históricas para este intervalo.</p>}
+      {item && !hasHistory && <p>No hay datos para este intervalo.</p>}
       {hasHistory && (
         <>
           <h3>Historial del intervalo</h3>
           <p>
-            Muestras de IACP del {formatRemoteDate(series[0]?.time)} al{' '}
-            {formatRemoteDate(series.at(-1)?.time)}
+            Datos del {formatRemoteDate(series[0]?.time)} al {formatRemoteDate(series.at(-1)?.time)}
           </p>
           <div className="instance-metrics-grid">
             {historicalMetrics.map((metric) => (
@@ -349,10 +348,10 @@ export function InstanceSnapshots({ connectionId, instanceId, csrf }: Scope & { 
       {data && (
         <>
           <p>
-            Límite publicado por IACP: {String(data.limit)}. El snapshot reside en el almacenamiento
-            de la KVM y se elimina con ella.
+            Límite: {String(data.limit)}. El snapshot reside en el almacenamiento de la KVM y se
+            elimina con ella.
           </p>
-          {snapshots.length === 0 && <p>IACP no reporta snapshots para esta instancia.</p>}
+          {snapshots.length === 0 && <p>No tienes snapshots de este VPS.</p>}
           {snapshots.length > 0 && (
             <div className="hp-table-wrap">
               <table className="hp-table">

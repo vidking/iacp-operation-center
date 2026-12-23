@@ -72,7 +72,7 @@ export function InstanceSshKeys({
               : listing.error instanceof ApiError && listing.error.status === 403
                 ? 'Tu sesión no tiene permiso para consultar estas claves.'
                 : listing.error instanceof ApiError && listing.error.status === 404
-                  ? 'IACP no encontró esta instancia o su servicio asociado.'
+                  ? 'No se encontró el VPS o su servicio.'
                   : 'No se pudieron consultar las claves SSH.'}
           </strong>
           {listing.error instanceof ApiError && (
@@ -84,9 +84,8 @@ export function InstanceSshKeys({
           {listing.error instanceof ApiError &&
             listing.error.code === 'SERVICE_MANAGEMENT_NOT_GRANTED' && (
               <p>
-                El servicio figura como autoadministrado. La protección de IACP se mantiene; el
-                propietario debe conceder administración antes de que IACoC pueda administrar sus
-                claves. Las claves privadas nunca se solicitan.
+                Tú administras este servicio. Concede la administración para gestionar sus claves
+                desde el portal. Las claves privadas nunca se solicitan.
               </p>
             )}
         </div>
@@ -108,7 +107,7 @@ export function InstanceSshKeys({
               </span>
               <strong>Configura el acceso seguro a tu VPS</strong>
               <span>Añade una clave SSH para entrar sin contraseña.</span>
-              <p>IACP no reporta claves autorizadas.</p>
+              <p>No hay claves autorizadas.</p>
             </div>
           )}
           <ul className="resource-activity">

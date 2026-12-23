@@ -77,7 +77,7 @@ it('no permite revelar un token si IACP no lo publica como secreto', () => {
     />,
   );
   try {
-    expect(screen.getByText(/no lo clasifica como secreto recuperable/i)).toBeTruthy();
+    expect(screen.getByText(/Este campo no se puede recuperar\./i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Consultar Gateway Token' })).toBeNull();
     expect(reveal).not.toHaveBeenCalled();
   } finally {

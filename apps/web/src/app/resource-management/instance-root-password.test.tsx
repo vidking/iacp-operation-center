@@ -67,9 +67,7 @@ it('consulta la última contraseña recuperable y permite mostrarla u ocultarla'
   try {
     fireEvent.click(screen.getByRole('button', { name: 'Consultar última contraseña' }));
     await waitFor(() => expect(read).toHaveBeenCalledWith('dev', 'fixture-vps'));
-    const stored = await screen.findByLabelText<HTMLInputElement>(
-      'Última contraseña guardada por IACP',
-    );
+    const stored = await screen.findByLabelText<HTMLInputElement>('Última contraseña');
     expect(stored.value).toBe('fixture-recoverable-root-password');
     expect(stored.type).toBe('password');
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar contraseña guardada' }));

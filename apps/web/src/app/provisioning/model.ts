@@ -174,10 +174,9 @@ export function catalogFieldError(
       return `Introduce como máximo ${validation.maxLength} caracteres.`;
     if (typeof validation.pattern === 'string') {
       try {
-        if (!new RegExp(validation.pattern).test(value))
-          return 'El formato no coincide con el publicado por IACP.';
+        if (!new RegExp(validation.pattern).test(value)) return 'El formato no es válido.';
       } catch {
-        return 'No se pudo interpretar la validación publicada por IACP.';
+        return 'No se pudo validar el valor.';
       }
     }
   }
@@ -187,13 +186,13 @@ export function catalogFieldError(
       (typeof field.min === 'number' && value < field.min) ||
       (typeof field.max === 'number' && value > field.max))
   )
-    return 'El número está fuera del intervalo publicado.';
+    return 'El número está fuera del intervalo permitido.';
   if (
     Array.isArray(value) &&
     ((typeof field.minItems === 'number' && value.length < field.minItems) ||
       (typeof field.maxItems === 'number' && value.length > field.maxItems))
   )
-    return 'La cantidad de elementos está fuera del intervalo publicado.';
+    return 'La cantidad de elementos está fuera del intervalo permitido.';
   return;
 }
 
@@ -213,7 +212,7 @@ export function redactRequestPayload(value: unknown): unknown {
 export function remoteText(
   item: Record<string, unknown> | undefined,
   keys: string[],
-  fallback = 'No publicado',
+  fallback = 'No disponible',
 ): string {
   for (const key of keys) {
     const value = item?.[key];

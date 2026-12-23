@@ -99,7 +99,9 @@ it('solicita la receta autorizada y confirma el resultado mediante la receta pub
     );
     const operation = { guest_operation_id: 'operation-qa', status: 'succeeded' };
     rerender(<ApplicationReleases {...props} operation={operation} />);
-    expect(screen.getByRole('status')).toHaveTextContent('Esperando evidencia');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Operación completada. Confirmando la versión instalada.',
+    );
     rerender(
       <ApplicationReleases
         {...props}
@@ -107,7 +109,7 @@ it('solicita la receta autorizada y confirma el resultado mediante la receta pub
         evidence={{ ...evidence, current_recipe: '11' }}
       />,
     );
-    expect(screen.getByRole('status')).toHaveTextContent('IACP confirmó la receta instalada');
+    expect(screen.getByRole('status')).toHaveTextContent('Versión instalada confirmada.');
   } finally {
     confirm.mockRestore();
   }
@@ -132,7 +134,9 @@ it('explica una restricción de ownership aunque el contrato Docker y entorno es
     />,
   );
   expect(screen.getByText('Autoadministrada')).toBeVisible();
-  expect(screen.getByRole('status')).toHaveTextContent('IACP no tiene autorización');
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'Tú administras este servidor: Docker, variables y registros se gestionan desde dentro.',
+  );
   expect(
     screen.getAllByText('Restringido por la modalidad autoadministrada del recurso.'),
   ).toHaveLength(4);

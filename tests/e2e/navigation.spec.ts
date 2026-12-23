@@ -447,7 +447,7 @@ test('muestra una sola confirmación y no reinicia el alcance pendiente', async 
     await route.fulfill({
       json: {
         ...current,
-        message: 'Alcance single-tenant confirmado. La conexión quedó activa',
+        message: 'Alcance confirmado. La conexión quedó activa',
       },
     });
   });
@@ -457,18 +457,18 @@ test('muestra una sola confirmación y no reinicia el alcance pendiente', async 
   );
   await page.goto('/app/connectors');
   await expect(page.getByText('Conector existente')).toBeVisible();
-  await page.getByRole('button', { name: 'Preparar conexión DEV' }).click();
+  await page.getByRole('button', { name: 'Preparar conexión de laboratorio' }).click();
   await expect(page.getByLabel('Endpoint HTTPS permitido')).toHaveValue(
     'https://dev-iac.cyberfuel.com',
   );
-  await expect(page.getByLabel('Bearer temporal')).toHaveValue('');
+  await expect(page.getByLabel('Token de acceso')).toHaveValue('');
   await page.screenshot({
     path: testInfo.outputPath('dev-onboarding-fixture.png'),
     fullPage: true,
   });
   await page.getByLabel('Nombre').fill('ControlPlaneV2 fixture');
   await page.getByLabel('Endpoint HTTPS permitido').fill('https://fixture.invalid');
-  await page.getByLabel('Bearer temporal').fill('fixture-token');
+  await page.getByLabel('Token de acceso').fill('fixture-token');
   await page.getByRole('button', { name: 'Agregar y validar' }).click();
   await expect(page.getByText('Confirma el único alcance remoto autorizado')).toBeVisible();
   await expect(page.getByRole('checkbox')).toHaveCount(1);
@@ -480,10 +480,10 @@ test('muestra una sola confirmación y no reinicia el alcance pendiente', async 
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Confirmar y conectar' }).click();
   await expect(
-    page.getByText('Alcance single-tenant confirmado. La conexión quedó activa'),
+    page.getByText('Alcance confirmado. La conexión quedó activa'),
   ).toBeVisible();
   expect(activationBody).toEqual({ action: 'activate', confirmSingleTenant: true });
-  const discovery = page.getByRole('region', { name: 'Descubrimiento DEV' });
+  const discovery = page.getByRole('region', { name: 'Recursos disponibles' });
   await expect(discovery.getByText('Ambientes: lab')).toBeVisible();
   await expect(discovery.getByText('Planes publicados: 1')).toBeVisible();
 });
@@ -642,7 +642,7 @@ test('bloquea energía y eliminación mientras IACP publica una operación activ
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'Más acciones de energía' }).click();
   await dialog.getByRole('group', { name: 'Encender no disponible' }).focus();
-  await expect(dialog.getByText(/IACP informa que hay una operación activa/).first()).toBeVisible();
+  await expect(dialog.getByText(/Hay una operación en curso o las acciones están restringidas\./).first()).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Apagar', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Reiniciar', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Eliminar VPS', exact: true })).toBeDisabled();
@@ -1134,7 +1134,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.screenshot({ path: testInfo.outputPath('compose-logs-fixture.png') });
   await page.getByRole('tab', { name: 'Editor visual' }).click();
   await page.getByText('Variables y secretos del proyecto', { exact: true }).click();
-  await expect(page.getByRole('table', { name: 'Variables administradas por IACP' })).toContainText(
+  await expect(page.getByRole('table', { name: 'Variables' })).toContainText(
     '••••••••',
   );
   const environment = page.getByRole('region', { name: 'Entorno del proyecto' });
@@ -1166,9 +1166,9 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
     page.getByText('Operación Docker: aplicar configuración · Completada'),
   ).toBeVisible();
   publishedRevision = projectRevision;
-  await page.getByRole('button', { name: 'Actualizar evidencia' }).click();
+  await page.getByRole('button', { name: 'Actualizar' }).click();
   await expect(page.getByText(/Revisión aplicada 3/)).toBeVisible();
-  await expect(page.getByText(/La revisión cambió en IACP/)).toBeVisible();
+  await expect(page.getByText(/El proyecto cambió\. Descarta el borrador y vuelve a consultar\./)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Validar Compose', exact: true })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Implementar', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Cancelar cambios' }).click();
@@ -1181,10 +1181,10 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.getByRole('button', { name: 'Validar Compose', exact: true }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Implementar', exact: true }).click();
-  await expect(page.getByText(/IACP aceptó la solicitud. La revisión aplicada/)).toBeVisible();
+  await expect(page.getByText(/Solicitud aceptada\. Los contenedores se actualizarán en breve\./)).toBeVisible();
   await expect(page.getByText('IACP confirmó la revisión Compose 4.')).toHaveCount(0);
   publishedRevision = 4;
-  await page.getByRole('button', { name: 'Actualizar evidencia' }).click();
+  await page.getByRole('button', { name: 'Actualizar' }).click();
   await expect(page.getByText('IACP confirmó la revisión Compose 4.')).toBeVisible();
   await page.getByRole('button', { name: 'Cancelar cambios' }).click();
   await page.getByRole('button', { name: '← Proyectos' }).click();
@@ -1279,7 +1279,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Traspasar administración al propietario' }).click();
   await expect(
-    page.getByText('IACP confirmó el traspaso a administración del propietario.'),
+    page.getByText('Ahora administras este servicio.'),
   ).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Proyectos', exact: true })).toHaveCount(0);
   await page.goto(
@@ -1486,7 +1486,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(
     page.locator('.resource-facts').filter({ hasText: 'Infraestructura' }).first(),
   ).toBeVisible();
-  await expect(page.getByText(/Este recurso es autoadministrado/i)).toBeVisible();
+  await expect(page.getByText(/Tú administras este servidor: Docker, variables y registros se gestionan desde dentro\./i)).toBeVisible();
 
   await expandResourceGroup('Ajustes');
   await openContextNav(page);
@@ -1535,7 +1535,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await remove.click();
   const deleteDialog = page.getByRole('dialog', { name: 'Eliminar VPS y aplicaciones' });
   await expect(deleteDialog).toContainText(
-    'IACP elimina conjuntamente este VPS y las aplicaciones asociadas.',
+    'Se eliminan el VPS y sus aplicaciones.',
   );
   await expect(
     deleteDialog.getByRole('list', { name: 'Aplicaciones que se eliminarán' }),
@@ -1548,7 +1548,7 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await expect(confirmRemoval).toBeEnabled();
   expect(deletionSent).toBe(false);
   await confirmRemoval.click();
-  await expect(applicationActions).toContainText('IACP confirmó el resultado de la operación');
+  await expect(applicationActions).toContainText('Operación completada.');
   expect(deletionSent).toBe(true);
   expect(deletionKey).toMatch(/^[0-9a-f-]{36}$/i);
 });
@@ -1605,7 +1605,7 @@ test('controla energía desde el workspace de KVM y sigue la operación de IACP'
   await expect(power.getByRole('button', { name: 'Apagar' })).toBeDisabled();
   page.once('dialog', (dialog) => dialog.accept());
   await power.getByRole('button', { name: 'Encender' }).click();
-  await expect(power.getByText(/IACP confirmó el resultado de la operación/i)).toBeVisible();
+  await expect(power.getByText(/Operación completada\./i)).toBeVisible();
   await expect(power.locator('details').getByText('Operación Completada')).toBeVisible();
   await expect(power.getByRole('button', { name: 'Apagar' })).toBeEnabled();
   expect(submitted).toBe(true);
@@ -1835,7 +1835,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect(metrics.locator('dd').getByText('0 %', { exact: true })).toBeVisible();
   await expect(metrics.getByText('80 GB', { exact: true })).toBeVisible();
   await expect(metrics.getByText('Historial del intervalo')).toBeVisible();
-  await expect(metrics.getByText('No publicado', { exact: true }).first()).toBeVisible();
+  await expect(metrics.getByText('No disponible', { exact: true }).first()).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     .toBe(true);
@@ -1871,7 +1871,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect(serverInfo.locator('.resource-facts')).toBeVisible();
   const topActions = page.getByRole('region', { name: 'Acciones principales del VPS' });
   await expect(topActions.getByRole('button', { name: 'Terminal' })).toBeDisabled();
-  await expect(topActions).toContainText('IACP no publica sesiones de consola compatibles');
+  await expect(topActions).toContainText('La consola no está disponible para esta conexión.');
   const viewportWidth = page.viewportSize()?.width ?? 0;
   if (viewportWidth >= 1060) {
     const columns = await page
@@ -1899,7 +1899,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
 
   await metrics.getByRole('button', { name: 'Últimas 24 horas' }).click();
   await expect(
-    metrics.getByText('IACP no publicó muestras históricas', { exact: false }),
+    metrics.getByText('No hay datos para este intervalo.', { exact: false }),
   ).toBeVisible();
   await metrics.getByRole('button', { name: 'Mes pasado' }).click();
   await expect(metrics.getByRole('alert')).toHaveText('METRICS_HYPERVISOR_UNAVAILABLE');
@@ -1923,7 +1923,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await expect(snapshots.getByRole('button', { name: 'Eliminar snapshot' })).toBeEnabled();
   page.once('dialog', (dialog) => dialog.accept());
   await snapshots.getByRole('button', { name: 'Eliminar snapshot' }).click();
-  await expect(snapshots.getByText('IACP no reporta snapshots', { exact: false })).toBeVisible();
+  await expect(snapshots.getByText('No tienes snapshots de este VPS.', { exact: false })).toBeVisible();
   await openContextNav(page);
   await page.getByRole('link', { name: 'Snapshots y respaldos' }).click();
   await expect(page.getByRole('region', { name: 'Copias de seguridad' })).toContainText(
@@ -1949,7 +1949,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await page.screenshot({ path: testInfo.outputPath('ssh-access-fixture.png'), fullPage: true });
   page.once('dialog', (dialog) => dialog.accept());
   await sshKeys.getByRole('button', { name: 'Retirar clave' }).click();
-  await expect(sshKeys.getByText('IACP no reporta claves autorizadas.')).toBeVisible();
+  await expect(sshKeys.getByText('No hay claves autorizadas.')).toBeVisible();
   await openContextNav(page);
   await resourceNav
     .locator('details')
@@ -1959,7 +1959,7 @@ test('consulta métricas y sigue snapshots en la KVM contextual', async ({ page 
   await openContextNav(page);
   await resourceNav.getByRole('link', { name: 'Sistema operativo', exact: true }).click();
   const software = page.getByRole('region', { name: 'Operaciones de sistema y software' });
-  await expect(software).toContainText('IACP no publica una operación compatible de reinstalación');
+  await expect(software).toContainText('La reinstalación no está disponible para este VPS.');
   await expect(
     software.getByRole('heading', { name: 'Reinstalar sistema operativo' }),
   ).toBeVisible();
@@ -2083,12 +2083,12 @@ test('administra Docker de una KVM mediante su propio contrato DEV', async ({ pa
   await expect(page.getByRole('heading', { name: 'Proyectos de Docker' })).toBeVisible();
   await expect(
     page.getByText(
-      'IACP confirma que este servidor no tiene proyectos Docker administrados registrados.',
+      'Todavía no tienes proyectos Docker en este servidor.',
     ),
   ).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Instalar Docker' }).click();
-  await page.getByText('Diagnóstico de IACP', { exact: true }).click();
+  await page.getByText('Detalles de la operación', { exact: true }).click();
   await expect(page.getByText('Completada', { exact: false }).first()).toBeVisible();
   expect(dockerActions).toEqual(['inventory', 'install']);
   await page.screenshot({

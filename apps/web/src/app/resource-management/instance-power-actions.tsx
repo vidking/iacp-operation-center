@@ -118,8 +118,8 @@ export function InstancePowerActions({
     if (operationStatus === 'failed') setDeletionRequested(false);
     setNotice(
       operationStatus === 'failed'
-        ? 'IACP informó que la operación no se completó. Revisa el detalle y el estado actual del VPS.'
-        : 'IACP confirmó el resultado de la operación. El estado del VPS se actualizó.',
+        ? 'La operación no se completó. Revisa el estado del VPS.'
+        : 'Operación completada.',
     );
     for (const key of [
       'instance',
@@ -148,18 +148,18 @@ export function InstancePowerActions({
       ? 'Tu usuario puede consultar el VPS, pero no tiene permiso para solicitar cambios.'
       : undefined;
   const stateReason = !lifecycleReady
-    ? 'IACP todavía no confirma que el VPS esté listo para esta operación.'
+    ? 'El VPS todavía no está listo para esta operación.'
     : powerBlocked
-      ? 'IACP informa que hay una operación activa o que las acciones están restringidas.'
+      ? 'Hay una operación en curso o las acciones están restringidas.'
       : power.isError
-        ? 'No se pudo verificar el estado de energía en IACP.'
+        ? 'No se pudo comprobar el estado del VPS.'
         : power.isPending
-          ? 'Consultando el estado de energía publicado por IACP.'
+          ? 'Comprobando el estado del VPS.'
           : undefined;
   const contractReason = contract.isPending
-    ? 'Consultando las operaciones publicadas por IACP.'
+    ? 'Comprobando disponibilidad.'
     : contract.isError
-      ? 'No se pudo verificar el contrato de ciclo de vida.'
+      ? 'No se pudo comprobar la disponibilidad de la acción.'
       : undefined;
   const terminalReason = consoleUnavailableReason({
     connectionAllowed,
@@ -202,7 +202,7 @@ export function InstancePowerActions({
       setError(
         cause instanceof ApiError
           ? `${cause.message}${cause.code ? ` · ${cause.code}` : ''}`
-          : 'No se pudo confirmar la respuesta de IACP. Revisa Actividad antes de repetir la acción.',
+          : 'No se confirmó la respuesta. Revisa la actividad antes de repetir.',
       );
     } finally {
       setBusy(false);
@@ -212,25 +212,25 @@ export function InstancePowerActions({
   const deleteReason = permissionReason
     ? permissionReason
     : !resolvedName || !instanceId
-      ? 'IACP todavía no confirmó la identidad del VPS.'
+      ? 'Todavía no se confirmó la identidad del VPS.'
       : contractReason
         ? contractReason
         : !deletePublished
-          ? 'IACP no publica la eliminación de VPS para esta conexión.'
+          ? 'La eliminación no está disponible para esta conexión.'
           : related.isPending
-            ? 'Comprobando las aplicaciones asociadas en IACP.'
+            ? 'Comprobando las aplicaciones asociadas.'
             : related.isError
               ? 'No se pudo verificar qué aplicaciones están asociadas. Actualiza el inventario antes de continuar.'
               : !cleanupWithoutPower && !lifecycleReady
-                ? 'IACP todavía no confirma que el VPS esté listo para eliminarlo.'
+                ? 'El VPS todavía no se puede eliminar.'
                 : powerBlocked
-                  ? 'IACP informa una operación activa o una restricción para este VPS.'
+                  ? 'Hay una operación en curso o una restricción para este VPS.'
                   : !cleanupWithoutPower && power.isError
                     ? 'No se pudo verificar el estado del VPS.'
                     : !cleanupWithoutPower && power.isPending
-                      ? 'Consultando el estado de energía en IACP.'
+                      ? 'Comprobando el estado del VPS.'
                       : !cleanupWithoutPower && powerState !== 'stopped'
-                        ? 'Apaga el VPS y espera a que IACP confirme que está apagado.'
+                        ? 'Apaga el VPS antes de eliminarlo.'
                         : operationPending || resultUncertain
                           ? 'Hay una operación en curso o incierta. Revisa Actividad antes de continuar.'
                           : undefined;
@@ -318,16 +318,16 @@ export function InstancePowerActions({
               stateReason ??
               contractReason ??
               (!powerPublished(action.name)
-                ? `IACP no publica la acción ${action.label.toLowerCase()} para este VPS.`
+                ? `No está disponible la acción ${action.label.toLowerCase()} para este VPS.`
                 : powerState !== action.required
                   ? power.isPending
-                    ? 'Consultando el estado de energía publicado por IACP.'
+                    ? 'Comprobando el estado del VPS.'
                     : action.name === 'start'
                       ? 'El VPS ya está encendido o su estado no permite iniciarlo.'
                       : 'Esta acción solo está disponible cuando el VPS está encendido.'
                   : undefined);
             const reason =
-              unavailableReason ?? (actionPending ? 'IACP está procesando otra operación.' : '');
+              unavailableReason ?? (actionPending ? 'Hay otra operación en curso.' : '');
             const reasonId = `vps-${instanceId}-${action.name}-reason`;
             return (
               <span
@@ -391,9 +391,7 @@ export function InstancePowerActions({
             aria-describedby={
               deleteReason || actionPending ? `vps-${instanceId}-delete-reason` : undefined
             }
-            title={
-              deleteReason || (actionPending ? 'IACP está procesando otra operación.' : undefined)
-            }
+            title={deleteReason || (actionPending ? 'Hay otra operación en curso.' : undefined)}
           >
             <button
               type="button"
@@ -409,7 +407,7 @@ export function InstancePowerActions({
                 role="tooltip"
                 id={`vps-${instanceId}-delete-reason`}
               >
-                {deleteReason || 'IACP está procesando otra operación.'}
+                {deleteReason || 'Hay otra operación en curso.'}
               </span>
             ) : null}
           </span>
@@ -417,9 +415,9 @@ export function InstancePowerActions({
         {busy || operationPending || resultUncertain ? (
           <p className="resource-action-progress" role="status" aria-live="polite">
             {busy
-              ? `Enviando ${pendingAction || 'la acción'} a IACP…`
+              ? `Enviando ${pendingAction || 'la acción'} …`
               : operationPending
-                ? `IACP procesa ${operationActionLabel.toLowerCase()} · ${statusLabel(operationStatus || 'pending')}.`
+                ? `Procesando ${operationActionLabel.toLowerCase()} · ${statusLabel(operationStatus || 'pending')}.`
                 : `No se pudo confirmar el resultado de ${operationActionLabel.toLowerCase()}. Revisa Actividad antes de volver a intentarlo.`}
           </p>
         ) : null}
@@ -442,12 +440,7 @@ export function InstancePowerActions({
             <p>
               Identificador: <code>{operationId}</code>
             </p>
-            {settled && operationStatus === 'succeeded' && (
-              <p>
-                IACP finalizó la operación. El inventario conserva la evidencia que publique el
-                Control Plane.
-              </p>
-            )}
+            {settled && operationStatus === 'succeeded' && <p>Operación finalizada.</p>}
           </details>
         )}
       </section>
@@ -461,7 +454,7 @@ export function InstancePowerActions({
               ? 'Eliminar VPS y aplicaciones'
               : 'Eliminar VPS'
         }
-        subtitle="Acción destructiva administrada por IACP"
+        subtitle="Acción destructiva"
         titleId="vps-delete-dialog-title"
         onClose={() => {
           if (!busy) {
@@ -475,16 +468,16 @@ export function InstancePowerActions({
           <strong>
             {cleanupWithoutPower
               ? plannedCleanupCandidate
-                ? 'IACP verificará el plan vigente y limpiará sus reservas si el servidor aún no fue desplegado.'
-                : 'IACP verificará la provisión fallida antes de cerrar el registro y sus reservas.'
+                ? 'Se limpiarán las reservas si el servidor aún no se creó.'
+                : 'Se verificará la instalación fallida antes de cerrarla.'
               : applications.length
-                ? 'IACP elimina conjuntamente este VPS y las aplicaciones asociadas.'
-                : 'IACP elimina este VPS.'}
+                ? 'Se eliminan el VPS y sus aplicaciones.'
+                : 'Se elimina este VPS.'}
           </strong>
           <p>
             {cleanupWithoutPower
               ? 'El Control Plane comprobará si hay operaciones, reservas o recursos físicos pendientes. Si no puede confirmar que la limpieza es segura, rechazará la solicitud; consulta Actividad para verificar el estado final.'
-              : 'El contrato actual no permite retirar solo la aplicación y conservar el servidor. Se perderán los discos y datos locales. IACP administra la reconciliación de DNS, VMID e IP según sus políticas, incluidas las retenciones de direcciones.'}
+              : 'No es posible retirar solo la aplicación. Se perderán los discos y los datos.'}
           </p>
           {applications.length > 0 && (
             <ul aria-label="Aplicaciones que se eliminarán">
@@ -531,7 +524,7 @@ export function InstancePowerActions({
             onClick={() => void removeResource()}
           >
             {busy
-              ? 'Enviando a IACP…'
+              ? 'Enviando…'
               : cleanupWithoutPower
                 ? 'Confirmar limpieza'
                 : 'Confirmar eliminación'}

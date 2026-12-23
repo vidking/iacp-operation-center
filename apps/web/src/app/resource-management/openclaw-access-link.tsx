@@ -4,16 +4,15 @@ import { ExternalLink, KeyRound, Link2 } from 'lucide-react';
 import { useManagementRead } from '../query';
 
 function accessLinkError(cause: unknown) {
-  if (!(cause instanceof ApiError)) return 'IACP no pudo completar el acceso de OpenClaw.';
+  if (!(cause instanceof ApiError)) return 'No se pudo completar el acceso de OpenClaw.';
   const messages: Record<string, string> = {
-    ACCESS_LINK_NOT_READY: 'El enlace todavía no está listo. Espera a que IACP termine.',
+    ACCESS_LINK_NOT_READY: 'El enlace todavía no está listo.',
     ACCESS_LINK_EXPIRED_OR_CONSUMED: 'El enlace venció o ya se recogió. Solicita uno nuevo.',
-    OPENCLAW_ACCESS_LINK_NOT_AUTHORIZED:
-      'IACP no publica autorización para emitir enlaces de acceso en este servicio.',
+    OPENCLAW_ACCESS_LINK_NOT_AUTHORIZED: 'No tienes permiso para crear enlaces de acceso.',
     OPENCLAW_ACCESS_LINK_CONTRACT_UNAVAILABLE:
-      'Esta conexión no publica el contrato actual de enlaces de OpenClaw.',
+      'Los enlaces de acceso no están disponibles en esta conexión.',
   };
-  return messages[cause.code ?? ''] ?? 'IACP no pudo completar el acceso de OpenClaw.';
+  return messages[cause.code ?? ''] ?? 'No se pudo completar el acceso de OpenClaw.';
 }
 
 export function OpenClawAccessLink({
@@ -45,14 +44,11 @@ export function OpenClawAccessLink({
   const pending = Boolean(operationId && !ready && status !== 'failed' && !operation.isError);
 
   useEffect(() => {
-    if (status === 'failed') setError('IACP informó que no se pudo emitir el enlace de OpenClaw.');
+    if (status === 'failed') setError('No se pudo crear el enlace de OpenClaw.');
   }, [status]);
 
   useEffect(() => {
-    if (operation.isError)
-      setError(
-        'No se pudo confirmar el resultado. IACP conserva la autoridad sobre esa operación.',
-      );
+    if (operation.isError) setError('No se pudo confirmar el resultado.');
   }, [operation.isError]);
 
   useEffect(() => {
@@ -95,7 +91,7 @@ export function OpenClawAccessLink({
         crypto.randomUUID(),
       );
       setOperationId(response.item.guest_operation_id);
-      setMessage('IACP está emitiendo el enlace.');
+      setMessage('Creando el enlace.');
     } catch (cause) {
       setError(accessLinkError(cause));
     } finally {
@@ -131,7 +127,7 @@ export function OpenClawAccessLink({
         </div>
         <div>
           <h4 id="openclaw-access-title">Acceso seguro a OpenClaw</h4>
-          <p>Emite un enlace de emparejamiento de un solo uso desde IACP.</p>
+          <p>Crea un enlace de acceso de un solo uso.</p>
         </div>
       </div>
       {!csrf ? (
@@ -147,7 +143,7 @@ export function OpenClawAccessLink({
         </button>
       ) : pending ? (
         <p role="status" className="openclaw-access-note">
-          IACP está emitiendo el enlace…
+          Creando el enlace…
         </p>
       ) : operation.isError ? (
         <p role="status" className="openclaw-access-note">

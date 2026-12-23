@@ -18,7 +18,7 @@ export function RuntimeUsage({
       {failed ? (
         <p role="status">No se pudo consultar la observación de Docker.</p>
       ) : samples.length === 0 ? (
-        <p>IACP no publicó muestras de uso para esta observación.</p>
+        <p>Todavía no hay datos de uso.</p>
       ) : (
         <>
           <p>

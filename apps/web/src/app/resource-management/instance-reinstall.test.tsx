@@ -286,7 +286,7 @@ describe('workspace de reinstalación', () => {
     const protectedView = show();
     expect(screen.queryByRole('button', { name: 'Reinstalar y borrar datos' })).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent(
-      'IACP protege este VPS y no permite reinstalarlo.',
+      'Este VPS está protegido y no permite reinstalarlo.',
     );
     fireEvent.click(screen.getByText('Detalles de diagnóstico'));
     expect(screen.getByText('INSTANCE_PROTECTED')).toBeVisible();

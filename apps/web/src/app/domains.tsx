@@ -24,7 +24,7 @@ const verificationLabels: Record<DomainVerificationAction, string> = {
 };
 
 const confirmations: Partial<Record<DomainVerificationAction, (fqdn: string) => string>> = {
-  'verify-primary': (fqdn) => `¿Verificar ${fqdn} y registrarlo en IACP como dominio principal?`,
+  'verify-primary': (fqdn) => `¿Verificar ${fqdn} y registrarlo como dominio principal?`,
   challenge: (fqdn) =>
     `¿Renovar el reto de ${fqdn}? El valor TXT actual dejará de ser válido y deberá reemplazarse.`,
 };
@@ -79,7 +79,7 @@ export function DomainAvailabilityCheck({ connectionId }: { connectionId: string
           />
         </label>
         <button className="button button-secondary form-wide" disabled={busy} type="submit">
-          {busy ? 'Consultando IACP…' : 'Consultar disponibilidad'}
+          {busy ? 'Consultando…' : 'Consultar disponibilidad'}
         </button>
       </form>
       {error ? (
@@ -180,9 +180,7 @@ export function ServiceDomainsPanel({
         true,
         csrf,
       );
-      const records = result.remove_external_records
-        ? ' · IACP indica retirar los registros DNS externos.'
-        : '';
+      const records = result.remove_external_records ? ' · Retira los registros DNS externos.' : '';
       return `${domain.fqdn}: ${result.status}${records}`;
     });
   }
@@ -219,20 +217,20 @@ export function ServiceDomainsPanel({
               <strong>{data.primary.fqdn}</strong>
               <p>
                 Estado {statusLabel(data.primary.status)} · Dirección{' '}
-                {data.primary.address ?? 'No publicada'} · TLS verificado{' '}
+                {data.primary.address ?? 'No disponible'} · TLS verificado{' '}
                 {formatRemoteDate(data.primary.tls_verified_at)}
               </p>
             </div>
           ) : (
-            <p className="muted-copy">IACP no publica un dominio administrado.</p>
+            <p className="muted-copy">Todavía no hay un dominio administrado.</p>
           )}
           <p className="muted-copy">
-            Principal activo: {data.active_primary?.fqdn ?? 'No publicado'}
+            Principal activo: {data.active_primary?.fqdn ?? 'No disponible'}
           </p>
           {data.domains.length === 0 ? (
             <EvidenceState
               title="Sin dominios externos"
-              reason="IACP no publica dominios externos para este servicio."
+              reason="Este servicio no admite dominios externos."
             />
           ) : null}
           {data.domains.map((domain) => (
@@ -274,7 +272,7 @@ export function ServiceDomainsPanel({
             />
           </label>
           <button className="button button-primary form-wide" disabled={busy} type="submit">
-            {busy ? 'Solicitando a IACP…' : 'Vincular dominio externo'}
+            {busy ? 'Enviando solicitud…' : 'Vincular dominio externo'}
           </button>
         </form>
       ) : null}
@@ -314,7 +312,7 @@ function DomainDelegations({
     if (!csrfToken || busy || activeGrant) return;
     if (
       !window.confirm(
-        `¿Autorizar “${label}” para ${domain.fqdn}? IACP emitirá un código temporal para que el agente propietario solicite la acción. El portal no ejecutará cambios dentro del invitado.`,
+        `¿Autorizar “${label}” para ${domain.fqdn}? Se generará un código temporal para que tu agente solicite la acción. El portal no ejecuta cambios dentro del servidor.`,
       )
     )
       return;
@@ -331,13 +329,13 @@ function DomainDelegations({
         csrfToken,
       );
       setOffer(response.result);
-      setNotice('IACP creó la autorización. El código solo estará disponible en esta vista.');
+      setNotice('Autorización creada. El código solo está disponible en esta vista.');
       await grants.refetch();
     } catch (cause) {
       const uncertain = !(cause instanceof ApiError) || cause.status >= 500;
       setNotice(
         uncertain
-          ? 'La respuesta quedó incierta. IACP puede haber creado una concesión; actualiza el inventario antes de solicitar otra.'
+          ? 'No se confirmó la respuesta. La autorización puede haberse creado; actualiza antes de solicitar otra.'
           : describeError(cause),
       );
       await grants.refetch();
@@ -350,7 +348,7 @@ function DomainDelegations({
     if (!csrfToken || busy) return;
     const message =
       action === 'reconcile'
-        ? '¿Pedir a IACP que verifique el resultado de esta delegación?'
+        ? '¿Verificar el resultado de esta delegación?'
         : '¿Revocar la concesión de este dominio?';
     if (!window.confirm(message)) return;
     setNotice('');
@@ -373,7 +371,7 @@ function DomainDelegations({
               true,
               csrfToken,
             );
-      setNotice('Estado publicado por IACP: ' + statusLabel(response.result.state));
+      setNotice('Estado actual: ' + statusLabel(response.result.state));
     } catch (cause) {
       setNotice(describeError(cause));
     } finally {
@@ -393,7 +391,7 @@ function DomainDelegations({
         (grants.isError ? (
           <p role="alert">{describeError(grants.error)}</p>
         ) : grants.isPending ? (
-          <p role="status">Consultando concesiones en IACP…</p>
+          <p role="status">Consultando autorizaciones…</p>
         ) : grants.data?.items.length ? (
           <ul>
             {grants.data.items.map((grant) => (
@@ -424,14 +422,14 @@ function DomainDelegations({
             ))}
           </ul>
         ) : (
-          <p>IACP no publicó concesiones para este dominio.</p>
+          <p>No hay autorizaciones para este dominio.</p>
         ))}
       {csrfToken && domain.guest_action?.operations.length ? (
         <section className="domain-owner-actions" aria-label="Autorización del propietario">
           <h4>Solicitar acción al agente propietario</h4>
           <p className="muted-copy">
-            IACP crea un código de un solo uso. El agente del propietario ejecuta la acción después
-            de reclamarlo; IACoC no accede al invitado.
+            Se crea un código de un solo uso. Tu agente ejecuta la acción después de reclamarlo; el
+            portal no entra al servidor.
           </p>
           <div className="service-row-actions">
             {domain.guest_action.operations.map((operation) => (
@@ -575,7 +573,7 @@ function ExternalDomainCard({
             <p>
               Operaciones en el invitado (requieren la firma de su propietario):{' '}
               {domain.guest_action.operations.map((operation) => operation.label).join(' · ')}. Las
-              verificaciones de redirección, alias y principal solo comprueban lo ya publicado.
+              verificaciones de redirección, alias y principal solo comprueban lo ya configurado.
             </p>
           )
         : null}
@@ -591,7 +589,7 @@ function ExternalDomainCard({
                 onClick={() => {
                   if (
                     window.confirm(
-                      `¿${label} para ${domain.fqdn}? IACP comprobará el resultado de la publicación.`,
+                      `¿${label} para ${domain.fqdn}? Se comprobará el resultado de la publicación.`,
                     )
                   )
                     onApply(domain.domain_id, action);

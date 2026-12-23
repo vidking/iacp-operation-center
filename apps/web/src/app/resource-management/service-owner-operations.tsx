@@ -53,7 +53,7 @@ function strings(value: unknown): string[] {
 
 function detailError(cause: unknown) {
   return cause instanceof ApiError
-    ? 'IACP rechazó la solicitud (' + cause.code + ').'
+    ? 'No se aceptó la solicitud (' + cause.code + ').'
     : 'No se pudo completar la solicitud de autorización.';
 }
 
@@ -192,9 +192,7 @@ export function ServiceOwnerOperations({
     const request = makeOffer();
     if (!request || !csrfToken || !administrator || busy) return;
     if (
-      !window.confirm(
-        'IACP emitirá un código de un solo uso para que el agente local solicite esta acción. El código solo se mostrará ahora; IACoC no ejecutará la acción en el VPS.',
-      )
+      !window.confirm('Se creará un código de un solo uso para tu agente. Solo se muestra ahora.')
     )
       return;
     setBusy(true);
@@ -219,7 +217,7 @@ export function ServiceOwnerOperations({
       const uncertain = !(cause instanceof ApiError) || cause.status >= 500;
       setFailure(
         uncertain
-          ? 'La respuesta quedó incierta. IACoC consultará el inventario; si IACP creó una autorización, su código no se puede recuperar desde la lectura.'
+          ? 'No se confirmó la respuesta. Si se creó la autorización, su código no se puede recuperar.'
           : detailError(cause),
       );
       if (uncertain)
@@ -243,7 +241,7 @@ export function ServiceOwnerOperations({
     setFailure('');
     try {
       await apiClient.revokeOwnerDelegation(connectionId, serviceId, grant.grant_id, csrfToken);
-      setNotice('IACP revocó la autorización pendiente.');
+      setNotice('Autorización revocada.');
       await queryClient.invalidateQueries({
         queryKey: ['service-delegations', connectionId, serviceId],
       });
@@ -263,18 +261,13 @@ export function ServiceOwnerOperations({
         <span className="eyebrow">CONSENTIMIENTO DEL PROPIETARIO</span>
         <strong>Acciones del agente propietario</strong>
       </div>
-      <p className="muted-copy">
-        IACP publica las acciones permitidas. Esta pantalla crea una autorización temporal; el
-        agente local del propietario valida y ejecuta cada acción.
-      </p>
-      {delegations.isPending && <p role="status">Consultando acciones disponibles en IACP…</p>}
-      {delegations.isError && (
-        <p role="alert">IACP no devolvió el catálogo de acciones para este servicio.</p>
-      )}
+      <p className="muted-copy">Elige una acción; tu agente la valida y la ejecuta.</p>
+      {delegations.isPending && <p role="status">Consultando acciones…</p>}
+      {delegations.isError && <p role="alert">No hay acciones para este servicio.</p>}
       {serviceStatus !== 'delivered' && (
         <p className="form-warning" role="status">
-          Las autorizaciones del propietario requieren que IACP confirme la entrega de la
-          aplicación. Estado actual: {statusLabel(serviceStatus)}.
+          Primero debe completarse la entrega de la aplicación. Estado actual:{' '}
+          {statusLabel(serviceStatus)}.
         </p>
       )}
       {active && (
@@ -302,7 +295,7 @@ export function ServiceOwnerOperations({
       {item && serviceStatus === 'delivered' && !delegations.isError && (
         <div className="form-grid">
           <label className="form-wide">
-            Acción disponible en IACP
+            Acción disponible
             <select
               value={action}
               disabled={!administrator || Boolean(active) || busy || supportedActions.length === 0}
@@ -355,7 +348,7 @@ export function ServiceOwnerOperations({
             <label>
               Canal
               <select value={channel} onChange={(event) => setChannel(event.target.value)}>
-                <option value="">Selecciona un canal publicado</option>
+                <option value="">Selecciona un canal</option>
                 {channelOptions.map((option) => (
                   <option key={option} value={option}>
                     {option}
@@ -405,7 +398,7 @@ export function ServiceOwnerOperations({
             disabled={!administrator || Boolean(active) || busy || !makeOffer()}
             onClick={() => void createOffer()}
           >
-            {busy ? 'Solicitando a IACP…' : 'Crear autorización temporal'}
+            {busy ? 'Enviando solicitud…' : 'Crear autorización temporal'}
           </button>
           {!administrator && (
             <p className="muted-copy">
@@ -413,9 +406,7 @@ export function ServiceOwnerOperations({
             </p>
           )}
           {supportedActions.length === 0 && (
-            <p className="muted-copy">
-              IACP no publica acciones disponibles para esta aplicación en el estado actual.
-            </p>
+            <p className="muted-copy">No hay acciones disponibles en este momento.</p>
           )}
         </div>
       )}
@@ -480,7 +471,7 @@ export function ServiceOwnerOperations({
               const entry = object(raw);
               return (
                 <li key={String(entry?.scope ?? index)}>
-                  {String(entry?.reason ?? 'IACP no publica una razón adicional.')}
+                  {String(entry?.reason ?? 'Sin más información.')}
                 </li>
               );
             })}
@@ -489,7 +480,7 @@ export function ServiceOwnerOperations({
       )}
       {capabilityEntries.length > 0 && !delegations.isError && (
         <details>
-          <summary>Detalle de capacidades publicado</summary>
+          <summary>Detalle</summary>
           <ul>
             {capabilityEntries.map(([name, raw]) => {
               const capability = object(raw);

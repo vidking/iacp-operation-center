@@ -106,7 +106,7 @@ describe('recibo de credenciales y entrega de aplicación', () => {
         expect.stringMatching(/^[0-9a-f-]{36}$/iu),
       ),
     );
-    expect(await screen.findByRole('status')).toHaveTextContent('aceptó la entrega');
+    expect(await screen.findByRole('status')).toHaveTextContent('Entrega aceptada');
     expect(
       window.sessionStorage.getItem('iacoc:credentials-idempotency:service-fixture'),
     ).toBeNull();
@@ -157,7 +157,9 @@ describe('recibo de credenciales y entrega de aplicación', () => {
         />
       </QueryClientProvider>,
     );
-    expect(screen.getByText(/ventana de recuperación no está disponible/u)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Las credenciales ya no se pueden recuperar en esta pestaña\./u),
+    ).toBeInTheDocument();
     rerender(
       <QueryClientProvider client={new QueryClient()}>
         <ServiceDeliveryAction
@@ -193,6 +195,10 @@ describe('recibo de credenciales y entrega de aplicación', () => {
 
   it('explica que hay que sustituirlas cuando IACP no las conservó', () => {
     show({ status: 'delivered', credentialsAvailable: false });
-    expect(screen.getByText(/no conservó las credenciales/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Las credenciales de esta entrega no se guardaron\. Cámbialas en Variables y secretos\./,
+      ),
+    ).toBeInTheDocument();
   });
 });

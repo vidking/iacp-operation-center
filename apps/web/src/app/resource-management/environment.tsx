@@ -150,9 +150,7 @@ export function EnvironmentPanel({
       if (!controller.signal.aborted) setRevealed({ name, value });
     } catch {
       if (!controller.signal.aborted)
-        setRevealError(
-          'IACP no pudo autorizar o recuperar este secreto. El valor continúa protegido.',
-        );
+        setRevealError('No se pudo mostrar este secreto. El valor sigue protegido.');
     } finally {
       if (!controller.signal.aborted) setRevealingName(undefined);
       if (revealController.current === controller) revealController.current = undefined;
@@ -170,10 +168,10 @@ export function EnvironmentPanel({
 
   function invalidValue(name: string, value: string) {
     if (!value.length || value.length > 8192 || redactedValue.test(value.trim()))
-      return 'Introduce un valor admitido por IACP.';
+      return 'Introduce un valor permitido.';
     const field = fields.find((item) => item.name === name);
     if (Array.isArray(field?.enum) && !field.enum.includes(value))
-      return 'Selecciona uno de los valores publicados.';
+      return 'Selecciona una de las opciones.';
     if (
       field?.type === 'timezone' &&
       !/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){0,2}$/u.test(value)
@@ -182,7 +180,7 @@ export function EnvironmentPanel({
     if (typeof field?.pattern === 'string') {
       try {
         if (!new RegExp(field.pattern, 'u').test(value))
-          return 'El valor no cumple el formato publicado por IACP.';
+          return 'El formato del valor no es válido.';
       } catch {
         // IACP valida los patrones de su contrato que JavaScript no representa.
       }
@@ -244,7 +242,7 @@ export function EnvironmentPanel({
     } else if (!apply) setValidated(accepted);
   }
 
-  if (!data) return <p role="status">Sin evidencia de variables disponible.</p>;
+  if (!data) return <p role="status">No hay variables disponibles.</p>;
   return (
     <section
       className="environment-panel managed-environment"
@@ -265,7 +263,7 @@ export function EnvironmentPanel({
               : revision === 0
                 ? 'Sin revisión administrada registrada'
                 : revision === undefined
-                  ? 'Revisión sin publicar'
+                  ? 'Sin revisión'
                   : 'Revisión aplicada ' + revision}
           </p>
         </div>
@@ -279,17 +277,16 @@ export function EnvironmentPanel({
         </button>
       </header>
       <p className="managed-env-scope-note">
-        Esta vista refleja las variables declaradas y administradas por IACP en este ámbito. No
-        representa todas las variables efectivas que el proceso o contenedor tenga en ejecución.
+        Variables definidas para este ámbito. El contenedor puede usar además otros valores.
       </p>
       {variables.some((item) => item.sensitive === true) && !canRevealSecrets && (
         <p className="managed-env-scope-note" role="status">
           {projectName
-            ? 'Los secretos de este proyecto permanecen enmascarados; IACP no publica revelación individual para este ámbito.'
+            ? 'Los secretos de este proyecto permanecen ocultos.'
             : !revealContractPublished
-              ? 'La conexión IACP no publica un contrato compatible para revelar secretos.'
+              ? 'Esta conexión no permite revelar secretos.'
               : !revealScopeGranted
-                ? 'IACP no concedió el permiso individual para revelar secretos en este servicio.'
+                ? 'No tienes permiso para revelar secretos de este servicio.'
                 : 'La revelación de secretos requiere una sesión de Administrador.'}
         </p>
       )}
@@ -348,41 +345,29 @@ export function EnvironmentPanel({
         </p>
       )}
       {stale && (
-        <p role="alert">
-          La revisión remota cambió. Descarta el borrador y revisa los valores publicados.
-        </p>
+        <p role="alert">La configuración cambió. Descarta el borrador y revisa los valores.</p>
       )}
       {awaitingEvidence && (
-        <p role="status">Solicitud aceptada. IACP todavía publica la revisión anterior.</p>
+        <p role="status">Solicitud aceptada. Todavía se muestra la versión anterior.</p>
       )}
       {operationApplied && (
         <p role="status">
           {operationReconciled
-            ? 'IACP verificó mediante una observación de solo lectura que la configuración solicitada quedó aplicada y saludable tras el timeout.'
-            : 'IACP reportó que la configuración solicitada quedó aplicada.'}{' '}
+            ? 'La configuración quedó aplicada y en buen estado.'
+            : 'La configuración quedó aplicada.'}{' '}
           {revision === waiting?.revision
-            ? 'La lectura todavía publica la revisión anterior; la edición permanece pausada hasta que aparezca la nueva revisión.'
-            : `Revisión actual publicada: ${revision ?? 'sin evidencia'}.`}
+            ? 'Todavía se muestra la versión anterior; la edición queda en pausa.'
+            : `Versión actual: ${revision ?? 'sin datos'}.`}
         </p>
       )}
       {typeof lastChange?.status === 'string' && (
-        <p>Última operación de entorno publicada · {statusLabel(lastChange.status)}</p>
+        <p>Último cambio de variables · {statusLabel(lastChange.status)}</p>
       )}
-      {operationFailed && (
-        <p role="alert">IACP reportó un fallo. Revisa la revisión aplicada antes de reintentar.</p>
-      )}
-      {dataAvailable && variables.length === 0 && (
-        <p>
-          IACP no registra variables administradas en este ámbito. El entorno efectivo del
-          contenedor puede contener otros valores.
-        </p>
-      )}
+      {operationFailed && <p role="alert">No se aplicó el cambio. Revisa antes de reintentar.</p>}
+      {dataAvailable && variables.length === 0 && <p>No hay variables definidas aquí.</p>}
       {names.length > 0 && (
         <div className="resource-table-scroll">
-          <table
-            className="resource-table managed-env-table"
-            aria-label="Variables administradas por IACP"
-          >
+          <table className="resource-table managed-env-table" aria-label="Variables">
             <thead>
               <tr>
                 <th>Nombre</th>

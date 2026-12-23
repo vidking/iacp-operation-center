@@ -170,8 +170,8 @@ export function LogViewer({
         </button>
       </div>
       {notice && <p role="status">{notice}</p>}
-      {busy && <p role="status">Consultando registros en IACP…</p>}
-      {failed && <p role="alert">IACP no pudo completar la consulta de registros.</p>}
+      {busy && <p role="status">Consultando registros…</p>}
+      {failed && <p role="alert">No se pudieron consultar los registros.</p>}
       <div
         className="managed-log-output"
         ref={viewport}
@@ -186,10 +186,10 @@ export function LogViewer({
                 : failed
                   ? 'Puedes volver a consultar el origen seleccionado.'
                   : enabled
-                    ? 'Actualiza para consultar los registros publicados por IACP.'
+                    ? 'Actualiza para ver los registros.'
                     : 'Selecciona un origen disponible y autorizado para consultar registros.'
               : source === ''
-                ? 'IACP devolvió una consulta sin líneas.'
+                ? 'No hay líneas que mostrar.'
                 : 'No hay líneas que coincidan con la búsqueda.'}
           </p>
         ) : raw ? (

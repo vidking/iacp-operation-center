@@ -90,7 +90,10 @@ describe('acciones principales del VPS', () => {
     expect(screen.getByRole('button', { name: 'Reiniciar' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Terminal' })).toBeDisabled();
     const terminal = screen.getByRole('group', { name: 'Terminal no disponible' });
-    expect(terminal).toHaveAttribute('title', expect.stringMatching(/IACP no publica sesiones/i));
+    expect(terminal).toHaveAttribute(
+      'title',
+      expect.stringMatching(/La consola no está disponible para esta conexión\./i),
+    );
     expect(terminal).toHaveAttribute('aria-describedby');
     expect(screen.getByRole('button', { name: 'Eliminar VPS' })).toBeEnabled();
   });
@@ -137,7 +140,7 @@ describe('acciones principales del VPS', () => {
     const dialog = screen.getByRole('dialog', { name: 'Eliminar VPS y aplicaciones' });
     expect(dialog).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/elimina conjuntamente este VPS y las aplicaciones asociadas/i),
+      within(dialog).getByText(/Se eliminan el VPS y sus aplicaciones\./i),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Confirmar eliminación' })).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText('Para confirmar, escribe el nombre del VPS'), {
@@ -195,7 +198,7 @@ describe('acciones principales del VPS', () => {
     expect(screen.getByRole('button', { name: 'Eliminar VPS' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar VPS' }));
     const dialog = screen.getByRole('dialog', { name: 'Limpiar provisión' });
-    expect(dialog).toHaveTextContent('IACP verificará la provisión fallida');
+    expect(dialog).toHaveTextContent('Se verificará la instalación fallida antes de cerrarla.');
     expect(dialog).toHaveTextContent('reservas o recursos físicos pendientes');
   });
 
@@ -220,6 +223,6 @@ describe('acciones principales del VPS', () => {
         'group',
         { name: 'Eliminar VPS no disponible' },
       ),
-    ).toHaveAttribute('title', expect.stringMatching(/IACP todavía no confirma/));
+    ).toHaveAttribute('title', expect.stringMatching(/El VPS todavía no se puede eliminar\./));
   });
 });

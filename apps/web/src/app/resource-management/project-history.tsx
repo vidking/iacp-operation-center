@@ -15,7 +15,7 @@ type History = {
 };
 
 function appliedAt(value: string | number | null) {
-  if (value === null) return 'Fecha no publicada';
+  if (value === null) return 'Sin fecha';
   const date = new Date(typeof value === 'number' ? value * 1000 : value);
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('es-CR');
 }
@@ -55,7 +55,7 @@ export function ProjectHistory({
   function failed(cause: unknown) {
     setError(
       cause instanceof ApiError
-        ? `IACP no entregó la definición (${cause.code}).`
+        ? `No se pudo leer la definición (${cause.code}).`
         : 'No se pudo consultar la definición del proyecto.',
     );
   }
@@ -116,7 +116,7 @@ export function ProjectHistory({
       {error && <p role="alert">{error}</p>}
       {history &&
         (history.revisions.length === 0 ? (
-          <p>IACP no publica revisiones anteriores de este proyecto.</p>
+          <p>Este proyecto no tiene revisiones anteriores.</p>
         ) : (
           <ul className="resource-activity" aria-label="Revisiones">
             {history.revisions.map((entry) => (
@@ -174,8 +174,8 @@ export function ProjectHistory({
             ))}
           </pre>
           <p>
-            Restaurar carga la revisión como borrador. Al implementarla IACP crea una revisión
-            nueva; el historial no se modifica y las variables no se archivan.
+            Restaurar carga la revisión como borrador. Al implementarla se crea una revisión nueva;
+            las variables no se archivan.
           </p>
           <button
             type="button"

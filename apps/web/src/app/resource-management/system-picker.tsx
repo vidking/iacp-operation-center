@@ -75,10 +75,9 @@ export function ImageGrid({
   onSelect: (imageId: string) => void;
 }) {
   const [search, setSearch] = useState('');
-  if (failed) return <p role="status">No se pudo consultar el catálogo de imágenes de IACP.</p>;
+  if (failed) return <p role="status">No se pudo consultar el catálogo de sistemas.</p>;
   const allowed = images.filter((image) => image.enabled !== false && image.authorized !== false);
-  if (!allowed.length)
-    return <p role="status">No hay imágenes disponibles publicadas para esta conexión.</p>;
+  if (!allowed.length) return <p role="status">No hay imágenes disponibles.</p>;
   const wanted = search.trim().toLowerCase();
   const shown = allowed.filter((image) =>
     [image.display_name, image.name, image.distribution, image.version, image.image_id].some(
@@ -120,7 +119,7 @@ export function ImageGrid({
         })}
       </ul>
       {!shown.length && <p role="status">Ninguna imagen coincide con la búsqueda.</p>}
-      <small>La compatibilidad se valida con IACP antes de una reinstalación.</small>
+      <small>La compatibilidad se valida antes de reinstalar.</small>
     </div>
   );
 }
