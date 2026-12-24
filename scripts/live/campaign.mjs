@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 /* Uso: run.sh <paso> [argumentos]. Un recurso efímero propio a la vez; su id queda en state.json. */
-/* global console, process, document, fetch, URL */
-import { base, save, secret, session, state } from './lib.mjs';
+/* global console, process, document, fetch, URL, navigator */
+import { base, input, save, secret, session, state } from './lib.mjs';
 
 const [step, ...args] = process.argv.slice(2);
 const steps = {};
@@ -677,6 +677,35 @@ steps.openclawExpiry = async ({ browser, page, main, open }) => {
   await page.waitForTimeout(Math.max(0, expiresAt + 90_000 - Date.now()));
   console.log('abierto', new Date().toISOString());
   await visit(browser, url, 'openclaw-vencido');
+};
+
+/** Conecta el proveedor a un agente instalado sin él. `provider <serviceId> <proveedor> <modelo>`. */
+steps.provider = async ({ page, open, text, shot, until }) => {
+  const [serviceId, provider, model] = args;
+  if (!input[1]) throw new Error('Falta la credencial en la segunda línea de stdin.');
+  await open('Application Settings', 'service', serviceId);
+  const panel = page.getByRole('region', { name: 'Agente de IA' });
+  await panel.getByLabel('Método de autenticación').selectOption('api_key', { timeout: 60_000 });
+  await panel.getByLabel('Proveedor de IA').selectOption(provider);
+  await panel.getByRole('textbox', { name: 'API key' }).fill(input[1]);
+  await panel.getByRole('button', { name: 'Validar clave y consultar modelos' }).click();
+  await panel.getByText('Clave aceptada.').waitFor({ timeout: 90_000 });
+  await panel.locator('.agent-model-picker select').selectOption(model);
+  const done = page.waitForResponse((r) => /\/reauthenticate$/.test(new URL(r.url()).pathname));
+  await panel.getByRole('button', { name: /Conectar proveedor|Volver a autenticar/ }).click();
+  const reply = await done;
+  console.log('conexión', reply.status(), (await reply.text()).slice(0, 400));
+  const state_ = await until(
+    async () => {
+      await page.reload();
+      await page.waitForTimeout(8000);
+      return (await panel.innerText()).replace(/\n+/g, ' · ');
+    },
+    (t) => t.includes(model),
+    25,
+  );
+  console.log(state_.slice(0, 300));
+  await shot('provider');
 };
 
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));

@@ -992,6 +992,10 @@ function ResourceWorkspace({
       serviceId={serviceId}
       applicationId={String(serviceItem?.application_id ?? '')}
       status={String(serviceItem?.status ?? '')}
+      providerPending={
+        (provisioningTrace?.auth as Record<string, unknown> | undefined)?.status ===
+        'provider_pending'
+      }
       credentialsAvailable={
         typeof serviceItem?.credentials_available === 'boolean'
           ? serviceItem?.credentials_available

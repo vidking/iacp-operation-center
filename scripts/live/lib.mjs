@@ -16,9 +16,14 @@ export const save = (values) =>
 
 const short = (path) => path.replace(/[0-9a-f-]{36}/g, '{id}');
 
+// Línea 1: contraseña local. Línea 2 (opcional): credencial de IA para el paso `provider`.
+export const input = readFileSync('/dev/stdin', 'utf8')
+  .split('\n')
+  .map((line) => line.trim());
+
 export async function session(
   user = 'rc30-lab',
-  password = readFileSync('/dev/stdin', 'utf8').trim(),
+  password = input[0],
 ) {
   const browser = await chromium.launch({
     executablePath: '/usr/bin/chromium',

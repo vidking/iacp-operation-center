@@ -427,7 +427,13 @@ export function AgentManagementPanel({
         queryClient.invalidateQueries({ queryKey: ['service-instances', connectionId] }),
       ]);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'No se aceptó la solicitud.');
+      setError(
+        cause instanceof ApiError && cause.code === 'SERVICE_CONNECTION_NOT_EDITABLE'
+          ? 'Este agente ya fue entregado: conecta el proveedor desde su panel o terminal.'
+          : cause instanceof ApiError
+            ? cause.message
+            : 'No se aceptó la solicitud.',
+      );
     } finally {
       setApiKey('');
       setBusy(false);
@@ -458,7 +464,11 @@ export function AgentManagementPanel({
         <DetailFact label="Proveedor" value={remoteText(auth, ['provider'], 'Sin conectar')} />
         <DetailFact label="Modelo" value={remoteText(auth, ['model_id'], 'Sin elegir')} />
       </div>
-      {canOperate ? (
+      {service.status === 'delivered' && !apiKeyRecoveryAvailable && !subscriptionRecoveryAvailable ? (
+        <p className="muted-copy">
+          Tu proveedor de IA se administra desde el panel o la terminal de tu agente.
+        </p>
+      ) : canOperate ? (
         <form className="form-grid" onSubmit={reauthenticate}>
           <label>
             Método de autenticación

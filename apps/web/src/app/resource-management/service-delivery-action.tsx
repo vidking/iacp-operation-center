@@ -63,6 +63,7 @@ export function ServiceDeliveryAction({
   credentialsRecoveryPossible,
   credentialReceiptRequired,
   administrator,
+  providerPending = false,
 }: {
   connectionId: string;
   serviceId: string;
@@ -72,6 +73,8 @@ export function ServiceDeliveryAction({
   credentialsRecoveryPossible: boolean | undefined;
   credentialReceiptRequired: boolean | undefined;
   administrator: boolean;
+  /** El agente aún no tiene proveedor de IA: solo puede conectarse antes de la entrega. */
+  providerPending?: boolean;
 }) {
   const session = useSession();
   const csrfToken = session.data?.csrfToken;
@@ -307,6 +310,12 @@ export function ServiceDeliveryAction({
           </div>
           {!delivered && (
             <>
+              {providerPending && (
+                <p className="form-warning" role="status">
+                  Conecta tu proveedor de IA antes de completar la entrega. Después solo podrás
+                  hacerlo desde el panel o la terminal del agente.
+                </p>
+              )}
               <label className="service-credential-saved">
                 <input
                   type="checkbox"
