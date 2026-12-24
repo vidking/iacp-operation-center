@@ -623,7 +623,10 @@ steps.view = async ({ page, open, shot }) => {
 const visit = async (browser, url, name) => {
   const context = await browser.newContext();
   const view = await context.newPage();
-  const response = await view.goto(url).catch(() => null);
+  const response = await view.goto(url).catch((cause) => {
+    console.log(name, 'sin respuesta', String(cause.message).match(/net::\w+/)?.[0]);
+    return null;
+  });
   await view.waitForTimeout(20_000);
   const body = (await view.locator('body').innerText()).replace(/\n+/g, ' · ');
   console.log(name, 'http', response?.status(), new URL(view.url()).host, await view.title());
@@ -633,14 +636,21 @@ const visit = async (browser, url, name) => {
 };
 
 const accessLink = async (main) => {
+  const reply = main
+    .page()
+    .waitForResponse(
+      (r) => r.request().method() === 'GET' && r.url().includes('/access-link') && r.ok(),
+      { timeout: 200_000 },
+    );
   await main.getByRole('button', { name: 'Generar enlace de acceso' }).click();
   await main
     .getByRole('button', { name: 'Recoger enlace de un solo uso' })
     .click({ timeout: 120_000 });
   const link = main.getByRole('link', { name: 'Abrir OpenClaw' }).last();
   const url = await link.getAttribute('href', { timeout: 60_000 });
-  console.log('enlace recogido', (await main.getByText(/^Vence:/).innerText()).trim());
-  return url;
+  const { expires_at } = (await (await reply).json()).item;
+  console.log('recogido', new Date().toISOString(), 'vence', expires_at);
+  return { url, expiresAt: Date.parse(expires_at) };
 };
 
 steps.openclaw = async ({ browser, page, main, open, shot }) => {
@@ -655,7 +665,7 @@ steps.openclaw = async ({ browser, page, main, open, shot }) => {
   await main.getByRole('button', { name: 'Ocultar Gateway Token' }).click();
   console.log('token retirado de la pantalla', (await field.count()) === 0);
   await shot('openclaw');
-  const url = await accessLink(main);
+  const { url } = await accessLink(main);
   await visit(browser, url, 'openclaw-enlace');
   await visit(browser, url, 'openclaw-reutilizado');
 };
@@ -663,10 +673,9 @@ steps.openclaw = async ({ browser, page, main, open, shot }) => {
 // Enlace sin usar que se abre una vez vencido.
 steps.openclawExpiry = async ({ browser, page, main, open }) => {
   await open('Overview');
-  const url = await accessLink(main);
-  const expires = await main.getByText(/^Vence:/).innerText();
-  console.log('esperando a que venza', expires);
-  await page.waitForTimeout(Number(process.env.IACOC_LINK_TTL_MS ?? 330_000));
+  const { url, expiresAt } = await accessLink(main);
+  await page.waitForTimeout(Math.max(0, expiresAt + 90_000 - Date.now()));
+  console.log('abierto', new Date().toISOString());
   await visit(browser, url, 'openclaw-vencido');
 };
 

@@ -1496,7 +1496,6 @@ test('resuelve servicio asociado desde KVM por instance_id y conserva restriccio
   await page.getByRole('link', { name: 'Configuración de la aplicación', exact: true }).click();
   const agentPanel = page.getByRole('region', { name: 'Agente de IA' });
   await expect(agentPanel).toContainText('En recuperación');
-  await expect(agentPanel.getByText('Funcionando', { exact: true })).toHaveCount(2);
   await expect(agentPanel.getByText('recovery', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Identificadores técnicos')).toHaveCount(0);
   await expect(

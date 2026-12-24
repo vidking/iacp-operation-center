@@ -349,8 +349,6 @@ export function AgentManagementPanel({
           lookup.data.models.includes(modelId),
         )
       : subscriptionRecoveryAvailable;
-  const phase = firstRemoteValue(trace, ['phase', 'state']);
-  const functionalStatus = firstRemoteValue(trace, ['functional_status', 'agent_health']);
   const initializedAgentSettings = useRef('');
 
   useEffect(() => {
@@ -439,51 +437,27 @@ export function AgentManagementPanel({
   return (
     <section className="portal-server-card agent-management-panel" aria-label="Agente de IA">
       <div className="detail-section-heading">
-        <span className="eyebrow">AGENTE DE IA · {appId.toUpperCase()}</span>
-        <strong>Operación y autenticación</strong>
+        <strong>Proveedor de IA</strong>
       </div>
       {provisioning.isError ? (
         <EvidenceState
-          title="Estado de aprovisionamiento no disponible"
+          title="Estado no disponible"
           tone="warning"
           reason="El progreso todavía no está disponible."
         />
       ) : null}
       <div className="detail-fact-grid">
         <DetailFact
-          label="Infraestructura"
-          value={statusLabel(remoteText(service, ['infrastructure_status'], 'unknown'))}
-        />
-        <DetailFact
-          label="Servicio"
+          label="Estado"
           value={statusLabel(remoteText(service, ['status'], 'unknown'))}
         />
-        <DetailFact label="Bootstrap" value={statusLabel(phase)} />
         <DetailFact
           label="Autenticación"
           value={statusLabel(remoteText(auth, ['status'], 'unknown'))}
         />
-        <DetailFact label="Proveedor" value={remoteText(auth, ['provider'], 'No disponible')} />
-        <DetailFact label="Modelo" value={remoteText(auth, ['model_id'], 'No disponible')} />
-        <DetailFact
-          label="Salud funcional del agente"
-          value={
-            typeof functionalStatus === 'string' ? statusLabel(functionalStatus) : 'No disponible'
-          }
-        />
-        <DetailFact
-          label="Progreso"
-          value={
-            typeof record(trace.progress).percent === 'number'
-              ? `${String(record(trace.progress).percent)}%`
-              : 'No disponible'
-          }
-        />
+        <DetailFact label="Proveedor" value={remoteText(auth, ['provider'], 'Sin conectar')} />
+        <DetailFact label="Modelo" value={remoteText(auth, ['model_id'], 'Sin elegir')} />
       </div>
-      <p className="muted-copy">
-        Que el servidor esté listo no garantiza que el agente ya responda. Haz una prueba de
-        conversación para confirmarlo.
-      </p>
       {canOperate ? (
         <form className="form-grid" onSubmit={reauthenticate}>
           <label>

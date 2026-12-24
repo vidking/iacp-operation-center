@@ -1380,7 +1380,7 @@ test('Nextcloud, n8n, OpenClaw, AI management use the shared catalog experience'
   await expect(page).toHaveURL(/\/app\/resources\/service\/service-hermes-fixture/);
   await expect(page.getByRole('region', { name: 'Agente de IA' })).toBeVisible();
   await screenshot(page, 'ai-agent-management-workspace.png');
-  await expect(page.getByText('Operación y autenticación')).toBeVisible();
+  await expect(page.getByText('Proveedor de IA').first()).toBeVisible();
   await page.getByLabel('Método de autenticación').selectOption('api_key');
   await expect(page.getByLabel('Proveedor de IA')).toHaveValue('openai');
   await page.getByRole('textbox', { name: 'API key' }).fill(managementKey);
