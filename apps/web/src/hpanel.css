@@ -3771,3 +3771,11 @@ html[data-theme='graphite'] .hp-access-bar a {
   justify-content: space-between;
   gap: 8px;
 }
+
+.hp-not-found {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 80px 16px;
+  text-align: center;
+}

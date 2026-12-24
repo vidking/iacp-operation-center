@@ -1,6 +1,7 @@
 import { resourceSections, type ResourceSection } from './app/resource-management/sections';
 import {
   createRootRoute,
+  Link,
   createRoute,
   createRouter,
   lazyRouteComponent,
@@ -12,7 +13,23 @@ import { AppsPage, VpsListPage } from './app/inventory-views';
 const loadPages = () => import('./app/pages');
 const loadProvisioning = () => import('./app/provisioning/route-page');
 
-const rootRoute = createRootRoute({ component: () => <Outlet /> });
+/** Dirección inexistente: aviso en español con vuelta al inicio. */
+function PageNotFound() {
+  return (
+    <div className="hp-not-found">
+      <h1>Página no encontrada</h1>
+      <p>La dirección no existe o cambió.</p>
+      <Link className="button button-primary" to="/app/overview">
+        Ir a Inicio
+      </Link>
+    </div>
+  );
+}
+
+const rootRoute = createRootRoute({
+  component: () => <Outlet />,
+  notFoundComponent: PageNotFound,
+});
 const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
