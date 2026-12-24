@@ -666,6 +666,7 @@ test('bloquea energía y eliminación mientras IACP publica una operación activ
 test('administra un servicio desde el espacio contextual con evidencia de IACP', async ({
   page,
 }, testInfo) => {
+  test.slow(); // recorrido largo: supera 30 s con la máquina cargada
   // This journey exercises multiple mutations, evidence refreshes and screens.
   test.setTimeout(90_000);
   const connection = {
@@ -1311,6 +1312,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
 test('resuelve servicio asociado desde KVM por instance_id y conserva restricciones self-managed', async ({
   page,
 }) => {
+  test.slow(); // recorrido largo: supera 30 s con la máquina cargada
   const connectionId = 'service-context-fixture';
   const instanceId = 'kvm-context-fixture';
   const serviceId = 'service-context-fixture-id';
