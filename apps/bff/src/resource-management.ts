@@ -317,8 +317,14 @@ export const projectVariableRevealEvidence = z
   .strict();
 
 export const openClawAccessLinkRequestEvidence = z
-  .object({ guest_operation_id: z.uuid(), status: operationStatus })
-  .strict();
+  .object({
+    guest_operation_id: z.uuid(),
+    status: operationStatus,
+    idempotency_key: z.string().max(128).optional(),
+  })
+  .strict()
+  // IACP repite la clave de idempotencia; el navegador no la necesita.
+  .transform(({ guest_operation_id, status }) => ({ guest_operation_id, status }));
 export const openClawAccessLinkEvidence = z
   .object({
     service_id: z.uuid(),

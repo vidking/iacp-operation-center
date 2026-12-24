@@ -2838,13 +2838,11 @@ export async function retrieveOpenClawAccessLink(
   const item = openClawAccessLinkEvidence.safeParse(response.body);
   let url: URL | undefined;
   let bootstrapToken = '';
-  let fragmentParameterCount = 0;
   if (item.success) {
     try {
       url = new URL(item.data.url);
       const fragment = new URLSearchParams(url.hash.slice(1));
       bootstrapToken = fragment.get('bootstrapToken') ?? '';
-      fragmentParameterCount = [...fragment.keys()].length;
     } catch {
       url = undefined;
     }
@@ -2858,7 +2856,6 @@ export async function retrieveOpenClawAccessLink(
     url.password ||
     url.search ||
     url.pathname !== '/' ||
-    fragmentParameterCount !== 1 ||
     !bootstrapToken ||
     !Number.isFinite(Date.parse(item.data.expires_at)) ||
     Date.parse(item.data.expires_at) <= Date.now()
