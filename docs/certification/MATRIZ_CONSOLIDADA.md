@@ -33,6 +33,7 @@ QA común: unitarias y BFF, persistencia, Chromium, auditoría visual, cobertura
 | Nextcloud | Instalar en un VPS existente, reintentar desde el Resumen tras un bloqueo, credenciales, entrega y HTTPS | `/applications`, `/service-jobs/{id}/retry`, `/credentials`, `/deliver` | Asistente y Resumen | RC43 | PASS |
 | Nextcloud | Login real, archivo subido por WebDAV y persistencia tras reiniciar el VPS | instancia `/power/reboot` | Nextcloud y Resumen | RC43 | PASS |
 | Hermes | Instalar sin proveedor en VPS existente, credenciales, entrega, login web y persistencia tras reinicio (conversación real: NOT TESTED) | `/applications`, `/credentials`, `/deliver`, `/power/reboot` | Asistente, Resumen y Hermes | RC43 | PASS |
+| OpenClaw | Instalar sin proveedor, credenciales, entrega, Gateway Token (ver/ocultar), enlace temporal con sesión conectada y persistencia tras reinicio (rotación y conversación real: NOT TESTED) | `/applications`, `/access-link`, `/environment` | Resumen y OpenClaw | RC43 | PASS |
 | n8n | Iniciar sesión en la aplicación; dominio y TLS; persistencia | — | Enlace de acceso | — | NOT TESTED |
 | Nextcloud | Ciclo completo | `POST /service-instances` | Asistente y detalle | — | NOT TESTED |
 | Hermes | Ciclo completo, proveedor, modelo, inferencia | servicio `/guest-operations`, `/environment` | Ajustes de la aplicación | — | NOT TESTED |

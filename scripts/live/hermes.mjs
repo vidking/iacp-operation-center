@@ -4,7 +4,10 @@ import { chromium } from '@playwright/test';
 import { secret, stateDir } from './lib.mjs';
 
 const [url] = process.argv.slice(2);
-const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox'] });
+const browser = await chromium.launch({
+  executablePath: '/usr/bin/chromium',
+  args: ['--no-sandbox'],
+});
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 await page.goto(url, { waitUntil: 'domcontentloaded' });
 await page.locator('input[type="password"]').first().waitFor({ timeout: 60_000 });

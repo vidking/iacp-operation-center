@@ -624,13 +624,19 @@ steps.openclaw = async ({ page, main, open, shot }) => {
   await main.getByRole('button', { name: 'Consultar Gateway Token' }).click({ timeout: 60_000 });
   const field = main.getByLabel('Gateway Token de OpenClaw');
   await field.waitFor({ timeout: 60_000 });
-  console.log('token oculto', await field.getAttribute('type'), 'longitud', (await field.inputValue()).length);
+  console.log(
+    'token oculto',
+    await field.getAttribute('type'),
+    'longitud',
+    (await field.inputValue()).length,
+  );
   await main.getByRole('button', { name: 'Mostrar Gateway Token' }).click();
   console.log('token visible', await field.getAttribute('type'));
   await main.getByRole('button', { name: 'Ocultar Gateway Token' }).click();
   console.log('token oculto de nuevo', await field.getAttribute('type'));
   page.on('response', async (r) => {
-    if (r.url().includes('/access-link') && !r.ok()) console.log('pantalla', r.status(), await r.text());
+    if (r.url().includes('/access-link') && !r.ok())
+      console.log('pantalla', r.status(), await r.text());
   });
   await main.getByRole('button', { name: 'Generar enlace de acceso' }).click();
   await main
@@ -638,6 +644,11 @@ steps.openclaw = async ({ page, main, open, shot }) => {
     .click({ timeout: 120_000 });
   const link = main.locator('.openclaw-access-link a').first();
   await link.waitFor({ timeout: 60_000 });
+  // El dominio pide antes la contraseña web de la aplicación.
+  await page.context().setHTTPCredentials({
+    username: 'administrador',
+    password: readFileSync('/workspace/state/app-pass', 'utf8').trim(),
+  });
   const popup = page.context().waitForEvent('page');
   await link.click();
   const view = await popup;
