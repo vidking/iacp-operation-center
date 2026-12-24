@@ -283,6 +283,7 @@ export function AgentManagementPanel({
   const [error, setError] = useState<string | null>(null);
   const trace = provisioning.data?.item ?? {};
   const auth = record(trace.auth);
+  const phase = firstRemoteValue(trace, ['phase', 'state']);
   const publishedProviders = useMemo(
     () =>
       Array.isArray(application?.providers)
@@ -455,7 +456,12 @@ export function AgentManagementPanel({
       <div className="detail-fact-grid">
         <DetailFact
           label="Estado"
-          value={statusLabel(remoteText(service, ['status'], 'unknown'))}
+          // Un paso en curso o en recuperación pesa más que el estado del servicio.
+          value={statusLabel(
+            phase && phase !== 'completed'
+              ? String(phase)
+              : remoteText(service, ['status'], 'unknown'),
+          )}
         />
         <DetailFact
           label="Autenticación"
