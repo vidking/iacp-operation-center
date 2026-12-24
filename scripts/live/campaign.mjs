@@ -523,6 +523,40 @@ steps.appRemove = async ({ page, main, connectionId, shot, text, until }) => {
   await shot('app-removed');
 };
 
+/** Entrega de la aplicación: consulta el recibo y confirma. `delivery <serviceId>`. */
+steps.delivery = async ({ page, connectionId, shot, text }) => {
+  await page.goto(
+    `${base}/app/resources/service/${args[0]}?connection=${connectionId}&section=Overview`,
+  );
+  await page.waitForTimeout(10_000);
+  const card = page.getByRole('region', { name: /Credenciales/ }).first();
+  if (!(await card.count())) {
+    console.log((await text()).slice(0, 800));
+    return shot('delivery');
+  }
+  console.log('botones', (await card.getByRole('button').allInnerTexts()).join(' | '));
+  if (args[1] === 'click') {
+    page.on('response', async (r) => {
+      if (r.url().includes('/credentials') && !r.ok()) console.log('ERR', await r.text());
+    });
+    await card.getByRole('button', { name: args[2] }).first().click();
+    await page.waitForTimeout(20_000);
+  }
+  if (args[1] === 'deliver') {
+    await card.getByRole('button', { name: 'Consultar credenciales' }).click();
+    await card.getByLabel('Guardé estas credenciales').check({ timeout: 60_000 });
+    const done = page.waitForResponse((r) => /\/deliver$/.test(new URL(r.url()).pathname));
+    await card.getByRole('button', { name: 'Completar entrega al propietario' }).click();
+    console.log('entrega', (await done).status());
+    await page.waitForTimeout(15_000);
+    await page.reload();
+    await page.waitForTimeout(10_000);
+    console.log('estado', (await text()).match(/(Funcionando|Entregad\w+|Pendiente de [a-zó]+)/)?.[0]);
+    return;
+  }
+  console.log('botones', (await card.getByRole('button').allInnerTexts()).join(' | '));
+};
+
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
 const s = await session();
 try {
