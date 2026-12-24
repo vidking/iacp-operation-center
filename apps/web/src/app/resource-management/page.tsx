@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { InstallRetry, retryableJob } from './install-retry';
 import { planTitle, productName as productTitle, serverName } from '../naming';
 import { Link, useNavigate, useParams, useSearch, Navigate } from '@tanstack/react-router';
 import {
@@ -1401,6 +1402,16 @@ function ResourceWorkspace({
                               </small>
                             </span>
                           </span>
+                          {connectionId &&
+                            serviceId === serviceItem?.service_id &&
+                            retryableJob(provisioningTrace) && (
+                              <InstallRetry
+                                connectionId={connectionId}
+                                jobId={retryableJob(provisioningTrace)!}
+                                csrf={admin ? (csrf ?? undefined) : undefined}
+                                onRetried={() => void serviceProvisioning.refetch()}
+                              />
+                            )}
                           <div className="portal-app-card-actions">
                             <Link
                               className="button"
