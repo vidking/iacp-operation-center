@@ -1393,12 +1393,15 @@ function ResourceWorkspace({
                                       : 'pending'
                                 }
                               >
-                                {statusLabel(
-                                  state ??
-                                    app.application_status ??
-                                    app.normalized_status ??
-                                    app.status,
-                                )}
+                                {serviceId === serviceItem?.service_id &&
+                                retryableJob(provisioningTrace)
+                                  ? 'Instalación detenida'
+                                  : statusLabel(
+                                      state ??
+                                        app.application_status ??
+                                        app.normalized_status ??
+                                        app.status,
+                                    )}
                               </small>
                             </span>
                           </span>
