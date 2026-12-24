@@ -40,6 +40,13 @@
   --shadow: 0 14px 36px #0004;
 }
 
+/* Nombres que usan hojas anteriores: sin esto caen en colores claros también en oscuro. */
+:root {
+  --border: var(--line);
+  --surface-subtle: var(--surface-soft);
+  --text-secondary: var(--muted);
+}
+
 body {
   background: var(--bg);
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
-import { Copy, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { Copy, Eye, EyeOff } from 'lucide-react';
 
 const tokenName = 'OPENCLAW_GATEWAY_TOKEN';
 
@@ -42,7 +42,6 @@ export function OpenClawGatewayToken({
   onManage: () => void;
 }) {
   const [token, setToken] = useState('');
-  const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -56,7 +55,6 @@ export function OpenClawGatewayToken({
     if (!token) return;
     const timer = window.setTimeout(() => {
       setToken('');
-      setVisible(false);
     }, 30_000);
     return () => window.clearTimeout(timer);
   }, [token]);
@@ -73,7 +71,6 @@ export function OpenClawGatewayToken({
     request.current?.abort();
     request.current = undefined;
     setToken('');
-    setVisible(false);
   }, [canReveal]);
 
   async function reveal() {
@@ -101,7 +98,7 @@ export function OpenClawGatewayToken({
       )
         throw new Error('No se recibió un Gateway Token válido.');
       setToken(response.item.value);
-      setMessage('Token en memoria temporal; se oculta y elimina en 30 segundos.');
+      setMessage('Se ocultará en 30 segundos.');
     } catch (cause) {
       if (!controller.signal.aborted) setError(tokenError(cause));
     } finally {
@@ -114,87 +111,71 @@ export function OpenClawGatewayToken({
     if (!token) return;
     try {
       await navigator.clipboard.writeText(token);
-      setMessage('Gateway Token copiado al portapapeles.');
+      setMessage('Copiado.');
     } catch {
       setError('El navegador no permitió copiar el Gateway Token.');
     }
   }
 
   return (
-    <section className="openclaw-token-card" aria-label="Acceso al Gateway">
-      <div className="openclaw-token-heading">
-        <KeyRound size={17} aria-hidden="true" />
-        <div>
-          <strong>Gateway Token</strong>
-          <small>{tokenName}</small>
-        </div>
-      </div>
-      {loading ? (
-        <p role="status">Consultando el estado…</p>
-      ) : failed ? (
-        <p role="status">IACoC no pudo consultar las variables de este servicio.</p>
-      ) : !published ? (
-        <p role="status">Este campo no está disponible.</p>
-      ) : !sensitive ? (
-        <p role="status">Este campo no se puede recuperar.</p>
-      ) : (
-        <>
-          {token ? (
-            <div className="openclaw-token-value">
-              <input
-                aria-label="Gateway Token de OpenClaw"
-                type={visible ? 'text' : 'password'}
-                value={token}
-                readOnly
-                autoComplete="off"
-              />
-              <button
-                className="button button-small button-tertiary"
-                type="button"
-                onClick={() => setVisible((current) => !current)}
-                aria-label={visible ? 'Ocultar Gateway Token' : 'Mostrar Gateway Token'}
-              >
-                {visible ? <EyeOff size={15} /> : <Eye size={15} />}
-              </button>
-              <button
-                className="button button-small button-tertiary"
-                type="button"
-                onClick={() => void copy()}
-              >
-                <Copy size={14} /> Copiar
-              </button>
-              <button
-                className="button button-small button-tertiary"
-                type="button"
-                onClick={() => {
-                  setToken('');
-                  setVisible(false);
-                }}
-              >
-                Ocultar
-              </button>
-            </div>
-          ) : (
-            <button
-              className="button button-small button-tertiary"
-              type="button"
-              disabled={!canReveal || busy}
-              onClick={() => void reveal()}
-            >
-              {busy ? 'Consultando…' : canReveal ? 'Consultar Gateway Token' : 'Token enmascarado'}
+    <section className="openclaw-row" aria-label="Acceso al Gateway">
+      <h4>Gateway Token</h4>
+      <div className="openclaw-row-value">
+        {loading ? (
+          <p role="status">Consultando…</p>
+        ) : failed ? (
+          <p role="status">No se pudo consultar.</p>
+        ) : !published ? (
+          <p role="status">Aún no disponible.</p>
+        ) : !sensitive ? (
+          <p role="status">Este campo no se puede recuperar.</p>
+        ) : (
+          <>
+            {token ? (
+              <>
+                <input aria-label="Gateway Token de OpenClaw" value={token} readOnly />
+                <button
+                  className="openclaw-icon"
+                  type="button"
+                  aria-label="Ocultar Gateway Token"
+                  onClick={() => {
+                    setToken('');
+                    setMessage('');
+                  }}
+                >
+                  <EyeOff size={16} />
+                </button>
+                <button
+                  className="openclaw-icon"
+                  type="button"
+                  aria-label="Copiar Gateway Token"
+                  onClick={() => void copy()}
+                >
+                  <Copy size={16} />
+                </button>
+              </>
+            ) : (
+              <>
+                <span aria-hidden="true">••••••••••••</span>
+                <button
+                  className="openclaw-icon"
+                  type="button"
+                  aria-label="Mostrar Gateway Token"
+                  disabled={!canReveal || busy}
+                  onClick={() => void reveal()}
+                >
+                  <Eye size={16} />
+                </button>
+              </>
+            )}
+            <button className="openclaw-token-manage" type="button" onClick={onManage}>
+              Administrar credenciales
             </button>
-          )}
-          <button className="openclaw-token-manage" type="button" onClick={onManage}>
-            Administrar credenciales
-          </button>
-        </>
-      )}
-      <p className="openclaw-token-note">
-        El Gateway Token, la contraseña web, las claves del proveedor y las credenciales de
-        dispositivos tienen usos distintos. El enlace temporal es una alternativa de acceso.
-      </p>
-      {message && <p role="status">{message}</p>}
-      {error && <p role="alert">{error}</p>}
+          </>
+        )}
+        {message && <p role="status">{message}</p>}
+        {error && <p role="alert">{error}</p>}
+      </div>
     </section>
   );
 }

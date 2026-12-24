@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ApiError, apiClient } from '@iacoc/api-client';
-import { ExternalLink, KeyRound, Link2 } from 'lucide-react';
+import { ExternalLink, Link2 } from 'lucide-react';
 import { useManagementRead } from '../query';
 
 function accessLinkError(cause: unknown) {
@@ -120,74 +120,56 @@ export function OpenClawAccessLink({
   }
 
   return (
-    <section className="openclaw-access-card" aria-labelledby="openclaw-access-title">
-      <div className="openclaw-access-heading">
-        <div className="root-password-icon">
-          <KeyRound size={18} />
-        </div>
-        <div>
-          <h4 id="openclaw-access-title">Acceso seguro a OpenClaw</h4>
-          <p>Crea un enlace de acceso de un solo uso.</p>
-        </div>
-      </div>
-      {!csrf ? (
-        <p className="openclaw-access-note">Tu sesión puede consultar, pero no solicitar acceso.</p>
-      ) : !operationId || status === 'failed' ? (
-        <button
-          className="button button-small button-primary"
-          type="button"
-          onClick={() => void requestLink()}
-          disabled={busy}
-        >
-          <Link2 size={14} /> {busy ? 'Solicitando…' : 'Generar enlace de acceso'}
-        </button>
-      ) : pending ? (
-        <p role="status" className="openclaw-access-note">
-          Creando el enlace…
-        </p>
-      ) : operation.isError ? (
-        <p role="status" className="openclaw-access-note">
-          No se pudo confirmar el resultado de la operación.
-        </p>
-      ) : ready && !url ? (
-        <button
-          className="button button-small button-primary"
-          type="button"
-          onClick={() => void collectLink()}
-          disabled={collecting}
-        >
-          <Link2 size={14} /> {collecting ? 'Recogiendo…' : 'Recoger enlace de un solo uso'}
-        </button>
-      ) : url ? (
-        <div className="openclaw-access-link">
-          <a href={url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer">
-            Abrir OpenClaw <ExternalLink size={14} />
-          </a>
-          {expiresAt && <small>Vence: {new Date(expiresAt).toLocaleString()}</small>}
+    <section className="openclaw-row" aria-labelledby="openclaw-access-title">
+      <h4 id="openclaw-access-title">Enlace de acceso</h4>
+      <div className="openclaw-row-value">
+        {!csrf ? (
+          <p>Tu sesión puede consultar, pero no solicitar acceso.</p>
+        ) : !operationId || status === 'failed' ? (
           <button
-            className="button button-small button-tertiary"
+            className="button button-small button-primary"
             type="button"
-            onClick={() => {
-              setUrl('');
-              setExpiresAt('');
-              setOperationId('');
-              setMessage('');
-            }}
+            onClick={() => void requestLink()}
+            disabled={busy}
           >
-            Ocultar enlace
+            <Link2 size={14} /> {busy ? 'Solicitando…' : 'Generar enlace de acceso'}
           </button>
-        </div>
-      ) : null}
-      {message && !url && (
-        <p role="status" className="openclaw-access-note">
-          {message}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="root-password-error">
-          {error}
-        </p>
-      )}
+        ) : pending ? (
+          <p role="status">Creando el enlace…</p>
+        ) : operation.isError ? (
+          <p role="status">No se pudo confirmar el resultado de la operación.</p>
+        ) : ready && !url ? (
+          <button
+            className="button button-small button-primary"
+            type="button"
+            onClick={() => void collectLink()}
+            disabled={collecting}
+          >
+            <Link2 size={14} /> {collecting ? 'Recogiendo…' : 'Recoger enlace de un solo uso'}
+          </button>
+        ) : url ? (
+          <>
+            <a href={url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer">
+              Abrir OpenClaw <ExternalLink size={14} />
+            </a>
+            {expiresAt && <small>Vence: {new Date(expiresAt).toLocaleString()}</small>}
+            <button
+              className="button button-small button-tertiary"
+              type="button"
+              onClick={() => {
+                setUrl('');
+                setExpiresAt('');
+                setOperationId('');
+                setMessage('');
+              }}
+            >
+              Ocultar enlace
+            </button>
+          </>
+        ) : null}
+        {message && !url && <p role="status">{message}</p>}
+        {error && <p role="alert">{error}</p>}
+      </div>
     </section>
   );
 }

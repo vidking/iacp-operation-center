@@ -35,7 +35,7 @@ it('mantiene el token enmascarado hasta revelarlo y permite copiarlo u ocultarlo
   );
   try {
     expect(reveal).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Consultar Gateway Token' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar Gateway Token' }));
     await waitFor(() =>
       expect(reveal).toHaveBeenCalledWith(
         'dev',
@@ -47,12 +47,9 @@ it('mantiene el token enmascarado hasta revelarlo y permite copiarlo u ocultarlo
     );
     const token = await screen.findByLabelText<HTMLInputElement>('Gateway Token de OpenClaw');
     expect(token.value).toBe('fixture-gateway-token');
-    expect(token.type).toBe('password');
-    fireEvent.click(screen.getByRole('button', { name: 'Mostrar Gateway Token' }));
-    expect(token.type).toBe('text');
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar Gateway Token' }));
     await waitFor(() => expect(copy).toHaveBeenCalledWith('fixture-gateway-token'));
-    fireEvent.click(screen.getByRole('button', { name: 'Ocultar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ocultar Gateway Token' }));
     expect(screen.queryByLabelText('Gateway Token de OpenClaw')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Administrar credenciales' }));
     expect(onManage).toHaveBeenCalledOnce();
@@ -78,7 +75,7 @@ it('no permite revelar un token si IACP no lo publica como secreto', () => {
   );
   try {
     expect(screen.getByText(/Este campo no se puede recuperar\./i)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Consultar Gateway Token' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mostrar Gateway Token' })).toBeNull();
     expect(reveal).not.toHaveBeenCalled();
   } finally {
     view.unmount();
