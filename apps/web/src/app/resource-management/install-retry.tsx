@@ -46,7 +46,7 @@ export function InstallRetry({
       {csrf && state !== 'sent' && (
         <button
           type="button"
-          className="hp-primary"
+          className="button button-small"
           disabled={state === 'busy'}
           onClick={() => void retry()}
         >

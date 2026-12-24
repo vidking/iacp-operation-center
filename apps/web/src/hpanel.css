@@ -3764,6 +3764,7 @@ html[data-theme='graphite'] .hp-access-bar a {
 
 .portal-app-retry {
   display: flex;
+  order: 1;
   grid-column: 1 / -1;
   flex-wrap: wrap;
   align-items: center;
