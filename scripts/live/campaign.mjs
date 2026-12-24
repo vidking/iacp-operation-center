@@ -557,6 +557,17 @@ steps.delivery = async ({ page, connectionId, shot, text }) => {
   console.log('botones', (await card.getByRole('button').allInnerTexts()).join(' | '));
 };
 
+/** Reinicia el VPS desde la GUI y espera a que la operación termine. */
+steps.reboot = async ({ page, main, open, text }) => {
+  await open('Overview');
+  await page.getByRole('button', { name: 'Más acciones de energía' }).click({ timeout: 60_000 });
+  const done = page.waitForResponse((r) => r.request().method() === 'POST' && /\/api\//.test(r.url()) && !/auth/.test(r.url()));
+  await page.getByRole('menuitem', { name: 'Reiniciar' }).or(page.getByRole('button', { name: 'Reiniciar', exact: true })).first().click();
+  console.log('reinicio', (await done).status());
+  await page.waitForTimeout(90_000);
+  console.log((await text()).match(/Servidor [a-zéó ]+|En ejecución|Detenido/)?.[0]);
+};
+
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
 const s = await session();
 try {
