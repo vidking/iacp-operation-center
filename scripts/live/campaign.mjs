@@ -471,7 +471,10 @@ steps.app = async ({ page, main, connectionId, shot }) => {
     const later = main.getByRole('button', { name: /Lo haré después/ });
     if (await later.count()) await later.first().click();
     for (const [label, value] of values) {
-      const field = main.getByLabel(new RegExp('^' + label)).and(main.locator('input')).first();
+      const field = main
+        .getByLabel(new RegExp('^' + label))
+        .and(main.locator('input'))
+        .first();
       if ((await field.count()) && (await field.isEditable()) && !(await field.inputValue()))
         await field.fill(value);
     }
@@ -490,7 +493,10 @@ steps.app = async ({ page, main, connectionId, shot }) => {
       /applications$|service-instances$/.test(new URL(r.url()).pathname),
     { timeout: 90_000 },
   );
-  await main.getByRole('button', { name: /Crear servicio|Desplegar|Instalar/ }).last().click();
+  await main
+    .getByRole('button', { name: /Crear servicio|Desplegar|Instalar/ })
+    .last()
+    .click();
   console.log('POST', (await done).status());
 };
 
@@ -568,7 +574,10 @@ steps.delivery = async ({ page, connectionId, shot, text }) => {
     await page.waitForTimeout(15_000);
     await page.reload();
     await page.waitForTimeout(10_000);
-    console.log('estado', (await text()).match(/(Funcionando|Entregad\w+|Pendiente de [a-zó]+)/)?.[0]);
+    console.log(
+      'estado',
+      (await text()).match(/(Funcionando|Entregad\w+|Pendiente de [a-zó]+)/)?.[0],
+    );
     return;
   }
   console.log('botones', (await card.getByRole('button').allInnerTexts()).join(' | '));
@@ -578,8 +587,14 @@ steps.delivery = async ({ page, connectionId, shot, text }) => {
 steps.reboot = async ({ page, main, open, text }) => {
   await open('Overview');
   await page.getByRole('button', { name: 'Más acciones de energía' }).click({ timeout: 60_000 });
-  const done = page.waitForResponse((r) => r.request().method() === 'POST' && /\/api\//.test(r.url()) && !/auth/.test(r.url()));
-  await page.getByRole('menuitem', { name: 'Reiniciar' }).or(page.getByRole('button', { name: 'Reiniciar', exact: true })).first().click();
+  const done = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && /\/api\//.test(r.url()) && !/auth/.test(r.url()),
+  );
+  await page
+    .getByRole('menuitem', { name: 'Reiniciar' })
+    .or(page.getByRole('button', { name: 'Reiniciar', exact: true }))
+    .first()
+    .click();
   console.log('reinicio', (await done).status());
   await page.waitForTimeout(90_000);
   console.log((await text()).match(/Servidor [a-zéó ]+|En ejecución|Detenido/)?.[0]);
