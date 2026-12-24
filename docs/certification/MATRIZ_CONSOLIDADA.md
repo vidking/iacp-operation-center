@@ -29,6 +29,8 @@ QA común: unitarias y BFF, persistencia, Chromium, auditoría visual, cobertura
 | n8n | Instalar, credenciales, entrega, eliminar aplicación | instancia `/applications`, servicio `/credentials`, `/application/removal` | Asistente y detalle | RC40 | PASS |
 | n8n | Instalar sobre un VPS existente (proxy compartido), credenciales, entrega y HTTPS | instancia `/applications`, servicio `/credentials`, `/deliver` | Asistente y detalle | RC43 | PASS |
 | n8n | Login real desde navegador y persistencia tras reiniciar el VPS (flujo de prueba) | instancia `/power/reboot` | n8n y Resumen | RC43 | PASS |
+| Docker | Crear y eliminar un proyecto tras quitar una aplicación administrada | instancia `/docker`, `/applications/removal` | Administrador de Docker | RC43 | PASS |
+| Nextcloud | Instalar en un VPS existente, reintentar desde el Resumen tras un bloqueo, credenciales, entrega y HTTPS | `/applications`, `/service-jobs/{id}/retry`, `/credentials`, `/deliver` | Asistente y Resumen | RC43 | PASS |
 | n8n | Iniciar sesión en la aplicación; dominio y TLS; persistencia | — | Enlace de acceso | — | NOT TESTED |
 | Nextcloud | Ciclo completo | `POST /service-instances` | Asistente y detalle | — | NOT TESTED |
 | Hermes | Ciclo completo, proveedor, modelo, inferencia | servicio `/guest-operations`, `/environment` | Ajustes de la aplicación | — | NOT TESTED |

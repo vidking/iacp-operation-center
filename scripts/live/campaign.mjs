@@ -568,6 +568,17 @@ steps.reboot = async ({ page, main, open, text }) => {
   console.log((await text()).match(/Servidor [a-zéó ]+|En ejecución|Detenido/)?.[0]);
 };
 
+/** Reintenta desde el Resumen una instalación detenida. */
+steps.retry = async ({ page, main, open, shot }) => {
+  await open('Overview');
+  const button = main.getByRole('button', { name: 'Reintentar instalación' });
+  await button.waitFor({ timeout: 60_000 });
+  await shot('retry');
+  const done = page.waitForResponse((r) => /\/retry$/.test(new URL(r.url()).pathname));
+  await button.click();
+  console.log('reintento', (await done).status());
+};
+
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
 const s = await session();
 try {
