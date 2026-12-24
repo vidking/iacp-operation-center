@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, RotateCw } from 'lucide-react';
+import { Keyboard, Power, RotateCw } from 'lucide-react';
 import { apiClient, ApiError } from '@iacoc/api-client';
 
 type Graphic = { sendCtrlAltDel(): void; disconnect(): void };
@@ -18,6 +18,7 @@ export function RecoveryConsole({
 }) {
   const screen = useRef<HTMLDivElement>(null);
   const graphic = useRef<Graphic>(undefined);
+  const closeRef = useRef<() => void>(undefined);
   const [status, setStatus] = useState('Comprobando autorización…');
   const [connected, setConnected] = useState(false);
   const [ended, setEnded] = useState(false);
@@ -39,6 +40,20 @@ export function RecoveryConsole({
     };
     const revoke = (id: string) =>
       void apiClient.closeConsoleSession(connectionId, instanceId, id, csrf).catch(() => undefined);
+
+    closeRef.current = () => {
+      finish('Sesión cerrada');
+      clearTimeout(expiry);
+      try {
+        graphic.current?.disconnect();
+      } catch {
+        // La sesión ya estaba cerrada.
+      }
+      graphic.current = undefined;
+      socket?.close();
+      if (sessionId) revoke(sessionId);
+      sessionId = '';
+    };
 
     async function open() {
       setEnded(false);
@@ -137,6 +152,11 @@ export function RecoveryConsole({
           {connected && (
             <button type="button" onClick={() => graphic.current?.sendCtrlAltDel()}>
               <Keyboard size={15} aria-hidden="true" /> Ctrl+Alt+Supr
+            </button>
+          )}
+          {connected && (
+            <button type="button" className="console-danger" onClick={() => closeRef.current?.()}>
+              <Power size={15} aria-hidden="true" /> Cerrar sesión
             </button>
           )}
           {ended && (

@@ -708,6 +708,91 @@ steps.provider = async ({ page, open, shot, until }) => {
   await shot('provider');
 };
 
+/** Ciclo de vida del proyecto qaweb desde su menú de acciones. */
+steps.containers = async ({ page, main, open, text, shot, instance }) => {
+  const web = async () => {
+    const ip = (await instance())?.network_allocation?.address;
+    const reply = await fetch(`http://${ip}:8088`, { signal: AbortSignal.timeout(8000) }).catch(
+      () => null,
+    );
+    return reply?.status ?? 'sin respuesta';
+  };
+  for (const action of ['Detener', 'Iniciar', 'Reiniciar', 'Recrear']) {
+    await open('Docker Manager');
+    await main.getByLabel('Más acciones para qaweb').click({ timeout: 60_000 });
+    const done = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url().includes('/manage/'),
+    );
+    await main.getByRole('button', { name: action, exact: true }).click();
+    console.log(action, (await done).status());
+    await page.waitForTimeout(45_000);
+    await open('Docker Manager');
+    const row = await main.getByRole('row', { name: /qaweb/ }).innerText();
+    console.log(action, 'fila', row.replace(/\s+/g, ' ').slice(0, 120), 'http', await web());
+    await shot(`containers-${action}`);
+  }
+  console.log((await text()).slice(0, 200));
+};
+
+/** Cambia la imagen en el YAML del proyecto y comprueba la versión dentro del contenedor. */
+steps.yaml = async (s) => {
+  const { page, main, shot } = s;
+  await manage(s);
+  const editor = main.getByRole('button', { name: 'Editor .yaml' });
+  if (await editor.count()) await editor.first().click();
+  const field = main.locator('textarea, [contenteditable="true"]').first();
+  const before = await field.inputValue({ timeout: 60_000 });
+  console.log('yaml actual', before.match(/image: .*/)?.[0]);
+  await field.fill(before.replace(/image: .*/, `image: nginx:${args[0] ?? '1.28-alpine'}`));
+  await implement(s);
+  await page.waitForTimeout(60_000);
+  await shot('yaml');
+};
+
+/** Abre terminal y VNC, cierra cada sesión desde su botón y comprueba que se cortan. */
+steps.revoke = async ({ page, connectionId, shot }) => {
+  for (const mode of ['terminal', 'recovery']) {
+    const query = mode === 'recovery' ? '&mode=recovery' : '';
+    await page.goto(`${base}/app/console/${state.instanceId}?connection=${connectionId}${query}`);
+    const connect = page.getByRole('button', { name: 'Conectar', exact: true });
+    await page.waitForTimeout(5000);
+    if (await connect.count()) await connect.click();
+    const close = page.getByRole('button', { name: 'Cerrar sesión' });
+    await close.waitFor({ timeout: 90_000 });
+    console.log(mode, 'conectada', await page.getByRole('status').first().innerText());
+    const revoked = page.waitForResponse(
+      (r) => r.request().method() === 'DELETE' && r.url().includes('/console-sessions/'),
+    );
+    await close.click();
+    console.log(mode, 'revocación', (await revoked).status());
+    await page.waitForTimeout(5000);
+    console.log(mode, 'estado', await page.getByRole('status').first().innerText());
+    await shot(`revoke-${mode}`);
+  }
+};
+
+/** Deja ambas consolas abiertas hasta que venza su vigencia o inactividad. */
+steps.consoleExpiry = async ({ page, connectionId, shot }) => {
+  const views = [];
+  for (const mode of ['terminal', 'recovery']) {
+    const view = await page.context().newPage();
+    const query = mode === 'recovery' ? '&mode=recovery' : '';
+    await view.goto(`${base}/app/console/${state.instanceId}?connection=${connectionId}${query}`);
+    const connect = view.getByRole('button', { name: 'Conectar', exact: true });
+    await view.waitForTimeout(5000);
+    if (await connect.count()) await connect.click();
+    await view.getByRole('button', { name: 'Cerrar sesión' }).waitFor({ timeout: 90_000 });
+    console.log(mode, 'conectada', new Date().toISOString());
+    views.push([mode, view]);
+  }
+  await page.waitForTimeout(960_000);
+  for (const [mode, view] of views) {
+    console.log(mode, new Date().toISOString(), await view.getByRole('status').first().innerText());
+    await view.screenshot({ path: `/workspace/state/expiry-${mode}.png` });
+  }
+  await shot('expiry');
+};
+
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
 const s = await session();
 try {
