@@ -680,7 +680,7 @@ steps.openclawExpiry = async ({ browser, page, main, open }) => {
 };
 
 /** Conecta el proveedor a un agente instalado sin él. `provider <serviceId> <proveedor> <modelo>`. */
-steps.provider = async ({ page, open, text, shot, until }) => {
+steps.provider = async ({ page, open, shot, until }) => {
   const [serviceId, provider, model] = args;
   if (!input[1]) throw new Error('Falta la credencial en la segunda línea de stdin.');
   await open('Application Settings', 'service', serviceId);
