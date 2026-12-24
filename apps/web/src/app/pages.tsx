@@ -47,7 +47,7 @@ import {
   PageFrame,
   UnavailableState,
 } from './components';
-import { stringOptions } from './provisioning/model';
+import { providerConnectionModes, stringOptions } from './provisioning/model';
 import { formatRemoteDate, statusLabel } from './format';
 export { ApiExplorerPage } from './api-explorer';
 
@@ -303,7 +303,9 @@ export function AgentManagementPanel({
     () =>
       Array.isArray(application?.auth_modes)
         ? application.auth_modes.filter(
-            (item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object',
+            // `later` solo existe al instalar; aquí ya se está conectando.
+            (item): item is Record<string, unknown> =>
+              Boolean(item) && typeof item === 'object' && item.id !== 'later',
           )
         : [],
     [application?.auth_modes],
@@ -322,18 +324,8 @@ export function AgentManagementPanel({
         ]),
       ]
     : [];
-  const availableRecoveryActions = Array.isArray(trace.available_actions)
-    ? trace.available_actions.filter(
-        (item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object',
-      )
-    : [];
-  const actionRequired = record(trace.action_required);
-  const apiKeyRecoveryAvailable =
-    actionRequired.id === 'reauthenticate_api_key' ||
-    availableRecoveryActions.some((item) => item.id === 'reauthenticate_api_key');
-  const subscriptionRecoveryAvailable =
-    actionRequired.id === 'restart_subscription' ||
-    availableRecoveryActions.some((item) => item.id === 'restart_subscription');
+  const { apiKey: apiKeyRecoveryAvailable, subscription: subscriptionRecoveryAvailable } =
+    providerConnectionModes(trace);
   const lookup = useAgentModelDiscovery({
     connectionId,
     applicationId: appId,

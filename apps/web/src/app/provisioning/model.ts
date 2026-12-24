@@ -247,3 +247,18 @@ export function publishedRecords(value: unknown): Record<string, unknown>[] {
     (item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object',
   );
 }
+
+/** Cómo se puede conectar el proveedor de IA de un agente, según su aprovisionamiento. */
+export function providerConnectionModes(trace: Record<string, unknown>) {
+  const action = (trace.action_required ?? {}) as Record<string, unknown>;
+  const offered = (Array.isArray(trace.available_actions) ? trace.available_actions : []).filter(
+    (item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object',
+  );
+  const has = (id: string) => action.id === id || offered.some((item) => item.id === id);
+  // Instalado sin proveedor: `connect_provider` publica los modos admitidos.
+  const connect = stringOptions(offered.find((item) => item.id === 'connect_provider')?.modes);
+  return {
+    apiKey: connect.includes('api_key') || has('reauthenticate_api_key'),
+    subscription: connect.includes('subscription') || has('restart_subscription'),
+  };
+}
