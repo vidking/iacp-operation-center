@@ -932,6 +932,7 @@ function optionStatusLabel(status: unknown) {
 }
 
 function authModeDescription(value: string) {
+  if (value === 'later') return 'Instala el agente ahora y conecta tu proveedor cuando quieras.';
   if (/oauth|subscription/i.test(value)) return 'La autorización continúa después del despliegue.';
   if (/api[_-]?key|byok/i.test(value))
     return 'Envía la credencial del proveedor mediante este formulario protegido.';

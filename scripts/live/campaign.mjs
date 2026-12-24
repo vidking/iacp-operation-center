@@ -461,11 +461,15 @@ steps.app = async ({ page, main, connectionId, shot }) => {
     ['Nombre del propietario', 'Lab'],
     ['Nombre$', 'Lab'],
     ['Apellido', 'Laboratorio'],
+    ['Nombre del agente', 'Agente QA'],
     ['Usuario', 'iacoclab'],
     ['Contraseña', read('app-pass')],
   ];
   for (let n = 0; n < 6; n++) {
     await page.waitForTimeout(2500);
+    // Agentes: instalar sin proveedor de IA.
+    const later = main.getByRole('button', { name: /Lo haré después/ });
+    if (await later.count()) await later.first().click();
     for (const [label, value] of values) {
       const field = main.getByLabel(new RegExp('^' + label)).and(main.locator('input')).first();
       if ((await field.count()) && (await field.isEditable()) && !(await field.inputValue()))
