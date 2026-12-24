@@ -1,8 +1,8 @@
 # Matriz consolidada de certificación
 
-Sustituye como referencia vigente a las matrices parciales de este directorio. Actualizada el 2026-12-23. Contrato: IACP `f9083f2` (122 rutas, 150 operaciones); frente a `607bc22` solo añade `/instances/{id}/hostname`.
+Sustituye como referencia vigente a las matrices parciales de este directorio. Actualizada el 2026-12-23. Contrato auditado: IACP DEV `cb37e07` (122 rutas, 150 operaciones); LIVE contra `cb37e07` a `53242f4`, DEV actual `e1698f3`. Candidata IACoC sin publicar en `feat/iacoc-hpanel-visual-rebuild`; la imagen y su digest se anotan al publicar RC43. Evidencia anterior por versión: RC40–RC42 en `docs/engineering/SESSION_HANDOFF.md`.
 
-Clasificación: **PASS** comprobado en servidor real desde la GUI · **FAIL** defecto abierto · **NOT TESTED** probado solo con datos de prueba; la comprobación real no se ha ejecutado · **BLOCKED** hay un impedimento concreto, indicado en la fila · **NOT APPLICABLE** sin contrato. Rutas IACP relativas a `/v1`; «instancia» es `/instances/{id}`, «servicio» `/service-instances/{id}`.
+Clasificación: **PASS** comprobado en servidor real desde la GUI · **FAIL** defecto abierto · **NOT TESTED** probado solo con datos de prueba; la comprobación real no se ha ejecutado · **BLOCKED** hay un impedimento concreto, indicado en la fila · **OUT OF SCOPE** excluido por decisión de producto · **NOT APPLICABLE** sin contrato. Rutas IACP relativas a `/v1`; «instancia» es `/instances/{id}`, «servicio» `/service-instances/{id}`.
 
 QA común: unitarias y BFF, persistencia, Chromium, auditoría visual, cobertura de huellas (`contract-coverage.test.ts`).
 
@@ -18,27 +18,26 @@ QA común: unitarias y BFF, persistencia, Chromium, auditoría visual, cobertura
 | VPS | Eliminar | `DELETE` instancia | Ajustes | RC41 | PASS |
 | VPS | Claves SSH: añadir, entrar por SSH, retirar | instancia `/ssh-keys` | Ajustes | RC43 | PASS |
 | VPS | Consola de recuperación VNC: conexión y teclado | instancia `recovery` | noVNC | RC43 | PASS |
-| VPS | Recuperación VNC: caducidad y revocación | instancia `recovery` | noVNC | — | NOT TESTED |
 | VPS | Nombre de host: leer y cambiar | instancia `/hostname` | Ajustes y Resumen | RC43 | PASS |
 | Docker sin aplicación | Aparecer disponible en un VPS sin aplicaciones | instancia `/docker/projects` | Administrador de Docker | RC43 | PASS |
 | Docker sin aplicación | Instalar, crear, variables, registros, terminal, revisiones, restaurar, eliminar | instancia `/docker/*` | Administrador de Docker | RC43 | PASS |
 | Docker sin aplicación | Editar el YAML, detener, iniciar y reiniciar contenedores | instancia `/docker/*` | Administrador de Docker | — | NOT TESTED |
 | Docker con aplicación | Validar, crear, actualizar, revisiones, restaurar | servicio `/docker/projects*` | Administrador de Docker | RC38–RC40 | PASS |
 | Dominios Docker | Dominio automático: publicar, DNS, TLS, HTTPS, redirección y retirada | `.../projects/{name}/routes*` | Detalle del proyecto | RC43 | PASS |
-| Dominios Docker | Subdominio y dominio propios; conflicto con 80/443 | `.../projects/{name}/routes*` | Detalle del proyecto | — | NOT TESTED |
-| n8n | Instalar, credenciales, entrega, eliminar aplicación | instancia `/applications`, servicio `/credentials`, `/application/removal` | Asistente y detalle | RC40 | PASS |
-| n8n | Instalar sobre un VPS existente (proxy compartido), credenciales, entrega y HTTPS | instancia `/applications`, servicio `/credentials`, `/deliver` | Asistente y detalle | RC43 | PASS |
-| n8n | Login real desde navegador y persistencia tras reiniciar el VPS (flujo de prueba) | instancia `/power/reboot` | n8n y Resumen | RC43 | PASS |
-| Docker | Crear y eliminar un proyecto tras quitar una aplicación administrada | instancia `/docker`, `/applications/removal` | Administrador de Docker | RC43 | PASS |
-| Nextcloud | Instalar en un VPS existente, reintentar desde el Resumen tras un bloqueo, credenciales, entrega y HTTPS | `/applications`, `/service-jobs/{id}/retry`, `/credentials`, `/deliver` | Asistente y Resumen | RC43 | PASS |
-| Nextcloud | Login real, archivo subido por WebDAV y persistencia tras reiniciar el VPS | instancia `/power/reboot` | Nextcloud y Resumen | RC43 | PASS |
-| Hermes | Instalar sin proveedor en VPS existente, credenciales, entrega, login web y persistencia tras reinicio (conversación real: NOT TESTED) | `/applications`, `/credentials`, `/deliver`, `/power/reboot` | Asistente, Resumen y Hermes | RC43 | PASS |
-| OpenClaw | Instalar sin proveedor, credenciales, entrega, Gateway Token (ver/ocultar), enlace temporal con sesión conectada y persistencia tras reinicio (rotación y conversación real: NOT TESTED) | `/applications`, `/access-link`, `/environment` | Resumen y OpenClaw | RC43 | PASS |
-| n8n | Iniciar sesión en la aplicación; dominio y TLS; persistencia | — | Enlace de acceso | — | NOT TESTED |
-| Nextcloud | Ciclo completo | `POST /service-instances` | Asistente y detalle | — | NOT TESTED |
-| Hermes | Ciclo completo, proveedor, modelo, inferencia | servicio `/guest-operations`, `/environment` | Ajustes de la aplicación | — | NOT TESTED |
-| OpenClaw | Token, enlace temporal, emparejamiento, rotación, conversación | servicio `/environment`, `access-link` | Credenciales | — | NOT TESTED |
-| Aislamiento | Cliente sin asignación y administrador de otro tenant: 14 rutas rechazadas | Guardas del BFF | `tenant-isolation.test.ts` | RC43 | PASS |
+| VPS | Recuperación VNC: caducidad y revocación | instancia `recovery` | noVNC; el BFF revalida sesión y permisos cada 2 s | — (QA: ticket ajeno o vencido rechazado) | NOT TESTED |
+| Terminal | Revocación de una sesión abierta | instancia `console-sessions` | Consola | — | NOT TESTED |
+| Dominios Docker | Subdominio propio y conflicto con 80/443 | `.../projects/{name}/routes*` | Detalle del proyecto | — | NOT TESTED |
+| Docker con aplicación | Crear y eliminar un proyecto tras quitar la aplicación | instancia `/docker`, `/applications/removal` | Administrador de Docker | RC43 | PASS |
+| n8n | Instalar (VPS nuevo y existente), credenciales, entrega, HTTPS, login, persistencia tras reinicio y eliminación | `/applications`, `/credentials`, `/deliver`, `/power/reboot` | Asistente, Resumen y n8n | RC40, RC43 | PASS |
+| Nextcloud | Instalar en VPS existente, reintento, credenciales, entrega, HTTPS, login, archivo y persistencia | `/applications`, `/service-jobs/{id}/retry`, `/credentials`, `/deliver` | Asistente, Resumen y Nextcloud | RC43 | PASS |
+| Hermes | Instalar sin proveedor, credenciales, entrega, login web y persistencia | `/applications`, `/credentials`, `/deliver` | Asistente, Resumen y Hermes | RC43, IACP `e4fa7fc` | PASS |
+| Hermes | Conectar proveedor después, modelo, BYOK/OAuth, API Server Key, inferencia y conversación | servicio `/reauthenticate`, `/environment` | Ajustes de la aplicación | — | BLOCKED: no hay credencial de IA de prueba autorizada |
+| OpenClaw | Instalar sin proveedor, credenciales, entrega, Gateway Token (ver y ocultar), enlace temporal con sesión conectada y persistencia | `/applications`, `/access-link`, `/environment` | Resumen y OpenClaw | RC43, IACP `53242f4` | PASS |
+| OpenClaw | Enlace opaco de `e1698f3`: sin contraseña, un solo uso, reutilización y caducidad | `/access-link` | Resumen | — (QA: dominio y esquema manipulados rechazados) | NOT TESTED |
+| OpenClaw | Rotación del Gateway Token | servicio `/environment` | Credenciales | — | NOT TESTED |
+| OpenClaw | Conectar proveedor después, emparejamiento y conversación | servicio `/reauthenticate` | Ajustes de la aplicación | — | BLOCKED: no hay credencial de IA de prueba autorizada |
+| Aislamiento | Lecturas y escrituras de otro cliente u otro tenant rechazadas por el BFF | Guardas del BFF | `tenant-isolation.test.ts` | RC43 (QA) | PASS |
+| Dominios | Registro, zonas DNS y dominios externos | — | Retirado de la GUI por decisión de alcance | — | OUT OF SCOPE |
 | Sin contrato | Rescate, PTR, resolutores DNS, scripts, escáner de malware, anti-DDoS, licencias, registros privados | — | Aviso «todavía no está disponible» | — | NOT APPLICABLE |
 
 No hay defectos FAIL conocidos abiertos. Ningún producto está certificado comercialmente mientras sus filas sigan en NOT TESTED o BLOCKED.

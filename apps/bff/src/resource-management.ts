@@ -334,6 +334,23 @@ export const openClawAccessLinkEvidence = z
   })
   .strict();
 
+/** El enlace de un solo uso es opaco: solo se exige HTTPS, el dominio del servicio y vigencia. */
+export function usableAccessLink(
+  link: { url: string; expires_at: string },
+  domain: unknown,
+  now = Date.now(),
+) {
+  const url = URL.parse(link.url);
+  return Boolean(
+    url &&
+    url.protocol === 'https:' &&
+    !url.username &&
+    !url.password &&
+    url.hostname === domain &&
+    Date.parse(link.expires_at) > now,
+  );
+}
+
 export const environmentEvidence = z.object({
   service_id: z.uuid(),
   available: z.boolean(),

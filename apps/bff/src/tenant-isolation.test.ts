@@ -20,7 +20,7 @@ async function session(app: Awaited<ReturnType<typeof createApp>>, username: str
   return {
     origin,
     cookie: response.cookies.map((item) => item.name + '=' + item.value).join('; '),
-    'x-iacoc-csrf': response.json().csrfToken as string,
+    'x-csrf-token': response.json().csrfToken as string,
   };
 }
 
@@ -151,11 +151,27 @@ describe('aislamiento entre tenants y clientes', () => {
     const attempts = [
       ...reads.map((path) => ['GET', base + path + q] as const),
       ...writes.map((path) => ['POST', base + path + q] as const),
+      ...[
+        '/applications',
+        '/maintenance/snapshots',
+        '/maintenance/sshKeys',
+        '/maintenance/reinstall',
+        '/maintenance/firewall',
+      ].map((path) => ['POST', base + path + q] as const),
+      ...['/maintenance/root-password', '/maintenance/hostname'].map(
+        (path) => ['PUT', base + path + q] as const,
+      ),
+      [
+        'DELETE',
+        base + '/maintenance/console-sessions/44444444-4444-4444-8444-444444444444' + q,
+      ] as const,
       ['DELETE', base + q] as const,
     ];
     const statuses: unknown[] = [];
     for (const [method, url] of attempts) {
       const response = await app.inject({ method, url, headers, payload: {} });
+      // Un 403 por CSRF no probaría nada sobre la autorización.
+      expect(response.body).not.toContain('CSRF_REJECTED');
       statuses.push([method, url, response.statusCode]);
     }
     expect(statuses).toEqual(attempts.map(([method, url]) => [method, url, 403]));

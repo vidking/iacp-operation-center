@@ -47,6 +47,7 @@ import {
   environmentSecretRevealEvidence,
   environmentSecretRevealRequest,
   openClawAccessLinkEvidence,
+  usableAccessLink,
   openClawAccessLinkRequestEvidence,
   projectVariableRevealEvidence,
   projectVariableRevealRequest,
@@ -2836,19 +2837,7 @@ export async function retrieveOpenClawAccessLink(
     timeoutMs: 15_000,
   });
   const item = openClawAccessLinkEvidence.safeParse(response.body);
-  // La URL es opaca (consulta y fragmento de un solo uso): solo se exige HTTPS y el dominio.
-  const url = item.success ? URL.parse(item.data.url) : null;
-  if (
-    !item.success ||
-    item.data.service_id !== serviceId ||
-    !url ||
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    url.hostname !== domain ||
-    !Number.isFinite(Date.parse(item.data.expires_at)) ||
-    Date.parse(item.data.expires_at) <= Date.now()
-  )
+  if (!item.success || item.data.service_id !== serviceId || !usableAccessLink(item.data, domain))
     throw new UpstreamResponseError(502, { detail: 'OPENCLAW_ACCESS_LINK_INVALID_EVIDENCE' });
   return item.data;
 }
