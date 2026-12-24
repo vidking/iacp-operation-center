@@ -5,7 +5,7 @@
 - LIVE desde la GUI en DEV (`cb37e07` a `53242f4`), kvm-4 propias ya eliminadas: KVM independiente (claves SSH, consola, recuperación, Docker, proyectos, dominios, TLS), n8n, Nextcloud, Hermes y OpenClaw: PASS. Detalle en `docs/certification/MATRIZ_CONSOLIDADA.md`.
 - NOT TESTED: conversación real con un agente y conexión posterior del proveedor (no hay credencial de IA), rotación del Gateway Token, caducidad y revocación de la recuperación.
 - Fallos de IACP hallados y corregidos por IACP: certificado con proxy dedicado vacío, claves de plataforma retirables, instalación bloqueada tras protegerlas, y puertos 80/443 retenidos para agentes.
-- Observación para IACP: el enlace de un solo uso de OpenClaw queda detrás del Basic auth del proxy.
+- IACP `e1698f3` cambió la URL del enlace de un solo uso de OpenClaw (entra sin contraseña web); IACoC ya la acepta, pero esa variante no se ha probado en LIVE.
 
 ## RC42-QA (2026-12-23)
 

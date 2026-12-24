@@ -20,7 +20,7 @@
 - Docker en un VPS apagado u ocupado explica el motivo publicado por IACP en lugar de un mensaje genérico.
 - Un agente sin proveedor puede conectarlo después; una instalación detenida se reintenta desde «Resumen».
 - Las acciones de agente solo aparecen en agentes; los botones de la aplicación están en español.
-- El enlace temporal de OpenClaw vuelve a funcionar (IACP repite la clave de idempotencia) y avisa de que primero pide la contraseña web.
+- El enlace temporal de OpenClaw vuelve a funcionar (IACP repite la clave de idempotencia) y admite la URL opaca de IACP `e1698f3`, que entra sin pedir la contraseña web.
 - Pruebas: cobertura contractual de todas las operaciones ofrecidas y aislamiento entre clientes de una misma conexión.
 
 ## 2.0.0-rc42-qa (2026-12-23)

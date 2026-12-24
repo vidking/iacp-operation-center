@@ -127,10 +127,7 @@ export function OpenClawAccessLink({
         </div>
         <div>
           <h4 id="openclaw-access-title">Acceso seguro a OpenClaw</h4>
-          <p>
-            Crea un enlace de acceso de un solo uso. El navegador te pedirá antes el usuario y la
-            contraseña web de OpenClaw.
-          </p>
+          <p>Crea un enlace de acceso de un solo uso.</p>
         </div>
       </div>
       {!csrf ? (

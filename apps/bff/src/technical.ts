@@ -2768,7 +2768,7 @@ async function openClawOwnerContext(
   )
     throw new UpstreamResponseError(403, { detail: 'OPENCLAW_ACCESS_LINK_NOT_AUTHORIZED' });
   const { connection, bearer } = connectionTarget(database, config, connectionId);
-  return { connection, bearer };
+  return { connection, bearer, domain: recordValue(service.configuration)?.domain };
 }
 
 export async function requestOpenClawAccessLink(
@@ -2815,7 +2815,7 @@ export async function retrieveOpenClawAccessLink(
 ) {
   if (!z.uuid().safeParse(guestOperationId).success)
     throw new UpstreamResponseError(400, { detail: 'OPENCLAW_ACCESS_LINK_OPERATION_INVALID' });
-  const { connection, bearer } = await openClawOwnerContext(
+  const { connection, bearer, domain } = await openClawOwnerContext(
     database,
     config,
     connectionId,
@@ -2836,17 +2836,8 @@ export async function retrieveOpenClawAccessLink(
     timeoutMs: 15_000,
   });
   const item = openClawAccessLinkEvidence.safeParse(response.body);
-  let url: URL | undefined;
-  let bootstrapToken = '';
-  if (item.success) {
-    try {
-      url = new URL(item.data.url);
-      const fragment = new URLSearchParams(url.hash.slice(1));
-      bootstrapToken = fragment.get('bootstrapToken') ?? '';
-    } catch {
-      url = undefined;
-    }
-  }
+  // La URL es opaca (consulta y fragmento de un solo uso): solo se exige HTTPS y el dominio.
+  const url = item.success ? URL.parse(item.data.url) : null;
   if (
     !item.success ||
     item.data.service_id !== serviceId ||
@@ -2854,9 +2845,7 @@ export async function retrieveOpenClawAccessLink(
     url.protocol !== 'https:' ||
     url.username ||
     url.password ||
-    url.search ||
-    url.pathname !== '/' ||
-    !bootstrapToken ||
+    url.hostname !== domain ||
     !Number.isFinite(Date.parse(item.data.expires_at)) ||
     Date.parse(item.data.expires_at) <= Date.now()
   )
