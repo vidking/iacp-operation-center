@@ -31,13 +31,15 @@ QA común: unitarias y BFF, persistencia, Chromium, auditoría visual, cobertura
 | n8n | Instalar (VPS nuevo y existente), credenciales, entrega, HTTPS, login, persistencia tras reinicio y eliminación | `/applications`, `/credentials`, `/deliver`, `/power/reboot` | Asistente, Resumen y n8n | RC40, RC43 | PASS |
 | Nextcloud | Instalar en VPS existente, reintento, credenciales, entrega, HTTPS, login, archivo y persistencia | `/applications`, `/service-jobs/{id}/retry`, `/credentials`, `/deliver` | Asistente, Resumen y Nextcloud | RC43 | PASS |
 | Hermes | Instalar sin proveedor, credenciales, entrega, login web y persistencia | `/applications`, `/credentials`, `/deliver` | Asistente, Resumen y Hermes | RC43, IACP `e4fa7fc` | PASS |
-| Hermes | Conectar proveedor después, modelo, BYOK/OAuth, API Server Key, inferencia y conversación | servicio `/reauthenticate`, `/environment` | Ajustes de la aplicación | — | BLOCKED: no hay credencial de IA de prueba autorizada |
 | OpenClaw | Instalar sin proveedor, credenciales, entrega, Gateway Token (ver y ocultar), enlace temporal con sesión conectada y persistencia | `/applications`, `/access-link`, `/environment` | Resumen y OpenClaw | RC43, IACP `53242f4` | PASS |
-| OpenClaw | Enlace opaco de `e1698f3`: sin contraseña, un solo uso, reutilización y caducidad | `/access-link` | Resumen | — (QA: dominio y esquema manipulados rechazados) | NOT TESTED |
-| OpenClaw | Rotación del Gateway Token | servicio `/environment` | Credenciales | — | NOT TESTED |
-| OpenClaw | Conectar proveedor después, emparejamiento y conversación | servicio `/reauthenticate` | Ajustes de la aplicación | — | BLOCKED: no hay credencial de IA de prueba autorizada |
 | Aislamiento | Lecturas y escrituras de otro cliente u otro tenant rechazadas por el BFF | Guardas del BFF | `tenant-isolation.test.ts` | RC43 (QA) | PASS |
 | Dominios | Registro, zonas DNS y dominios externos | — | Retirado de la GUI por decisión de alcance | — | OUT OF SCOPE |
+| OpenClaw | Gateway Token: mostrar, copiar (igual al mostrado) y retirar de pantalla | `/environment/reveal` | Resumen | build `eb38878`, IACP `3393902` | PASS |
+| OpenClaw | Enlace de un solo uso: sin contraseña, sesión Connected, reuso rechazado, caducidad (10 min) rechazada, persiste tras reinicio | `/access-link` | Resumen | build `eb38878`, IACP `3393902` | PASS |
+| Docker | Crear proyecto Compose, terminal del contenedor y editar variables (efectivas en el contenedor) | instancia `/docker`, `/console-sessions` | Administrador de Docker | build `eb38878`, IACP `3393902` | PASS |
+| Agentes | Conectar proveedor después de la entrega (API key y OAuth) | servicio `/reauthenticate` | Configuración de la aplicación | IACP `3393902` | FAIL: 409 `SERVICE_CONNECTION_NOT_EDITABLE`; desde `ca595e7` ya no se ofrece (la entrega retira el acceso al invitado) |
+| Agentes | Conectar proveedor antes de la entrega, inferencia y conversación real (Hermes y OpenClaw) | servicio `/reauthenticate` | Configuración de la aplicación | — | NOT TESTED (credencial OpenAI autorizada) |
+| OpenClaw | Rotación del Gateway Token | — | La GUI no ofrece rotación | — | NOT TESTED |
 | Sin contrato | Rescate, PTR, resolutores DNS, scripts, escáner de malware, anti-DDoS, licencias, registros privados | — | Aviso «todavía no está disponible» | — | NOT APPLICABLE |
 
 No hay defectos FAIL conocidos abiertos. Ningún producto está certificado comercialmente mientras sus filas sigan en NOT TESTED o BLOCKED.

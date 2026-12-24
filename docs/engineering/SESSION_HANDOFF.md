@@ -1,5 +1,14 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC43 en curso: punto para retomar (2026-12-24, ~13:00 local)
+
+- Sin publicar. Candidata `caae9f6`: validación oficial y persistencia PASS en iacp-qa. La Stack `iac-oc` sigue en RC42 (rollback RC41).
+- IACP DEV `ca595e7` certificándose; ventana LIVE prevista ~14:05. No crear VPS hasta el aviso de la sesión IACP. Sin recursos propios en DEV.
+- Laboratorio en `ssh controlplane-qa`: contenedor `iacoc-lab` (127.0.0.1:5184), volúmenes `iacoc-lab-data`/`-keyring`, repo en `/var/tmp/iacoc/repo`, `step-ai.sh` (clave de IA por stdin), `svc.sh`. Borrar el laboratorio al terminar.
+- Campaña: `scripts/live/run.sh` `provision`, `wait`, `app hermes submit`, `provider <serviceId> openai gpt-5.4-mini` (antes de entregar), `delivery <id> deliver`, `openclaw`, `openclawExpiry`, `reboot`, `remove`.
+- Pendiente: conversación real de Hermes y OpenClaw; start/stop/restart de contenedores; YAML; revocación de terminal y VNC; OAuth (Floorp del usuario, códigos del agente, solo antes de entregar); revisión visual en Floorp; matrices; publicar RC43 (push con `DOCKER_CONTEXT=iacp-qa`, credenciales del registro solo en la laptop), Stack `iac-oc` y posdespliegue en el control plane.
+- Evidencias: `.artifacts/rc43-evidence/` (capturas, ignoradas por Git).
+
 ## RC43-QA (2026-12-23)
 
 - LIVE desde la GUI en DEV (`cb37e07` a `53242f4`), kvm-4 propias ya eliminadas: KVM independiente (claves SSH, consola, recuperación, Docker, proyectos, dominios, TLS), n8n, Nextcloud, Hermes y OpenClaw: PASS. Detalle en `docs/certification/MATRIZ_CONSOLIDADA.md`.
