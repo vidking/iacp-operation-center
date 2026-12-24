@@ -596,6 +596,13 @@ steps.retry = async ({ page, main, open, shot }) => {
   console.log('reintento', (await done).status());
 };
 
+/** Captura una sección del VPS. `view <sección>`. */
+steps.view = async ({ page, open, shot }) => {
+  await open(args[0] ?? 'Overview');
+  await page.waitForTimeout(10_000);
+  await shot('view');
+};
+
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
 const s = await session();
 try {
