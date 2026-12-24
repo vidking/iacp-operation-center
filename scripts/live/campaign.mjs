@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 /* Uso: run.sh <paso> [argumentos]. Un recurso efímero propio a la vez; su id queda en state.json. */
-/* global console, process, document, fetch */
+/* global console, process, document, fetch, URL */
 import { base, save, secret, session, state } from './lib.mjs';
 
 const [step, ...args] = process.argv.slice(2);
@@ -584,7 +584,7 @@ steps.delivery = async ({ page, connectionId, shot, text }) => {
 };
 
 /** Reinicia el VPS desde la GUI y espera a que la operación termine. */
-steps.reboot = async ({ page, main, open, text }) => {
+steps.reboot = async ({ page, open, text }) => {
   await open('Overview');
   await page.getByRole('button', { name: 'Más acciones de energía' }).click({ timeout: 60_000 });
   const done = page.waitForResponse(

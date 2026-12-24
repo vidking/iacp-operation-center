@@ -1,5 +1,5 @@
 /* Acceso real a n8n. Uso: node n8n.mjs <https-url> <create|verify>; contraseña en state/app-pass. */
-/* global console, process, document, localStorage, fetch */
+/* global console, process, location, localStorage, fetch */
 import { chromium } from '@playwright/test';
 import { secret, stateDir } from './lib.mjs';
 
