@@ -1,7 +1,6 @@
 import { resourceSections, type ResourceSection } from './app/resource-management/sections';
 import {
   createRootRoute,
-  Link,
   createRoute,
   createRouter,
   lazyRouteComponent,
@@ -10,21 +9,9 @@ import { Outlet } from '@tanstack/react-router';
 import { PortalHome } from './app/portal-home';
 import { AppShell } from './app/components';
 import { AppsPage, VpsListPage } from './app/inventory-views';
+import { PageNotFound } from './app/page-not-found';
 const loadPages = () => import('./app/pages');
 const loadProvisioning = () => import('./app/provisioning/route-page');
-
-/** Dirección inexistente: aviso en español con vuelta al inicio. */
-function PageNotFound() {
-  return (
-    <div className="hp-not-found">
-      <h1>Página no encontrada</h1>
-      <p>La dirección no existe o cambió.</p>
-      <Link className="button button-primary" to="/app/overview">
-        Ir a Inicio
-      </Link>
-    </div>
-  );
-}
 
 const rootRoute = createRootRoute({
   component: () => <Outlet />,
