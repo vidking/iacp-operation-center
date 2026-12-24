@@ -542,6 +542,19 @@ steps.delivery = async ({ page, connectionId, shot, text }) => {
     await card.getByRole('button', { name: args[2] }).first().click();
     await page.waitForTimeout(20_000);
   }
+  if (args[1] === 'user') {
+    const reply = page.waitForResponse((r) => /\/credentials$/.test(new URL(r.url()).pathname));
+    await card.getByRole('button', { name: /Consultar|Recuperar/ }).click();
+    const body = await (await reply).json();
+    const walk = (value, key = '') => {
+      if (value && typeof value === 'object')
+        for (const [k, v] of Object.entries(value)) walk(v, k);
+      else if (/user|login|email|url/i.test(key) && !/pass|secret|token|key/i.test(key))
+        console.log('campo', key, String(value));
+    };
+    walk(body);
+    return;
+  }
   if (args[1] === 'deliver') {
     await card.getByRole('button', { name: 'Consultar credenciales' }).click();
     await card.getByLabel('Guardé estas credenciales').check({ timeout: 60_000 });
