@@ -2389,19 +2389,22 @@ function ResourceWorkspace({
                       serviceId={serviceId}
                     />
                   )}
-                  {serviceItem && (
-                    <ServiceOwnerOperations
-                      key={`owner-actions:${connectionId}:${serviceId}`}
-                      connectionId={connectionId}
-                      serviceId={serviceId}
-                      applicationId={String(serviceItem.application_id ?? '')}
-                      serviceStatus={String(
-                        serviceItem.status ?? serviceItem.normalized_status ?? '',
-                      )}
-                      service={serviceItem}
-                      administrator={admin}
-                    />
-                  )}
+                  {serviceItem &&
+                    ['hermes', 'hermes-agent', 'openclaw'].includes(
+                      String(serviceItem.application_id ?? ''),
+                    ) && (
+                      <ServiceOwnerOperations
+                        key={`owner-actions:${connectionId}:${serviceId}`}
+                        connectionId={connectionId}
+                        serviceId={serviceId}
+                        applicationId={String(serviceItem.application_id ?? '')}
+                        serviceStatus={String(
+                          serviceItem.status ?? serviceItem.normalized_status ?? '',
+                        )}
+                        service={serviceItem}
+                        administrator={admin}
+                      />
+                    )}
                   {deliveryAction}
                   {serviceItem && serviceId && (
                     <ApplicationRemovalPanel
@@ -2804,6 +2807,14 @@ function ResourceWorkspace({
   );
 }
 
+const applicationActionLabels: Record<string, string> = {
+  status: 'Consultar estado',
+  start: 'Iniciar',
+  stop: 'Detener',
+  restart: 'Reiniciar',
+  recreate: 'Recrear',
+};
+
 function ApplicationActions({
   section,
   actions,
@@ -2828,12 +2839,12 @@ function ApplicationActions({
               onClick={() => {
                 if (
                   action === 'status' ||
-                  window.confirm('¿Solicitar ' + action + ' para esta aplicación?')
+                  window.confirm(`¿${applicationActionLabels[action]} la aplicación?`)
                 )
                   void run('application', { action });
               }}
             >
-              {action === 'status' ? 'Consultar estado' : action}
+              {applicationActionLabels[action]}
             </button>
           ))}
     </div>
