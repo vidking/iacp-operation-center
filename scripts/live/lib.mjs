@@ -21,10 +21,7 @@ export const input = readFileSync('/dev/stdin', 'utf8')
   .split('\n')
   .map((line) => line.trim());
 
-export async function session(
-  user = 'rc30-lab',
-  password = input[0],
-) {
+export async function session(user = 'rc30-lab', password = input[0]) {
   const browser = await chromium.launch({
     executablePath: '/usr/bin/chromium',
     args: ['--no-sandbox'],

@@ -464,7 +464,9 @@ export function AgentManagementPanel({
         <DetailFact label="Proveedor" value={remoteText(auth, ['provider'], 'Sin conectar')} />
         <DetailFact label="Modelo" value={remoteText(auth, ['model_id'], 'Sin elegir')} />
       </div>
-      {service.status === 'delivered' && !apiKeyRecoveryAvailable && !subscriptionRecoveryAvailable ? (
+      {service.status === 'delivered' &&
+      !apiKeyRecoveryAvailable &&
+      !subscriptionRecoveryAvailable ? (
         <p className="muted-copy">
           Tu proveedor de IA se administra desde el panel o la terminal de tu agente.
         </p>
