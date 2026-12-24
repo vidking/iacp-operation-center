@@ -619,45 +619,55 @@ steps.view = async ({ page, open, shot }) => {
 };
 
 /** OpenClaw: Gateway Token (consultar, mostrar, ocultar) y enlace temporal. Sin imprimir valores. */
-steps.openclaw = async ({ page, main, open, shot }) => {
-  await open('Overview');
-  await main.getByRole('button', { name: 'Consultar Gateway Token' }).click({ timeout: 60_000 });
-  const field = main.getByLabel('Gateway Token de OpenClaw');
-  await field.waitFor({ timeout: 60_000 });
-  console.log(
-    'token oculto',
-    await field.getAttribute('type'),
-    'longitud',
-    (await field.inputValue()).length,
-  );
-  await main.getByRole('button', { name: 'Mostrar Gateway Token' }).click();
-  console.log('token visible', await field.getAttribute('type'));
-  await main.getByRole('button', { name: 'Ocultar Gateway Token' }).click();
-  console.log('token oculto de nuevo', await field.getAttribute('type'));
-  page.on('response', async (r) => {
-    if (r.url().includes('/access-link') && !r.ok())
-      console.log('pantalla', r.status(), await r.text());
-  });
+// Abre el enlace en un navegador sin sesión previa. La URL es opaca y nunca se imprime.
+const visit = async (browser, url, name) => {
+  const context = await browser.newContext();
+  const view = await context.newPage();
+  const response = await view.goto(url).catch(() => null);
+  await view.waitForTimeout(20_000);
+  const body = (await view.locator('body').innerText()).replace(/\n+/g, ' · ');
+  console.log(name, 'http', response?.status(), new URL(view.url()).host, await view.title());
+  console.log(name, 'pantalla', body.slice(0, 200).replace(/[A-Za-z0-9_-]{24,}/g, '[oculto]'));
+  await view.screenshot({ path: `/workspace/state/${name}.png` });
+  await context.close();
+};
+
+const accessLink = async (main) => {
   await main.getByRole('button', { name: 'Generar enlace de acceso' }).click();
   await main
     .getByRole('button', { name: 'Recoger enlace de un solo uso' })
     .click({ timeout: 120_000 });
-  const link = main.locator('.openclaw-access-link a').first();
-  await link.waitFor({ timeout: 60_000 });
-  // El dominio pide antes la contraseña web de la aplicación.
-  await page.context().setHTTPCredentials({
-    username: 'administrador',
-    password: readFileSync('/workspace/state/app-pass', 'utf8').trim(),
-  });
-  const popup = page.context().waitForEvent('page');
-  await link.click();
-  const view = await popup;
-  await view.waitForTimeout(20_000);
-  const body = (await view.locator('body').innerText()).replace(/\n+/g, ' · ');
-  console.log('enlace', new URL(view.url()).host, new URL(view.url()).pathname, await view.title());
-  console.log('pantalla', body.slice(0, 250).replace(/[A-Za-z0-9_-]{24,}/g, '[oculto]'));
-  await view.screenshot({ path: '/workspace/state/openclaw-app.png' });
+  const link = main.getByRole('link', { name: 'Abrir OpenClaw' }).last();
+  const url = await link.getAttribute('href', { timeout: 60_000 });
+  console.log('enlace recogido', (await main.getByText(/^Vence:/).innerText()).trim());
+  return url;
+};
+
+steps.openclaw = async ({ browser, page, main, open, shot }) => {
+  await open('Overview');
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await main.getByRole('button', { name: 'Mostrar Gateway Token' }).click({ timeout: 60_000 });
+  const field = main.getByLabel('Gateway Token de OpenClaw');
+  const token = await field.inputValue({ timeout: 60_000 });
+  await main.getByRole('button', { name: 'Copiar Gateway Token' }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  console.log('token longitud', token.length, 'copiado igual', copied === token);
+  await main.getByRole('button', { name: 'Ocultar Gateway Token' }).click();
+  console.log('token retirado de la pantalla', (await field.count()) === 0);
   await shot('openclaw');
+  const url = await accessLink(main);
+  await visit(browser, url, 'openclaw-enlace');
+  await visit(browser, url, 'openclaw-reutilizado');
+};
+
+// Enlace sin usar que se abre una vez vencido.
+steps.openclawExpiry = async ({ browser, page, main, open }) => {
+  await open('Overview');
+  const url = await accessLink(main);
+  const expires = await main.getByText(/^Vence:/).innerText();
+  console.log('esperando a que venza', expires);
+  await page.waitForTimeout(Number(process.env.IACOC_LINK_TTL_MS ?? 330_000));
+  await visit(browser, url, 'openclaw-vencido');
 };
 
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
