@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   SquareTerminal,
   Wrench,
+  ExternalLink,
 } from 'lucide-react';
 import { applicationProvisioningImages, isProvisionableApplicationId } from '@iacoc/contracts';
 import { ProductLogo } from '../provisioning/catalog-components';
@@ -1296,9 +1297,14 @@ function ResourceWorkspace({
                     <section className="detail-section">
                       <h3>Acceso a OpenClaw</h3>
                       {appUrl && (
-                        <a href={appUrl} target="_blank" rel="noreferrer">
-                          Abrir OpenClaw
-                        </a>
+                        <div className="openclaw-row">
+                          <h4>Acceso directo</h4>
+                          <div className="openclaw-row-value">
+                            <a href={appUrl} target="_blank" rel="noreferrer">
+                              {new URL(appUrl).hostname} <ExternalLink size={14} />
+                            </a>
+                          </div>
+                        </div>
                       )}
                       <OpenClawGatewayToken
                         key={`openclaw-token:${connectionId}:${serviceId}:${admin}:${hasScope('environment-secret-reveal')}`}

@@ -120,6 +120,11 @@ const screens: [string, string][] = [
   ['usuarios', '/app/users'],
   ['ajustes-portal', '/app/settings'],
   ['consola', `/app/console/audit-vps?connection=${connection.id}`],
+  [
+    'openclaw',
+    `/app/resources/service/audit-openclaw?connection=${connection.id}&section=Overview`,
+  ],
+  ['hermes', `/app/resources/service/audit-hermes?connection=${connection.id}&section=Overview`],
   ...resourceSections
     .filter((section) => section !== 'Terminal')
     .map((section): [string, string] => [
@@ -209,6 +214,16 @@ async function measure(page: Page) {
         low.add(`contraste ${ratio.toFixed(1)} en "${text.slice(0, 40)}" (${element.className})`);
     }
     issues.push(...low);
+
+    // En oscuro, ningún panel grande puede quedar con fondo claro.
+    if (document.documentElement.dataset.theme === 'graphite')
+      for (const element of document.querySelectorAll('body *')) {
+        const box = element.getBoundingClientRect();
+        if (box.width * box.height < 12_000 || !visible(element)) continue;
+        const color = rgba(getComputedStyle(element).backgroundColor);
+        if (color.a > 0.5 && luminance(color) > 0.6)
+          issues.push(`fondo claro en oscuro: ${element.tagName} ${element.className}`);
+      }
 
     for (const control of document.querySelectorAll('button, a[href], input, select, textarea')) {
       if (!visible(control) || (control as HTMLInputElement).type === 'hidden') continue;
