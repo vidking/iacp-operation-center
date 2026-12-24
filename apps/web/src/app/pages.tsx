@@ -644,7 +644,11 @@ export function AgentManagementPanel({
             type="submit"
             disabled={busy || !canApplyModel}
           >
-            {busy ? 'Enviando…' : 'Volver a autenticar'}
+            {busy
+              ? 'Enviando…'
+              : auth.status === 'provider_pending'
+                ? 'Conectar proveedor'
+                : 'Volver a autenticar'}
           </button>
         </form>
       ) : (
