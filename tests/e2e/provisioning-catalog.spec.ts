@@ -732,7 +732,7 @@ test('Marketplace shows dynamic products, categories and responsive reference ca
   page,
 }) => {
   await page.goto('/app/marketplace');
-  await expect(page.getByRole('heading', { name: 'Catálogo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Marketplace' })).toBeVisible();
   for (const id of ['kvm', 'nextcloud', 'n8n', 'hermes', 'openclaw', 'future-product'])
     await expect(page.getByTestId(`product-card-${id}`)).toBeVisible();
   const kvmLogo = page.getByTestId('product-card-kvm').locator('.market-product-logo img');

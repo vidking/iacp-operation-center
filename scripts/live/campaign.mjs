@@ -793,6 +793,34 @@ steps.consoleExpiry = async ({ page, connectionId, shot }) => {
   await shot('expiry');
 };
 
+/** Recorre cada entrada de la barra lateral y anota errores visibles. Solo lectura. */
+steps.tour = async ({ page, shot }) => {
+  const failures = [];
+  page.on('pageerror', (e) => failures.push(e.message.slice(0, 120)));
+  page.on('response', (r) => {
+    if (r.url().includes('/api/') && r.status() >= 400)
+      failures.push(`${r.status()} ${new URL(r.url()).pathname}`);
+  });
+  await page.goto(`${base}/app`);
+  await page.waitForTimeout(5000);
+  const links = await page
+    .locator('nav a[href^="/app"]')
+    .evaluateAll((all) => [...new Set(all.map((a) => a.getAttribute('href')))]);
+  console.log('rutas', links.join(' '));
+  for (const [index, href] of links.entries()) {
+    failures.length = 0;
+    await page.goto(`${base}${href}`);
+    await page.waitForTimeout(4000);
+    const heading = await page
+      .locator('main h1, main h2')
+      .first()
+      .innerText()
+      .catch(() => 'sin título');
+    console.log(href, '|', heading.slice(0, 50), '|', failures.join('; ') || 'sin errores');
+    await shot(`tour-${String(index).padStart(2, '0')}`);
+  }
+};
+
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
 const s = await session();
 try {

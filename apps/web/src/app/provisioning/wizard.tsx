@@ -2695,7 +2695,7 @@ export function UnifiedProvisioningWizard({
         installingOnExistingInstance
           ? 'Instalar aplicación en VPS existente'
           : source === 'marketplace'
-            ? 'Catálogo'
+            ? 'Marketplace'
             : 'Crear VPS'
       }
       description={
@@ -2706,6 +2706,7 @@ export function UnifiedProvisioningWizard({
     >
       <details
         className="portal-wizard-source"
+        hidden={connectionReady && connections.filter((item) => item.active).length === 1}
         open={connections.filter((item) => item.active).length > 1}
       >
         <summary>{connection ? 'Conexión · ' + connection.name : 'Seleccionar conexión'}</summary>
