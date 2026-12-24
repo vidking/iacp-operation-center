@@ -349,6 +349,8 @@ export function AgentManagementPanel({
           lookup.data.models.includes(modelId),
         )
       : subscriptionRecoveryAvailable;
+  // Mientras la instalación o la recuperación siguen en curso, manda la fase sobre el estado.
+  const phase = firstRemoteValue(trace, ['phase', 'state']);
   const initializedAgentSettings = useRef('');
 
   useEffect(() => {
@@ -455,7 +457,11 @@ export function AgentManagementPanel({
       <div className="detail-fact-grid">
         <DetailFact
           label="Estado"
-          value={statusLabel(remoteText(service, ['status'], 'unknown'))}
+          value={statusLabel(
+            typeof phase === 'string' && phase !== 'completed'
+              ? phase
+              : remoteText(service, ['status'], 'unknown'),
+          )}
         />
         <DetailFact
           label="Autenticación"
