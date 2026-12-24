@@ -1,5 +1,12 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC43-QA (2026-12-23)
+
+- LIVE desde la GUI en DEV (`cb37e07` a `53242f4`), kvm-4 propias ya eliminadas: KVM independiente (claves SSH, consola, recuperación, Docker, proyectos, dominios, TLS), n8n, Nextcloud, Hermes y OpenClaw: PASS. Detalle en `docs/certification/MATRIZ_CONSOLIDADA.md`.
+- NOT TESTED: conversación real con un agente y conexión posterior del proveedor (no hay credencial de IA), rotación del Gateway Token, caducidad y revocación de la recuperación.
+- Fallos de IACP hallados y corregidos por IACP: certificado con proxy dedicado vacío, claves de plataforma retirables, instalación bloqueada tras protegerlas, y puertos 80/443 retenidos para agentes.
+- Observación para IACP: el enlace de un solo uso de OpenClaw queda detrás del Basic auth del proxy.
+
 ## RC42-QA (2026-12-23)
 
 - Publicada y desplegada: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:0f2f64bcff137e90482b89b9dbb09eb205705b68ba925186738ddbfaa365c83d`. Rollback a RC41: `sha256:dec949ba5b8017673a7953f621161340a96bc83446d273fd152cb0fa17b2f60d`.
