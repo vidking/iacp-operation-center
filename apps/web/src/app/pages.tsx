@@ -405,9 +405,18 @@ export function AgentManagementPanel({
     setError(null);
     setNotice(null);
     try {
+      // Sin modelo, IACP aplica uno que la suscripción puede rechazar: se envía el del catálogo.
+      const subscriptionModel = stringOptions(
+        publishedProviders.find(
+          (item) => item.enabled === true && stringOptions(item.auth_modes).includes('oauth'),
+        )?.recommended_models,
+      )[0];
       const request =
         mode === 'subscription'
-          ? ({ mode: 'subscription' } as AgentReauthentication)
+          ? ({
+              mode: 'subscription',
+              ...(subscriptionModel ? { model_id: subscriptionModel } : {}),
+            } as AgentReauthentication)
           : ({
               mode: 'api_key',
               provider: providerId,
