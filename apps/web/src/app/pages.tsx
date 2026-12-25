@@ -284,7 +284,6 @@ export function AgentManagementPanel({
   const [error, setError] = useState<string | null>(null);
   const trace = provisioning.data?.item ?? {};
   const auth = record(trace.auth);
-  const phase = firstRemoteValue(trace, ['phase', 'state']);
   const publishedProviders = useMemo(
     () =>
       Array.isArray(application?.providers)
@@ -459,16 +458,9 @@ export function AgentManagementPanel({
       <div className="detail-fact-grid">
         <DetailFact
           label="Estado"
-<<<<<<< HEAD
           value={statusLabel(
             typeof phase === 'string' && phase !== 'completed'
               ? phase
-=======
-          // Un paso en curso o en recuperación pesa más que el estado del servicio.
-          value={statusLabel(
-            phase && phase !== 'completed'
-              ? String(phase)
->>>>>>> origin/feat/iacoc-hpanel-visual-rebuild
               : remoteText(service, ['status'], 'unknown'),
           )}
         />

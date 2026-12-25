@@ -1,6 +1,6 @@
 # Matriz consolidada de certificación
 
-Sustituye como referencia vigente a las matrices parciales de este directorio. Actualizada el 2026-12-25. Contrato auditado: IACP DEV `9b57827` (idéntico en rutas y esquemas a `ca595e7`) (122 rutas, 150 operaciones). Última LIVE: build `b3e915a` contra `9b57827`. La candidata final añade a `b3e915a` solo tres cambios de presentación (nombre del proyecto del agente, mensaje de VNC caducada y estado en recuperación del panel del agente, `45687cd`), cubiertos por QA y no repetidos en LIVE.
+Sustituye como referencia vigente a las matrices parciales de este directorio. Actualizada el 2026-12-25. Contrato auditado: IACP DEV `9b57827` (idéntico en rutas y esquemas a `ca595e7`) (122 rutas, 150 operaciones). Última LIVE: build `b3e915a` contra `9b57827`. La candidata final añade a `b3e915a` solo dos cambios de presentación (nombre del proyecto del agente y mensaje de VNC caducada), cubiertos por QA y no repetidos en LIVE.
 
 Clasificación: **PASS** comprobado en servidor real desde la GUI · **FAIL** defecto abierto · **NOT TESTED** probado solo con datos de prueba; la comprobación real no se ha ejecutado · **BLOCKED** hay un impedimento concreto, indicado en la fila · **OUT OF SCOPE** excluido por decisión de producto · **NOT APPLICABLE** sin contrato. Rutas IACP relativas a `/v1`; «instancia» es `/instances/{id}`, «servicio» `/service-instances/{id}`.
 
