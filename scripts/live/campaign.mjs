@@ -882,7 +882,9 @@ steps.tour = async ({ page, shot }) => {
 steps.subscribe = async ({ page, open }) => {
   await open('Application Settings', 'service', args[0]);
   const panel = page.getByRole('region', { name: 'Agente de IA' });
-  await panel.getByLabel('Método de autenticación').selectOption('subscription', { timeout: 60_000 });
+  await panel
+    .getByLabel('Método de autenticación')
+    .selectOption('subscription', { timeout: 60_000 });
   page.on('request', (r) => {
     if (r.url().includes('/reauthenticate')) console.log('envío', r.postData());
   });

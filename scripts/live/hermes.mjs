@@ -19,7 +19,10 @@ await page.waitForTimeout(12_000);
 const path = new URL(page.url()).pathname;
 console.log(JSON.stringify({ path, login: !path.startsWith('/login'), title: await page.title() }));
 // Conversación real: la respuesta no está escrita en la pregunta.
-await page.getByText(/^Return IACP-/).first().click();
+await page
+  .getByText(/^Return IACP-/)
+  .first()
+  .click();
 await page.waitForTimeout(6000);
 if (process.env.PERSIST) {
   const kept = await page.getByText('221', { exact: true }).count();
