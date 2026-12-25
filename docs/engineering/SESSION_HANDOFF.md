@@ -1,13 +1,12 @@
 # Continuidad de ingeniería de IaCoC
 
-## RC43 en curso: punto para retomar (2026-12-24, ~13:00 local)
+## RC43 en curso: punto para retomar (2026-12-24, ~20:15 local)
 
-- Sin publicar. Candidata `caae9f6`: validación oficial y persistencia PASS en iacp-qa. La Stack `iac-oc` sigue en RC42 (rollback RC41).
-- IACP DEV `ca595e7` certificándose; ventana LIVE prevista ~14:05. No crear VPS hasta el aviso de la sesión IACP. Sin recursos propios en DEV.
-- Laboratorio en `ssh controlplane-qa`: contenedor `iacoc-lab` (127.0.0.1:5184), volúmenes `iacoc-lab-data`/`-keyring`, repo en `/var/tmp/iacoc/repo`, `step-ai.sh` (clave de IA por stdin), `svc.sh`. Borrar el laboratorio al terminar.
-- Campaña: `scripts/live/run.sh` `provision`, `wait`, `app hermes submit`, `provider <serviceId> openai gpt-5.4-mini` (antes de entregar), `delivery <id> deliver`, `openclaw`, `openclawExpiry`, `reboot`, `remove`.
-- Pendiente: conversación real de Hermes y OpenClaw; start/stop/restart de contenedores; YAML; revocación de terminal y VNC; OAuth (Floorp del usuario, códigos del agente, solo antes de entregar); revisión visual en Floorp; matrices; publicar RC43 (push con `DOCKER_CONTEXT=iacp-qa`, credenciales del registro solo en la laptop), Stack `iac-oc` y posdespliegue en el control plane.
-- Evidencias: `.artifacts/rc43-evidence/` (capturas, ignoradas por Git).
+- Sin publicar. Candidata `bfa5c7f`: validación oficial y persistencia PASS en iacp-qa (84+98+13+14 unitarias, 96+5 Chromium). La Stack `iac-oc` sigue en RC42 (rollback RC41).
+- LIVE en `ca595e7` (ver matriz): OpenClaw completo PASS; Hermes FAIL con `INFERENCE_PROVIDER_HTTP_400`. VPS de prueba VMID 40000 eliminada; DEV libre.
+- Pendiente, requiere otra ventana de IACP: Hermes (inferencia, conversación, persistencia), OAuth desde el portal (nuevo paso «Autorización de la cuenta»), YAML, caducidad de terminal/VNC. Sin DEV: revisión en Floorp.
+- Laboratorio en `ssh controlplane-qa`: contenedor `iacoc-lab` (127.0.0.1:5184), volúmenes `iacoc-lab-data`/`-keyring`, repo en `/var/tmp/iacoc/repo`. Retirarlo al cerrar la certificación.
+- Evidencias: `.artifacts/rc43-evidence/ca595e7/` (ignoradas por Git).
 
 ## RC43-QA (2026-12-23)
 

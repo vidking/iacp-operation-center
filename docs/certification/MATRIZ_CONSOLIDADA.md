@@ -1,6 +1,6 @@
 # Matriz consolidada de certificación
 
-Sustituye como referencia vigente a las matrices parciales de este directorio. Actualizada el 2026-12-23. Contrato auditado: IACP DEV `cb37e07` (122 rutas, 150 operaciones); LIVE contra `cb37e07` a `53242f4`, DEV actual `e1698f3`. Candidata IACoC sin publicar en `feat/iacoc-hpanel-visual-rebuild`; la imagen y su digest se anotan al publicar RC43. Evidencia anterior por versión: RC40–RC42 en `docs/engineering/SESSION_HANDOFF.md`.
+Sustituye como referencia vigente a las matrices parciales de este directorio. Actualizada el 2026-12-24. Contrato auditado: IACP DEV `ca595e7` (122 rutas, 150 operaciones). Última LIVE: build `1b75c83` + `fb0bd2d` (compatibilidad de instalación) contra `ca595e7`. Candidata sin publicar: `bfa5c7f`, validada en QA.
 
 Clasificación: **PASS** comprobado en servidor real desde la GUI · **FAIL** defecto abierto · **NOT TESTED** probado solo con datos de prueba; la comprobación real no se ha ejecutado · **BLOCKED** hay un impedimento concreto, indicado en la fila · **OUT OF SCOPE** excluido por decisión de producto · **NOT APPLICABLE** sin contrato. Rutas IACP relativas a `/v1`; «instancia» es `/instances/{id}`, «servicio» `/service-instances/{id}`.
 
@@ -21,11 +21,12 @@ QA común: unitarias y BFF, persistencia, Chromium, auditoría visual, cobertura
 | VPS | Nombre de host: leer y cambiar | instancia `/hostname` | Ajustes y Resumen | RC43 | PASS |
 | Docker sin aplicación | Aparecer disponible en un VPS sin aplicaciones | instancia `/docker/projects` | Administrador de Docker | RC43 | PASS |
 | Docker sin aplicación | Instalar, crear, variables, registros, terminal, revisiones, restaurar, eliminar | instancia `/docker/*` | Administrador de Docker | RC43 | PASS |
-| Docker sin aplicación | Editar el YAML, detener, iniciar y reiniciar contenedores | instancia `/docker/*` | Administrador de Docker | — | NOT TESTED |
+| Docker con aplicación | Detener, iniciar, reiniciar y recrear contenedores (estado observado; HTTP sin comprobar) | instancia `/docker` | Administrador de Docker | build `fb0bd2d`, IACP `ca595e7` | PASS |
+| Docker | Edición del YAML de un proyecto | instancia `/docker` | Editor .yaml | — | NOT TESTED |
 | Docker con aplicación | Validar, crear, actualizar, revisiones, restaurar | servicio `/docker/projects*` | Administrador de Docker | RC38–RC40 | PASS |
 | Dominios Docker | Dominio automático: publicar, DNS, TLS, HTTPS, redirección y retirada | `.../projects/{name}/routes*` | Detalle del proyecto | RC43 | PASS |
-| VPS | Recuperación VNC: caducidad y revocación | instancia `recovery` | noVNC; el BFF revalida sesión y permisos cada 2 s | — (QA: ticket ajeno o vencido rechazado) | NOT TESTED |
-| Terminal | Revocación de una sesión abierta | instancia `console-sessions` | Consola | — | NOT TESTED |
+| VPS | Terminal y recuperación VNC: revocación desde «Cerrar sesión» | instancia `console-sessions` | Consola | build `fb0bd2d`, IACP `ca595e7` | PASS |
+| Terminal y VNC | Caducidad de una sesión abierta (15 min) | instancia `console-sessions` | Consola | — | NOT TESTED |
 | Dominios Docker | Subdominio propio y conflicto con 80/443 | `.../projects/{name}/routes*` | Detalle del proyecto | — | NOT TESTED |
 | Docker con aplicación | Crear y eliminar un proyecto tras quitar la aplicación | instancia `/docker`, `/applications/removal` | Administrador de Docker | RC43 | PASS |
 | n8n | Instalar (VPS nuevo y existente), credenciales, entrega, HTTPS, login, persistencia tras reinicio y eliminación | `/applications`, `/credentials`, `/deliver`, `/power/reboot` | Asistente, Resumen y n8n | RC40, RC43 | PASS |
@@ -35,13 +36,15 @@ QA común: unitarias y BFF, persistencia, Chromium, auditoría visual, cobertura
 | Aislamiento | Lecturas y escrituras de otro cliente u otro tenant rechazadas por el BFF | Guardas del BFF | `tenant-isolation.test.ts` | RC43 (QA) | PASS |
 | Dominios | Registro, zonas DNS y dominios externos | — | Retirado de la GUI por decisión de alcance | — | OUT OF SCOPE |
 | OpenClaw | Gateway Token: mostrar, copiar (igual al mostrado) y retirar de pantalla | `/environment/reveal` | Resumen | build `eb38878`, IACP `3393902` | PASS |
-| OpenClaw | Enlace de un solo uso: sin contraseña, sesión Connected, reuso rechazado, caducidad (10 min) rechazada, persiste tras reinicio | `/access-link` | Resumen | build `eb38878`, IACP `3393902` | PASS |
+| OpenClaw | Enlace de un solo uso: sin contraseña, sesión Connected, reuso rechazado y caducidad (10 min) rechazada | `/access-link` | Resumen | build `fb0bd2d`, IACP `ca595e7` | PASS |
 | Docker | Crear proyecto Compose, terminal del contenedor y editar variables (efectivas en el contenedor) | instancia `/docker`, `/console-sessions` | Administrador de Docker | build `eb38878`, IACP `3393902` | PASS |
 | Agentes | Conectar proveedor después de la entrega (API key y OAuth) | servicio `/reauthenticate` | Configuración de la aplicación | IACP `3393902` | FAIL: 409 `SERVICE_CONNECTION_NOT_EDITABLE`; desde `ca595e7` ya no se ofrece (la entrega retira el acceso al invitado) |
-| Agentes | Conectar proveedor antes de la entrega, inferencia y conversación real (Hermes y OpenClaw) | servicio `/reauthenticate` | Configuración de la aplicación | — | NOT TESTED (credencial OpenAI autorizada) |
-| OpenClaw | Rotación del Gateway Token | — | La GUI no ofrece rotación | — | NOT TESTED |
+| OpenClaw | Proveedor con API key antes de la entrega, entrega y conversación real | servicio `/reauthenticate`, `/deliver`, `/access-link` | Configuración de la aplicación | build `fb0bd2d`, IACP `ca595e7` | PASS |
+| Hermes | Proveedor antes de la entrega, inferencia y conversación real | servicio `/reauthenticate` | Configuración de la aplicación | build `fb0bd2d`, IACP `ca595e7` | FAIL: `SERVICE_AGENT_BOOTSTRAP_FAILED:INFERENCE_PROVIDER_HTTP_400` (openai-codex, gpt-5.4-mini) |
+| Agentes | OAuth antes de la entrega desde el portal: código, autorización y conclusión | `/device-login`, `/subscription/restart` | Proveedor de IA | — (corregido en `bfa5c7f`; en `fb0bd2d` no mostraba el código) | NOT TESTED |
+| OpenClaw | Rotación del Gateway Token | `PATCH .../environment` | Administrar credenciales | build `fb0bd2d`, IACP `ca595e7` | PASS |
 | Sin contrato | Rescate, PTR, resolutores DNS, scripts, escáner de malware, anti-DDoS, licencias, registros privados | — | Aviso «todavía no está disponible» | — | NOT APPLICABLE |
 
-No hay defectos FAIL conocidos abiertos. Ningún producto está certificado comercialmente mientras sus filas sigan en NOT TESTED o BLOCKED.
+Defecto abierto: Hermes (fila FAIL). Brecha observada: con la suscripción en espera o tras el fallo de instalación, el portal no permite pasar a API key ni reintentar. Ningún producto está certificado comercialmente mientras sus filas sigan en FAIL, NOT TESTED o BLOCKED.
 
 La campaña se ejecuta con `scripts/live/run.sh` (ver su README). Las filas NOT TESTED no tienen un impedimento conocido.
