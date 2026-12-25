@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 /* Uso: run.sh <paso> [argumentos]. Un recurso efímero propio a la vez; su id queda en state.json. */
 /* global console, process, document, fetch, URL, navigator, AbortSignal */
@@ -724,7 +725,9 @@ steps.rotate = async ({ page, main, open, shot }) => {
   await main.getByRole('button', { name: /Aplicar/ }).click();
   await page.waitForTimeout(100_000);
   await shot('rotate-after');
-  console.log('token cambiado', (await reveal()) !== before);
+  const after = await reveal();
+  console.log('token cambiado', after !== before);
+  save({ tokenHash: createHash('sha256').update(after).digest('hex') });
 };
 
 // Enlace sin usar que se abre una vez vencido.
@@ -910,6 +913,49 @@ steps.complete = async ({ page, open, shot }) => {
   const done = page.waitForResponse((r) => /subscription\/restart/.test(r.url()));
   await button.click();
   console.log('completar', (await done).status());
+};
+
+/** Tras reiniciar: el Gateway Token sigue siendo el rotado. */
+steps.tokenKept = async ({ main, open }) => {
+  await open('Overview');
+  await main.getByRole('button', { name: 'Mostrar Gateway Token' }).click({ timeout: 90_000 });
+  const value = await main.getByLabel('Gateway Token de OpenClaw').inputValue({ timeout: 60_000 });
+  console.log(
+    'token conservado',
+    createHash('sha256').update(value).digest('hex') === state.tokenHash,
+  );
+};
+
+/** Terminal y VNC abiertos durante un reinicio real: deben desconectarse y poder reconectar. */
+steps.reconnect = async ({ page, open, connectionId }) => {
+  const views = [];
+  for (const mode of ['terminal', 'recovery']) {
+    const view = await page.context().newPage();
+    const query = mode === 'recovery' ? '&mode=recovery' : '';
+    await view.goto(`${base}/app/console/${state.instanceId}?connection=${connectionId}${query}`);
+    const connect = view.getByRole('button', { name: 'Conectar', exact: true });
+    await view.waitForTimeout(5000);
+    if (await connect.count()) await connect.click();
+    await view.getByRole('button', { name: 'Cerrar sesión' }).waitFor({ timeout: 90_000 });
+    console.log(mode, 'conectada', await view.getByRole('status').first().innerText());
+    views.push([mode, view]);
+  }
+  await open('Overview');
+  await page.getByRole('button', { name: 'Más acciones de energía' }).click({ timeout: 60_000 });
+  page.once('dialog', (d) => d.accept());
+  await page
+    .getByRole('menuitem', { name: 'Reiniciar' })
+    .or(page.getByRole('button', { name: 'Reiniciar', exact: true }))
+    .first()
+    .click();
+  await page.waitForTimeout(90_000);
+  for (const [mode, view] of views) {
+    console.log(mode, 'tras reinicio', await view.getByRole('status').first().innerText());
+    await view.getByRole('button', { name: 'Reconectar' }).first().click({ timeout: 30_000 });
+    await view.waitForTimeout(15_000);
+    console.log(mode, 'reconexión', await view.getByRole('status').first().innerText());
+    await view.screenshot({ path: `/workspace/state/reconnect-${mode}.png` });
+  }
 };
 
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
