@@ -16,7 +16,7 @@ export function projectLabel(name: string, containers: Record<string, unknown>[]
     (item) =>
       typeof item.service === 'string' &&
       item.service &&
-      !/^(caddy|traefik|proxy|db|postgres|redis|mariadb)/i.test(item.service),
+      !/^(caddy|traefik|proxy|db|postgres|redis|mariadb|relay|gate)/i.test(item.service),
   );
   const service = typeof found?.service === 'string' ? found.service : 'aplicacion';
   // Un servicio llamado `app` no dice nada: manda el nombre de su imagen.
@@ -24,7 +24,7 @@ export function projectLabel(name: string, containers: Record<string, unknown>[]
     typeof found?.image === 'string'
       ? found.image.split('@')[0]!.split('/').pop()!.split(':')[0]
       : '';
-  const main = /^(app|web|server)$/i.test(service) && image ? image : service;
+  const main = /^(app|web|server|agent)$/i.test(service) && image ? image : service;
   return main + '-' + name.replace(/^iacp-[a-z]+-/i, '').slice(0, 4);
 }
 

@@ -529,6 +529,9 @@ steps.appRemove = async ({ page, main, connectionId, shot, text, until }) => {
     return shot('app-remove');
   }
   await main.getByRole('radio', { name: /Eliminar datos/ }).check();
+  // Lo que se le advierte a quien confirma, para contrastarlo con lo que de verdad se borra.
+  console.log('aviso', (await text()).match(/Se eliminará[\s\S]{0,400}/)?.[0].replace(/\s+/g, ' '));
+  await shot('app-remove-impact');
   for (const field of await main.locator('.application-removal-confirm input').all()) {
     if ((await field.getAttribute('type')) === 'checkbox') await field.check();
     else await field.fill(product);
@@ -685,10 +688,12 @@ steps.clawChat = async ({ browser, main, open }) => {
   await view.goto(url);
   await view.waitForTimeout(12_000);
   const box = view.locator('textarea').first();
-  await box.fill('Calcula 6 por 7 y responde solo con la palabra resultado seguida del número.');
+  const a = 100 + Math.floor(Math.random() * 800);
+  const c = 100 + Math.floor(Math.random() * 800);
+  await box.fill(`Multiplica ${a} por ${c} y responde solo con el número, sin separadores.`);
   await box.press('Enter');
   const answered = await view
-    .getByText(/resultado:?\s*42/i)
+    .getByText(new RegExp(`(^|\\D)${a * c}(\\D|$)`))
     .first()
     .waitFor({ timeout: 90_000 })
     .then(() => true)
@@ -798,14 +803,18 @@ steps.containers = async ({ page, main, open, text, shot, instance }) => {
 steps.yaml = async (s) => {
   const { page, main, shot } = s;
   await manage(s);
-  const editor = main.getByRole('button', { name: 'Editor .yaml' });
-  if (await editor.count()) await editor.first().click();
-  const field = main.locator('textarea, [contenteditable="true"]').first();
-  const before = await field.inputValue({ timeout: 60_000 });
-  console.log('yaml actual', before.match(/image: .*/)?.[0]);
-  await field.fill(before.replace(/image: .*/, `image: nginx:${args[0] ?? '1.28-alpine'}`));
+  await main.getByText('Editor .yaml', { exact: true }).click({ timeout: 60_000 });
+  const field = main.getByRole('textbox', { name: 'Compose YAML' });
+  await field.waitFor({ timeout: 60_000 });
+  const tag = args[0] ?? '1.28-alpine';
+  // La definición guardada se muestra censurada: se pega el archivo completo como borrador.
+  await main.getByRole('button', { name: 'Introducir borrador' }).click({ timeout: 60_000 });
+  await field.fill(compose(tag));
   await implement(s);
-  await page.waitForTimeout(60_000);
+  await page.waitForTimeout(45_000);
+  await manage(s);
+  const shown = (await main.innerText()).match(/nginx:[0-9.a-z-]+/)?.[0];
+  console.log('yaml aplicado', shown, shown === `nginx:${tag}`);
   await shot('yaml');
 };
 
@@ -832,10 +841,14 @@ steps.revoke = async ({ page, connectionId, shot }) => {
 };
 
 /** Deja ambas consolas abiertas hasta que venza su vigencia o inactividad. */
-steps.consoleExpiry = async ({ page, connectionId, shot }) => {
+steps.consoleExpiry = async ({ browser, page, connectionId, shot }) => {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    storageState: await page.context().storageState(),
+  });
   const views = [];
   for (const mode of ['terminal', 'recovery']) {
-    const view = await page.context().newPage();
+    const view = await context.newPage();
     const query = mode === 'recovery' ? '&mode=recovery' : '';
     await view.goto(`${base}/app/console/${state.instanceId}?connection=${connectionId}${query}`);
     const connect = view.getByRole('button', { name: 'Conectar', exact: true });
@@ -927,10 +940,14 @@ steps.tokenKept = async ({ main, open }) => {
 };
 
 /** Terminal y VNC abiertos durante un reinicio real: deben desconectarse y poder reconectar. */
-steps.reconnect = async ({ page, open, connectionId }) => {
+steps.reconnect = async ({ browser, page, open, connectionId }) => {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    storageState: await page.context().storageState(),
+  });
   const views = [];
   for (const mode of ['terminal', 'recovery']) {
-    const view = await page.context().newPage();
+    const view = await context.newPage();
     const query = mode === 'recovery' ? '&mode=recovery' : '';
     await view.goto(`${base}/app/console/${state.instanceId}?connection=${connectionId}${query}`);
     const connect = view.getByRole('button', { name: 'Conectar', exact: true });
@@ -942,7 +959,6 @@ steps.reconnect = async ({ page, open, connectionId }) => {
   }
   await open('Overview');
   await page.getByRole('button', { name: 'Más acciones de energía' }).click({ timeout: 60_000 });
-  page.once('dialog', (d) => d.accept());
   await page
     .getByRole('menuitem', { name: 'Reiniciar' })
     .or(page.getByRole('button', { name: 'Reiniciar', exact: true }))

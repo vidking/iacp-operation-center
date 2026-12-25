@@ -1,6 +1,6 @@
 # Matriz consolidada de certificación
 
-Sustituye como referencia vigente a las matrices parciales de este directorio. Actualizada el 2026-12-24. Contrato auditado: IACP DEV `ca595e7` (122 rutas, 150 operaciones). Última LIVE: build `1b75c83` + `fb0bd2d` (compatibilidad de instalación) contra `ca595e7`. Última LIVE de Hermes: lab `8e7016e`; el cambio de `model_id` de ese commit se revirtió (`d130ad1`), que es la candidata sin publicar.
+Sustituye como referencia vigente a las matrices parciales de este directorio. Actualizada el 2026-12-25. Contrato auditado: IACP DEV `9b57827` (idéntico en rutas y esquemas a `ca595e7`) (122 rutas, 150 operaciones). Última LIVE: build `b3e915a` contra `9b57827`. La candidata final añade a `b3e915a` solo dos cambios de presentación (nombre del proyecto del agente y mensaje de VNC caducada), cubiertos por QA y no repetidos en LIVE.
 
 Clasificación: **PASS** comprobado en servidor real desde la GUI · **FAIL** defecto abierto · **NOT TESTED** probado solo con datos de prueba; la comprobación real no se ha ejecutado · **BLOCKED** hay un impedimento concreto, indicado en la fila · **OUT OF SCOPE** excluido por decisión de producto · **NOT APPLICABLE** sin contrato. Rutas IACP relativas a `/v1`; «instancia» es `/instances/{id}`, «servicio» `/service-instances/{id}`.
 
@@ -21,13 +21,13 @@ QA común: unitarias y BFF, persistencia, Chromium, auditoría visual, cobertura
 | VPS | Nombre de host: leer y cambiar | instancia `/hostname` | Ajustes y Resumen | RC43 | PASS |
 | Docker sin aplicación | Aparecer disponible en un VPS sin aplicaciones | instancia `/docker/projects` | Administrador de Docker | RC43 | PASS |
 | Docker sin aplicación | Instalar, crear, variables, registros, terminal, revisiones, restaurar, eliminar | instancia `/docker/*` | Administrador de Docker | RC43 | PASS |
-| Docker con aplicación | Detener, iniciar, reiniciar y recrear contenedores (estado observado; HTTP sin comprobar) | instancia `/docker` | Administrador de Docker | build `fb0bd2d`, IACP `ca595e7` | PASS |
-| Docker | Edición del YAML de un proyecto | instancia `/docker` | Editor .yaml | — | NOT TESTED |
+| Docker con aplicación | Detener, iniciar, reiniciar y recrear contenedores; puerto publicado responde HTTP 200 desde fuera | instancia `/docker` | Administrador de Docker | build `b3e915a`, IACP `9b57827` | PASS |
+| Docker | Edición del YAML de un proyecto (borrador completo, validar, implementar; imagen nueva verificada en el contenedor) | instancia `/docker` | Editor .yaml | build `b3e915a`, IACP `9b57827` | PASS |
 | Docker con aplicación | Validar, crear, actualizar, revisiones, restaurar | servicio `/docker/projects*` | Administrador de Docker | RC38–RC40 | PASS |
 | Dominios Docker | Dominio automático: publicar, DNS, TLS, HTTPS, redirección y retirada | `.../projects/{name}/routes*` | Detalle del proyecto | RC43 | PASS |
 | VPS | Terminal y recuperación VNC: revocación desde «Cerrar sesión» | instancia `console-sessions` | Consola | build `fb0bd2d`, IACP `ca595e7` | PASS |
-| Terminal y VNC | Caducidad de una sesión abierta (15 min) | instancia `console-sessions` | Consola | — | NOT TESTED |
-| Dominios Docker | Subdominio propio y conflicto con 80/443 | `.../projects/{name}/routes*` | Detalle del proyecto | — | NOT TESTED |
+| Terminal y VNC | Caducidad de una sesión abierta (15 min) y reconexión tras reiniciar el VPS | instancia `console-sessions` | Consola | build `b3e915a`, IACP `9b57827` | PASS |
+| Dominios Docker | Subdominio propio: publicar, HTTPS válido y retirada | `.../projects/{name}/routes*` | Detalle del proyecto | build `b3e915a`, IACP `9b57827` | PASS |
 | Docker con aplicación | Crear y eliminar un proyecto tras quitar la aplicación | instancia `/docker`, `/applications/removal` | Administrador de Docker | RC43 | PASS |
 | n8n | Instalar (VPS nuevo y existente), credenciales, entrega, HTTPS, login, persistencia tras reinicio y eliminación | `/applications`, `/credentials`, `/deliver`, `/power/reboot` | Asistente, Resumen y n8n | RC40, RC43 | PASS |
 | Nextcloud | Instalar en VPS existente, reintento, credenciales, entrega, HTTPS, login, archivo y persistencia | `/applications`, `/service-jobs/{id}/retry`, `/credentials`, `/deliver` | Asistente, Resumen y Nextcloud | RC43 | PASS |
@@ -38,14 +38,17 @@ QA común: unitarias y BFF, persistencia, Chromium, auditoría visual, cobertura
 | OpenClaw | Gateway Token: mostrar, copiar (igual al mostrado) y retirar de pantalla | `/environment/reveal` | Resumen | build `eb38878`, IACP `3393902` | PASS |
 | OpenClaw | Enlace de un solo uso: sin contraseña, sesión Connected, reuso rechazado y caducidad (10 min) rechazada | `/access-link` | Resumen | build `fb0bd2d`, IACP `ca595e7` | PASS |
 | Docker | Crear proyecto Compose, terminal del contenedor y editar variables (efectivas en el contenedor) | instancia `/docker`, `/console-sessions` | Administrador de Docker | build `eb38878`, IACP `3393902` | PASS |
-| Agentes | Conectar proveedor después de la entrega (API key y OAuth) | servicio `/reauthenticate` | Configuración de la aplicación | IACP `3393902` | FAIL: 409 `SERVICE_CONNECTION_NOT_EDITABLE`; desde `ca595e7` ya no se ofrece (la entrega retira el acceso al invitado) |
+| Agentes | Conectar proveedor después de la entrega (API key y OAuth) | servicio `/reauthenticate` | Configuración de la aplicación | IACP `3393902`, `ca595e7` | NOT APPLICABLE: la entrega retira el acceso al invitado y el portal no lo ofrece |
 | OpenClaw | Proveedor con API key antes de la entrega, entrega y conversación real | servicio `/reauthenticate`, `/deliver`, `/access-link` | Configuración de la aplicación | build `fb0bd2d`, IACP `ca595e7` | PASS |
 | Hermes | Proveedor con API key antes de la entrega, entrega, login, conversación real y persistencia tras reinicio | servicio `/reauthenticate`, `/deliver`, `/power/reboot` | Configuración de la aplicación | lab `8e7016e`, IACP `ca595e7` | PASS |
-| Hermes | Suscripción (OAuth) conectada antes de la entrega | servicio `/reauthenticate` | Proveedor de IA | `fb0bd2d`, IACP `ca595e7` | BLOCKED: IACP usa un modelo que la suscripción rechaza (400) y no admite `model_id`; corrige la 2.ª candidata |
-| Agentes | OAuth antes de la entrega desde el portal: código, autorización y conclusión | `/device-login`, `/subscription/restart` | Proveedor de IA | — (corregido en `bfa5c7f`; en `fb0bd2d` no mostraba el código) | NOT TESTED |
-| OpenClaw | Rotación del Gateway Token | `PATCH .../environment` | Administrar credenciales | build `fb0bd2d`, IACP `ca595e7` | PASS |
+| Hermes | Suscripción (OAuth) antes de la entrega: inferencia real y persistencia tras reinicio | servicio `/reauthenticate` | Proveedor de IA | build `b3e915a`, IACP `9b57827` | PASS |
+| Agentes | OAuth antes de la entrega desde el portal: código, autorización y conclusión | `/device-login`, `/subscription/restart` | Proveedor de IA | build `b3e915a`, IACP `9b57827` | PASS |
+| OpenClaw | Rotación del Gateway Token y persistencia tras reinicio | `PATCH .../environment` | Administrar credenciales | build `b3e915a`, IACP `9b57827` | PASS |
+| OpenClaw | Suscripción (OAuth) desde el portal, entrega, inferencia real y persistencia tras reinicio | `/subscription/restart`, `/deliver`, `/power/reboot` | Proveedor de IA | build `b3e915a`, IACP `9b57827` | PASS |
+| Agentes | Retirar la aplicación: avisa y nombra los proyectos Docker del servicio que se borran | `/application/removal` | Configuración de la aplicación | build `b3e915a`, IACP `9b57827` | PASS |
+| Dominios Docker | Conflicto de subdominio con 80/443 ocupados por una aplicación | `.../projects/{name}/routes*` | Detalle del proyecto | — | NOT TESTED |
 | Sin contrato | Rescate, PTR, resolutores DNS, scripts, escáner de malware, anti-DDoS, licencias, registros privados | — | Aviso «todavía no está disponible» | — | NOT APPLICABLE |
 
-Bloqueo: OAuth/suscripción depende de la 2.ª candidata de IACP. Brecha observada: con la suscripción en espera o tras un fallo de instalación, el portal no permite pasar a API key ni reintentar. Ningún producto está certificado comercialmente mientras sus filas sigan en FAIL, NOT TESTED o BLOCKED.
+Brechas no bloqueantes: con la suscripción en espera o tras un fallo de instalación el portal no permite pasar a API key; los proyectos creados en Docker Manager con una aplicación instalada se eliminan al retirarla (lo avisa antes; comportamiento del orquestador).
 
 La campaña se ejecuta con `scripts/live/run.sh` (ver su README). Las filas NOT TESTED no tienen un impedimento conocido.

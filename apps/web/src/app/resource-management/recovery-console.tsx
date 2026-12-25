@@ -83,6 +83,13 @@ export function RecoveryConsole({
       stream.binaryType = 'arraybuffer';
       socket = stream;
       const remaining = Date.parse(created.item.expires_at) - Date.now();
+      // El servidor corta el canal al vencer, a veces antes de que dispare este temporizador.
+      const ended = () =>
+        finish(
+          Date.now() >= Date.parse(created.item.expires_at) - 5000
+            ? 'Sesión expirada'
+            : 'Sesión desconectada',
+        );
       if (remaining > 0)
         expiry = setTimeout(() => {
           finish('Sesión expirada');
@@ -114,12 +121,12 @@ export function RecoveryConsole({
           rfb.focus();
         });
         rfb.addEventListener('securityfailure', () => finish('La consola rechazó el acceso.'));
-        rfb.addEventListener('disconnect', () => finish('Sesión desconectada'));
+        rfb.addEventListener('disconnect', ended);
         graphic.current = rfb;
       };
       stream.addEventListener('message', onControl);
       stream.addEventListener('error', () => finish('No se pudo establecer el canal seguro.'));
-      stream.addEventListener('close', () => finish('Sesión desconectada'));
+      stream.addEventListener('close', ended);
     }
 
     const timer = setTimeout(() => void open(), 0);

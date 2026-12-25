@@ -34,16 +34,23 @@ if (process.env.PERSIST) {
 const editors = page.locator('textarea:visible, [contenteditable="true"]:visible');
 console.log(JSON.stringify({ editors: await editors.count() }));
 await editors.last().focus();
-await page.keyboard.type('Multiplica 13 por 17 y responde solo con el número.');
+// Factores nuevos en cada ejecución: el resultado no puede venir del historial.
+const a = 100 + Math.floor(Math.random() * 800);
+const b = 100 + Math.floor(Math.random() * 800);
+const expected = new RegExp(`(^|\\D)${a * b}(\\D|$)`);
+const before = await page.getByText(expected).count();
+await page.keyboard.type(
+  `Multiplica ${a} por ${b} y responde solo con el número, sin separadores.`,
+);
 // El botón de envío está al final del compositor; Enter solo no envía.
 await page.waitForTimeout(1500);
 await page.mouse.click(1390, 819);
 const answered = await page
-  .getByText(/(^|\D)221(\D|$)/)
+  .getByText(expected)
   .first()
   .waitFor({ timeout: 90_000 })
   .then(() => true)
   .catch(() => false);
-console.log(JSON.stringify({ answered }));
+console.log(JSON.stringify({ answered, before, product: `${a}x${b}` }));
 await page.screenshot({ path: `${stateDir}/hermes.png` });
 await browser.close();

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parseLogEvents } from './log-events';
+import { parseLogEvents, projectLabel } from './log-events';
 
 it('conserva orden y trazas sin inventar metadatos, y redacta objetos anidados', () => {
   const events = parseLogEvents(
@@ -24,4 +24,16 @@ it('conserva orden y trazas sin inventar metadatos, y redacta objetos anidados',
   expect(events[2]?.message).toBe('{"broken": JSON}');
   expect(JSON.stringify(events)).not.toMatch(/qa-private|fixture-bearer/);
   expect(parseLogEvents('')).toEqual([]);
+});
+
+it('nombra el proyecto de un agente por el agente y no por sus servicios auxiliares', () => {
+  const id = '524e33fa-1659-4723-91a2-36588ed58300';
+  expect(
+    projectLabel(`iacp-agent-${id}`, [
+      { service: 'relay' },
+      { service: 'caddy' },
+      { service: 'gate' },
+      { service: 'agent', image: 'ghcr.io/openclaw/openclaw:1.0@sha256:abc' },
+    ]),
+  ).toBe('openclaw-524e');
 });

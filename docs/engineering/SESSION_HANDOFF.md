@@ -1,5 +1,13 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC43: campaña LIVE cerrada contra IACP `9b57827` (2026-12-25, ~06:00 local)
+
+- OAuth por suscripción desde la GUI (Hermes y OpenClaw), inferencia real y persistencia tras reinicio: PASS.
+- Terminal y VNC (caducidad, desconexión, reconexión, revocación), YAML, contenedores, subdominio propio, rotación de token, hostname y clave SSH: PASS. Detalle en `docs/certification/MATRIZ_CONSOLIDADA.md`.
+- VM de campaña (VMID 40000) eliminada; DEV liberado.
+- Pendiente: validación oficial del commit final en IACP-QA, imagen OCI, publicación y Stack `iac-oc`.
+- Rollback vigente: RC42 `sha256:0f2f64bcff137e90482b89b9dbb09eb205705b68ba925186738ddbfaa365c83d`.
+
 ## RC43 en curso: punto para retomar (2026-12-24, ~21:00 local)
 
 - Sin publicar. La Stack `iac-oc` sigue en RC42 (rollback RC41).
