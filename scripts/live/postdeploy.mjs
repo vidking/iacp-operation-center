@@ -1,4 +1,5 @@
 /* Comprobación posterior al despliegue, de solo lectura. Usuario y contraseña por stdin (dos líneas). */
+/* global process, console, URL */
 import { chromium } from '@playwright/test';
 
 const base = process.argv[2] ?? 'https://iacoc.cyberfuel.com';
@@ -30,13 +31,26 @@ await page.locator('form button[type="submit"]').click();
 await page.waitForURL(/\/app/, { timeout: 30_000 });
 console.log('sesión iniciada');
 
-for (const path of ['overview', 'instances', 'applications', 'agents', 'marketplace', 'connectors']) {
+for (const path of [
+  'overview',
+  'instances',
+  'applications',
+  'agents',
+  'marketplace',
+  'connectors',
+]) {
   await page.goto(`${base}/app/${path}`);
   await page.waitForTimeout(6000);
   const main = page.locator('main');
   const title = (await main.getByRole('heading').first().innerText()).trim();
   const alerts = await main.getByRole('alert').allInnerTexts();
-  console.log(path, '|', title, '|', alerts.join(' ').replace(/\s+/g, ' ').slice(0, 160) || 'sin alertas');
+  console.log(
+    path,
+    '|',
+    title,
+    '|',
+    alerts.join(' ').replace(/\s+/g, ' ').slice(0, 160) || 'sin alertas',
+  );
   await page.screenshot({ path: `/workspace/state/post-${path}.png` });
 }
 console.log('fallos', failures.length ? failures.join('; ') : 'ninguno');
