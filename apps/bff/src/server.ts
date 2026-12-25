@@ -3658,7 +3658,13 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     await requireSession(appRequest, reply, database);
     if (reply.sent) return;
     if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
-      return error(reply, 403, 'CSRF_REJECTED', 'La protección CSRF rechazó la solicitud.', request);
+      return error(
+        reply,
+        403,
+        'CSRF_REJECTED',
+        'La protección CSRF rechazó la solicitud.',
+        request,
+      );
     await requireAdministrator(appRequest, reply, database);
     if (reply.sent) return;
     const connectionId = connectionIdFromQuery(request);
