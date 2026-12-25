@@ -125,7 +125,7 @@ const implement = async ({ page, main }) => {
 };
 
 steps.project = async (s) => {
-  const { main, open, text, shot, until } = s;
+  const { page, main, open, text, shot, until } = s;
   await open('Docker Manager');
   await main.locator('summary', { hasText: 'Componer' }).click();
   await main.getByRole('button', { name: 'Crear proyecto Compose' }).click();
@@ -133,6 +133,10 @@ steps.project = async (s) => {
   await editor.getByLabel('Nombre del proyecto').fill('qaweb');
   await editor.getByRole('button', { name: 'Editor .yaml' }).click();
   await editor.locator('textarea, [contenteditable="true"]').first().fill(compose('1.27-alpine'));
+  page.on('response', async (r) => {
+    if (r.url().includes('/createProject') && !r.ok())
+      console.log('createProject', (await r.text()).slice(0, 300));
+  });
   await implement(s);
   const done = await until(text, (t) => /qaweb/.test(t) && /ejecuci|running/i.test(t), 12, 5000);
   await shot('docker-project');
@@ -669,6 +673,58 @@ steps.openclaw = async ({ browser, page, main, open, shot }) => {
   const { url } = await accessLink(main);
   await visit(browser, url, 'openclaw-enlace');
   await visit(browser, url, 'openclaw-reutilizado');
+};
+
+/** Conversación real en Control UI desde un enlace de un solo uso. */
+steps.clawChat = async ({ browser, main, open }) => {
+  await open('Overview');
+  const { url } = await accessLink(main);
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const view = await context.newPage();
+  await view.goto(url);
+  await view.waitForTimeout(12_000);
+  const box = view.locator('textarea').first();
+  await box.fill('Calcula 6 por 7 y responde solo con la palabra resultado seguida del número.');
+  await box.press('Enter');
+  const answered = await view
+    .getByText(/resultado:?\s*42/i)
+    .first()
+    .waitFor({ timeout: 90_000 })
+    .then(() => true)
+    .catch(() => false);
+  console.log('conversación respondida', answered);
+  const body = (await view.locator('body').innerText()).replace(/\n+/g, ' · ');
+  console.log('pantalla', body.slice(-400).replace(/[A-Za-z0-9_-]{24,}/g, '[oculto]'));
+  await view.screenshot({ path: '/workspace/state/openclaw-chat.png' });
+  await context.close();
+};
+
+/** Rota el Gateway Token desde «Administrar credenciales» y compara sin imprimir valores. */
+steps.rotate = async ({ page, main, open, shot }) => {
+  const reveal = async () => {
+    await open('Overview');
+    await main.getByRole('button', { name: 'Mostrar Gateway Token' }).click({ timeout: 60_000 });
+    return main.getByLabel('Gateway Token de OpenClaw').inputValue({ timeout: 60_000 });
+  };
+  const before = await reveal();
+  await main.getByRole('button', { name: 'Administrar credenciales' }).click();
+  await page.waitForTimeout(20_000);
+  await shot('rotate-before');
+  const rotate = main.getByRole('button', { name: /^Rotar .*GATEWAY/i });
+  console.log('controles de rotación', await rotate.count());
+  console.log((await main.innerText()).replace(/\n+/g, ' · ').slice(0, 500));
+  if (!(await rotate.count())) return;
+  await rotate.first().click();
+  page.on('response', async (r) => {
+    if (r.request().method() !== 'GET' && r.url().includes('nvironment'))
+      console.log('entorno', r.status(), r.ok() ? '' : (await r.text()).slice(0, 300));
+  });
+  await main.getByRole('button', { name: 'Validar cambio' }).click();
+  await main.getByRole('button', { name: 'Borrador validado' }).waitFor({ timeout: 60_000 });
+  await main.getByRole('button', { name: /Aplicar/ }).click();
+  await page.waitForTimeout(100_000);
+  await shot('rotate-after');
+  console.log('token cambiado', (await reveal()) !== before);
 };
 
 // Enlace sin usar que se abre una vez vencido.

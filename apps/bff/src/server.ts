@@ -129,6 +129,8 @@ import {
   revokeOwnerDelegation,
   configureAgent,
   getServiceProvisioning,
+  getSubscriptionChallenge,
+  restartSubscription,
   getApiExplorerDocument,
   executeApiExplorerRead,
   getServiceResource,
@@ -3631,6 +3633,58 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
       }
     }),
   );
+
+  app.get('/api/v2/service-instances/:serviceId/subscription', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+    try {
+      const { serviceId } = request.params as { serviceId: string };
+      reply.header('Cache-Control', 'no-store');
+      return { item: await getSubscriptionChallenge(database, config, connectionId, serviceId) };
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
+
+  app.post('/api/v2/service-instances/:serviceId/subscription/restart', async (request, reply) => {
+    const appRequest = request as AppRequest;
+    await requireSession(appRequest, reply, database);
+    if (reply.sent) return;
+    if (!originIsAllowed(request, config) || !requireCsrf(appRequest, database))
+      return error(reply, 403, 'CSRF_REJECTED', 'La protección CSRF rechazó la solicitud.', request);
+    await requireAdministrator(appRequest, reply, database);
+    if (reply.sent) return;
+    const connectionId = connectionIdFromQuery(request);
+    if (!connectionId)
+      return error(reply, 400, 'CONNECTION_REQUIRED', 'Debe indicar connectionId.', request);
+    if (!(await requireConnectionAccess(appRequest, reply, database, connectionId, true))) return;
+    try {
+      const { serviceId } = request.params as { serviceId: string };
+      const result = await restartSubscription(database, config, connectionId, serviceId);
+      await database
+        .prepare(
+          'INSERT INTO audit_events (id, actor_id, action, resource, correlation_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(
+          randomUUID(),
+          appRequest.sessionUser?.id ?? null,
+          'restart-subscription',
+          'service:' + serviceId,
+          correlationId(request),
+          new Date().toISOString(),
+        );
+      return reply.code(202).send(result);
+    } catch (cause) {
+      return remoteError(reply, request, cause);
+    }
+  });
 
   for (const action of ['connections', 'reauthenticate'] as const) {
     app.post('/api/v2/service-instances/:serviceId/' + action, async (request, reply) => {

@@ -439,6 +439,7 @@ const documentedIacpPathPatterns: Record<string, readonly (string | RegExp)[]> =
     /^\/v1\/service-instances\/[^/]+\/(deliver|reauthenticate|connections)$/,
     /^\/v1\/service-instances\/[^/]+\/domains(?:\/[^/]+\/(verify|verify-redirect|verify-alias|verify-primary|challenge|apply|delegations))?$/,
     /^\/v1\/service-jobs\/[^/]+\/(retry|cancel)$/,
+    /^\/v1\/service-jobs\/[^/]+\/subscription\/restart$/,
     /^\/v1\/test-campaigns\/[0-9]{1,14}\/(heartbeat|finish)$/,
   ],
   DELETE: [

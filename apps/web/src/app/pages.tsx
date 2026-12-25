@@ -1,4 +1,5 @@
 import { switchTheme } from './theme';
+import { AgentSubscriptionStep } from './agent-subscription-step';
 import { providerAvailabilityLabel, providerDisplayName } from './provider-presentation';
 import { AgentModelPicker } from './agent-model-picker';
 import { useAgentModelDiscovery } from './agent-model-discovery';
@@ -470,6 +471,13 @@ export function AgentManagementPanel({
         <DetailFact label="Proveedor" value={remoteText(auth, ['provider'], 'Sin conectar')} />
         <DetailFact label="Modelo" value={remoteText(auth, ['model_id'], 'Sin elegir')} />
       </div>
+      {canOperate && connectionId && auth.status === 'waiting_subscription' ? (
+        <AgentSubscriptionStep
+          connectionId={connectionId}
+          serviceId={serviceId}
+          csrf={session.data?.csrfToken ?? ''}
+        />
+      ) : null}
       {service.status === 'delivered' &&
       !apiKeyRecoveryAvailable &&
       !subscriptionRecoveryAvailable ? (

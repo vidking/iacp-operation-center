@@ -1787,6 +1787,26 @@ export class IacocApiClient implements BffContract {
     );
   }
 
+  getAgentSubscription(connectionId: string, serviceId: string) {
+    return this.request<{
+      item: { status: string; verification_uri?: string; user_code?: string; expires_at?: number };
+    }>(
+      this.resourcePath(
+        '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/subscription',
+        connectionId,
+      ),
+    );
+  }
+
+  restartAgentSubscription(connectionId: string, serviceId: string, csrfToken: string) {
+    return this.serviceMutation(
+      '/api/v2/service-instances/' + encodeURIComponent(serviceId) + '/subscription/restart',
+      connectionId,
+      csrfToken,
+      {},
+    );
+  }
+
   configureAgentConnections(
     connectionId: string,
     serviceId: string,

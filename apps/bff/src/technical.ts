@@ -995,6 +995,80 @@ export async function configureAgent(
   );
 }
 
+const subscriptionChallenge = z.object({
+  status: z.string().max(40),
+  verification_uri: z
+    .url()
+    .refine((value) => {
+      const url = new URL(value);
+      return url.protocol === 'https:' && !url.username && !url.password;
+    })
+    .optional(),
+  user_code: z
+    .string()
+    .regex(/^[A-Za-z0-9-]{4,32}$/)
+    .optional(),
+  expires_at: z.number().optional(),
+});
+
+/** Job del agente que espera (o acaba de recibir) la autorización de la suscripción. */
+async function subscriptionJob(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+) {
+  await requireOperableService(database, config, connectionId, serviceId);
+  const trace = (await getServiceProvisioning(database, config, connectionId, serviceId)) as {
+    job_id?: unknown;
+    state?: unknown;
+  };
+  return trace.state === 'waiting_subscription' && typeof trace.job_id === 'string'
+    ? trace.job_id
+    : null;
+}
+
+export async function getSubscriptionChallenge(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+) {
+  const jobId = await subscriptionJob(database, config, connectionId, serviceId);
+  if (!jobId) return { status: 'none' };
+  const { connection, bearer } = connectionTarget(database, config, connectionId);
+  const parsed = subscriptionChallenge.safeParse(
+    await fetchIacp(
+      config,
+      connection.endpoint,
+      '/v1/service-jobs/' + encodeURIComponent(jobId) + '/device-login',
+      bearer,
+    ),
+  );
+  if (!parsed.success)
+    throw new UpstreamPolicyError('La plataforma no devolvió una autorización reconocible.');
+  return parsed.data;
+}
+
+/** IACP no reanuda solo: tras autorizar (o si el código venció) hay que reiniciar el enlace. */
+export async function restartSubscription(
+  database: Database,
+  config: ServerConfig,
+  connectionId: string,
+  serviceId: string,
+) {
+  const jobId = await subscriptionJob(database, config, connectionId, serviceId);
+  if (!jobId) throw new UpstreamResponseError(409, { detail: 'SERVICE_SUBSCRIPTION_NOT_WAITING' });
+  return protectedServiceMutation(
+    database,
+    config,
+    connectionId,
+    '/v1/service-jobs/' + encodeURIComponent(jobId) + '/subscription/restart',
+    undefined,
+    [],
+  );
+}
+
 export async function getServiceProvisioning(
   database: Database,
   config: ServerConfig,
