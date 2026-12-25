@@ -497,7 +497,8 @@ steps.app = async ({ page, main, connectionId, shot }) => {
     .getByRole('button', { name: /Crear servicio|Desplegar|Instalar/ })
     .last()
     .click();
-  console.log('POST', (await done).status());
+  const reply = await done;
+  console.log('POST', reply.status(), reply.ok() ? '' : (await reply.text()).slice(0, 400));
 };
 
 /** Estado de la aplicación instalada en la VM: consulta hasta que deja de estar en curso. */

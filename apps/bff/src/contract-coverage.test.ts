@@ -21,7 +21,7 @@ import {
 
 const contract = JSON.parse(
   readFileSync(
-    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-23_cb37e07.json', import.meta.url),
+    new URL('../../../docs/audits/IACP_DEV_OPENAPI_2026-12-24_ca595e7.json', import.meta.url),
     'utf8',
   ),
 );

@@ -67,4 +67,6 @@ export const applicationInstallOnInstanceFingerprints = [
   '7072385296c0c3520a50d47067cbfb5d906a3a85661e9cca7be7812b5103283b',
   // cb37e07: `auth_mode: later` en el agente.
   '6ed2887db4c7155c33c1d4604a37a27693dcec82675ba84aec25ec4feba942cf',
+  // ca595e7: solo cambia la descripción de `auth_mode: later`.
+  '6aedd2f377fc9fc676d79ff8161fd51e27c980e3addd6ee357534ea54f19bcf1',
 ];
