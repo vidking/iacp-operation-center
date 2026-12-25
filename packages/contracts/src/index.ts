@@ -1064,15 +1064,7 @@ export type ApiExplorerReadRequest = z.infer<typeof apiExplorerReadRequestSchema
 
 export const agentReauthenticationSchema = z
   .discriminatedUnion('mode', [
-    z
-      .object({
-        mode: z.literal('subscription'),
-        model_id: z
-          .string()
-          .regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/)
-          .optional(),
-      })
-      .strict(),
+    z.object({ mode: z.literal('subscription') }).strict(),
     z
       .object({
         mode: z.literal('api_key'),
