@@ -5,7 +5,9 @@
 - OAuth por suscripción desde la GUI (Hermes y OpenClaw), inferencia real y persistencia tras reinicio: PASS.
 - Terminal y VNC (caducidad, desconexión, reconexión, revocación), YAML, contenedores, subdominio propio, rotación de token, hostname y clave SSH: PASS. Detalle en `docs/certification/MATRIZ_CONSOLIDADA.md`.
 - VM de campaña (VMID 40000) eliminada; DEV liberado.
-- Pendiente: validación oficial del commit final en IACP-QA, imagen OCI, publicación y Stack `iac-oc`.
+- Publicado RC43: código `5651f3e`, tag `2.0.0-rc43-qa-5651f3e`, imagen `scm.cyberfuel.com/cyberfuel/iacoc@sha256:e5b731e7fb49fb65df726236c4f061f385ade66c6cf902ffaee279cdf1633cb2` (linux/amd64, sin secretos).
+- QA del commit: `V2_VALIDATION_PASS` (210 pruebas de workspace, 101 escenarios Chromium) y persistencia.
+- Stack `iac-oc`: sana con RC43, volúmenes `iac-oc_configuration` y `iac-oc_configuration-v2` conservados. Posdespliegue de solo lectura (`scripts/live/postdeploy.mjs`): sesión, seis pantallas e inventario; en la primera pasada tras el despliegue el inventario de VPS falló una vez y no se reprodujo en las dos siguientes.
 - Rollback vigente: RC42 `sha256:0f2f64bcff137e90482b89b9dbb09eb205705b68ba925186738ddbfaa365c83d`.
 
 ## RC43 en curso: punto para retomar (2026-12-24, ~21:00 local)
