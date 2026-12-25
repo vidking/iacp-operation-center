@@ -63,14 +63,25 @@ export function ApplicationRemovalPanel({
   const options = record(record(impact?.options).delete_data);
   const deleteDataDefault = options.default !== false;
   const [deleteData, setDeleteData] = useState<boolean | undefined>();
+  const [acceptedProjects, setAcceptedProjects] = useState('');
   const selectedDeleteData = deleteData ?? deleteDataDefault;
   const impactDetails = record(impact?.impact);
   const domainDetails = record(impactDetails.domain);
+  // Proyectos propios del usuario que esta retirada borraría: exigen aceptarlo aparte.
+  const lostProjects = strings(impactDetails.removed_projects) ?? [];
+  const lostKey = lostProjects.join(', ');
+  const projectsAccepted = !lostKey || acceptedProjects === lostKey;
   const operationResult = record(operation?.result);
   const confirmed = confirmation.trim() === applicationName;
   const available = impact?.available === true;
   const canSubmit = Boolean(
-    supported && permissionGranted && isAdministrator && available && confirmed && !busy,
+    supported &&
+    permissionGranted &&
+    isAdministrator &&
+    available &&
+    confirmed &&
+    projectsAccepted &&
+    !busy,
   );
   const operationStatus = text(operation?.status);
   const inProgress = ['queued', 'running'].includes(String(operationStatus));
@@ -79,7 +90,9 @@ export function ApplicationRemovalPanel({
     if (!canSubmit) return;
     if (
       !window.confirm(
-        `Se eliminará la aplicación ${applicationName}. El VPS, su disco, IP, acceso SSH y snapshots se conservan. ¿Continuar?`,
+        `Se eliminará la aplicación ${applicationName}.` +
+          (lostKey ? ` También se borrarán estos proyectos Docker: ${lostKey}.` : '') +
+          ' El VPS, su disco, IP, acceso SSH y snapshots se conservan. ¿Continuar?',
       )
     )
       return;
@@ -126,6 +139,7 @@ export function ApplicationRemovalPanel({
             ['Se eliminará', strings(impactDetails.removed)],
             ['Proyectos afectados', strings(impactDetails.removed_projects)],
             ['Se conservará', strings(impactDetails.preserved)],
+            ['Tus proyectos Docker se conservan', strings(impactDetails.preserved_projects)],
           ].map(([title, items]) =>
             Array.isArray(items) && items.length ? (
               <div key={String(title)}>
@@ -147,6 +161,16 @@ export function ApplicationRemovalPanel({
             </p>
           ) : null}
           {text(impactDetails.after) ? <p>{text(impactDetails.after)}</p> : null}
+          {lostKey && available ? (
+            <label className="application-removal-projects">
+              <input
+                type="checkbox"
+                checked={acceptedProjects === lostKey}
+                onChange={(event) => setAcceptedProjects(event.target.checked ? lostKey : '')}
+              />
+              Entiendo que también se borrarán mis proyectos Docker: {lostKey}
+            </label>
+          ) : null}
         </div>
       ) : null}
 

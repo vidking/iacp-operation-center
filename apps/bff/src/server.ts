@@ -669,6 +669,29 @@ function includeNetworkFromQuery(request: FastifyRequest): boolean {
   return query.include_network === true || query.include_network === 'true';
 }
 
+/** Rechazos de la plataforma que llegan como código y el usuario puede resolver. */
+const remoteExplanations: Record<string, string> = {
+  INSTANCE_HAS_ROUTES:
+    'Este VPS tiene dominios publicados en proyectos Docker. Retíralos antes de instalar la aplicación.',
+  DOCKER_ROUTE_SERVICE_IN_USE:
+    'Un dominio publicado usa ese servicio. Retira el dominio antes de cambiarlo.',
+};
+
+/** Una línea por fallo remoto del servidor, sin parámetros, cuerpos ni credenciales. */
+function logRemoteFailure(request: FastifyRequest, status: number, code: string) {
+  process.stderr.write(
+    JSON.stringify({
+      event: 'upstream_failure',
+      at: new Date().toISOString(),
+      method: request.method,
+      route: request.routeOptions.url,
+      status,
+      code,
+      correlationId: correlationId(request),
+    }) + '\n',
+  );
+}
+
 function remoteError(reply: FastifyReply, request: FastifyRequest, cause: unknown) {
   if (cause instanceof ApplicationProvisioningUnavailable) {
     return error(reply, 422, 'APPLICATION_NOT_PROVISIONABLE', cause.message, request);
@@ -705,8 +728,10 @@ function remoteError(reply: FastifyReply, request: FastifyRequest, cause: unknow
       typeof detail === 'string' && /^[A-Z][A-Z0-9_]{2,95}$/.test(detail)
         ? detail
         : 'IACP_REJECTED';
-    const message =
-      typeof detail === 'string' && detail.length <= 512
+    if (cause.status >= 500 || cause.status === 429) logRemoteFailure(request, cause.status, code);
+    const message = remoteExplanations[code]
+      ? remoteExplanations[code]
+      : typeof detail === 'string' && detail.length <= 512
         ? detail
         : Array.isArray(body?.detail)
           ? 'La plataforma rechazó los campos de la solicitud. Revisa los datos y el catálogo de esta fuente.'
@@ -722,6 +747,8 @@ function remoteError(reply: FastifyReply, request: FastifyRequest, cause: unknow
     );
   }
   const message = cause instanceof Error ? cause.message : 'La operación falló.';
+  // El tipo distingue un corte por tiempo de un fallo de red; el mensaje no se registra.
+  logRemoteFailure(request, 502, cause instanceof Error ? cause.name : 'UNKNOWN');
   return error(reply, 502, 'IACP_UNAVAILABLE', message, request);
 }
 

@@ -49,6 +49,7 @@ import {
   UnavailableState,
 } from './components';
 import { providerConnectionModes, stringOptions } from './provisioning/model';
+import { InstallRetry, retryableJob } from './resource-management/install-retry';
 import { formatRemoteDate, statusLabel } from './format';
 export { ApiExplorerPage } from './api-explorer';
 
@@ -396,6 +397,12 @@ export function AgentManagementPanel({
     initializedAgentSettings.current = serviceId;
   }, [auth, provisioning.data?.item, publishedProviders, serviceId, supportedAuthModes]);
 
+  // Autorización pendiente o fallida que solo admite clave: se muestra el formulario de clave.
+  useEffect(() => {
+    if (mode === 'subscription' && !subscriptionRecoveryAvailable && apiKeyRecoveryAvailable)
+      setMode('api_key');
+  }, [mode, subscriptionRecoveryAvailable, apiKeyRecoveryAvailable]);
+
   if (!isAgent) return null;
 
   async function reauthenticate(event: FormEvent<HTMLFormElement>) {
@@ -471,6 +478,14 @@ export function AgentManagementPanel({
         <DetailFact label="Proveedor" value={remoteText(auth, ['provider'], 'Sin conectar')} />
         <DetailFact label="Modelo" value={remoteText(auth, ['model_id'], 'Sin elegir')} />
       </div>
+      {connectionId && retryableJob(trace) ? (
+        <InstallRetry
+          connectionId={connectionId}
+          jobId={retryableJob(trace)!}
+          csrf={canOperate ? (session.data?.csrfToken ?? undefined) : undefined}
+          onRetried={() => void provisioning.refetch()}
+        />
+      ) : null}
       {canOperate && connectionId && auth.status === 'waiting_subscription' ? (
         <AgentSubscriptionStep
           connectionId={connectionId}

@@ -56,6 +56,9 @@ it('confirma el impacto y solicita conservar el VPS al eliminar solo la aplicaci
   fireEvent.change(screen.getByLabelText(/Escribe agente-hermes para confirmar/u), {
     target: { value: 'agente-hermes' },
   });
+  // Sin aceptar la pérdida de los proyectos no se puede continuar.
+  expect(screen.getByRole('button', { name: 'Eliminar aplicación' })).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/también se borrarán mis proyectos Docker: hermes-agent/u));
   fireEvent.click(screen.getByRole('button', { name: 'Eliminar aplicación' }));
 
   await waitFor(() =>
@@ -66,6 +69,32 @@ it('confirma el impacto y solicita conservar el VPS al eliminar solo la aplicaci
   );
   expect(confirm).toHaveBeenCalledOnce();
   confirm.mockRestore();
+});
+
+it('muestra los proyectos conservados sin pedir una confirmación adicional', () => {
+  const serviceId = '72c300a8-84e4-4e93-b349-c2c63914a8a0';
+  render(
+    <ApplicationRemovalPanel
+      serviceId={serviceId}
+      applicationName="n8n"
+      impact={{
+        service_id: serviceId,
+        available: true,
+        impact: { removed_projects: [], preserved_projects: ['mi-web'] },
+      }}
+      loading={false}
+      failed={false}
+      supported
+      permissionGranted
+      isAdministrator
+      busy={false}
+      run={vi.fn<ManagementRun>(async () => true)}
+    />,
+  );
+
+  expect(screen.getByText('Tus proyectos Docker se conservan')).toBeVisible();
+  expect(screen.getByText('mi-web')).toBeVisible();
+  expect(screen.queryByLabelText(/también se borrarán/u)).toBeNull();
 });
 
 it('mantiene bloqueada la eliminación cuando IACP no publicó alcance o permiso', () => {
