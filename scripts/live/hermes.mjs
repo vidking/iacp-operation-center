@@ -18,5 +18,29 @@ await page.locator('input[type="password"]').first().press('Enter');
 await page.waitForTimeout(12_000);
 const path = new URL(page.url()).pathname;
 console.log(JSON.stringify({ path, login: !path.startsWith('/login'), title: await page.title() }));
+// Conversación real: la respuesta no está escrita en la pregunta.
+await page.getByText(/^Return IACP-/).first().click();
+await page.waitForTimeout(6000);
+if (process.env.PERSIST) {
+  const kept = await page.getByText('221', { exact: true }).count();
+  console.log(JSON.stringify({ persisted: kept > 0 }));
+  await page.screenshot({ path: `${stateDir}/hermes.png` });
+  await browser.close();
+  process.exit(0);
+}
+const editors = page.locator('textarea:visible, [contenteditable="true"]:visible');
+console.log(JSON.stringify({ editors: await editors.count() }));
+await editors.last().focus();
+await page.keyboard.type('Multiplica 13 por 17 y responde solo con el número.');
+// El botón de envío está al final del compositor; Enter solo no envía.
+await page.waitForTimeout(1500);
+await page.mouse.click(1390, 819);
+const answered = await page
+  .getByText(/(^|\D)221(\D|$)/)
+  .first()
+  .waitFor({ timeout: 90_000 })
+  .then(() => true)
+  .catch(() => false);
+console.log(JSON.stringify({ answered }));
 await page.screenshot({ path: `${stateDir}/hermes.png` });
 await browser.close();

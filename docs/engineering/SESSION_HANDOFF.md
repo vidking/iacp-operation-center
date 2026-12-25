@@ -1,12 +1,12 @@
 # Continuidad de ingeniería de IaCoC
 
-## RC43 en curso: punto para retomar (2026-12-24, ~20:15 local)
+## RC43 en curso: punto para retomar (2026-12-24, ~21:00 local)
 
-- Sin publicar. Candidata `bfa5c7f`: validación oficial y persistencia PASS en iacp-qa (84+98+13+14 unitarias, 96+5 Chromium). La Stack `iac-oc` sigue en RC42 (rollback RC41).
-- LIVE en `ca595e7` (ver matriz): OpenClaw completo PASS; Hermes FAIL con `INFERENCE_PROVIDER_HTTP_400`. VPS de prueba VMID 40000 eliminada; DEV libre.
-- Pendiente, requiere otra ventana de IACP: Hermes (inferencia, conversación, persistencia), OAuth desde el portal (nuevo paso «Autorización de la cuenta»), YAML, caducidad de terminal/VNC. Sin DEV: revisión en Floorp.
-- Laboratorio en `ssh controlplane-qa`: contenedor `iacoc-lab` (127.0.0.1:5184), volúmenes `iacoc-lab-data`/`-keyring`, repo en `/var/tmp/iacoc/repo`. Retirarlo al cerrar la certificación.
-- Evidencias: `.artifacts/rc43-evidence/ca595e7/` (ignoradas por Git).
+- Sin publicar. La Stack `iac-oc` sigue en RC42 (rollback RC41).
+- LIVE en `ca595e7` (ver matriz): OpenClaw y Hermes con API key PASS. VPS de prueba eliminadas; DEV libre.
+- OAuth BLOCKED hasta la 2.ª candidata de IACP (la sesión IACP avisa). No enviar `model_id` en `mode: subscription`: responde 422.
+- Pendiente: OAuth desde el portal (paso «Autorización de la cuenta», pasos `subscribe`/`complete`), YAML, caducidad de terminal/VNC, revisión en Floorp, validación del commit final y publicación.
+- Laboratorio en `ssh controlplane-qa`: contenedor `iacoc-lab` (127.0.0.1:5184). Retirarlo al cerrar la certificación.
 
 ## RC43-QA (2026-12-23)
 
