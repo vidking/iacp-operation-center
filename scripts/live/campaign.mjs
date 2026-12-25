@@ -878,6 +878,38 @@ steps.tour = async ({ page, shot }) => {
   }
 };
 
+/** OAuth desde el portal: inicia la suscripción y muestra el código temporal. */
+steps.subscribe = async ({ page, open }) => {
+  await open('Application Settings', 'service', args[0]);
+  const panel = page.getByRole('region', { name: 'Agente de IA' });
+  await panel.getByLabel('Método de autenticación').selectOption('subscription', { timeout: 60_000 });
+  page.on('request', (r) => {
+    if (r.url().includes('/reauthenticate')) console.log('envío', r.postData());
+  });
+  const done = page.waitForResponse((r) => /\/reauthenticate$/.test(new URL(r.url()).pathname));
+  await panel.getByRole('button', { name: /Conectar proveedor|Volver a autenticar/ }).click();
+  console.log('conexión', (await done).status());
+  const box = page.getByRole('region', { name: 'Autorización de la cuenta' });
+  for (let n = 0; n < 12; n++) {
+    await page.waitForTimeout(10_000);
+    if (await box.locator('strong').count()) break;
+    await page.reload();
+  }
+  console.log('CODIGO', await box.locator('strong').innerText());
+  console.log('PAGINA', await box.getByRole('link').getAttribute('href'));
+};
+
+/** OAuth desde el portal: con la cuenta ya autorizada, completa la conexión. */
+steps.complete = async ({ page, open, shot }) => {
+  await open('Application Settings', 'service', args[0]);
+  const button = page.getByRole('button', { name: 'Completar conexión' });
+  await button.waitFor({ timeout: 90_000 });
+  await shot('oauth-authorized');
+  const done = page.waitForResponse((r) => /subscription\/restart/.test(r.url()));
+  await button.click();
+  console.log('completar', (await done).status());
+};
+
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
 const s = await session();
 try {
