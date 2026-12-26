@@ -8,6 +8,9 @@
 - Retirar aplicación avisa de proyectos Docker que se borran; reintento de instalaciones `blocked`; el BFF registra fallos remotos (`upstream_failure`) por el inventario VPS intermitente.
 - Contrato: `docs/certification/CLASIFICACION_CONTRATO.md` (150 operaciones).
 - Pendiente LIVE (ventana DEV con IACP): alta real por producto, «Lo haré después», puertos 80/443, variables y credenciales tras la entrega, aislamiento local de clientes.
+- Publicada y desplegada en `iac-oc`: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:96af25bb1b3dd0612af770f0dc6a0d9f2a5d592873801063368a1c01d61e92bf` (tag `2.0.0-rc44-qa-03e793c`). Vuelta atrás RC43: `sha256:e5b731e7fb49fb65df726236c4f061f385ade66c6cf902ffaee279cdf1633cb2`. QA: validación y persistencia completas.
+- LIVE P0 sobre IACP `9b57827`: n8n, Nextcloud, Hermes y OpenClaw («Lo haré después») y KVM; 5/5, VM borradas. Pasos `p0` y `p0wait` en `scripts/live/campaign.mjs`.
+- IACP tiene candidata `f504c02` (mismo OpenAPI) pendiente de desplegar y de regresión.
 - Para la sesión IACP: la próxima candidata debe publicar `connect_provider` en agentes nacidos con OAuth y `preserved_projects` al retirar; el portal ya admite ambos.
 - Espejo GitHub público: revisión del historial sin credenciales reales; sí contiene configuración interna (direcciones, nombres de host, documentos de operación). Visibilidad sin cambios: decisión del propietario.
 

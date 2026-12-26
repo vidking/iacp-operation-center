@@ -974,6 +974,120 @@ steps.reconnect = async ({ browser, page, open, connectionId }) => {
   }
 };
 
+/** `p0 <sección> <producto> <nombre>`: alta real desde el botón de esa sección. */
+steps.p0 = async ({ page, main, connectionId, shot }) => {
+  const [section, productId, name] = args;
+  if (state.name) throw new Error('Ya hay un recurso de campaña; elimínalo antes.');
+  const entry = {
+    instances: ['instances', 'Crear VPS'],
+    applications: ['applications', 'Instalar aplicación'],
+    agents: ['agents', 'Instalar agente'],
+    marketplace: ['marketplace', ''],
+  }[section];
+  await page.goto(`${base}/app/${entry[0]}`);
+  if (entry[1]) await page.getByRole('link', { name: entry[1] }).click({ timeout: 60_000 });
+  await page.getByTestId(`product-card-${productId}`).click({ timeout: 90_000 });
+  const agent = productId === 'hermes' || productId === 'openclaw';
+  const review = page.getByTestId('wizard-review-stage');
+  const visible = async (id) => (await page.getByTestId(id).count()) > 0;
+  for (let step = 0; step < 8 && !(await review.count()); step++) {
+    await page.waitForTimeout(3000);
+    if (await visible('wizard-plan-stage'))
+      await main.getByRole('button', { name: /kvm-?4|KVM 4/i }).first().click();
+    if (await visible('wizard-image-stage'))
+      await main.getByRole('button', { name: /ubuntu.?24/i }).first().click();
+    if (await visible('wizard-infrastructure-stage')) {
+      await main.getByLabel('Nombre del servidor').fill(name);
+      const ssh = main.getByLabel('Clave pública SSH');
+      if (await ssh.count()) await ssh.fill(secret('key.pub'));
+      const root = main.getByLabel('Contraseña root');
+      if (await root.count()) await root.fill(secret('root-pass'));
+    }
+    const agentName = main.getByLabel('Nombre del agente');
+    if (agent && (await agentName.count())) {
+      // Se entra por API key y se pospone sin escribir ninguna clave.
+      await main.getByRole('button', { name: /Utilizar mi propia API key/ }).click();
+      await main.getByRole('button', { name: 'Lo haré después', exact: true }).last().click();
+      await agentName.fill(name);
+    }
+    if (await review.count()) break;
+    const next = main.getByRole('button', { name: 'Continuar', exact: true });
+    if ((await next.count()) && (await next.isEnabled())) await next.click();
+    else
+      await main
+        .getByRole('button', { name: /Revisar y desplegar/ })
+        .last()
+        .click()
+        .catch(() => {});
+  }
+  await shot(`p0-${productId}-review`);
+  const sent = page.waitForResponse(
+    (r) =>
+      r.request().method() === 'POST' && /\/api\/v2\/(service-)?instances$/.test(r.url()),
+    { timeout: 120_000 },
+  );
+  await page.getByTestId('deploy-button').click();
+  const response = await sent;
+  const body = response.request().postDataJSON();
+  console.log(
+    'alta',
+    new URL(response.url()).pathname,
+    body.application_id ?? 'kvm',
+    body.configuration?.agent_bootstrap?.model?.auth_mode ?? '',
+    response.status(),
+  );
+  if (response.status() !== 202) {
+    await shot(`p0-${productId}-rejected`);
+    throw new Error('Alta rechazada: ' + JSON.stringify(await response.json()).slice(0, 300));
+  }
+  const accepted = await response.json();
+  save({ name, productId, serviceId: accepted.result?.service_id, connectionId });
+};
+
+/** Espera el final de la instalación y comprueba en qué inventario quedó. */
+steps.p0wait = async ({ page, read, connectionId, instance, until, shot }) => {
+  const { name, productId, serviceId } = state;
+  const found = await until(
+    async () =>
+      (await read(`/api/v2/instances?connectionId=${connectionId}`)).body?.items?.find(
+        (i) => [i.name, i.hostname].includes(name) && i.status !== 'deleted',
+      ),
+    Boolean,
+    20,
+  );
+  if (!found) throw new Error('El recurso no aparece en el inventario.');
+  save({ instanceId: found.instance_id, vmid: found.vmid });
+  if (serviceId) {
+    const service = await until(
+      async () =>
+        (await read(`/api/v2/service-instances/${serviceId}?connectionId=${connectionId}`)).body
+          ?.item,
+      (i) =>
+        ['awaiting_customer', 'ready', 'delivered', 'failed', 'blocked'].includes(i?.status),
+      150,
+    );
+    console.log('servicio', service?.application_id, service?.status, service?.application_status);
+    if (service?.application_id !== productId) throw new Error('Producto distinto al elegido.');
+    save({ serviceStatus: service?.status });
+  } else {
+    const item = await until(instance, (i) => i?.status === 'ready', 60);
+    console.log('vps', item?.status, item?.power_state);
+  }
+  const item = await instance();
+  save({ vmid: item?.vmid });
+  console.log('vmid', item?.vmid);
+  const agent = productId === 'hermes' || productId === 'openclaw';
+  const path = productId === 'kvm' ? 'instances' : agent ? 'agents' : 'applications';
+  await page.goto(`${base}/app/${path}`);
+  await page.waitForTimeout(12_000);
+  const row =
+    productId === 'kvm'
+      ? `srv${item?.vmid}`
+      : new RegExp({ nextcloud: 'Nextcloud', n8n: 'n8n', hermes: 'Hermes', openclaw: 'OpenClaw' }[productId]);
+  console.log('inventario', path, await page.getByRole('row', { name: row }).count());
+  await shot(`p0-${productId}-inventory`);
+};
+
 if (!steps[step]) throw new Error('pasos: ' + Object.keys(steps).join(', '));
 const s = await session();
 try {

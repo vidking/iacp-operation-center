@@ -14,6 +14,11 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const failures = [];
 page.on('pageerror', (error) => failures.push(`script: ${error.message.slice(0, 160)}`));
+// Una petición que no llega a responder no aparece como código HTTP.
+page.on('requestfailed', (r) => {
+  const path = new URL(r.url()).pathname;
+  if (path.startsWith('/api/')) console.log('api sin respuesta', path, r.failure()?.errorText);
+});
 page.on('response', (r) => {
   const path = new URL(r.url()).pathname;
   if (r.status() >= 500) failures.push(`${r.status()} ${path}`);
