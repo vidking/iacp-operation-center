@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AppsPage, VpsListPage } from './inventory-views';
 
 const state = vi.hoisted(() => ({
@@ -29,6 +29,8 @@ const loaded = (items: Record<string, unknown>[]) => ({
   isError: false,
   refetch: vi.fn(),
 });
+
+afterEach(cleanup);
 
 beforeEach(() => {
   state.instances = loaded([]);
@@ -72,4 +74,34 @@ it('permite reintentar cuando el inventario falla, sin afirmar que está vacío'
   expect(screen.queryByText('No hay servidores que mostrar.')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
   expect(refetch).toHaveBeenCalled();
+});
+
+it('conserva la lista y avisa cuando solo falla un refresco', () => {
+  state.instances = {
+    isPending: false,
+    isError: true,
+    error: { status: 502 },
+    data: { items: [{ instance_id: 'i-1', name: 'srv-uno', status: 'running' }] },
+    dataUpdatedAt: Date.now(),
+    refetch: vi.fn(),
+  };
+  render(<VpsListPage />);
+
+  expect(screen.getByRole('alert')).toHaveTextContent('No se pudo actualizar la lista.');
+  expect(screen.getByRole('table')).toBeVisible();
+});
+
+it('oculta los datos anteriores cuando el acceso fue rechazado', () => {
+  state.instances = {
+    isPending: false,
+    isError: true,
+    error: { status: 403 },
+    data: { items: [{ instance_id: 'i-1', name: 'srv-uno', status: 'running' }] },
+    dataUpdatedAt: Date.now(),
+    refetch: vi.fn(),
+  };
+  render(<VpsListPage />);
+
+  expect(screen.getByRole('alert')).toHaveTextContent('No se pudo consultar el inventario de VPS.');
+  expect(screen.queryByRole('table')).toBeNull();
 });

@@ -48,10 +48,29 @@ function httpsUrl(value: unknown): string | undefined {
   return typeof value === 'string' && value.startsWith('https://') ? value : undefined;
 }
 
-function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+/** Con el acceso rechazado no se conserva nada de lo consultado antes. */
+function accessDenied(error: unknown): boolean {
+  const status = (error as { status?: unknown } | null | undefined)?.status;
+  return status === 401 || status === 403;
+}
+
+/** Si ya había datos, un refresco fallido los conserva y dice de cuándo son. */
+function LoadError({
+  message,
+  staleSince,
+  onRetry,
+}: {
+  message: string;
+  staleSince?: number;
+  onRetry: () => void;
+}) {
   return (
     <p className="hp-list-empty" role="alert">
-      {message}{' '}
+      {staleSince
+        ? `No se pudo actualizar la lista. Se muestran los datos de las ${new Date(
+            staleSince,
+          ).toLocaleTimeString('es-CR', { hour: '2-digit', minute: '2-digit' })}.`
+        : message}{' '}
       <button type="button" className="hp-list-retry" onClick={onRetry}>
         Reintentar
       </button>
@@ -287,7 +306,9 @@ export function VpsListPage() {
     return String(image?.display_name ?? image?.name ?? id ?? 'Sistema no disponible');
   };
   const needle = search.trim().toLowerCase();
-  const servers = (instances.data?.items ?? []).filter(
+  const servers = (
+    (accessDenied(instances.error) ? undefined : instances.data?.items) ?? []
+  ).filter(
     (item) =>
       statusOf(item) !== 'deleted' &&
       (!needle ||
@@ -320,6 +341,7 @@ export function VpsListPage() {
       {instances.isError && (
         <LoadError
           message="No se pudo consultar el inventario de VPS."
+          staleSince={accessDenied(instances.error) ? undefined : instances.dataUpdatedAt}
           onRetry={() => void instances.refetch()}
         />
       )}
@@ -393,7 +415,7 @@ export function AppsPage({ agentOnly = false }: { agentOnly?: boolean }) {
   const [offset, setOffset] = useState(0);
   useEffect(() => setOffset(0), [connectionId, agentOnly]);
   const services = useServiceInstances(connectionId, true, offset);
-  const apps = (services.data?.items ?? []).filter(
+  const apps = ((accessDenied(services.error) ? undefined : services.data?.items) ?? []).filter(
     (item) => statusOf(item) !== 'deleted' && isAgent(item) === agentOnly,
   );
   return (
@@ -419,6 +441,7 @@ export function AppsPage({ agentOnly = false }: { agentOnly?: boolean }) {
       {services.isError && (
         <LoadError
           message="No se pudo consultar el inventario."
+          staleSince={accessDenied(services.error) ? undefined : services.dataUpdatedAt}
           onRetry={() => void services.refetch()}
         />
       )}

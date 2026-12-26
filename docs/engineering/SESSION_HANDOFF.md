@@ -1,5 +1,9 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC46 en preparación (2026-12-25, sin desplegar)
+
+Línea base desplegada: RC45. RC46 se integra solo con el digest certificado de IACP (digest, revisión, OpenAPI y ventana DEV); hasta entonces no hay pruebas LIVE. Ya en la rama (QA con datos simulados): botón Actualizar y títulos uniformes, sin líneas sueltas, «Lista para configurar», y las listas de VPS/aplicaciones conservan los datos con su hora cuando falla un refresco (con 401/403 se ocultan). Esto mitiga el error intermitente del inventario; la causa de la petición fallida sigue sin identificar.
+
 ## RC45 (2026-12-25)
 
 - Restos heredados retirados a pedido del propietario (vía sesión IACP): pantallas sin operación en el contrato (Credenciales de registro, Licencias, Malware, DDoS, scripts, PTR, restablecer firewall/SSH/logs, sistema de rescate), lista de seguimientos, búsqueda por ID de operación e historial de solicitudes. Los componentes pueden recuperarse del commit anterior cuando IACP publique las operaciones.
