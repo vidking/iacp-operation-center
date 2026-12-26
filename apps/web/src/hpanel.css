@@ -3818,3 +3818,25 @@ html[data-theme='graphite'] .hp-access-bar a {
 .docker-workspace-editor .cm-scroller {
   overflow: auto;
 }
+
+/* «Actualizar» es un botón con texto, no el círculo del icono de encabezado. */
+.portal-main .page-heading .page-refresh-button {
+  width: auto;
+  height: 34px;
+  border-radius: 8px;
+}
+
+/* Un solo tamaño de título en todas las pantallas. */
+.portal-main .page-heading h1 {
+  font-size: 24px;
+  font-weight: 500;
+}
+
+/* Sin líneas sueltas en el primer elemento ni al final de la lista. */
+.hp-home-list .portal-collection li:first-child a {
+  border-top: 0;
+}
+
+.hp-table tbody tr:last-child > td {
+  border-bottom: 0;
+}

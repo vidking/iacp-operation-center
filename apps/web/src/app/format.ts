@@ -94,7 +94,7 @@ export function statusLabel(value: unknown): string {
     inspect_guest_and_report: 'Revisión del invitado pendiente',
     verified: 'Verificado',
     published: 'Publicado',
-    awaiting_customer: 'Pendiente de autorización',
+    awaiting_customer: 'Lista para configurar',
     installing: 'Instalando',
     self_managed: 'Autoadministrada',
     managed: 'Administrada',
