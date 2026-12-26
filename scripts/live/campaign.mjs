@@ -993,9 +993,15 @@ steps.p0 = async ({ page, main, connectionId, shot }) => {
   for (let step = 0; step < 8 && !(await review.count()); step++) {
     await page.waitForTimeout(3000);
     if (await visible('wizard-plan-stage'))
-      await main.getByRole('button', { name: /kvm-?4|KVM 4/i }).first().click();
+      await main
+        .getByRole('button', { name: /kvm-?4|KVM 4/i })
+        .first()
+        .click();
     if (await visible('wizard-image-stage'))
-      await main.getByRole('button', { name: /ubuntu.?24/i }).first().click();
+      await main
+        .getByRole('button', { name: /ubuntu.?24/i })
+        .first()
+        .click();
     if (await visible('wizard-infrastructure-stage')) {
       await main.getByLabel('Nombre del servidor').fill(name);
       const ssh = main.getByLabel('Clave pública SSH');
@@ -1022,8 +1028,7 @@ steps.p0 = async ({ page, main, connectionId, shot }) => {
   }
   await shot(`p0-${productId}-review`);
   const sent = page.waitForResponse(
-    (r) =>
-      r.request().method() === 'POST' && /\/api\/v2\/(service-)?instances$/.test(r.url()),
+    (r) => r.request().method() === 'POST' && /\/api\/v2\/(service-)?instances$/.test(r.url()),
     { timeout: 120_000 },
   );
   await page.getByTestId('deploy-button').click();
@@ -1062,8 +1067,7 @@ steps.p0wait = async ({ page, read, connectionId, instance, until, shot }) => {
       async () =>
         (await read(`/api/v2/service-instances/${serviceId}?connectionId=${connectionId}`)).body
           ?.item,
-      (i) =>
-        ['awaiting_customer', 'ready', 'delivered', 'failed', 'blocked'].includes(i?.status),
+      (i) => ['awaiting_customer', 'ready', 'delivered', 'failed', 'blocked'].includes(i?.status),
       150,
     );
     console.log('servicio', service?.application_id, service?.status, service?.application_status);
@@ -1083,7 +1087,9 @@ steps.p0wait = async ({ page, read, connectionId, instance, until, shot }) => {
   const row =
     productId === 'kvm'
       ? `srv${item?.vmid}`
-      : new RegExp({ nextcloud: 'Nextcloud', n8n: 'n8n', hermes: 'Hermes', openclaw: 'OpenClaw' }[productId]);
+      : new RegExp(
+          { nextcloud: 'Nextcloud', n8n: 'n8n', hermes: 'Hermes', openclaw: 'OpenClaw' }[productId],
+        );
   console.log('inventario', path, await page.getByRole('row', { name: row }).count());
   await shot(`p0-${productId}-inventory`);
 };

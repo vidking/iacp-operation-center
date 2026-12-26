@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
 import { apiClient } from '@iacoc/api-client';
+import { useQuery } from '@tanstack/react-query';
 import {
   ChevronDown,
   ChevronRight,
@@ -853,7 +854,26 @@ function ProjectWorkspace({
   const [dirty, setDirty] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const revision = typeof project?.revision === 'number' ? project.revision : undefined;
-  const loadedCompose = typeof composeFile?.content === 'string' ? composeText : '';
+  // En un proyecto propio el contrato entrega la fuente guardada, editable sin pegarla de nuevo.
+  // La lectura del servidor sigue redactada y solo sirve de referencia.
+  const definition = useQuery({
+    queryKey: ['docker-definition', scope?.resourceId, projectName, revision],
+    queryFn: () =>
+      apiClient.dockerProjectDefinition(
+        scope!.connectionId,
+        scope!.resourceId,
+        scope!.target,
+        { project: projectName },
+        scope!.csrf!,
+      ),
+    enabled: Boolean(scope?.csrf && project && canUpdate && enabled),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const savedCompose = definition.data?.item?.compose;
+  const loadedCompose =
+    savedCompose ?? (typeof composeFile?.content === 'string' ? composeText : '');
+  const redacted = savedCompose === undefined && Boolean(loadedCompose);
   const [draftBase, setDraftBase] = useState<{ revision?: number; reference: string }>();
   const [submission, setSubmission] = useState<{ id: string; revision: number }>();
   const draftOutdated = dirty && draftBase?.revision !== revision;
@@ -1130,7 +1150,7 @@ function ProjectWorkspace({
               source={source}
               parsed={parsed}
               containers={containers}
-              editable={enabled && canUpdate && dirty}
+              editable={enabled && canUpdate && (dirty || savedCompose !== undefined)}
               onChange={changeDraft}
             />
           ) : (
@@ -1141,13 +1161,13 @@ function ProjectWorkspace({
                 <h4>Editor de .yaml</h4>
               </div>
               <Suspense fallback={<p role="status">Cargando editor YAML…</p>}>
-                {!dirty && loadedCompose && (
+                {!dirty && redacted && (
                   <p>
                     Vista redactada. Pega el archivo fuente completo como borrador para editarlo y
                     validarlo.
                   </p>
                 )}
-                {!dirty && loadedCompose && canUpdate && (
+                {!dirty && redacted && canUpdate && (
                   <button
                     type="button"
                     className="button button-small"
@@ -1159,7 +1179,7 @@ function ProjectWorkspace({
                 )}
                 <ComposeYamlEditor
                   value={source}
-                  disabled={!enabled || !canUpdate || Boolean(loadedCompose && !dirty)}
+                  disabled={!enabled || !canUpdate || (redacted && !dirty)}
                   onChange={changeDraft}
                 />
               </Suspense>

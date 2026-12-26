@@ -832,6 +832,12 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
       };
     else if (path.endsWith('/projects'))
       item = { projects: [{ name: 'automation-tools', revision: publishedRevision }] };
+    else if (path.endsWith('/projectDefinition'))
+      // Fuente guardada del proyecto propio: se edita sin pegarla.
+      item = {
+        revision: publishedRevision,
+        compose: 'services:\n  app:\n    image: n8nio/n8n\n',
+      };
     else if (path.endsWith('/projectVariables/automation-tools'))
       item = {
         name: 'automation-tools',
@@ -1080,7 +1086,7 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   await page.getByText(/Compose en el servidor/).click();
   await page.getByRole('tab', { name: 'Editor .yaml' }).click();
   await expect(page.getByLabel('Compose YAML')).toContainText('n8nio/n8n');
-  await page.getByRole('button', { name: 'Introducir borrador' }).click();
+  await expect(page.getByRole('button', { name: 'Introducir borrador' })).toHaveCount(0);
   await page
     .getByLabel('Compose YAML')
     .fill('x-fixture: kept\nservices:\n  app:\n    image: n8nio/n8n');
@@ -1192,6 +1198,8 @@ test('administra un servicio desde el espacio contextual con evidencia de IACP',
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
   await projectsTable.getByRole('button', { name: 'Administrar', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Editar servicio' }).first()).toBeVisible();
+  await expect(page.getByText('Añadir nuevo contenedor')).toBeVisible();
   await page.getByRole('tab', { name: 'Editor .yaml' }).click();
   const startDraft = page.getByRole('button', { name: 'Introducir borrador' });
   if (await startDraft.isVisible()) await startDraft.click();
