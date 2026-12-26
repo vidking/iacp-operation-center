@@ -7,6 +7,8 @@ export function ProvisioningRoutePage() {
     'provisioning' | 'marketplace' | 'instances' | 'applications' | 'agents';
   return (
     <ProvisioningPage
+      // Otra sección u otro destino es otro asistente: no hereda la selección.
+      key={[source, search.product, search.instance, search.replacement].join('|')}
       initialProduct={search.product ?? ''}
       source={source}
       presentationMode={search.mode ?? 'customer'}

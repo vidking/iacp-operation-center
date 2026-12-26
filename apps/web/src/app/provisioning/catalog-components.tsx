@@ -42,7 +42,9 @@ export function ProductLogo({ productId, label }: { productId: string; label: st
 export function ProductCategoryFilter({
   value,
   onChange,
+  categories = catalogCategories,
 }: {
+  categories?: CatalogCategory[];
   value: CatalogCategory;
   onChange: (value: CatalogCategory) => void;
 }) {
@@ -55,7 +57,7 @@ export function ProductCategoryFilter({
   };
   return (
     <div className="market-category-filter" aria-label="Categorías del catálogo">
-      {catalogCategories.map((category) => (
+      {categories.map((category) => (
         <button
           key={category}
           type="button"

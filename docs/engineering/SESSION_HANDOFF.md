@@ -1,5 +1,17 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC44 en curso (2026-12-25)
+
+- P0 asistente: la sección de origen limita catálogo y selección inicial, ya no sobrescribe la elección. Se eliminó el efecto que forzaba `initialProduct`; `productAllowed` en `provisioning/model.ts`; la ruta usa `key` por sección.
+- P0 «Lo haré después»: el BFF rechazaba todo alta `auth_mode: later` porque comparaba texto contra objetos `{id, enabled}`. RC43 lo tiene roto en el laboratorio hasta desplegar RC44.
+- Tras un rechazo del alta se conserva la clave pública SSH (contraseña y secretos se descartan).
+- Retirar aplicación avisa de proyectos Docker que se borran; reintento de instalaciones `blocked`; el BFF registra fallos remotos (`upstream_failure`) por el inventario VPS intermitente.
+- Contrato: `docs/certification/CLASIFICACION_CONTRATO.md` (150 operaciones).
+- Pendiente LIVE (ventana DEV con IACP): alta real por producto, «Lo haré después», puertos 80/443, variables y credenciales tras la entrega, aislamiento local de clientes.
+- Para la sesión IACP: la próxima candidata debe publicar `connect_provider` en agentes nacidos con OAuth y `preserved_projects` al retirar; el portal ya admite ambos.
+- Espejo GitHub público: revisión del historial sin credenciales reales; sí contiene configuración interna (direcciones, nombres de host, documentos de operación). Visibilidad sin cambios: decisión del propietario.
+
+
 ## RC43: campaña LIVE cerrada contra IACP `9b57827` (2026-12-25, ~06:00 local)
 
 - OAuth por suscripción desde la GUI (Hermes y OpenClaw), inferencia real y persistencia tras reinicio: PASS.

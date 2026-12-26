@@ -501,6 +501,11 @@ export function AgentManagementPanel({
         </p>
       ) : canOperate ? (
         <form className="form-grid" onSubmit={reauthenticate}>
+          {auth.status === 'provider_pending' && (
+            <p className="muted-copy">
+              Es opcional: también puedes conectar tu proveedor desde el propio agente.
+            </p>
+          )}
           <label>
             Método de autenticación
             <select

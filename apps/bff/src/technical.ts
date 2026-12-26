@@ -871,7 +871,14 @@ export async function createServiceInstance(
   }
   const requestedModel = input.configuration.agent_bootstrap?.model;
   if (requestedModel?.auth_mode === 'later') {
-    if (!Array.isArray(application?.auth_modes) || !application.auth_modes.includes('later'))
+    // El catálogo publica cada modo como objeto `{ id, enabled }`, no como texto.
+    const later = Array.isArray(application?.auth_modes) ? application.auth_modes : [];
+    if (
+      !later.some((mode) => {
+        const entry = recordValue(mode);
+        return entry ? entry.id === 'later' && entry.enabled === true : mode === 'later';
+      })
+    )
       throw new ApplicationProvisioningUnavailable(
         'La plataforma no permite instalar este agente sin proveedor de IA.',
       );

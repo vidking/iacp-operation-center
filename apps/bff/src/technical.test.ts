@@ -534,6 +534,10 @@ describe('adaptador técnico ControlPlaneV2', () => {
                 images: ['ubuntu-2404'],
                 plans: ['kvm-1'],
                 network_profiles: ['prod_static'],
+                auth_modes: [
+                  { id: 'api_key', enabled: true },
+                  { id: 'later', enabled: true, label: 'Lo haré después' },
+                ],
                 providers: [
                   {
                     provider_id: 'openai-compatible',
@@ -752,6 +756,23 @@ describe('adaptador técnico ControlPlaneV2', () => {
           '{}',
       ),
     ).toEqual(advanced);
+    // «Lo haré después»: el catálogo lo publica como objeto y no exige proveedor ni clave.
+    const deferred = serviceCreateRequestSchema.parse({
+      connectionId: connection.id,
+      ...advanced,
+      configuration: {
+        ...advanced.configuration,
+        agent_bootstrap: {
+          model: { auth_mode: 'later' },
+          agent: advanced.configuration.agent_bootstrap.agent,
+        },
+      },
+      secrets: undefined,
+    });
+    const { connectionId: deferredConnection, ...deferredInput } = deferred;
+    await expect(
+      createServiceInstance(database, serverConfig, deferredConnection, deferredInput),
+    ).resolves.toMatchObject({ status: 202 });
     await expect(
       createServiceInstance(database, serverConfig, connection.id, {
         ...advanced,

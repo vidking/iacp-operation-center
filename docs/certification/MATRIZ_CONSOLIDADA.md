@@ -1,6 +1,6 @@
 # Matriz consolidada de certificación
 
-Sustituye como referencia vigente a las matrices parciales de este directorio. Actualizada el 2026-12-25. Contrato auditado: IACP DEV `9b57827` (idéntico en rutas y esquemas a `ca595e7`) (122 rutas, 150 operaciones). Última LIVE: build `b3e915a` contra `9b57827`. La candidata final añade a `b3e915a` solo dos cambios de presentación (nombre del proyecto del agente y mensaje de VNC caducada), cubiertos por QA y no repetidos en LIVE.
+Sustituye como referencia vigente a las matrices parciales de este directorio. Actualizada el 2026-12-25 (fase RC44; la LIVE sigue siendo la de RC43). Las 150 operaciones están clasificadas en `CLASIFICACION_CONTRATO.md`. Contrato auditado: IACP DEV `9b57827` (idéntico en rutas y esquemas a `ca595e7`) (122 rutas, 150 operaciones). Última LIVE: build `b3e915a` contra `9b57827`. La candidata final añade a `b3e915a` solo dos cambios de presentación (nombre del proyecto del agente y mensaje de VNC caducada), cubiertos por QA y no repetidos en LIVE.
 
 Clasificación: **PASS** comprobado en servidor real desde la GUI · **FAIL** defecto abierto · **NOT TESTED** probado solo con datos de prueba; la comprobación real no se ha ejecutado · **BLOCKED** hay un impedimento concreto, indicado en la fila · **OUT OF SCOPE** excluido por decisión de producto · **NOT APPLICABLE** sin contrato. Rutas IACP relativas a `/v1`; «instancia» es `/instances/{id}`, «servicio» `/service-instances/{id}`.
 
@@ -47,6 +47,15 @@ QA común: unitarias y BFF, persistencia, Chromium, auditoría visual, cobertura
 | OpenClaw | Suscripción (OAuth) desde el portal, entrega, inferencia real y persistencia tras reinicio | `/subscription/restart`, `/deliver`, `/power/reboot` | Proveedor de IA | build `b3e915a`, IACP `9b57827` | PASS |
 | Agentes | Retirar la aplicación: avisa y nombra los proyectos Docker del servicio que se borran | `/application/removal` | Configuración de la aplicación | build `b3e915a`, IACP `9b57827` | PASS |
 | Dominios Docker | Conflicto de subdominio con 80/443 ocupados por una aplicación | `.../projects/{name}/routes*` | Detalle del proyecto | — | NOT TESTED |
+| Aislamiento | Segundo tenant en servidor real | — | BFF | — | BLOCKED: DEV tiene un solo token y no hay autorización para crear o separar tenants (decisión del propietario) |
+| Aislamiento | Cliente local sin asignación pide el recurso de otro, en servidor real | Guardas del BFF | Toda la interfaz | — | NOT TESTED |
+| Agentes | Instalación detenida (`failed` o `blocked`): reintento desde Resumen y Configuración | `/service-jobs/{id}/retry` | Configuración de la aplicación | — | NOT TESTED |
+| Agentes | OAuth pendiente o fallido: cambiar a API key | `/reauthenticate` | Proveedor de IA | — | BLOCKED: hoy 422 si el agente nació con suscripción; lo admite la próxima candidata IACP |
+| Agentes | Retirar la aplicación conservando los proyectos Docker propios | `/application/removal` | Configuración de la aplicación | — | BLOCKED: requiere la próxima candidata IACP (`preserved_projects`); la GUI ya lo muestra |
+| Credenciales | Variables y credenciales de n8n y Nextcloud después de la entrega | `/environment`, `/credentials` | Variables y secretos | — | NOT TESTED |
+| VPS | Inventario de VPS | `GET /instances` | VPS | RC43 (posdespliegue) | FAIL intermitente: una vez hacia las 12:08 UTC del 2026-12-25, sin código capturado; no reproducido en 62 intentos. RC44 registra los fallos remotos |
+| Aprovisionamiento | P0 · cada sección aprovisiona el producto elegido (16 combinaciones: VPS, Aplicaciones, Agentes IA, Marketplace) | `POST /instances`, `POST /service-instances` | Asistente único | RC44 (`provisioning-catalog.spec.ts`, fixtures) | QA PASS · LIVE NOT TESTED |
+| Agentes | «Lo haré después»: instalar Hermes y OpenClaw sin proveedor ni clave | `POST /service-instances` (`auth_mode: later`) | Asistente | RC44 (E2E y BFF) | QA PASS · LIVE NOT TESTED. En RC43 fallaba siempre: el BFF leía mal `auth_modes` |
 | Sin contrato | Rescate, PTR, resolutores DNS, scripts, escáner de malware, anti-DDoS, licencias, registros privados | — | Aviso «todavía no está disponible» | — | NOT APPLICABLE |
 
 Brechas no bloqueantes: con la suscripción en espera o tras un fallo de instalación el portal no permite pasar a API key; los proyectos creados en Docker Manager con una aplicación instalada se eliminan al retirarla (lo avisa antes; comportamiento del orquestador).

@@ -75,6 +75,7 @@ import {
   setPayloadPath,
   stringOptions,
   type CatalogField,
+  productAllowed,
 } from './model';
 import {
   ImageSelector,
@@ -83,7 +84,7 @@ import {
   ProductCategoryFilter,
   ProductLogo,
 } from './catalog-components';
-import type { CatalogCategory } from './catalog-types';
+import { catalogCategories, type CatalogCategory } from './catalog-types';
 
 type PresentationMode = 'customer' | 'technical';
 type WizardSource = 'provisioning' | 'marketplace' | 'instances' | 'applications' | 'agents';
@@ -205,6 +206,17 @@ function loadTracking(
       ? (records[0] ?? null)
       : null)
   );
+}
+
+/** El seguimiento activo solo se muestra en una sección que admita su producto. */
+function sectionTracking(
+  source: string,
+  connectionId: string | null,
+  targetInstanceId?: string,
+  replacementId?: string,
+): TrackingRecord | null {
+  const record = loadTracking(connectionId, targetInstanceId, replacementId);
+  return record && productAllowed(source, record.productId) ? record : null;
 }
 
 function saveTrackingHistory(records: TrackingRecord[], connectionId: string | null) {
@@ -1709,7 +1721,8 @@ export function UnifiedProvisioningWizard({
   } = publishedServiceManagement(contract.isError ? undefined : contract.data?.document);
   const [managementMode, setManagementMode] = useState('');
   const [selectedManagementScopes, setSelectedManagementScopes] = useState<string[]>([]);
-  const [productId, setProductId] = useState(initialProduct);
+  const initialSelection = productAllowed(source, initialProduct) ? initialProduct : '';
+  const [productId, setProductId] = useState(initialSelection);
   const [category, setCategory] = useState<CatalogCategory>('All products');
   const [search, setSearch] = useState('');
   const [step, setStep] = useState<StepId>('product');
@@ -1728,7 +1741,7 @@ export function UnifiedProvisioningWizard({
   const [notice, setNotice] = useState<string | null>(null);
   const [, setIdempotencyKey] = useState('');
   const [tracking, setTracking] = useState<TrackingRecord | null>(() =>
-    loadTracking(connectionId, existingInstanceId, replacementId),
+    sectionTracking(source, connectionId, existingInstanceId, replacementId),
   );
   const [trackingHistory, setTrackingHistory] = useState<TrackingRecord[]>(() =>
     loadTrackingHistory(connectionId),
@@ -1758,8 +1771,10 @@ export function UnifiedProvisioningWizard({
       description: 'Servidor virtual con los planes y sistemas operativos disponibles.',
       enabled: true,
     };
-    return [kvm, ...(applicationItems ?? [])];
-  }, [applicationItems]);
+    return [kvm, ...(applicationItems ?? [])].filter((item) =>
+      productAllowed(source, String(item.application_id ?? '')),
+    );
+  }, [applicationItems, source]);
   const selectedProduct = products.find((item) => String(item.application_id) === productId);
   const isKvm = productId === 'kvm';
   const installingOnExistingInstance = Boolean(existingInstanceId);
@@ -1849,6 +1864,9 @@ export function UnifiedProvisioningWizard({
   // «Lo haré después»: sin proveedor, modelo ni clave.
   const connectLater =
     valueForPath(catalogValues, 'configuration.agent_bootstrap.model.auth_mode') === 'later';
+  const canConnectLater = optionRecords(selectedApplication?.auth_modes).some(
+    (mode) => mode.id === 'later' && mode.enabled === true,
+  );
   const visibleApplicationFields = applicationFields.filter(
     (field) =>
       catalogFieldIsVisible(field, catalogValues) &&
@@ -1978,15 +1996,12 @@ export function UnifiedProvisioningWizard({
   }, [preferredConnectionId, connections, onConnectionChange]);
 
   useEffect(() => {
-    if (productId !== initialProduct && initialProduct) setProductId(initialProduct);
-  }, [initialProduct, productId]);
-
-  useEffect(() => {
     if (!connectionId) return;
-    setTracking(loadTracking(connectionId, existingInstanceId, replacementId));
+    setTracking(sectionTracking(source, connectionId, existingInstanceId, replacementId));
     setTrackingHistory(loadTrackingHistory(connectionId));
     setStep('product');
-    setProductId(initialProduct);
+    // Cambiar de fuente limpia lo que dependía de ella, no el producto elegido.
+    setProductId((current) => current || initialSelection);
     setManagementMode('');
     setSelectedManagementScopes([]);
     setPlanId('');
@@ -1995,7 +2010,7 @@ export function UnifiedProvisioningWizard({
     setRootPassword('');
     setSshKey('');
     initializedCatalogFor.current = '';
-  }, [connectionId, initialProduct, existingInstanceId, replacementId]);
+  }, [connectionId, initialSelection, existingInstanceId, replacementId]);
 
   useEffect(() => {
     if (!selectedApplication || initializedCatalogFor.current === productId) return;
@@ -2251,22 +2266,25 @@ export function UnifiedProvisioningWizard({
   );
 
   function chooseProduct(id: string, selectedImageId = '', firstStep: StepId = 'plan') {
+    setError(null);
+    setNotice(null);
+    setStep(installingOnExistingInstance ? 'product' : firstStep);
+    setImageOverride(selectedImageId);
+    if (id === productId && !selectedImageId) return;
+    const next = products.find((item) => String(item.application_id) === id);
+    const plansForNext = id === 'kvm' ? [] : stringOptions(next?.plans);
+    const imagesForNext = applicationProvisioningImages(next);
+    // Nombre y acceso valen para cualquier producto; plan e imagen, solo si son compatibles.
+    setPlanId((current) => (!plansForNext.length || plansForNext.includes(current) ? current : ''));
+    setImageId((current) => (id === 'kvm' || imagesForNext.includes(current) ? current : ''));
+    if (id === productId) return;
     setProductId(id);
     setManagementMode('');
     setSelectedManagementScopes([]);
-    setPlanId('');
-    setImageId('');
-    setImageOverride(selectedImageId);
     setNetworkProfile('');
     setCatalogValues({});
     setAccessMode('domain');
-    setName('');
-    setRootPassword('');
-    setSshKey('');
-    setError(null);
-    setNotice(null);
     initializedCatalogFor.current = '';
-    setStep(installingOnExistingInstance ? 'product' : firstStep);
   }
 
   function currentPayload() {
@@ -2549,8 +2567,8 @@ export function UnifiedProvisioningWizard({
         setIdempotencyKey('');
       }
     } finally {
+      // La contraseña y los secretos se descartan; la clave pública SSH permite reintentar.
       setRootPassword('');
-      setSshKey('');
       setCatalogValues((current) => withoutSecretInputs(current));
       setBusy(false);
     }
@@ -2569,7 +2587,7 @@ export function UnifiedProvisioningWizard({
       setTrackingHistory(clearActiveTracking(tracking.connectionId));
       setTracking(null);
     }
-    setProductId('');
+    setProductId(initialSelection);
     setManagementMode('');
     setSelectedManagementScopes([]);
     setName('');
@@ -2780,7 +2798,9 @@ export function UnifiedProvisioningWizard({
       <div
         className={[
           'provisioning-wizard-layout',
-          source === 'marketplace' && effectiveStep === 'product' ? 'portal-catalog' : '',
+          source !== 'instances' && source !== 'provisioning' && effectiveStep === 'product'
+            ? 'portal-catalog'
+            : '',
           presentation === 'technical' ? 'wizard-technical-mode' : '',
         ].join(' ')}
       >
@@ -2833,7 +2853,18 @@ export function UnifiedProvisioningWizard({
                   />
                 </label>
               </div>
-              <ProductCategoryFilter value={category} onChange={setCategory} />
+              <ProductCategoryFilter
+                value={category}
+                onChange={setCategory}
+                // Solo las categorías con algo que aprovisionar desde esta sección.
+                categories={catalogCategories.filter((option) =>
+                  option === 'All products'
+                    ? true
+                    : option === 'Operating Systems'
+                      ? productAllowed(source, 'kvm')
+                      : products.some((item) => productCategory(item) === option),
+                )}
+              />
               {imageCategoryMatches ? (
                 <div className="market-operating-system-grid">
                   {eligibleOsImages.map((image, index) => {
@@ -3147,6 +3178,18 @@ export function UnifiedProvisioningWizard({
                   reason="Este producto todavía no está disponible."
                   tone="warning"
                 />
+              )}
+              {requiresAgentModel && !connectLater && canConnectLater && (
+                <p className="agent-connect-later">
+                  ¿No quieres indicar un proveedor ni una clave ahora?{' '}
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() => updateAgentField(modePath, 'later')}
+                  >
+                    Lo haré después
+                  </button>
+                </p>
               )}
               {requiresAgentModel && !connectLater && (
                 <AgentModelPicker

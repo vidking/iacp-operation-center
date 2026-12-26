@@ -262,3 +262,13 @@ export function providerConnectionModes(trace: Record<string, unknown>) {
     subscription: connect.includes('subscription') || has('restart_subscription'),
   };
 }
+
+/** Productos que cada sección de origen puede aprovisionar; el resto de orígenes admite todos. */
+const sectionProducts: Partial<Record<string, readonly string[]>> = {
+  applications: ['nextcloud', 'n8n', 'hermes', 'openclaw'],
+  agents: ['hermes', 'openclaw'],
+};
+
+export function productAllowed(source: string, productId: string): boolean {
+  return sectionProducts[source]?.includes(productId) ?? true;
+}

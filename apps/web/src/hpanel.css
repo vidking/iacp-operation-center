@@ -3786,3 +3786,12 @@ html[data-theme='graphite'] .hp-access-bar a {
   padding: 80px 16px;
   text-align: center;
 }
+
+/* Salida para instalar el agente sin proveedor y confirmación de proyectos que se borran. */
+.agent-connect-later,
+.application-removal-projects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}

@@ -401,7 +401,15 @@ export function AppsPage({ agentOnly = false }: { agentOnly?: boolean }) {
       title={agentOnly ? 'Agentes IA' : 'Aplicaciones'}
       source={source}
       action={
-        <Link className="hp-list-primary" to="/app/marketplace">
+        <Link
+          className="hp-list-primary"
+          to="/app/provisioning"
+          search={{
+            product: undefined,
+            source: agentOnly ? 'agents' : 'applications',
+            mode: 'customer',
+          }}
+        >
           <Plus size={16} aria-hidden="true" />
           {agentOnly ? ' Instalar agente' : ' Instalar aplicación'}
         </Link>

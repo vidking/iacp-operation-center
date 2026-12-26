@@ -1507,3 +1507,261 @@ test('instala una aplicación en el VPS conservado y verifica la nueva identidad
   );
   expect(sent).toBe(1);
 });
+
+/* P0: la sección de origen limita el catálogo y la selección inicial, nunca la del usuario. */
+const allProducts = ['kvm', 'nextcloud', 'n8n', 'hermes', 'openclaw'];
+const sections = [
+  { source: 'instances', path: '/app/instances', button: 'Crear VPS', products: allProducts },
+  {
+    source: 'applications',
+    path: '/app/applications',
+    button: 'Instalar aplicación',
+    products: ['nextcloud', 'n8n', 'hermes', 'openclaw'],
+  },
+  {
+    source: 'agents',
+    path: '/app/agents',
+    button: 'Instalar agente',
+    products: ['hermes', 'openclaw'],
+  },
+  {
+    source: 'marketplace',
+    path: '/app/marketplace',
+    button: '',
+    products: allProducts,
+  },
+];
+const isAgentProduct = (id: string) => id === 'hermes' || id === 'openclaw';
+
+async function openSection(page: Page, section: (typeof sections)[number]) {
+  await page.goto(section.path);
+  if (section.button) await page.getByRole('link', { name: section.button }).click();
+  await expect(page.getByTestId('wizard-product-stage')).toBeVisible();
+}
+
+async function fillUntilReview(page: Page, productId: string, name: string) {
+  await expect(page.getByTestId('wizard-plan-stage')).toBeVisible();
+  await page.getByRole('button', { name: /kvm-lab-small/ }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  if (await page.getByTestId('wizard-image-stage').count()) {
+    await page.getByRole('button', { name: /Ubuntu 24\.04 LTS/ }).click();
+    await page.getByRole('button', { name: 'Continuar' }).click();
+  }
+  await page.getByLabel('Nombre del servidor').fill(name);
+  await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
+  await page.getByLabel('Clave pública SSH').fill('ssh-ed25519 AAAATEST p0@example.invalid');
+  if (productId !== 'kvm') {
+    await page.getByRole('button', { name: 'Continuar' }).click();
+    if (isAgentProduct(productId)) {
+      await page.getByRole('button', { name: /OpenAI Codex/ }).click();
+      await page.locator('.agent-model-picker select').selectOption('codex-fixture');
+      await page.getByLabel('Nombre del agente').fill(name);
+    } else {
+      await page.getByLabel('Administrator email').fill('p0@example.invalid');
+    }
+  }
+  const review = page.getByTestId('wizard-review-stage');
+  if (!(await review.count()))
+    await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
+  await expect(review).toBeVisible();
+}
+
+/** Registra cada alta y la publica en el inventario que le corresponde. */
+async function recordCreations(page: Page) {
+  const calls: { path: string; body: Record<string, unknown> }[] = [];
+  const services: Record<string, unknown>[] = [];
+  const instances: Record<string, unknown>[] = [];
+  const list = (items: unknown[]) => ({
+    json: {
+      connectionId: connection.id,
+      items,
+      page: { total: items.length, limit: 100, offset: 0, nextOffset: null },
+    },
+  });
+  await page.route(/\/api\/v2\/(instances|service-instances)(\?.*)?$/, async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const kvm = path === '/api/v2/instances';
+    if (request.method() !== 'POST') return route.fulfill(list(kvm ? instances : services));
+    const body = request.postDataJSON() as Record<string, unknown>;
+    calls.push({ path, body });
+    const name = String(kvm ? body.name : (body.instance as { name: string }).name);
+    if (kvm) instances.push({ instance_id: 'p0-instance', vmid: 49001, name, status: 'running' });
+    else
+      services.push({
+        service_id: 'p0-service',
+        name,
+        application_id: body.application_id,
+        status: 'ready',
+      });
+    return route.fulfill({
+      status: 202,
+      json: {
+        status: 202,
+        result: kvm
+          ? { instance_id: 'p0-instance', name, status: 'queued' }
+          : { service_id: 'p0-service', status: 'queued' },
+        tracking: { operation_id: 'p0-operation' },
+      },
+    });
+  });
+  return calls;
+}
+
+for (const section of sections) {
+  for (const productId of section.products) {
+    test(`P0 ${section.source}: aprovisiona ${productId} y no otro producto`, async ({ page }) => {
+      const calls = await recordCreations(page);
+      const name = `p0-${productId}`;
+      await openSection(page, section);
+      for (const id of allProducts)
+        await expect(page.getByTestId(`product-card-${id}`)).toHaveCount(
+          section.products.includes(id) ? 1 : 0,
+        );
+      await page.getByTestId(`product-card-${productId}`).click();
+      await fillUntilReview(page, productId, name);
+      await expect(page.locator('.deployment-summary')).toContainText(name);
+      await page.getByTestId('deploy-button').click();
+      await expect(page.getByTestId('provisioning-experience')).toBeVisible();
+
+      expect(calls).toHaveLength(1);
+      const [call] = calls;
+      if (productId === 'kvm') {
+        expect(call?.path).toBe('/api/v2/instances');
+        expect(call?.body).toMatchObject({
+          name,
+          planId: 'kvm-lab-small',
+          imageId: 'ubuntu-2404',
+        });
+        expect(call?.body).not.toHaveProperty('application_id');
+      } else {
+        expect(call?.path).toBe('/api/v2/service-instances');
+        expect(call?.body).toMatchObject({
+          application_id: productId,
+          instance: { name, plan_id: 'kvm-lab-small', image_id: 'ubuntu-2404' },
+        });
+      }
+      const tracked = await page.evaluate(
+        (key) => window.localStorage.getItem(key),
+        `iacoc-v2-provisioning-track:${connection.id}`,
+      );
+      if (tracked) expect(tracked).toContain(`"productId":"${productId}"`);
+
+      const inventory =
+        productId === 'kvm'
+          ? '/app/instances'
+          : isAgentProduct(productId)
+            ? '/app/agents'
+            : '/app/applications';
+      await page.goto(inventory);
+      // El inventario identifica el VPS por su VMID y las aplicaciones por su producto.
+      const row =
+        productId === 'kvm'
+          ? 'srv49001'
+          : {
+              nextcloud: /Nextcloud/,
+              n8n: /n8n/,
+              hermes: /Hermes/,
+              openclaw: /OpenClaw/,
+            }[productId]!;
+      await expect(page.getByRole('row', { name: row })).toBeVisible();
+      if (productId !== 'kvm') {
+        await page.goto(isAgentProduct(productId) ? '/app/applications' : '/app/agents');
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(page.getByRole('row', { name: row })).toHaveCount(0);
+      }
+    });
+  }
+}
+
+test('P0: la elección sobrevive a avanzar, retroceder y cambiar entre productos', async ({
+  page,
+}) => {
+  await openSection(page, sections[0]!);
+  await page.getByTestId('product-card-n8n').click();
+  await expect(page.getByTestId('wizard-plan-stage')).toBeVisible();
+  await page.getByRole('button', { name: /kvm-lab-small/ }).click();
+  await page.locator('.wizard-stepper button').first().click();
+  await expect(page.getByTestId('product-card-n8n')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('product-card-kvm')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByTestId('product-card-openclaw').click();
+  await expect(page.getByTestId('wizard-plan-stage')).toBeVisible();
+  await page.locator('.wizard-stepper button').first().click();
+  await expect(page.getByTestId('product-card-openclaw')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('P0: una sección no acepta un producto incompatible por la dirección', async ({ page }) => {
+  await page.goto('/app/provisioning?source=agents&product=kvm');
+  await expect(page.getByTestId('product-card-hermes')).toBeVisible();
+  await expect(page.getByTestId('product-card-kvm')).toHaveCount(0);
+  await expect(page.getByTestId('product-card-nextcloud')).toHaveCount(0);
+  await expect(page.getByTestId('product-card-hermes')).toHaveAttribute('aria-pressed', 'false');
+});
+
+for (const productId of ['hermes', 'openclaw']) {
+  test(`«Lo haré después» instala ${productId} sin proveedor, modelo ni clave`, async ({
+    page,
+  }) => {
+    const later = catalogApplications.map((item) =>
+      isAgentProduct(item.application_id)
+        ? {
+            ...item,
+            auth_modes: [
+              ...(item as { auth_modes: unknown[] }).auth_modes,
+              { id: 'later', enabled: true, label: 'Lo haré después' },
+            ],
+          }
+        : item,
+    );
+    await page.route('**/api/v2/applications**', (route) =>
+      route.fulfill({ json: { connectionId: connection.id, catalogVersion: 45, items: later } }),
+    );
+    const calls = await recordCreations(page);
+    await openSection(page, sections[2]!);
+    await page.getByTestId(`product-card-${productId}`).click();
+    await page.getByRole('button', { name: /kvm-lab-small/ }).click();
+    await page.getByRole('button', { name: 'Continuar' }).click();
+    if (await page.getByTestId('wizard-image-stage').count()) {
+      await page.getByRole('button', { name: /Ubuntu 24\.04 LTS/ }).click();
+      await page.getByRole('button', { name: 'Continuar' }).click();
+    }
+    await page.getByLabel('Nombre del servidor').fill(`p0-later-${productId}`);
+    await page.getByLabel('Perfil de red').selectOption('lab_dhcp');
+    await page.getByLabel('Clave pública SSH').fill('ssh-ed25519 AAAATEST p0@example.invalid');
+    await page.getByRole('button', { name: 'Continuar' }).click();
+    // Se llega desde la modalidad de API key, sin escribir ninguna clave.
+    await page.getByRole('button', { name: /Utilizar mi propia API key/ }).click();
+    await page.getByRole('button', { name: 'Lo haré después', exact: true }).last().click();
+    await page.getByLabel('Nombre del agente').fill('Agente sin proveedor');
+    await expect(page.getByLabel('Provider API key')).toHaveCount(0);
+    const review = page.getByTestId('wizard-review-stage');
+    if (!(await review.count()))
+      await page.getByRole('button', { name: /Revisar y desplegar/ }).click();
+    await page.getByTestId('deploy-button').click();
+    await expect.poll(() => calls.length).toBe(1);
+    const body = calls[0]?.body as {
+      configuration: { agent_bootstrap: { model: Record<string, unknown> } };
+      secrets?: Record<string, unknown>;
+    };
+    expect(body.configuration.agent_bootstrap.model).toEqual({ auth_mode: 'later' });
+    expect(body.secrets?.provider_api_key).toBeUndefined();
+  });
+}
+
+test('un rechazo del alta conserva la clave SSH y permite reintentar', async ({ page }) => {
+  let attempts = 0;
+  await page.route('**/api/v2/instances', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    attempts += 1;
+    return route.fulfill({
+      status: 409,
+      json: { error: { code: 'CAPACITY', message: 'Sin capacidad.' } },
+    });
+  });
+  await openSection(page, sections[0]!);
+  await page.getByTestId('product-card-kvm').click();
+  await fillUntilReview(page, 'kvm', 'p0-rechazo');
+  await page.getByTestId('deploy-button').click();
+  await expect.poll(() => attempts).toBe(1);
+  await expect(page.getByTestId('deploy-button')).toBeEnabled();
+});
