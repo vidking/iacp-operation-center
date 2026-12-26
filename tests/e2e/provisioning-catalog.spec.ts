@@ -789,6 +789,17 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
       },
     });
   });
+  await page.route('**/api/v2/instances/instance-kvm-fixture?**', (route) =>
+    route.fulfill({
+      json: {
+        connectionId: connection.id,
+        item: {
+          instance_id: 'instance-kvm-fixture',
+          status: operationStatus === 'ready' ? 'ready' : 'provisioning',
+        },
+      },
+    }),
+  );
   await page.route('**/api/v2/operations/operation-kvm-fixture*', (route) =>
     route.fulfill({
       json: {
@@ -860,16 +871,14 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
   operationStatus = 'ready';
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Tu recurso está listo' })).toBeVisible();
-  await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Listo', { exact: true }).first()).toBeVisible();
   await screenshot(page, 'deployment-result-ready-fixture.png');
   await page.getByRole('button', { name: 'Crear otro' }).click();
   await expect(page.getByTestId('wizard-product-stage')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('wizard-product-stage')).toBeVisible();
-  await page.locator('.tracked-deployments > summary').click();
-  await expect(page.locator('.tracked-deployment-row')).toContainText('qa-kvm-cloud');
-  await page.getByRole('button', { name: 'Reanudar' }).click();
-  await expect(page.getByRole('heading', { name: 'Tu recurso está listo' })).toBeVisible();
+  // No queda lista de seguimientos antiguos: el recurso se consulta en el inventario.
+  await expect(page.locator('.tracked-deployments')).toHaveCount(0);
 });
 
 test('a model field without IACP-published choices never becomes free text', async ({ page }) => {
@@ -1251,7 +1260,7 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await page.getByLabel('Nombre del agente').fill('Hermes QA');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByTestId('wizard-domain-stage')).toBeVisible();
-  await page.getByRole('button', { name: 'Custom Cyberfuel subdomain' }).click();
+  await page.getByRole('button', { name: 'Subdominio de Cyberfuel a tu gusto' }).click();
   await page.getByLabel('Subdomain').fill('agent-qa');
   await page.getByRole('button', { name: 'Check subdomain availability' }).click();
   await expect(page.getByRole('status')).toContainText('provisional');
@@ -1764,4 +1773,41 @@ test('un rechazo del alta conserva la clave SSH y permite reintentar', async ({ 
   await page.getByTestId('deploy-button').click();
   await expect.poll(() => attempts).toBe(1);
   await expect(page.getByTestId('deploy-button')).toBeEnabled();
+});
+
+test('al terminar la instalación que se está mirando abre la ficha del recurso', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  let status = 'provisioning';
+  await page.route('**/api/v2/instances', (route) =>
+    route.request().method() !== 'POST'
+      ? route.fallback()
+      : route.fulfill({
+          status: 202,
+          json: {
+            status: 202,
+            result: { instance_id: 'p0-instance', status: 'queued' },
+            tracking: { operation_id: 'p0-operation' },
+          },
+        }),
+  );
+  await page.route('**/api/v2/instances/p0-instance?**', (route) =>
+    route.fulfill({
+      json: { connectionId: connection.id, item: { instance_id: 'p0-instance', status } },
+    }),
+  );
+  await page.route('**/api/v2/operations/p0-operation*', (route) =>
+    route.fulfill({
+      json: { connectionId: connection.id, item: { operation_id: 'p0-operation', status } },
+    }),
+  );
+  await openSection(page, sections[0]!);
+  await page.getByTestId('product-card-kvm').click();
+  await fillUntilReview(page, 'kvm', 'p0-ficha');
+  await page.getByTestId('deploy-button').click();
+  await expect(page.getByTestId('provisioning-experience')).toBeVisible();
+  await expect(page.getByText('Creando').first()).toBeVisible();
+  status = 'ready';
+  await expect(page).toHaveURL(/resources\/instance\/p0-instance/, { timeout: 30_000 });
 });

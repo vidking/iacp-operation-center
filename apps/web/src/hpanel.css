@@ -3795,3 +3795,26 @@ html[data-theme='graphite'] .hp-access-bar a {
   align-items: center;
   gap: 10px;
 }
+
+.hp-container-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+/* Las líneas largas del YAML se desplazan dentro del editor. */
+.docker-workspace-editor,
+.docker-workspace-editor .compose-yaml-editor,
+.docker-workspace-editor .compose-yaml-editor > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.docker-workspace-editor .cm-scroller {
+  overflow: auto;
+}

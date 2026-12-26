@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
 import { apiClient } from '@iacoc/api-client';
 import {
-  Info,
   ChevronDown,
   ChevronRight,
   ArrowDownUp,
@@ -589,7 +588,9 @@ function ProjectInventoryRows({
               Administrar
             </button>
             <details className="docker-action-menu" hidden={!actionable}>
-              <summary aria-label={`Más acciones para ${projectName}`}>⋮</summary>
+              <summary aria-label={`Más acciones para ${projectLabel(projectName, members)}`}>
+                ⋮
+              </summary>
               <div>
                 {(['start', 'stop', 'restart', 'recreate', 'pull', 'redeploy'] as const)
                   .filter((action) => custom || !['pull', 'redeploy'].includes(action))
@@ -706,9 +707,22 @@ function DockerContainerCard({
     <article className="docker-container-card">
       <header>
         <div>
-          <strong title={remoteText(container, ['image'])}>
-            {shortContainerName(remoteText(container, ['name']))}
-          </strong>
+          {typeof container.name === 'string' ? (
+            <button
+              type="button"
+              className="hp-container-name"
+              aria-label="Inspeccionar"
+              title={remoteText(container, ['image'])}
+              disabled={!enabled}
+              onClick={() => onInspect(String(container.name))}
+            >
+              {shortContainerName(container.name)}
+            </button>
+          ) : (
+            <strong title={remoteText(container, ['image'])}>
+              {shortContainerName(remoteText(container, ['name']))}
+            </strong>
+          )}
         </div>
         <span
           className="docker-container-state"
@@ -718,18 +732,6 @@ function DockerContainerCard({
             ? statusLabel(container.status ?? container.state)
             : 'Estado no disponible'}
         </span>
-        {typeof container.name === 'string' && (
-          <button
-            type="button"
-            className="hp-icon-button"
-            aria-label="Inspeccionar"
-            title="Inspeccionar"
-            disabled={!enabled}
-            onClick={() => onInspect(String(container.name))}
-          >
-            <Info size={15} aria-hidden="true" />
-          </button>
-        )}
       </header>
       <div className="docker-container-links">
         {ports &&
@@ -752,12 +754,6 @@ function DockerContainerCard({
         )}
       </div>
       <dl>
-        {typeof container.health === 'string' && container.health && (
-          <div>
-            <dt>Salud</dt>
-            <dd>{container.health}</dd>
-          </div>
-        )}
         <div>
           <dt>CPU</dt>
           <dd>{remoteText(usage, ['cpu', 'cpu_percent'], '—')}</dd>
@@ -1204,21 +1200,23 @@ function ProjectWorkspace({
                 <span>No hay una revisión sobre la que aplicar cambios.</span>
               )}
             </div>
-            <button
-              type="button"
-              className="button button-small"
-              disabled={
-                !enabled ||
-                !canUpdate ||
-                draftOutdated ||
-                !draft.trim() ||
-                Boolean(parsed.error) ||
-                draft.length > 16384
-              }
-              onClick={() => void validateDraft()}
-            >
-              Validar Compose
-            </button>
+            {dirty && (
+              <button
+                type="button"
+                className="button button-small"
+                disabled={
+                  !enabled ||
+                  !canUpdate ||
+                  draftOutdated ||
+                  !draft.trim() ||
+                  Boolean(parsed.error) ||
+                  draft.length > 16384
+                }
+                onClick={() => void validateDraft()}
+              >
+                Validar Compose
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1459,7 +1457,10 @@ function VisualComposeEditor({
                 </div>
                 <div>
                   <strong>{service.name}</strong>
-                  <small>{service.image ?? 'Imagen no declarada'}</small>
+                  <small title={service.image}>
+                    {service.image?.replace(/@sha256:([0-9a-f]{12})[0-9a-f]+/, '@sha256:$1…') ??
+                      'Imagen no declarada'}
+                  </small>
                 </div>
                 {runtime && <span>{remoteText(runtime, ['status', 'state'])}</span>}
                 {mutable && (

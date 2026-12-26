@@ -4,7 +4,7 @@
 
 ## 1. Funciones de hPanel sin operación en el contrato
 
-No se intentó ningún endpoint: no existe. El portal muestra la pantalla y avisa que no está disponible.
+No se intentó ningún endpoint: no existe. Desde RC45 el portal no muestra estas pantallas ni botones.
 
 | Pantalla hPanel | Operación |
 | --- | --- |

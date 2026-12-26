@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { ArrowDownUp, CircleCheck, CircleDashed, CircleX, Copy } from 'lucide-react';
 import { formatRemoteDate, statusLabel } from '../format';
-import { UpcomingAction } from './upcoming';
 
 export function CopyValue({ value, label }: { value?: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -45,8 +44,6 @@ export function IpAddressTable({ assigned, observed }: { assigned?: string; obse
             <tr>
               <th scope="col">Tipo</th>
               <th scope="col">Dirección IP</th>
-              <th scope="col">DNS inverso</th>
-              <th scope="col" aria-label="Acciones" />
             </tr>
           </thead>
           <tbody>
@@ -56,25 +53,11 @@ export function IpAddressTable({ assigned, observed }: { assigned?: string; obse
                 <td>
                   <CopyValue value={address} label={`la dirección ${address}`} />
                 </td>
-                <td>—</td>
-                <td>
-                  <div className="resource-actions">
-                    <UpcomingAction label={`Establecer registro PTR de ${address}`}>
-                      Establecer registro PTR
-                    </UpcomingAction>
-                    <UpcomingAction
-                      className="hp-outline hp-danger"
-                      label={`Eliminar registro PTR de ${address}`}
-                    >
-                      Eliminar registro PTR
-                    </UpcomingAction>
-                  </div>
-                </td>
               </tr>
             ))}
             {!addresses.length && (
               <tr>
-                <td colSpan={4}>Sin direcciones para este VPS.</td>
+                <td colSpan={2}>Sin direcciones para este VPS.</td>
               </tr>
             )}
           </tbody>

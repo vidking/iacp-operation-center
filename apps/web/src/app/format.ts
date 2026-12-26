@@ -16,7 +16,10 @@ export function formatRemoteDate(value: unknown): string {
 }
 
 export function statusLabel(value: unknown): string {
-  const status = String(value ?? 'unknown').toLowerCase();
+  // Docker publica `running(5)`: el número de contenedores no forma parte del estado.
+  const status = String(value ?? 'unknown')
+    .toLowerCase()
+    .replace(/\s*\(\d+\)$/, '');
   const labels: Record<string, string> = {
     ready: 'Funcionando',
     configured: 'Configurada',

@@ -16,7 +16,9 @@ export function projectLabel(name: string, containers: Record<string, unknown>[]
     (item) =>
       typeof item.service === 'string' &&
       item.service &&
-      !/^(caddy|traefik|proxy|db|postgres|redis|mariadb|relay|gate)/i.test(item.service),
+      !/^(caddy|traefik|proxy|db|postgres|redis|mariadb|relay|gate|cron|worker|scheduler)/i.test(
+        item.service,
+      ),
   );
   const service = typeof found?.service === 'string' ? found.service : 'aplicacion';
   // Un servicio llamado `app` no dice nada: manda el nombre de su imagen.

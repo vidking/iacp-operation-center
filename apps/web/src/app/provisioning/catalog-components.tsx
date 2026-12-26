@@ -130,23 +130,23 @@ function resourceFacts(plan: Record<string, unknown>) {
       let label = key.replace(/_/g, ' ');
       let rendered = String(value);
       if (/memory|ram/i.test(key)) {
-        label = 'Memory';
+        label = 'Memoria';
         const numeric = Number(value);
         if (/gb/i.test(key)) rendered = `${value} GB`;
         else if (/mb/i.test(key))
           rendered =
             Number.isFinite(numeric) && numeric >= 1024 ? `${numeric / 1024} GB` : `${value} MB`;
       } else if (/disk|storage/i.test(key)) {
-        label = 'Storage';
+        label = 'Disco';
         if (/gb/i.test(key)) rendered = `${value} GB`;
         else if (/mb/i.test(key)) rendered = `${value} MB`;
       } else if (/vcpu|cpu|cores/i.test(key)) {
-        label = /cores/i.test(key) ? 'CPU cores' : 'vCPU';
+        label = /cores/i.test(key) ? 'Núcleos' : 'vCPU';
         rendered = String(value);
       } else if (/sockets/i.test(key)) {
         label = 'Sockets';
       } else if (/bandwidth/i.test(key) && /mbps/i.test(key)) {
-        label = 'Bandwidth';
+        label = 'Ancho de banda';
         rendered = `${value} Mbps`;
       }
       return { key, label, value: rendered };

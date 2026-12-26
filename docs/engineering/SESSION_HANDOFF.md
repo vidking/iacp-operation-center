@@ -1,5 +1,12 @@
 # Continuidad de ingeniería de IaCoC
 
+## RC45 (2026-12-25)
+
+- Restos heredados retirados a pedido del propietario (vía sesión IACP): pantallas sin operación en el contrato (Credenciales de registro, Licencias, Malware, DDoS, scripts, PTR, restablecer firewall/SSH/logs, sistema de rescate), lista de seguimientos, búsqueda por ID de operación e historial de solicitudes. Los componentes pueden recuperarse del commit anterior cuando IACP publique las operaciones.
+- Textos del asistente en español; al terminar una instalación que se está mirando se abre la ficha del recurso.
+- Docker Manager: nombre del proyecto por su aplicación, estados en español, sin fila Salud ni botón ⓘ (el nombre del contenedor abre los detalles), digest abreviado.
+- Pendiente del digest de la candidata IACP: panel «Entorno» con `environment[]`, YAML en `files[].content`, editar/añadir contenedor en proyectos, `display_name` de planes y redes, mejorar plan.
+
 ## RC44 en curso (2026-12-25)
 
 - P0 asistente: la sección de origen limita catálogo y selección inicial, ya no sobrescribe la elección. Se eliminó el efecto que forzaba `initialProduct`; `productAllowed` en `provisioning/model.ts`; la ruta usa `key` por sección.

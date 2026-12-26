@@ -36,15 +36,7 @@ import { InstallProgress } from './install-progress';
 import { OpenClawGatewayToken } from './openclaw-gateway-token';
 import { ApplicationWorkspace, ApplicationReleases } from './application-workspace';
 import { ImageGrid, SystemTabs, SystemLogo } from './system-picker';
-import {
-  DdosEvents,
-  DockerCredentials,
-  EmergencyMode,
-  Licenses,
-  MalwareScanner,
-  PostInstallScripts,
-  VpsSettingsList,
-} from './upcoming';
+import { EmergencyMode, VpsSettingsList } from './upcoming';
 import { InstanceHostname, useInstanceHostname } from './instance-hostname';
 import { InstanceFirewall } from './instance-firewall';
 import { InstancePowerActions } from './instance-power-actions';
@@ -97,25 +89,18 @@ const resourceGroups = [
   {
     title: 'Administrador de Docker',
     icon: Wrench,
-    sections: ['Docker Manager', 'Docker Credentials', 'Docker Catalog'],
+    sections: ['Docker Manager', 'Docker Catalog'],
   },
   {
     title: 'Ajustes',
     icon: Settings,
-    sections: [
-      'Main Settings',
-      'IP Address',
-      'Emergency Mode',
-      'SSH Access',
-      'Post-install Scripts',
-    ],
+    sections: ['Main Settings', 'IP Address', 'Emergency Mode', 'SSH Access'],
   },
   {
     title: 'Sistema operativo y software',
     icon: Monitor,
     sections: [
       'OS & Software',
-      'Licenses',
       'Application Settings',
       'Environment Variables',
       'Terminal',
@@ -130,7 +115,7 @@ const resourceGroups = [
   {
     title: 'Seguridad',
     icon: ShieldCheck,
-    sections: ['Malware Scanner', 'Security', 'DDoS Events', 'Domains & TLS'],
+    sections: ['Security', 'Domains & TLS'],
   },
 ] as const satisfies readonly {
   title: string;
@@ -2150,7 +2135,6 @@ function ResourceWorkspace({
                   <Availability reason="El cambio de contraseña root no está disponible para este VPS." />
                 )}
                 <VpsSettingsList
-                  hostname={instanceItem ? serverName(instanceItem) : undefined}
                   hostnameRow={
                     maintenanceCapabilities?.hostname === true && instanceItem ? (
                       <InstanceHostname
@@ -2166,11 +2150,6 @@ function ResourceWorkspace({
             {section === 'Emergency Mode' && (
               <EmergencyMode connectionId={connectionId} instanceId={instanceId || undefined} />
             )}
-            {section === 'Post-install Scripts' && <PostInstallScripts />}
-            {section === 'Docker Credentials' && <DockerCredentials />}
-            {section === 'Licenses' && <Licenses />}
-            {section === 'Malware Scanner' && <MalwareScanner />}
-            {section === 'DDoS Events' && <DdosEvents />}
             {section === 'IP Address' && (
               <IpAddressTable assigned={assignedAddress} observed={observedAddresses} />
             )}

@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
@@ -251,52 +251,6 @@ function clearActiveTracking(connectionId: string | null): TrackingRecord[] {
   return records;
 }
 
-function TrackedDeployments({
-  records,
-  current,
-  onOpen,
-}: {
-  records: TrackingRecord[];
-  current: TrackingRecord | null;
-  onOpen: (record: TrackingRecord) => void;
-}) {
-  if (!records.length) return null;
-  return (
-    <details className="tracked-deployments" open={Boolean(current)}>
-      <summary>
-        <Activity size={14} /> Seguimientos ({records.length})
-      </summary>
-      <div className="tracked-deployments-list">
-        {records.map((record) => {
-          const identifier = record.operationId ?? record.resourceId ?? 'Sin identificador';
-          const isCurrent = current?.acceptedAt === record.acceptedAt;
-          return (
-            <div
-              className="tracked-deployment-row"
-              key={`${record.connectionId}-${identifier}-${record.acceptedAt}`}
-            >
-              <span>
-                <strong>{record.name}</strong>
-                <small>
-                  {record.productName} · {identifier}
-                </small>
-              </span>
-              <button
-                className="button button-secondary button-small"
-                type="button"
-                onClick={() => onOpen(record)}
-                disabled={isCurrent}
-              >
-                {isCurrent ? 'Abrir' : 'Reanudar'}
-              </button>
-            </div>
-          );
-        })}
-      </div>
-    </details>
-  );
-}
-
 function safeExternalUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   try {
@@ -396,8 +350,24 @@ function statusTone(value: unknown) {
 }
 
 function statusText(value: unknown) {
-  if (typeof value !== 'string' || !value) return 'Unknown';
-  return humanize(value);
+  if (typeof value !== 'string' || !value) return 'Sin datos';
+  const known: Record<string, string> = {
+    queued: 'En cola',
+    pending: 'Pendiente',
+    planning: 'Preparando',
+    provisioning: 'Creando',
+    creating: 'Creando',
+    running: 'En curso',
+    in_progress: 'En curso',
+    succeeded: 'Completado',
+    success: 'Completado',
+    completed: 'Completado',
+    ready: 'Listo',
+    failed: 'Con error',
+    cancelled: 'Cancelado',
+    uncertain: 'Por confirmar',
+  };
+  return known[value.toLowerCase()] ?? humanize(value);
 }
 
 function createSteps({
@@ -1303,9 +1273,9 @@ function statusRecords(value: unknown) {
   const record = objectValue(value);
   if (!record) return [] as { label: string; value: string; status: string }[];
   const candidates: [string, string[]][] = [
-    ['Infrastructure', ['infrastructure_status', 'instance_status', 'vm_status']],
+    ['Infraestructura', ['infrastructure_status', 'instance_status', 'vm_status']],
     ['Aplicación', ['application_status', 'service_status', 'bootstrap_status']],
-    ['Authentication', ['authentication_status', 'auth_status']],
+    ['Autenticación', ['authentication_status', 'auth_status']],
     ['Dominio', ['domain_status', 'dns_status', 'publication_status']],
     ['TLS', ['tls_status', 'certificate_status']],
     ['Agente', ['agent_status', 'functional_status']],
@@ -1313,7 +1283,7 @@ function statusRecords(value: unknown) {
   return candidates.flatMap(([label, keys]) => {
     const value = keys.map((key) => record[key]).find((item) => typeof item === 'string');
     return typeof value === 'string'
-      ? [{ label, value: humanize(value), status: statusTone(value) }]
+      ? [{ label, value: statusText(value), status: statusTone(value) }]
       : [];
   });
 }
@@ -1325,7 +1295,6 @@ function ProvisioningExperience({
   isServiceProgressPending,
   identityConfirmed,
   addressMatch,
-  onResume,
   onRefresh,
   onNew,
 }: {
@@ -1335,7 +1304,6 @@ function ProvisioningExperience({
   isServiceProgressPending: boolean;
   identityConfirmed?: boolean;
   addressMatch?: boolean;
-  onResume: (operationId: string) => void;
   onRefresh: () => void;
   onNew: () => void;
 }) {
@@ -1344,7 +1312,7 @@ function ProvisioningExperience({
   const status =
     tracking.kind === 'service'
       ? serviceProvisioningState(root)
-      : remoteText(root, ['status', 'state', 'phase'], 'Awaiting published status');
+      : remoteText(root, ['status', 'state', 'phase'], 'Esperando estado');
   const normalized = String(status).toLowerCase();
   const stages: Record<string, string> = {
     queued: 'Solicitud en cola',
@@ -1415,7 +1383,22 @@ function ProvisioningExperience({
     ['updated_at', 'observed_at', 'completed_at', 'created_at'],
     'Sin fecha',
   );
-  const [resumeId, setResumeId] = useState(tracking.operationId ?? '');
+  // Si la instalación termina mientras el cliente la mira, se le lleva a la ficha del recurso.
+  const navigate = useNavigate();
+  const sawProgress = useRef(false);
+  useEffect(() => {
+    if (!record) return;
+    if (!terminal) sawProgress.current = true;
+    else if (success && sawProgress.current && tracking.resourceId && !tracking.targetInstanceId) {
+      sawProgress.current = false;
+      clearActiveTracking(tracking.connectionId);
+      void navigate({
+        to: '/app/resources/$kind/$resourceId',
+        params: { kind: tracking.kind, resourceId: tracking.resourceId },
+        search: { connection: tracking.connectionId, section: 'Overview' },
+      });
+    }
+  }, [record, terminal, success, tracking, navigate]);
   return (
     <section className="provisioning-experience" data-testid="provisioning-experience">
       <div className="provisioning-experience-head">
@@ -1527,7 +1510,7 @@ function ProvisioningExperience({
                       ['message', 'detail', 'description'],
                       isServiceProgressPending
                         ? 'Esperando el estado del servicio.'
-                        : 'No additional timeline events have been published.',
+                        : 'Te avisaremos aquí cuando haya novedades.',
                     )}
                   </small>
                 </span>
@@ -1626,27 +1609,6 @@ function ProvisioningExperience({
           </button>
         </div>
       </div>
-      <details className="resume-operation">
-        <summary>Seguir otra operación</summary>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            onResume(resumeId);
-          }}
-        >
-          <label>
-            ID de la operación
-            <input
-              value={resumeId}
-              onChange={(event) => setResumeId(event.target.value)}
-              placeholder="Pega el identificador de la operación"
-            />
-          </label>
-          <button className="button button-secondary" type="submit" disabled={!resumeId.trim()}>
-            Ver seguimiento
-          </button>
-        </form>
-      </details>
       <div className="provisioning-result-actions">
         <Link
           className="button button-secondary"
@@ -1742,9 +1704,6 @@ export function UnifiedProvisioningWizard({
   const [, setIdempotencyKey] = useState('');
   const [tracking, setTracking] = useState<TrackingRecord | null>(() =>
     sectionTracking(source, connectionId, existingInstanceId, replacementId),
-  );
-  const [trackingHistory, setTrackingHistory] = useState<TrackingRecord[]>(() =>
-    loadTrackingHistory(connectionId),
   );
   const [domainCheck, setDomainCheck] = useState<Record<string, unknown> | null>(null);
   const [domainCheckBusy, setDomainCheckBusy] = useState(false);
@@ -1998,7 +1957,7 @@ export function UnifiedProvisioningWizard({
   useEffect(() => {
     if (!connectionId) return;
     setTracking(sectionTracking(source, connectionId, existingInstanceId, replacementId));
-    setTrackingHistory(loadTrackingHistory(connectionId));
+
     setStep('product');
     // Cambiar de fuente limpia lo que dependía de ella, no el producto elegido.
     setProductId((current) => current || initialSelection);
@@ -2010,7 +1969,7 @@ export function UnifiedProvisioningWizard({
     setRootPassword('');
     setSshKey('');
     initializedCatalogFor.current = '';
-  }, [connectionId, initialSelection, existingInstanceId, replacementId]);
+  }, [connectionId, initialSelection, existingInstanceId, replacementId, source]);
 
   useEffect(() => {
     if (!selectedApplication || initializedCatalogFor.current === productId) return;
@@ -2071,7 +2030,7 @@ export function UnifiedProvisioningWizard({
   useEffect(() => {
     if (!tracking || !connectionId) return;
     const updated = upsertTrackingHistory(loadTrackingHistory(connectionId), tracking);
-    setTrackingHistory(updated);
+    updated;
     saveTrackingHistory(updated, connectionId);
   }, [tracking, connectionId]);
 
@@ -2115,6 +2074,12 @@ export function UnifiedProvisioningWizard({
     connectionId,
     operationId,
     authenticated && Boolean(operationId),
+  );
+  const trackedInstance = useInstance(
+    connectionId,
+    tracking?.kind === 'instance' ? (tracking.resourceId ?? '') : '',
+    authenticated && tracking?.kind === 'instance',
+    true,
   );
   const serviceProgressQuery = useServiceProvisioning(
     connectionId,
@@ -2572,17 +2537,9 @@ export function UnifiedProvisioningWizard({
     }
   }
 
-  function resumeOperation(value: string) {
-    const id = value.trim();
-    if (!id || !tracking || !connectionId) return;
-    const next = { ...tracking, connectionId, operationId: id };
-    setTracking(next);
-    void queryClient.invalidateQueries({ queryKey: ['operation', connectionId, id] });
-  }
-
   function newDeployment() {
     if (tracking) {
-      setTrackingHistory(clearActiveTracking(tracking.connectionId));
+      clearActiveTracking(tracking.connectionId);
       setTracking(null);
     }
     setProductId(initialSelection);
@@ -2633,11 +2590,7 @@ export function UnifiedProvisioningWizard({
 
   if (!authenticated && !session.isPending)
     return (
-      <PageFrame
-        eyebrow=""
-        title="Provisioning Studio"
-        description="Configure resources through the active Conexión."
-      >
+      <PageFrame eyebrow="" title="Crear recurso" description="Inicia sesión para continuar.">
         <LoginRequired />
       </PageFrame>
     );
@@ -2661,23 +2614,27 @@ export function UnifiedProvisioningWizard({
         ) : null}
         <ProvisioningExperience
           tracking={visibleTracking}
-          operation={operationQuery.data}
+          operation={
+            trackedInstance.data?.item?.status === 'ready'
+              ? {
+                  item: {
+                    ...(operationQuery.data?.item ?? {}),
+                    ...trackedInstance.data.item,
+                    status: 'ready',
+                  },
+                }
+              : operationQuery.data
+          }
           serviceProgress={appProvisioningStatus}
           isServiceProgressPending={serviceProgressQuery.isPending}
           identityConfirmed={identityConfirmed}
           addressMatch={addressMatch}
-          onResume={resumeOperation}
           onRefresh={() => {
             if (visibleTracking.kind === 'service' && visibleTracking.resourceId)
               void serviceProgressQuery.refetch();
             else if (visibleTracking.operationId) void operationQuery.refetch();
           }}
           onNew={newDeployment}
-        />
-        <TrackedDeployments
-          records={trackingHistory}
-          current={visibleTracking}
-          onOpen={setTracking}
         />
       </PageFrame>
     );
@@ -2994,7 +2951,7 @@ export function UnifiedProvisioningWizard({
                 />
                 <span>
                   <strong>{remoteText(selectedProduct, ['display_name', 'application_id'])}</strong>
-                  <small>Plans shown here are published by the active Conexión.</small>
+                  <small>Planes disponibles para tu cuenta.</small>
                 </span>
               </div>
               <PlanSelector
@@ -3266,7 +3223,7 @@ export function UnifiedProvisioningWizard({
               ) : null}
               {domainModeOptions.length ? (
                 <fieldset className="domain-mode-selector">
-                  <legend>Publication method</legend>
+                  <legend>Dirección web</legend>
                   <div className="domain-mode-grid">
                     {domainModeOptions
                       .filter((option) => option.id === 'managed_auto')
@@ -3294,7 +3251,7 @@ export function UnifiedProvisioningWizard({
                           }
                         >
                           <Globe2 size={18} />
-                          <strong>Automatic subdomain</strong>
+                          <strong>Subdominio automático</strong>
                           <small>
                             {option.detail || 'Se asigna un dominio después del despliegue.'}
                           </small>
@@ -3328,7 +3285,7 @@ export function UnifiedProvisioningWizard({
                             }
                           >
                             <Globe2 size={18} />
-                            <strong>Custom Cyberfuel subdomain</strong>
+                            <strong>Subdominio de Cyberfuel a tu gusto</strong>
                             <small>Elige un subdominio de cyberfuel.org.</small>
                           </button>
                           {supportsInstanceNameMode ? (
@@ -3358,7 +3315,7 @@ export function UnifiedProvisioningWizard({
                               }
                             >
                               <Cloud size={18} />
-                              <strong>Use instance name</strong>
+                              <strong>Usar el nombre del servidor</strong>
                               <small>Publica el nombre como subdominio.</small>
                             </button>
                           ) : null}
@@ -3711,7 +3668,6 @@ export function UnifiedProvisioningWizard({
           valid={summaryValid}
         />
       </div>
-      <TrackedDeployments records={trackingHistory} current={null} onOpen={setTracking} />
     </PageFrame>
   );
 }
