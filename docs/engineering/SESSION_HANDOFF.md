@@ -5,6 +5,8 @@
 - Restos heredados retirados a pedido del propietario (vía sesión IACP): pantallas sin operación en el contrato (Credenciales de registro, Licencias, Malware, DDoS, scripts, PTR, restablecer firewall/SSH/logs, sistema de rescate), lista de seguimientos, búsqueda por ID de operación e historial de solicitudes. Los componentes pueden recuperarse del commit anterior cuando IACP publique las operaciones.
 - Textos del asistente en español; al terminar una instalación que se está mirando se abre la ficha del recurso.
 - Docker Manager: nombre del proyecto por su aplicación, estados en español, sin fila Salud ni botón ⓘ (el nombre del contenedor abre los detalles), digest abreviado.
+- Publicada y desplegada en `iac-oc`: `scm.cyberfuel.com/cyberfuel/iacoc@sha256:524e5f1a47ac8dda427a2de54f435910554e0561e9b3835f49218beaafe008b6` (tag `2.0.0-rc45-qa-94b732f`). Vuelta atrás RC44: `sha256:96af25bb1b3dd0612af770f0dc6a0d9f2a5d592873801063368a1c01d61e92bf`. QA: validación y persistencia completas; posdespliegue sin alertas. LIVE de RC45 NOT TESTED (DEV ocupado).
+- Proyectos propios: el editor carga la fuente guardada (`projectDefinition`) y permite editar y añadir contenedores (QA PASS, LIVE NOT TESTED).
 - Pendiente del digest de la candidata IACP: panel «Entorno» con `environment[]`, YAML en `files[].content`, editar/añadir contenedor en proyectos, `display_name` de planes y redes, mejorar plan.
 
 ## RC44 en curso (2026-12-25)
