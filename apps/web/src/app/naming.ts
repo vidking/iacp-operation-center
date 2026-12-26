@@ -27,3 +27,14 @@ export function productName(applicationId: unknown): string {
   const id = String(applicationId ?? '').toLowerCase();
   return products[id] ?? (id || 'Aplicación');
 }
+
+const networks: Record<string, string> = {
+  prod_static: 'IP pública fija',
+  lab_dhcp: 'IP automática de laboratorio',
+};
+
+/** El contrato no publica un nombre de cliente para los perfiles de red. */
+export function networkTitle(profile: Record<string, unknown>): string {
+  const id = String(profile.profile_id ?? '');
+  return networks[id] ?? String(profile.label ?? id);
+}

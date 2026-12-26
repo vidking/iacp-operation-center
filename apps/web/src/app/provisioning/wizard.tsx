@@ -50,7 +50,6 @@ import {
   useOperation,
   useOpenApiDocument,
   usePlans,
-  useProvisioning,
   useServiceInstancesForInstance,
   useServiceProvisioning,
   useSession,
@@ -84,6 +83,7 @@ import {
   ProductCategoryFilter,
   ProductLogo,
 } from './catalog-components';
+import { networkTitle, planTitle } from '../naming';
 import { catalogCategories, type CatalogCategory } from './catalog-types';
 
 type PresentationMode = 'customer' | 'technical';
@@ -1064,17 +1064,12 @@ function DeploymentSummary({
       </div>
       <div className="deployment-summary-facts">
         <SummaryRow label="Servidor" value={name || 'Sin nombre'} />
-        <SummaryRow
-          label="Plan"
-          value={remoteText(plan, ['display_name', 'label', 'name', 'plan_id'], 'Sin seleccionar')}
-        />
+        <SummaryRow label="Plan" value={plan ? planTitle(plan.plan_id) : 'Sin seleccionar'} />
         <SummaryRow
           label="Sistema operativo"
           value={remoteText(image, ['display_name', 'label', 'tag', 'image_id'], 'Sin seleccionar')}
         />
-        {network ? (
-          <SummaryRow label="Red" value={remoteText(network, ['label', 'profile_id'])} />
-        ) : null}
+        {network ? <SummaryRow label="Red" value={networkTitle(network)} /> : null}
         {productId !== 'kvm' && domain ? <SummaryRow label="Dominio" value={domain} /> : null}
         {auth ? <SummaryRow label="Acceso" value={authModeLabel(auth)} /> : null}
       </div>
@@ -1715,7 +1710,6 @@ export function UnifiedProvisioningWizard({
   const images = useImages(connectionId, authenticated);
   const profiles = useNetworkProfiles(connectionId, authenticated);
   const environments = useEnvironments(connectionId, authenticated);
-  const provisioningHistory = useProvisioning(connectionId, authenticated);
   const queryClient = useQueryClient();
   const contract = useOpenApiDocument(connectionId, authenticated);
   const {
@@ -2623,9 +2617,13 @@ export function UnifiedProvisioningWizard({
     valueForPath(catalogValues, 'configuration.agent_bootstrap.model.auth_mode') ?? '',
   );
   const summaryValid = Boolean(validity.review);
-  const filteredProfileLabel = remoteText(selectedProfile, ['label', 'profile_id'], 'Not selected');
-  const selectedImageName = remoteText(selectedImage, ['tag', 'image_id'], 'Not selected');
-  const selectedPlanName = remoteText(selectedPlan, ['plan_id'], 'Not selected');
+  const filteredProfileLabel = selectedProfile ? networkTitle(selectedProfile) : 'Sin seleccionar';
+  const selectedImageName = remoteText(
+    selectedImage,
+    ['display_name', 'label', 'tag', 'image_id'],
+    'Sin seleccionar',
+  );
+  const selectedPlanName = selectedPlan ? planTitle(selectedPlan.plan_id) : 'Sin seleccionar';
   const appProvisioningStatus = serviceProgressQuery.isError
     ? undefined
     : serviceProgressQuery.data?.item;
@@ -2706,7 +2704,6 @@ export function UnifiedProvisioningWizard({
   const catalogError =
     applications.isError ||
     (!installingOnExistingInstance && (plans.isError || images.isError || profiles.isError));
-  const progressHistory = provisioningHistory.data?.items ?? [];
 
   return (
     <PageFrame
@@ -2727,7 +2724,6 @@ export function UnifiedProvisioningWizard({
       <details
         className="portal-wizard-source"
         hidden={connectionReady && connections.filter((item) => item.active).length === 1}
-        open={connections.filter((item) => item.active).length > 1}
       >
         <summary>{connection ? 'Conexión · ' + connection.name : 'Seleccionar conexión'}</summary>
         <div className="wizard-connection-strip">
@@ -3713,30 +3709,6 @@ export function UnifiedProvisioningWizard({
           valid={summaryValid}
         />
       </div>
-      <details className="provisioning-history">
-        <summary>
-          <Activity size={14} /> Solicitudes recientes ({progressHistory.length})
-        </summary>
-        <div className="provisioning-history-list">
-          {progressHistory.slice(0, 5).map((item) => (
-            <div className="provisioning-history-item" key={item.id}>
-              <span>
-                <strong>{item.requestedName ?? 'Solicitud de servidor'}</strong>
-                <small>
-                  {item.instanceId ?? 'Recurso pendiente'} ·{' '}
-                  {item.operationId ?? 'ID de operación pendiente'}
-                </small>
-              </span>
-              <span className={`operation-state-pill state-${statusTone(item.status)}`}>
-                {statusText(item.remoteStatus ?? item.status)}
-              </span>
-            </div>
-          ))}
-          {!progressHistory.length ? (
-            <p className="muted-copy">Todavía no hay solicitudes para esta conexión.</p>
-          ) : null}
-        </div>
-      </details>
       <TrackedDeployments records={trackingHistory} current={null} onOpen={setTracking} />
     </PageFrame>
   );
