@@ -98,6 +98,7 @@ import {
   validateConnection,
 } from './connections';
 import { openDatabase, type Database } from './db';
+import { registerV3 } from './v3/routes';
 import {
   getTestCampaignTrack,
   hasAcceptedTestCampaign,
@@ -784,6 +785,16 @@ export async function createApp(options: AppOptions = {}): Promise<FastifyInstan
     reply.header('x-frame-options', 'DENY');
     reply.header('referrer-policy', 'same-origin');
     reply.header('cache-control', 'no-store');
+  });
+
+  registerV3(app, database, config, {
+    requireConnectionAccess: (request, reply, connectionId) =>
+      requireConnectionAccess(request as AppRequest, reply, database, connectionId),
+    remoteError,
+    notFound: (reply, request) =>
+      error(reply, 404, 'SERVER_NOT_FOUND', 'El servidor no existe.', request),
+    invalid: (reply, request) =>
+      error(reply, 400, 'INVALID_REQUEST', 'La solicitud no es válida.', request),
   });
 
   app.get('/health/live', async () => ({ status: 'ok', service: 'iacoc-v2-bff' }));

@@ -1243,3 +1243,5 @@ export function publishedManagementModes(document: unknown) {
 export function publishedManagementScopes(document: unknown) {
   return publishedServiceManagement(document).scopes;
 }
+
+export * from './v3';

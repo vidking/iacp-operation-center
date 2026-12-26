@@ -5,6 +5,7 @@ FROM ${NODE_IMAGE} AS dependencies
 WORKDIR /workspace
 COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/package.json
+COPY apps/portal/package.json apps/portal/package.json
 COPY apps/bff/package.json apps/bff/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
 COPY packages/config/package.json packages/config/package.json
@@ -39,6 +40,8 @@ FROM dependencies AS runtime-dependencies
 RUN npm ci --omit=dev --ignore-scripts --workspace @iacoc/bff
 
 FROM ${NODE_IMAGE} AS production
+# RC45 usa `v2-web`; IACoC 3.0 se construye con --build-arg WEB_DIST=v3-portal.
+ARG WEB_DIST=v2-web
 ARG APP_VERSION=1.0.0-v2.0.0-dev
 ARG VCS_REF=local
 LABEL org.opencontainers.image.title="Infrastructure as Code Operation Center V2" \
@@ -50,7 +53,7 @@ COPY --from=runtime-dependencies /workspace/node_modules ./node_modules
 COPY --from=build /workspace/package.json ./package.json
 COPY --from=build --exclude=**/*.test.* --exclude=**/vitest.config.* /workspace/apps/bff ./apps/bff
 COPY --from=build --exclude=**/*.test.* --exclude=**/vitest.config.* /workspace/packages ./packages
-COPY --from=build /workspace/.artifacts/v2-web ./web
+COPY --from=build /workspace/.artifacts/${WEB_DIST} ./web
 RUN mkdir -p /var/lib/iacoc-v2 /run/iacoc-secrets \
   && chown -R node:node /var/lib/iacoc-v2 /run/iacoc-secrets
 USER node

@@ -1,5 +1,8 @@
 # IACoC 3.0 — Brechas contractuales (para IACP)
 
+Estado (2026-12-26): IACP las recibió. **Ninguna entra en la candidata en certificación**; quedan para la versión
+siguiente, pendientes de confirmación del propietario.
+
 | # | Lo que la interfaz necesita | Qué devuelve hoy IACP | Qué se espera | Prioridad |
 | --- | --- | --- | --- | --- |
 | B1 | Leer el Compose del proyecto de una aplicación administrada | `GET .../docker/projects/{name}` → 404; solo `docker/operations compose`, redactado y en JSON de una línea | YAML de solo lectura (en candidata según su matriz) | P0 |
