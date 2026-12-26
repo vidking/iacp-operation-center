@@ -526,6 +526,8 @@ function schemaFieldOptions(
     .filter(
       (option) =>
         option.id &&
+        // Lo que la plataforma publica como no disponible no se ofrece.
+        !(option.disabled && (source === 'providers' || source === 'auth_modes')) &&
         (source !== 'providers' ||
           !authMode ||
           option.authModes.length === 0 ||
