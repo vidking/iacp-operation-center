@@ -141,13 +141,8 @@ const resourceLabels: Partial<Record<ResourceSection, string>> = {
   'OS & Software': 'Sistema operativo',
   'SSH Access': 'Claves SSH',
   'Docker Manager': 'Proyectos',
-  'Docker Credentials': 'Credenciales',
   'Docker Catalog': 'Catálogo',
   'Emergency Mode': 'Modo de emergencia',
-  'Post-install Scripts': 'Scripts posteriores a la instalación',
-  Licenses: 'Licencias',
-  'Malware Scanner': 'Escáner de malware',
-  'DDoS Events': 'Eventos anti-DDoS',
   'Application Settings': 'Configuración de la aplicación',
   'Environment Variables': 'Variables y secretos',
   Terminal: 'Consola web',
@@ -1112,8 +1107,6 @@ function ResourceWorkspace({
                       return showSnapshots;
                     case 'Docker Manager':
                       return dockerCapabilityVisible;
-                    case 'Docker Credentials':
-                      return dockerAvailable;
                     case 'Docker Catalog':
                       // En un VPS sin Docker es la puerta para instalarlo, como en hPanel.
                       return kind !== 'service' || dockerAvailable;
