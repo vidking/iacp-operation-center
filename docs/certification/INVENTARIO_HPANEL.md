@@ -13,6 +13,8 @@ No se intentó ningún endpoint: no existe. El portal muestra la pantalla y avis
 | VPS · Modo de emergencia | Arrancar sistema de rescate |
 | Sistema operativo · Scripts | Crear script posterior a la instalación |
 | Docker Manager · Credenciales | Guardar credenciales de registro privado |
+| VPS · Resumen | Mejorar plan (cambiar el plan del VPS). Visto por la sesión IACP; previsto en la próxima candidata |
+| Uso del servidor | Histórico de disco: `/metrics` solo publica el valor actual |
 | Licencias | Listar y asignar licencias |
 | Seguridad | Escáner de malware; historial de eventos DDoS |
 | Dominios | Registro y compra (fuera de alcance por decisión del propietario) |
