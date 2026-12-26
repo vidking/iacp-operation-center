@@ -1437,14 +1437,12 @@ function ProvisioningExperience({
           )}
         </span>
         <div>
-          <span className="eyebrow">
-            {terminal ? 'DEPLOYMENT RESULT' : 'PROVISIONING EXPERIENCE'}
-          </span>
+          <span className="eyebrow">{terminal ? 'Resultado' : 'En curso'}</span>
           <h2>
             {terminal
               ? success
-                ? 'Deployment confirmed'
-                : 'Deployment needs attention'
+                ? 'Tu recurso está listo'
+                : 'La instalación necesita tu atención'
               : 'Estamos preparando tu recurso'}
           </h2>
           <p>
@@ -1632,7 +1630,7 @@ function ProvisioningExperience({
         </div>
       </div>
       <details className="resume-operation">
-        <summary>Resume a tracked operation</summary>
+        <summary>Seguir otra operación</summary>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -1655,7 +1653,13 @@ function ProvisioningExperience({
       <div className="provisioning-result-actions">
         <Link
           className="button button-secondary"
-          to={tracking.kind === 'instance' ? '/app/instances' : '/app/applications'}
+          to={
+            tracking.kind === 'instance'
+              ? '/app/instances'
+              : tracking.productId === 'hermes' || tracking.productId === 'openclaw'
+                ? '/app/agents'
+                : '/app/applications'
+          }
         >
           Volver al inventario
         </Link>
@@ -2535,9 +2539,7 @@ export function UnifiedProvisioningWizard({
         if (isKvm) clearInstanceCreateIdempotencyKey(generatedKey);
         else clearServiceCreateIdempotencyKey(generatedKey);
       }
-      setNotice(
-        `Solicitud aceptada con HTTP ${responseStatus}. The following panel uses published operation evidence.`,
-      );
+      setNotice(`Solicitud aceptada (HTTP ${responseStatus}). Abajo verás su avance.`);
       setRootPassword('');
       setSshKey('');
       setCatalogValues({});
@@ -2813,7 +2815,7 @@ export function UnifiedProvisioningWizard({
         <form className="provisioning-wizard-main" onSubmit={(event) => event.preventDefault()}>
           <div className="wizard-stage-heading">
             <span className="eyebrow">
-              STEP {Math.max(1, activeStepIndex + 1)} / {steps.length}
+              Paso {Math.max(1, activeStepIndex + 1)} / {steps.length}
             </span>
             <h2>{currentStep.title}</h2>
             <p>{currentStep.subtitle}</p>
@@ -2951,7 +2953,7 @@ export function UnifiedProvisioningWizard({
                     );
                   })}
                   {!filteredProducts.length ? (
-                    <p className="market-empty-state">No products match this filter.</p>
+                    <p className="market-empty-state">Ningún producto coincide con la búsqueda.</p>
                   ) : null}
                 </div>
               )}

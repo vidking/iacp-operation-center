@@ -234,7 +234,7 @@ export function ProvisioningPage({
     <Suspense
       fallback={
         <div className="wizard-catalog-loading" role="status">
-          Opening Provisioning Studio…
+          Abriendo el asistente…
         </div>
       }
     >

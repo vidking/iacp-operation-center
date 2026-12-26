@@ -859,7 +859,7 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
   await expect(page.getByTestId('provisioning-experience')).toBeVisible();
   operationStatus = 'ready';
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Deployment confirmed' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tu recurso está listo' })).toBeVisible();
   await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
   await screenshot(page, 'deployment-result-ready-fixture.png');
   await page.getByRole('button', { name: 'Crear otro' }).click();
@@ -869,7 +869,7 @@ test('KVM flow filters actual plan images, redacts credentials and tracks a pers
   await page.locator('.tracked-deployments > summary').click();
   await expect(page.locator('.tracked-deployment-row')).toContainText('qa-kvm-cloud');
   await page.getByRole('button', { name: 'Reanudar' }).click();
-  await expect(page.getByRole('heading', { name: 'Deployment confirmed' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tu recurso está listo' })).toBeVisible();
 });
 
 test('a model field without IACP-published choices never becomes free text', async ({ page }) => {
@@ -1287,7 +1287,7 @@ test('application and AI agent flows expose only catalog fields, OAuth, BYOK, do
   await screenshot(page, 'hermes-provisioning-accepted-fixture.png');
   serviceStatus = 'ready';
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Deployment confirmed' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tu recurso está listo' })).toBeVisible();
   await screenshot(page, 'hermes-deployment-result-fixture.png');
   await expect(page.getByText(byokSecret, { exact: true })).toHaveCount(0);
   await expect(page.getByText('12345:telegramFakeTokenForTestOnly', { exact: true })).toHaveCount(
